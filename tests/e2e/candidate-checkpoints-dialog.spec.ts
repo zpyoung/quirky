@@ -83,6 +83,44 @@ test('record, preview the loss, confirm, and clean up a copy from the dialog', a
     await dialog.getByRole('button', { name: 'Clean up copy' }).click()
     await expect(dialog.getByText(/That copy is gone/)).toBeVisible()
     await capture(page, testInfo, 'candidates-copy-cleaned')
+
+    // A new objective needs an explicit say-so: cancelling changes nothing at all.
+    await expect(dialog.getByText(/Objective: Initial objective/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Start a new objective' }).click()
+    await expect(dialog.getByText(/starts empty/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-objective-confirm')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog.getByText(/Objective: Initial objective/)).toBeVisible()
+    await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
+    await capture(page, testInfo, 'candidates-objective-cancelled')
+
+    // Confirming starts the new objective empty: no inherited candidates, no inherited best.
+    await dialog.getByRole('button', { name: 'Start a new objective' }).click()
+    await dialog.getByRole('button', { name: 'Start new objective' }).click()
+    await expect(dialog.getByText(/New objective started/)).toBeVisible()
+    await expect(dialog.getByText(/No candidates yet/)).toBeVisible()
+    await expect(dialog.getByText('Candidate 1', { exact: true })).toBeHidden()
+    await expect(dialog.getByText('Best verified')).toBeHidden()
+    await capture(page, testInfo, 'candidates-objective-new')
+
+    await dialog.getByRole('button', { name: 'Record candidate now' }).click()
+    await expect(dialog.getByText(/Recorded as candidate 1/)).toBeVisible()
+    await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Best verified')).toBeHidden()
+    await capture(page, testInfo, 'candidates-objective-recorded')
+
+    // The earlier objective stays browsable; looking must not restore anything.
+    await dialog.getByRole('button', { name: 'Earlier: Initial objective' }).click()
+    await expect(dialog.getByText(/Viewing an earlier objective/)).toBeVisible()
+    await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Back to current objective' })).toBeVisible()
+    expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
+    await capture(page, testInfo, 'candidates-objective-prior')
+
+    await dialog.getByRole('button', { name: 'Back to current objective' }).click()
+    await expect(dialog.getByText(/Objective: Objective 1/)).toBeVisible()
+    await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
+    await capture(page, testInfo, 'candidates-objective-back')
   } finally {
     await quirky?.dispose()
     standIn.dispose()

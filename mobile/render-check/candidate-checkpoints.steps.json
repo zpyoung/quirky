@@ -6,7 +6,7 @@
   {
     "tap": "Candidate checkpoints",
     "expect": [
-      "Candidate 2 · Current · Best verified",
+      "Candidate 2 \u00b7 Current \u00b7 Best verified",
       "Verified: check-plan:abc (passed)",
       "Preview restore",
       "Record candidate now"
@@ -62,5 +62,73 @@
     "scrolls": 8,
     "expect": ["That copy is gone."],
     "capture": "candidate-checkpoints-phone-cleaned"
+  },
+  {
+    "tap": "Start a new objective",
+    "scrollUp": 12,
+    "scrolls": 4,
+    "expect": [
+      "Objective: Initial objective",
+      "Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty.",
+      "Start new objective"
+    ],
+    "expectScrolls": 4,
+    "capture": "candidate-checkpoints-phone-objective-confirm"
+  },
+  {
+    "tap": "Cancel",
+    "scrolls": 4,
+    "expect": ["Objective: Initial objective", "Candidate 2 \u00b7 Current \u00b7 Best verified"],
+    "absent": [
+      "Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty."
+    ],
+    "capture": "candidate-checkpoints-phone-objective-cancelled"
+  },
+  {
+    "tap": "Start a new objective",
+    "scrollUp": 12,
+    "scrolls": 4,
+    "expect": ["Start new objective"],
+    "expectScrolls": 4
+  },
+  {
+    "tap": "Start new objective",
+    "scrolls": 4,
+    "expect": [
+      "New objective started. Earlier candidates stay under the previous objective.",
+      "No candidates yet. Record one to pin the files as they stand."
+    ],
+    "absent": ["Best verified"],
+    "expectScrolls": 4,
+    "capture": "candidate-checkpoints-phone-objective-new"
+  },
+  {
+    "tap": "Record candidate now",
+    "scrollUp": 12,
+    "scrolls": 6,
+    "expect": ["Recorded as candidate 1."],
+    "expectScrolls": 6,
+    "capture": "candidate-checkpoints-phone-objective-recorded"
+  },
+  {
+    "tap": "Earlier: Initial objective",
+    "scrollUp": 12,
+    "scrolls": 6,
+    "expect": [
+      "Viewing an earlier objective. Its candidates stay browsable and copyable.",
+      "Candidate 2 \u00b7 Current \u00b7 Best verified",
+      "Verified: check-plan:abc (passed)",
+      "Back to current objective"
+    ],
+    "expectScrolls": 6,
+    "capture": "candidate-checkpoints-phone-objective-prior"
+  },
+  {
+    "tap": "Back to current objective",
+    "scrolls": 6,
+    "expect": ["Objective: Objective 1", "Candidate 1 \u00b7 Baseline \u00b7 Current"],
+    "absent": ["Best verified"],
+    "expectScrolls": 6,
+    "capture": "candidate-checkpoints-phone-objective-back"
   }
 ]
