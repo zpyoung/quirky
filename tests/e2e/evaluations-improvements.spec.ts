@@ -4,17 +4,15 @@ import { join } from 'node:path'
 import type { RecordedStore } from '../../plugins/evaluations/src/experiments/attempt-recording'
 import { advanceAnalysis } from '../../plugins/evaluations/src/proposals/analysis-run'
 import { lookForPatterns } from '../../plugins/evaluations/src/proposals/pattern-analysis'
+import { PATTERNS } from '../../plugins/evaluations/src/proposals/pattern-detectors'
 import {
   failed,
   observation,
   signal,
   snapshotOf
 } from '../../plugins/evaluations/src/proposals/proposal-fixtures'
-import type {
-  PatternRef,
-  RunObservation
-} from '../../plugins/evaluations/src/proposals/run-observation'
-import { TRACE_REPEATED_FAILURE } from '../../plugins/evaluations/src/proposals/trace-observations'
+import type { RunObservation } from '../../plugins/evaluations/src/proposals/run-observation'
+import { TRACE_PATTERNS } from '../../plugins/evaluations/src/proposals/trace-observations'
 import {
   EVALUATIONS,
   evaluationsDirectory,
@@ -25,60 +23,45 @@ import { expect, test } from './helpers/quirky-app'
 
 const PROJECT = 'folder:evaluations-improvements'
 const COHORT = { projectKey: PROJECT, taskClass: 'review', risk: 'low' }
-const WASTED_REVIEW_ROUNDS: PatternRef = { id: 'wasted-review-rounds', version: 1 }
-const PR_FAILURE_RISK: PatternRef = { id: 'pr-failure-risk', version: 1 }
 
-/** Twelve failed runs with the pattern against forty mostly good runs without it. */
-function withPattern(prefix: string, pattern: PatternRef): RunObservation[] {
+/**
+ * Fully observed controlled runs: every run carries a signal for every pattern, so coverage is
+ * complete in the one cohort. Twelve failed runs carry every pipeline pattern present and
+ * answered their trace signals by retrying; forty clean runs carry pipeline patterns absent
+ * and answered by gathering context first, two of them contrary failures.
+ */
+function seededObservations(): RunObservation[] {
+  const every = (pipelinePresence: 'present' | 'absent', intervention: string) =>
+    [...PATTERNS, ...TRACE_PATTERNS].map((pattern) =>
+      pattern.id.startsWith('trace-')
+        ? signal('present', { pattern, intervention })
+        : signal(pipelinePresence, { pattern })
+    )
   return [
     ...Array.from({ length: 12 }, (_, index) =>
-      observation(`${prefix}-missed-${index}`, {
+      observation(`missed-${index}`, {
         cohort: COHORT,
-        signals: [signal('present', { pattern })],
+        signals: every('present', 'retry'),
         outcome: failed
       })
     ),
     ...Array.from({ length: 40 }, (_, index) =>
-      observation(`${prefix}-clean-${index}`, {
+      observation(`clean-${index}`, {
         cohort: COHORT,
-        signals: [signal('absent', { pattern })],
+        signals: every('absent', 'research'),
         ...(index < 2 ? { outcome: failed } : {})
       })
     )
   ]
 }
 
-/** Twelve runs answered by retrying and failing, twelve by gathering context and succeeding. */
-function withAnswers(): RunObservation[] {
-  const answered = (
-    prefix: string,
-    intervention: string,
-    outcome: RunObservation['outcome'] | undefined
-  ) =>
-    Array.from({ length: 12 }, (_, index) =>
-      observation(`${prefix}-${index}`, {
-        cohort: COHORT,
-        signals: [signal('present', { pattern: TRACE_REPEATED_FAILURE, intervention })],
-        ...(outcome === undefined ? {} : { outcome })
-      })
-    )
-  return [...answered('retried', 'retry', failed), ...answered('researched', 'research', undefined)]
-}
-
 function seedFindings({ records }: RecordedStore): void {
-  const observed = snapshotOf(
-    [
-      ...withPattern('wasted', WASTED_REVIEW_ROUNDS),
-      ...withPattern('prrisk', PR_FAILURE_RISK),
-      ...withAnswers()
-    ],
-    {
-      sources: [
-        { id: 'runs', coverage: 'complete' },
-        { id: 'pi-bolt.traces', coverage: 'complete' }
-      ]
-    }
-  )
+  const observed = snapshotOf(seededObservations(), {
+    sources: [
+      { id: 'runs', coverage: 'complete' },
+      { id: 'pi-bolt.traces', coverage: 'complete' }
+    ]
+  })
   const looked = lookForPatterns(
     records,
     PROJECT,
@@ -114,20 +97,33 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
   const { frame, press, captureThemes } = panel
   const findingsRegion = () => frame.getByRole('region', { name: 'What was found', exact: true })
   const headingTexts = () => findingsRegion().locator('h3')
-  /** The findings on screen right now, named by their headings in order. */
-  const pageIdentity = async (): Promise<string> => (await headingTexts().allInnerTexts()).join('|')
+  const nextButton = () => frame.getByRole('button', { name: 'Next', exact: true })
+  const previousButton = () => frame.getByRole('button', { name: 'Previous', exact: true })
 
-  /** Waits until the findings page has actually rendered, not merely until the tab was pressed. */
+  /** Identity of the findings page on screen: its first section in full, plus the heading count. */
+  const pageIdentity = async (): Promise<string> => {
+    const firstSection = findingsRegion().locator('section').first()
+    return `${await headingTexts().count()}|${await firstSection.innerText()}`
+  }
+
+  /** Waits until the findings page has actually rendered its sections. */
   const settleFindingsPage = async (): Promise<string> => {
     await expect(findingsRegion()).toBeVisible()
     await expect.poll(async () => headingTexts().count(), { timeout: 30000 }).toBeGreaterThan(0)
     return pageIdentity()
   }
 
+  /** Turns one page, waiting until the page identity is a different page before returning. */
+  const turnPage = async (direction: 'Next' | 'Previous', identity: string): Promise<string> => {
+    await press(direction)
+    await expect.poll(() => pageIdentity(), { timeout: 30000 }).not.toBe(identity)
+    return pageIdentity()
+  }
+
   /**
-   * Finds one named section, paging only forwards from the settled page. Each Next press waits
-   * for the page identity to change before the next lookup, the settled page decides whether
-   * Next exists, and reaching the last page without the target fails by name.
+   * Finds one named section independently: reset to the first page, then walk forwards over
+   * settled pages only. Next is pressed only when visible on the settled page, the last page
+   * stops the walk, and an absent target fails by name.
    */
   const showRegion = async (name: string, sectionText?: string) => {
     const section =
@@ -135,19 +131,18 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
         ? frame.getByRole('region', { name, exact: true })
         : frame.locator(`section[aria-label="${name}"]`, { hasText: sectionText })
     let identity = await settleFindingsPage()
-    for (let pageIndex = 0; pageIndex < 5; pageIndex += 1) {
+    while (await previousButton().isVisible()) {
+      identity = await turnPage('Previous', identity)
+    }
+    for (;;) {
       if ((await section.count()) > 0) {
         return section.first()
       }
-      const next = frame.getByRole('button', { name: 'Next', exact: true })
-      if (!(await next.isVisible())) {
+      if (!(await nextButton().isVisible())) {
         throw new Error(`finding_missing: ${name}`)
       }
-      await press('Next')
-      await expect.poll(() => pageIdentity(), { timeout: 30000 }).not.toBe(identity)
-      identity = await pageIdentity()
+      identity = await turnPage('Next', identity)
     }
-    throw new Error(`finding_missing: ${name}`)
   }
 
   try {
