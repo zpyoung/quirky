@@ -582,7 +582,7 @@ it('lets the person record retention pins and denials that the cost report then 
     error: { data: { reason: 'collection_closed' } }
   })
 
-  expect(await call('clearRetentionControl', { ...control, expectedRevision: 2 })).toMatchObject({
+  expect(await call('clearRetentionControl', { ...scopeOnly, expectedRevision: 2 })).toMatchObject({
     ok: false,
     error: { data: { reason: 'retention_control_revision_conflict' } }
   })
