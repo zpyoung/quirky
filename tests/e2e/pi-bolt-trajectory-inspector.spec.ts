@@ -629,8 +629,12 @@ test.describe('pi-bolt trajectory inspector', () => {
       await composer.click()
       await page.keyboard.press('ControlOrMeta+A')
       await page.keyboard.press('Backspace')
+      const ranBefore = await caller.getByText('Ran a command here.').count()
       await send(page, caller, 'run a command here')
-      await expect(caller.getByText('Ran a command here.').last()).toBeVisible({ timeout: 30_000 })
+      await expect(caller.getByText('Ran a command here.')).toHaveCount(ranBefore + 1, {
+        timeout: 30_000
+      })
+      expect(standIn.prompts().at(-1)).toBe('run a command here')
       expect(standIn.prompts()).toHaveLength(promptsBefore + 2)
     })
   })
