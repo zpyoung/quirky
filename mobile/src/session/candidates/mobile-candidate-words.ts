@@ -6,14 +6,26 @@ import type {
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobileCandidateOutcome } from './use-mobile-candidate-checkpoints'
 
+const CANDIDATES_KEY_PREFIX = 'components.chat.candidates.'
+
+/** One candidate-checkpoints string by its suffix under the shared key prefix. */
+export function mobileCandidateText(
+  translate: Translate,
+  suffix: string,
+  fallback: string,
+  variables?: Record<string, string | number>
+): string {
+  return translate(`${CANDIDATES_KEY_PREFIX}${suffix}`, fallback, variables)
+}
+
 export function mobileCandidateRoleWords(translate: Translate, role: PiCandidateRole): string {
   switch (role) {
     case 'baseline':
-      return translate('components.chat.candidates.baseline', 'Baseline')
+      return mobileCandidateText(translate, 'baseline', 'Baseline')
     case 'current':
-      return translate('components.chat.candidates.current', 'Current')
+      return mobileCandidateText(translate, 'current', 'Current')
     case 'best':
-      return translate('components.chat.candidates.best', 'Best verified')
+      return mobileCandidateText(translate, 'best', 'Best verified')
   }
 }
 
@@ -84,7 +96,7 @@ export function mobileCandidateOutcomeWords(
     case 'refusal':
       return mobileCandidateRefusalWords(translate, outcome.reason)
     case 'recorded':
-      return translate('components.chat.candidates.recorded', 'Recorded as candidate {{seq}}.', {
+      return mobileCandidateText(translate, 'recorded', 'Recorded as candidate {{seq}}.', {
         seq: outcome.seq
       })
     case 'promoted':
@@ -95,7 +107,7 @@ export function mobileCandidateOutcomeWords(
       )
     case 'restored':
       return outcome.leftAlone === 0
-        ? translate('components.chat.candidates.restoredAll', 'Restored {{count}} files.', {
+        ? mobileCandidateText(translate, 'restoredAll', 'Restored {{count}} files.', {
             count: outcome.restored
           })
         : translate(
@@ -104,7 +116,7 @@ export function mobileCandidateOutcomeWords(
             { restored: outcome.restored, left: outcome.leftAlone }
           )
     case 'exported':
-      return translate('components.chat.candidates.exported', 'Copy made at {{path}}.', {
+      return mobileCandidateText(translate, 'exported', 'Copy made at {{path}}.', {
         path: outcome.path
       })
     case 'objective':
@@ -113,7 +125,7 @@ export function mobileCandidateOutcomeWords(
         'New objective started. Earlier candidates stay under the previous objective.'
       )
     case 'cleaned':
-      return translate('components.chat.candidates.cleaned', 'That copy is gone.')
+      return mobileCandidateText(translate, 'cleaned', 'That copy is gone.')
     case 'dirty':
       return translate(
         'components.chat.candidates.dirtyExport',
@@ -130,8 +142,8 @@ export function mobileCandidateObjectiveName(
   return (
     objective.label ??
     (objective.seq === 0
-      ? translate('components.chat.candidates.initialObjective', 'Initial objective')
-      : translate('components.chat.candidates.objectiveNumber', 'Objective {{seq}}', {
+      ? mobileCandidateText(translate, 'initialObjective', 'Initial objective')
+      : mobileCandidateText(translate, 'objectiveNumber', 'Objective {{seq}}', {
           seq: objective.seq
         }))
   )
