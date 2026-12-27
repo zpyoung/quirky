@@ -138,10 +138,11 @@ async function runSearch(
   ports: SearchPorts,
   world: { now: number },
   baselineScore: DevelopmentScore,
-  artifacts: readonly Artifact[]
+  artifacts: readonly Artifact[],
+  limits: SearchObjective['limits'] = LIMITS
 ) {
   const now = world
-  const objective = objectiveWith({ limits: LIMITS })
+  const objective = objectiveWith({ limits })
   const opened = createSearch(
     records,
     ports,
@@ -303,6 +304,88 @@ it('reports a negative result when the optimizer proposes no change, and keeps t
   expect(result.shortlistPrompts).toBeUndefined()
   expect(result.codes).toContain('duplicate_candidate')
   expect(result.spend).toBeGreaterThan(0)
+})
+
+/** One scorer, keyed by artifact, so both arms are judged on identical development inputs. */
+function scoreByPrompt(scripted: ScriptedSearch, results: ReadonlyMap<string, Result>): void {
+  const artifacts = [artifact('draft 1'), artifact('draft 2')]
+  const promptOf = new Map(
+    artifacts.map((item) => [scripted.digestArtifact(item).definition, item.stages[0].prompt])
+  )
+  scripted.scorer.scriptOf = (request) => ({
+    costMicros: 40,
+    output: {
+      score: JSON.parse(
+        JSON.stringify(
+          scoreFor(
+            request.attemptId,
+            configurationDigest(request.candidate.configuration),
+            results.get(promptOf.get(request.candidate.configuration.definition.digest) ?? '') ??
+              GOOD
+          )
+        )
+      ) as JsonValue
+    }
+  })
+}
+
+it('reports a structured win when the plain draft is a cheaper regression at the same spend', async () => {
+  const cheap: Result = { recall: 0.7, cost: 500 }
+  const artifacts = [artifact('draft 1'), artifact('draft 2')]
+  const limits = { ...LIMITS, attempts: 1 }
+  const manualPorts = new ScriptedSearch([cheap])
+  const manual = await runSearch(
+    manualPorts,
+    manualPorts,
+    simulated(BASELINE_SCORE),
+    artifacts,
+    limits
+  )
+  const scripted = new ScriptedSearch([cheap])
+  const ports = optimizerPorts(scripted, artifact('draft 2'), GOOD)
+  scoreByPrompt(
+    scripted,
+    new Map([
+      ['draft 1', cheap],
+      ['draft 2', GOOD]
+    ])
+  )
+  const optimizer = await runSearch(ports, scripted, BASELINE_SCORE, artifacts, limits)
+  expect(manual.shortlistPrompts).toBeUndefined()
+  expect(manual.standings).toEqual(['scored:rejected'])
+  expect(optimizer.shortlistPrompts).toEqual([1])
+  expect(optimizer.standings).toEqual(['scored:best'])
+  expect(optimizer.spend).toBe(manual.spend)
+})
+
+it('reports a structured loss when the optimizer draft regresses and the plain draft wins at the same spend', async () => {
+  const cheap: Result = { recall: 0.7, cost: 500 }
+  const artifacts = [artifact('draft 1'), artifact('draft 2')]
+  const limits = { ...LIMITS, attempts: 1 }
+  const manualPorts = new ScriptedSearch([GOOD])
+  const manual = await runSearch(
+    manualPorts,
+    manualPorts,
+    simulated(BASELINE_SCORE),
+    artifacts,
+    limits
+  )
+  const scripted = new ScriptedSearch([GOOD])
+  const ports = optimizerPorts(scripted, artifact('draft 2'), GOOD)
+  scoreByPrompt(
+    scripted,
+    new Map([
+      ['draft 1', GOOD],
+      ['draft 2', cheap]
+    ])
+  )
+  const optimizer = await runSearch(ports, scripted, BASELINE_SCORE, artifacts, limits)
+  expect(manual.shortlistPrompts).toEqual([0])
+  expect(manual.standings).toEqual(['scored:best'])
+  expect(optimizer.shortlistPrompts).toBeUndefined()
+  expect(optimizer.standings).toEqual(['scored:rejected'])
+  expect(optimizer.spend).toBe(manual.spend)
+  expect(optimizer.spend).toBeGreaterThan(0)
 })
 
 it('discards an optimizer draft that changes a protected input', async () => {
