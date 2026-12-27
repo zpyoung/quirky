@@ -32,6 +32,7 @@ import {
   unknownScopeEvidence,
   type PiCheckpointSnapshot,
   type PiCheckOutcome,
+  type PiScopeEvidence,
   type PiScopeFile
 } from './rpc-session-progress'
 import type { CheckEvidenceNow } from '../native-chat/check-plan/host-check-plan'
@@ -141,20 +142,32 @@ export async function piCheckpointSnapshot(
     return null
   }
   const sorted = [...outcomes].sort((a, b) => a.id.localeCompare(b.id))
-  // Host-observed scope: the candidate preview's changed paths under this exact objective
-  // revision. An older host surface without list/preview, a folder workspace with no pinned
-  // candidate, or a preview that moved between reads stays unknown, never a gain.
+  // Host-observed scope, only when the owner actually set allowed paths for this exact
+  // objective. Nobody set a scope: no repository preview is read at all, no scope is
+  // claimed, and the independently verified improvement above counts exactly as it did
+  // before scope evidence existed. The preview's files are restore-plan entries (the
+  // reverse diff), but their paths and owner/state attribution are since-candidate,
+  // which is what the judge consumes; change kinds are inverted, so create+remove is
+  // still read as a possible rename either way round.
+  const allowedPaths = first.current.allowedPaths
+  const scopeRequired = allowedPaths !== undefined && allowedPaths.length > 0
+  let scope: PiScopeEvidence = scopeRequired
+    ? unknownScopeEvidence('scope-unavailable', true)
+    : unknownScopeEvidence('scope-unset')
   const scopeFiles: PiScopeFile[] = []
-  let scope = unknownScopeEvidence('scope-unavailable')
-  if (typeof checkpoints.list === 'function' && typeof checkpoints.preview === 'function') {
+  if (
+    scopeRequired &&
+    typeof checkpoints.list === 'function' &&
+    typeof checkpoints.preview === 'function'
+  ) {
     try {
       const listed = await checkpoints.list({
         sessionId,
         objectiveRevision: first.current.revision
       })
-      const current =
-        listed.candidates.find((candidate) => candidate.roles.includes('current')) ??
-        listed.candidates.at(-1)
+      // Only the candidate the host roles current under this revision may ground a scope
+      // claim; an earlier noncurrent candidate is a different workspace state.
+      const current = listed.candidates.find((candidate) => candidate.roles.includes('current'))
       if (current) {
         const previewed = await checkpoints.preview({
           sessionId,
@@ -163,15 +176,31 @@ export async function piCheckpointSnapshot(
         })
         if (
           previewed.ok &&
+          previewed.reference.sessionId === sessionId &&
+          previewed.reference.candidate === current.reference.candidate &&
           previewed.reference.objectiveRevision === first.current.revision &&
           previewed.reference.epoch === listed.epoch
         ) {
-          scopeFiles.push(...previewed.files)
-          scope = judgeCheckpointScope(first.current.allowedPaths, previewed.files)
+          // The objective and the judged tree must both still hold after the awaits: a
+          // moved objective or an unrelated edit landing meanwhile voids the claim.
+          let third
+          try {
+            third = await checkpoints.objective({ sessionId })
+          } catch {
+            return null
+          }
+          if (!third || third.current.revision !== first.current.revision) {
+            return null
+          }
+          const rechecked = await host.checkPlan.evidenceNow(sessionId).catch(() => null)
+          if (rechecked && rechecked.input === evidence.input) {
+            scopeFiles.push(...previewed.files)
+            scope = judgeCheckpointScope(allowedPaths, previewed.files)
+          }
         }
       }
     } catch {
-      scope = unknownScopeEvidence('scope-unavailable')
+      scope = unknownScopeEvidence('scope-unavailable', true)
     }
   }
   const scopeBasis = scopeFiles
@@ -230,9 +259,7 @@ export async function piCheckpointPreviewText(
   if (!listed || listed.candidates.length === 0) {
     return null
   }
-  const current =
-    listed.candidates.find((candidate) => candidate.roles.includes('current')) ??
-    listed.candidates.at(-1)
+  const current = listed.candidates.find((candidate) => candidate.roles.includes('current'))
   if (!current) {
     return null
   }

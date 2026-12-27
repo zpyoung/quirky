@@ -245,7 +245,6 @@ export const PiCandidateRecordResultSchema: z.ZodType<PiCandidateRecordResult> =
  *  itself or the directory prefix it stands for; never absolute, never escaping the workspace. */
 export const ObjectiveAllowedPathSchema = z
   .string()
-  .trim()
   .min(1)
   .max(200)
   .refine(
@@ -258,9 +257,13 @@ export const ObjectiveAllowedPathsSchema = z.array(ObjectiveAllowedPathSchema).m
 /** The normalized form of one owner-set allowed path, or null when it cannot name a
  *  workspace-relative path or directory prefix. */
 export function normalizeObjectiveAllowedPath(value: string): string | null {
-  const trimmed = value.trim().replace(/\\/g, '/')
-  const stripped = trimmed.startsWith('./') ? trimmed.slice(2) : trimmed
-  const path = stripped.length > 1 ? stripped.replace(/\/+$/, '') : stripped
+  // No conversion: a backslash or edge whitespace is part of a host filename, and rewriting
+  // it would authorize a different path than the owner named. Only trailing-slash directory
+  // notation is folded, because 'src/' and 'src' name the same prefix here.
+  if (value !== value.trim() || value.includes('\\')) {
+    return null
+  }
+  const path = value.length > 1 ? value.replace(/\/+$/, '') : value
   if (
     path === '' ||
     path.startsWith('/') ||

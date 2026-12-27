@@ -31,12 +31,19 @@ export type PiCheckpointSnapshot = {
   scope?: PiScopeEvidence
 }
 
-/** How the host-observed changed paths relate to the objective: counts only, never paths. */
+/**
+ * How the host-observed changed paths relate to the objective: counts only, never paths.
+ * `required` is true only when the owner set allowed paths for this objective: then an
+ * unverified scope suppresses a gain. When nobody set a scope, the verdict stays unknown
+ * and the independently verified check improvement counts exactly as before scope evidence
+ * existed, with no scope claim made either way.
+ */
 export type PiScopeEvidence = {
   verdict: 'in-scope' | 'out-of-scope' | 'unknown'
   reason: string
   changedCount: number
   outsideCount: number
+  required: boolean
 }
 
 /** One host-observed changed path behind a snapshot, as the candidate preview reports it. */
@@ -47,8 +54,8 @@ export type PiScopeFile = {
   state: string
 }
 
-export function unknownScopeEvidence(reason: string): PiScopeEvidence {
-  return { verdict: 'unknown', reason, changedCount: 0, outsideCount: 0 }
+export function unknownScopeEvidence(reason: string, required = false): PiScopeEvidence {
+  return { verdict: 'unknown', reason, changedCount: 0, outsideCount: 0, required }
 }
 
 /**
@@ -65,16 +72,25 @@ export function judgeCheckpointScope(
   const allowed =
     allowedPaths === undefined ? undefined : normalizeObjectiveAllowedPaths(allowedPaths)
   if (allowed === null) {
-    return { ...unknownScopeEvidence('allowed-paths-invalid'), changedCount: files.length }
+    return {
+      ...unknownScopeEvidence('allowed-paths-invalid', true),
+      changedCount: files.length
+    }
+  }
+  if (allowed === undefined || allowed.length === 0) {
+    return { ...unknownScopeEvidence('scope-unset'), changedCount: files.length }
   }
   if (files.length === 0) {
-    return unknownScopeEvidence('no-changed-files')
+    return unknownScopeEvidence('no-changed-files', true)
   }
   if (files.some((file) => file.state === 'blocked')) {
-    return { ...unknownScopeEvidence('structural-change'), changedCount: files.length }
+    return { ...unknownScopeEvidence('structural-change', true), changedCount: files.length }
   }
   if (files.some((file) => file.owner !== 'pi')) {
-    return { ...unknownScopeEvidence('changed-by-unknown-owner'), changedCount: files.length }
+    return {
+      ...unknownScopeEvidence('changed-by-unknown-owner', true),
+      changedCount: files.length
+    }
   }
   const invalidCount = files.filter(
     (file) => normalizeObjectiveAllowedPath(file.path) === null
@@ -84,15 +100,14 @@ export function judgeCheckpointScope(
       verdict: 'out-of-scope',
       reason: 'outside-workspace',
       changedCount: files.length,
-      outsideCount: invalidCount
+      outsideCount: invalidCount,
+      required: true
     }
   }
   const outsideCount = files.filter((file) => {
     const normalized = normalizeObjectiveAllowedPath(file.path)
     return (
       normalized !== null &&
-      allowed !== undefined &&
-      allowed.length > 0 &&
       !allowed.some((entry) => normalized === entry || normalized.startsWith(`${entry}/`))
     )
   }).length
@@ -101,20 +116,21 @@ export function judgeCheckpointScope(
       verdict: 'out-of-scope',
       reason: 'outside-allowed-paths',
       changedCount: files.length,
-      outsideCount
+      outsideCount,
+      required: true
     }
   }
   const hasCreate = files.some((file) => file.change === 'create')
   const hasRemove = files.some((file) => file.change === 'remove')
   if (hasCreate && hasRemove) {
-    return { ...unknownScopeEvidence('possible-rename'), changedCount: files.length }
+    return { ...unknownScopeEvidence('possible-rename', true), changedCount: files.length }
   }
   return {
     verdict: 'in-scope',
-    reason:
-      allowed !== undefined && allowed.length > 0 ? 'within-allowed-paths' : 'workspace-boundary',
+    reason: 'within-allowed-paths',
     changedCount: files.length,
-    outsideCount: 0
+    outsideCount: 0,
+    required: true
   }
 }
 
@@ -261,7 +277,10 @@ export function createCheckpointDeltaTracker(
       }
       const outcome = compareSnapshots(baseline, snap)
       return {
-        delta: outcome === 'improved' && scope.verdict !== 'in-scope' ? 'unknown' : outcome,
+        delta:
+          outcome === 'improved' && scope.required && scope.verdict !== 'in-scope'
+            ? 'unknown'
+            : outcome,
         outcome,
         scope,
         reference: snap.reference,
@@ -317,10 +336,10 @@ export function ingestCheckpointDelta(
   }
   const evidence = checkpoint.scope ?? unknownScopeEvidence('scope-unavailable')
   const outcomeDelta = checkpoint.outcome ?? checkpoint.delta
-  if (checkpoint.delta === 'improved' && evidence.verdict !== 'in-scope') {
+  if (checkpoint.delta === 'improved' && evidence.required && evidence.verdict !== 'in-scope') {
     return { noted: false, suppressedGainScope: evidence, reference: checkpoint.reference }
   }
-  if (outcomeDelta === 'improved' && checkpoint.delta === 'unknown') {
+  if (outcomeDelta === 'improved' && checkpoint.delta === 'unknown' && evidence.required) {
     return { noted: false, suppressedGainScope: evidence, reference: checkpoint.reference }
   }
   if (checkpoint.delta !== 'unknown') {
