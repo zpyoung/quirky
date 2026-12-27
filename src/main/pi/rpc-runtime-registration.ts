@@ -130,7 +130,9 @@ export async function piCheckpointSnapshot(
   }
   const sorted = [...outcomes].sort((a, b) => a.id.localeCompare(b.id))
   const reference = Array.from(
-    sha256(new TextEncoder().encode(JSON.stringify([objectiveRevision, evidence.input, sorted]))),
+    sha256(
+      new TextEncoder().encode(JSON.stringify([first.current.revision, evidence.input, sorted]))
+    ),
     (byte) => byte.toString(16).padStart(2, '0')
   ).join('')
   return { objective: first.current.revision, reference, outcomes: sorted }
