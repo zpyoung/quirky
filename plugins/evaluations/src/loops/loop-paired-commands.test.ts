@@ -219,7 +219,10 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
   const prepared = z
     .object({
       ok: z.literal(true),
-      candidate: z.object({ isActive: z.literal(false) }),
+      candidate: z.object({
+        isActive: z.literal(false),
+        criticalConstraints: z.array(z.string())
+      }),
       candidateDigest: z.string()
     })
     .parse(
@@ -229,12 +232,14 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
         policyDigest: recommendation.policyDigest,
         baselinePolicyDigest: baseline.policyDigest,
         minimumUnits: 1,
-        criticalConstraints: ['check:right'],
         limits: LIMITS,
         reviewerDecisionId: 'owner-review-1',
         approvalExpiresAt: expiresAt
       })
     )
+  // The panel sends no constraints: they are derived server-side from the
+  // pinned cases' recorded answer checks (smallCase checks: ['right']).
+  expect(prepared.candidate.criticalConstraints).toEqual(['check:right'])
   const started = z
     .object({ ok: z.literal(true), run: z.object({ runId: z.string() }) })
     .parse(

@@ -107,7 +107,6 @@ const actInput = z.discriminatedUnion('action', [
     policyDigest: sha256Schema,
     baselinePolicyDigest: sha256Schema,
     minimumUnits: z.number().int().positive(),
-    criticalConstraints: z.array(tokenSchema).min(1).max(32),
     limits: trialLimitsSchema,
     reviewerDecisionId: tokenSchema,
     approvalExpiresAt: epochMsSchema
@@ -288,6 +287,24 @@ export async function changeLoops(
             }
           })
         }
+        // Required checks are derived here from the pinned cases' own recorded
+        // answer checks (check:<name>), never from caller-supplied strings: a
+        // constraint the cases cannot judge would only ever fake a pass.
+        const criticalConstraints = [
+          ...new Set(
+            freeze.members.flatMap((member) => {
+              try {
+                return (
+                  datasets.cases.get(member.caseKey, member.revision).body?.answers.checks ?? []
+                )
+              } catch {
+                return []
+              }
+            })
+          )
+        ]
+          .map((check) => `check:${check}`)
+          .sort()
         // Sharing consent is re-asked after the dataset await, before building.
         const grantedNow = await isGrantedNow(context, input.projectKey)
         const judged = judgeLoops(db, input.projectKey, loops, Date.now())
@@ -305,7 +322,7 @@ export async function changeLoops(
               : null,
           limits: input.limits,
           minimumUnits: input.minimumUnits,
-          criticalConstraints: input.criticalConstraints,
+          criticalConstraints,
           author: person,
           reviewer: {
             actor: person,

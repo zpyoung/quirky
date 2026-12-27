@@ -655,6 +655,27 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
   fillPrep('decision', 'owner-review-render')
   fillPrep('days', '30')
   await click(t('loops.candPrepare'))
+  // The UI-produced payload carries no caller-invented constraints: required
+  // checks are derived server-side from the pinned cases (see command tests).
+  await vi.waitFor(() =>
+    expect(
+      acts.some(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          'action' in item &&
+          item.action === 'prepare-loop-candidate'
+      )
+    ).toBe(true)
+  )
+  const prepareAct = acts.find(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      'action' in item &&
+      item.action === 'prepare-loop-candidate'
+  )
+  expect(prepareAct).not.toHaveProperty('criticalConstraints')
   await vi.waitFor(() =>
     expect(acts).toContainEqual(
       expect.objectContaining({
