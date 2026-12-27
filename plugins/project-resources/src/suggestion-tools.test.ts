@@ -11,7 +11,7 @@ import {
   prepareResourceCommands
 } from './fixtures/command-caller'
 
-const { call } = prepareResourceCommands()
+const { call, callTools } = prepareResourceCommands()
 
 const suggestionSchema = z.object({
   ok: z.literal(true),
@@ -129,7 +129,7 @@ describe('agent-origin suggestion tools', () => {
     })
   })
   const toolCall = (name: string, input: object, caller = AGENT) =>
-    call('suggestions.tools', { method: 'call', projectKey: APP, name, input }, caller)
+    callTools({ method: 'call', projectKey: APP, name, input }, caller)
   const toolPropose = (payload: object, operation = nextOperation(), caller = AGENT) =>
     toolCall('propose_resource', { operationId: operation, payload }, caller)
   const listedSuggestions = async () =>
@@ -139,9 +139,7 @@ describe('agent-origin suggestion tools', () => {
 
   it('reaches owner review from a local agent with the verified principal, once per operation', async () => {
     const entry = await sharedSnippet()
-    const catalog = catalogSchema.parse(
-      await call('suggestions.tools', { method: 'list', projectKey: APP }, AGENT)
-    )
+    const catalog = catalogSchema.parse(await callTools({ method: 'list', projectKey: APP }, AGENT))
     expect(catalog.skill.name).toBe('project-resources')
     expect(catalog.tools.map((tool) => tool.name)).toEqual([
       'propose_resource',
@@ -205,23 +203,19 @@ describe('agent-origin suggestion tools', () => {
         AGENT
       )
     ).rejects.toThrow('scope_denied')
-    await expect(
-      call('suggestions.tools', { method: 'list', projectKey: APP }, PAIRED)
-    ).rejects.toThrow('scope_denied')
+    await expect(callTools({ method: 'list', projectKey: APP }, PAIRED)).rejects.toThrow(
+      'scope_denied'
+    )
     const stranger = {
       kind: 'local-cli' as const,
       subject: 'trusted-local:runtime',
       projectKeys: [TWIN]
     }
+    await expect(callTools({ method: 'list', projectKey: APP }, stranger)).rejects.toThrow(
+      'scope_denied'
+    )
     await expect(
-      call('suggestions.tools', { method: 'list', projectKey: APP }, stranger)
-    ).rejects.toThrow('scope_denied')
-    await expect(
-      call(
-        'suggestions.tools',
-        { method: 'call', projectKey: APP, name: 'accept_suggestion', input: {} },
-        AGENT
-      )
+      callTools({ method: 'call', projectKey: APP, name: 'accept_suggestion', input: {} }, AGENT)
     ).rejects.toThrow('scope_denied')
   })
 
