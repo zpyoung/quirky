@@ -314,6 +314,43 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     }
   })
 
+  it('arbitrates a pending correction against duplicate delayed wakes with one owner', async () => {
+    const h = await harness('advise')
+    try {
+      h.live.pending = true
+      await h.stall('suppressed')
+      expect(h.recovery.decisions().at(-1)).toMatchObject({ reason: 'verification_pending' })
+      // Duplicate delayed wakes while the correction owns the turn burn nothing.
+      expect(await h.recovery.atBoundary(idle)).toMatchObject({
+        kind: 'suppressed',
+        reason: 'verification_pending'
+      })
+      expect(await h.recovery.atBoundary(idle)).toMatchObject({
+        kind: 'suppressed',
+        reason: 'verification_pending'
+      })
+      expect(h.said).toEqual([])
+      h.live.pending = false
+      expect(await h.recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed', step: 'advice' })
+      expect(await h.recovery.atBoundary(idle)).toMatchObject({
+        kind: 'suppressed',
+        reason: 'evidence_unchanged'
+      })
+      await h.send('send-2', 'continue', true)
+      expect(String(h.sent.at(-1)?.message)).toContain('Progress guidance:')
+      await h.send('send-3', 'continue', true)
+      expect(h.sent.at(-1)?.message).toBe('continue')
+      expect(
+        h.recovery.decisions().filter((decision) => decision.kind === 'displayed')
+      ).toHaveLength(1)
+      expect(
+        h.recovery.decisions().filter((decision) => decision.kind === 'consumed')
+      ).toHaveLength(1)
+    } finally {
+      h.dispose()
+    }
+  })
+
   it('drops the reservation on stop and never attaches it later', async () => {
     const h = await harness('advise')
     try {

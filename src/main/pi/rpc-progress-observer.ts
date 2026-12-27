@@ -116,6 +116,12 @@ export type PiRpcProgressObserverOptions = {
   enabled?: () => boolean
   /** Called on every revoke re-read, so guidance-mode changes invalidate reservations. */
   onModeChanged?: () => void
+  /**
+   * Elapsed ms without a verified gain before the matcher reports time-without-gain.
+   * Absent or null keeps that pattern off: cost is not measured per tool call on this path,
+   * so a hit stays low-confidence with cost and check-delta named missing, display only.
+   */
+  unverifiedMs?: number | null
 }
 
 const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
@@ -125,7 +131,8 @@ const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
     'Observation: the same content was read again without changes. No action taken.',
   alternation:
     'Observation: work keeps switching back and forth between approaches. No action taken.',
-  'spend-without-gain': 'Observation: spend is growing without a verified gain. No action taken.',
+  'spend-without-gain':
+    'Observation: time or spend is growing without a verified gain. No action taken.',
   'overlapping-delegation':
     'Observation: overlapping delegations are running on the same input. No action taken.',
   regression: 'Observation: the result got worse after a gain. No action taken.'
@@ -148,6 +155,7 @@ export class PiRpcProgressObserver {
   private wasEnabled: boolean
   /** Retained evidence was revoked and nothing new has been observed since. */
   private revokedEmpty = false
+  private checkpointReference: string | null = null
   private ordinal = 0
   private objective = 0
 
@@ -157,7 +165,8 @@ export class PiRpcProgressObserver {
   ) {
     this.onEvent = options.onEvent
     this.onModeChanged = options.onModeChanged
-    this.matcher = options.matcher ?? createProgressObserver()
+    this.matcher =
+      options.matcher ?? createProgressObserver({ maxUnverifiedMs: options.unverifiedMs ?? null })
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
     this.enabledFn = options.enabled
@@ -166,6 +175,7 @@ export class PiRpcProgressObserver {
 
   /** Drops every digest, finding and announcement kept so far; the objective counter stays. */
   private clearRetained(): void {
+    this.checkpointReference = null
     this.revokedEmpty = true
     this.open.clear()
     this.recent.length = 0
@@ -189,9 +199,76 @@ export class PiRpcProgressObserver {
 
   /** A new user request is a new objective window; earlier findings stay inspectable. */
   newObjective(): void {
+    this.checkpointReference = null
     if (this.syncEnabled()) {
       this.objective += 1
     }
+  }
+
+  /**
+   * Marks a known turn-boundary idle (the agent settled and is waiting): elapsed time and
+   * retry runs do not accumulate across ordinary user idle or known waits. Emits nothing
+   * while observation is off.
+   */
+  idle(at: number): void {
+    if (!this.syncEnabled()) {
+      return
+    }
+    this.emit({
+      id: `pi-wait-${++this.ordinal}`,
+      kind: 'wait',
+      scope: this.scope(),
+      actor: 'host',
+      at,
+      attempt: null,
+      input: null,
+      command: null,
+      approach: null,
+      outcome: 'unknown',
+      errorSignature: null,
+      materialChange: null,
+      checkDelta: 'unknown',
+      costUsd: null,
+      intent: null,
+      phase: null
+    })
+  }
+
+  /**
+   * Ingests one host-verified checkpoint delta at a boundary, never per frame. Deduped by
+   * verified reference within this objective; an empty reference or a disabled observer
+   * emits nothing, so unknown evidence is preserved rather than fabricated into a gain.
+   * Returns whether a note was emitted.
+   */
+  noteCheckpointDelta(
+    delta: 'improved' | 'unchanged' | 'worse',
+    reference: string,
+    at: number
+  ): boolean {
+    if (!this.syncEnabled() || reference === '' || this.checkpointReference === reference) {
+      return false
+    }
+    this.checkpointReference = reference
+    const verified = digest(`checkpoint:${reference}`)
+    this.emit({
+      id: `pi-checkpoint-${++this.ordinal}`,
+      kind: 'check',
+      scope: this.scope(),
+      actor: 'host',
+      at,
+      attempt: `${this.objective}:checkpoint`,
+      input: verified,
+      command: verified,
+      approach: null,
+      outcome: delta === 'worse' ? 'failed' : 'succeeded',
+      errorSignature: null,
+      materialChange: null,
+      checkDelta: delta,
+      costUsd: null,
+      intent: null,
+      phase: null
+    })
+    return true
   }
 
   /** The current objective window's scope; findings from earlier windows stay listed but stale. */

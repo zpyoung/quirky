@@ -273,6 +273,70 @@ describe('PiRpcProgressObserver', () => {
       replayed.findings.map(({ pattern, status, evidence }) => ({ pattern, status, evidence }))
     ).toEqual(live.map(({ pattern, status, evidence }) => ({ pattern, status, evidence })))
   })
+  it('reports elapsed time without a verified gain only when a threshold is supplied', () => {
+    const on = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    bash(on, 'c1', 'make a', true, 0)
+    bash(on, 'c2', 'make b', true, 61_000)
+    expect(on.findings()).toEqual([
+      expect.objectContaining({
+        pattern: 'spend-without-gain',
+        confidence: 'low',
+        missingEvidence: ['cost', 'check-delta']
+      })
+    ])
+    const off = new PiRpcProgressObserver('session-2', { workspacePath: '/host/folder' })
+    bash(off, 'c1', 'make a', true, 0)
+    bash(off, 'c2', 'make b', true, 61_000)
+    expect(off.findings()).toEqual([])
+  })
+
+  it('does not accumulate unverified time across a known turn idle', () => {
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    bash(observer, 'c1', 'make a', true, 0)
+    observer.idle(30_000)
+    bash(observer, 'c2', 'make b', true, 61_000)
+    expect(observer.findings().filter(({ pattern }) => pattern === 'spend-without-gain')).toEqual(
+      []
+    )
+    const control = new PiRpcProgressObserver('session-2', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    bash(control, 'c1', 'make a', true, 0)
+    bash(control, 'c2', 'make b', true, 61_000)
+    expect(control.findings().map(({ pattern }) => pattern)).toEqual(['spend-without-gain'])
+  })
+
+  it('ingests verified checkpoint deltas once per reference and resets per objective', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    expect(observer.noteCheckpointDelta('improved', 'rev-1', 10)).toBe(true)
+    expect(observer.noteCheckpointDelta('improved', 'rev-1', 20)).toBe(false)
+    expect(observer.noteCheckpointDelta('unchanged', 'rev-2', 30)).toBe(true)
+    expect(observer.noteCheckpointDelta('worse', '', 40)).toBe(false)
+    const notes = observer.events().filter((event) => event.kind === 'check')
+    expect(notes.map(({ actor, checkDelta }) => ({ actor, checkDelta }))).toEqual([
+      { actor: 'host', checkDelta: 'improved' },
+      { actor: 'host', checkDelta: 'unchanged' }
+    ])
+    observer.newObjective()
+    expect(observer.noteCheckpointDelta('unchanged', 'rev-2', 50)).toBe(true)
+  })
+
+  it('emits no checkpoint note while observation is disabled', () => {
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      enabled: () => false
+    })
+    expect(observer.noteCheckpointDelta('improved', 'rev-1', 10)).toBe(false)
+    expect(observer.events()).toEqual([])
+  })
+
   it('ignores malformed frames without throwing', () => {
     const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
     expect(() => observer.tool(frame({ type: 'tool_execution_start' }), 1)).not.toThrow()

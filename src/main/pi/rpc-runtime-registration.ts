@@ -27,7 +27,116 @@ import {
 } from '../../shared/pi-candidate-checkpoint'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
 import { sharedPiSessionHistory } from './pi-session-history'
+import type { PiCheckpointSnapshot, PiCheckOutcome } from './rpc-session-progress'
+import type { CheckEvidenceNow } from '../native-chat/check-plan/host-check-plan'
+import { sha256 } from '../../shared/sha256'
 
+/**
+ * Conservative observation-only elapsed-time threshold for the progress matcher: while
+ * the existing opt-in progress mode is on, a session running longer than this without a
+ * verified gain is reported as low-confidence time-without-gain (cost stays unknown). It
+ * controls no intervention by itself; guidance still requires repeated evidence.
+ */
+export const PI_PROGRESS_UNVERIFIED_MS = 30 * 60_000
+
+/** The slice of the structured host surface the checkpoint snapshot reads. */
+export type PiCheckpointSnapshotHost = {
+  checkPlan: {
+    evidenceNow(sessionId: string): Promise<CheckEvidenceNow>
+  }
+  candidateCheckpoints: {
+    objective(params: { sessionId: string }): Promise<PiCandidateObjectiveState>
+  }
+}
+
+/**
+ * One verified snapshot for this session: required check identities with host-judged
+ * outcomes from fresh execution evidence on the current tree under the current
+ * objective authority (the shapes `hostCandidateProof` refuses on). The objective is
+ * read on both sides of the evidence read and must not move; a missing objective read
+ * is unavailable, never a boundary-zero fallback. A pass the agent merely claimed, a
+ * pass first observed before the objective began, or a reread of the same evidence is
+ * never a new gain: outcomes carry the evidence ref, never this read time, and a
+ * failure counts only with its actual host record.
+ */
+export async function piCheckpointSnapshot(
+  host: PiCheckpointSnapshotHost | null,
+  sessionId: string
+): Promise<PiCheckpointSnapshot | null> {
+  if (!host) {
+    return null
+  }
+  const checkpoints = host.candidateCheckpoints
+  if (!checkpoints || typeof checkpoints.objective !== 'function') {
+    return null
+  }
+  let first
+  try {
+    first = await checkpoints.objective({ sessionId })
+  } catch {
+    return null
+  }
+  if (!first) {
+    return null
+  }
+  const evidence = await host.checkPlan.evidenceNow(sessionId).catch(() => null)
+  if (!evidence || evidence.input === null) {
+    return null
+  }
+  let second
+  try {
+    second = await checkpoints.objective({ sessionId })
+  } catch {
+    return null
+  }
+  if (!second || second.current.revision !== first.current.revision) {
+    return null
+  }
+  const boundary = first.current.at ?? 0
+  const claimedTitles = new Set(evidence.claimed)
+  const outcomes: PiCheckOutcome[] = []
+  for (const item of evidence.items) {
+    if (
+      item.status === 'skipped' ||
+      item.status === 'unavailable' ||
+      item.status === 'stale' ||
+      item.status === 'canceled' ||
+      item.status === 'unverified'
+    ) {
+      continue
+    }
+    const failure = evidence.failures[item.id] ?? evidence.failures[`check:${item.id}`]
+    const recorded = failure !== undefined && failure.recordId !== ''
+    const passedAt = evidence.passedAt[item.id]
+    if (
+      item.status === 'passed' &&
+      typeof passedAt === 'number' &&
+      Number.isFinite(passedAt) &&
+      passedAt >= boundary &&
+      !claimedTitles.has(item.title) &&
+      !recorded
+    ) {
+      outcomes.push({ id: item.id, status: 'passed', evidence: `passed:${passedAt}` })
+    } else if (recorded) {
+      outcomes.push({ id: item.id, status: 'failed', evidence: `failed:${failure.recordId}` })
+    } else if (item.status === 'failed') {
+      outcomes.push({ id: item.id, status: 'unknown', evidence: 'unknown:failed-unrecorded' })
+    } else {
+      outcomes.push({ id: item.id, status: 'unknown', evidence: `unknown:${item.status}` })
+    }
+  }
+  if (outcomes.length === 0) {
+    return null
+  }
+  const sorted = [...outcomes].sort((a, b) => a.id.localeCompare(b.id))
+  const reference = Array.from(
+    sha256(
+      new TextEncoder().encode(JSON.stringify([first.current.revision, evidence.input, sorted]))
+    ),
+    (byte) => byte.toString(16).padStart(2, '0')
+  ).join('')
+  return { objective: first.current.revision, reference, outcomes: sorted }
+}
 /** The slice of the structured host surface the checkpoint preview reads. `objective` is
  *  optional only so an older host surface without the read keeps the legacy fallback. */
 export type CandidateCheckpointPreviewHost = {
@@ -139,6 +248,8 @@ function createPiRpcAdapter(
     },
     ...(profile ? { profile } : {}),
     progressMode: () => deps.piProgressMode?.() ?? 'off',
+    progressUnverifiedMs: PI_PROGRESS_UNVERIFIED_MS,
+    checkpointSnapshot: (sessionId) => piCheckpointSnapshot(context.host(), sessionId),
     onTrajectoryGrantChange: (listener) => {
       const observed = deps.traceObservation?.()
       return observed ? observed.onGrantChange(listener) : null

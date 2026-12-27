@@ -1,4 +1,7 @@
-import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher'
+import {
+  PROGRESS_MATCHER_THRESHOLDS,
+  type ProgressFinding
+} from '../../packages/plugin-sdk/progress-matcher'
 
 /** The exact words progress recovery shows; kept apart so the recovery owner stays lean. */
 
@@ -6,7 +9,7 @@ export const PATTERN_TEXT: Record<ProgressFinding['pattern'], string> = {
   'identical-failure-retry': 'the same command keeps failing the same way',
   'unchanged-read': 'the same content was read again without changes',
   alternation: 'work keeps switching back and forth between approaches',
-  'spend-without-gain': 'spend is growing without a verified gain',
+  'spend-without-gain': 'time or spend is growing without a verified gain',
   'overlapping-delegation': 'overlapping delegations are running on the same input',
   regression: 'the result got worse after a gain'
 }
@@ -28,3 +31,16 @@ export const NO_CHECKPOINT =
   'Progress recovery: no candidate checkpoint is recorded for this objective yet, so there is nothing to preview or restore.'
 export const CHECKPOINT_SURFACE_UNAVAILABLE =
   'Progress recovery: checkpoint preview is not available on this host surface.'
+
+/** Minimum repeats before a finding pattern may drive guidance. */
+export function thresholdOf(pattern: ProgressFinding['pattern']): number {
+  if (pattern === 'identical-failure-retry') {
+    return PROGRESS_MATCHER_THRESHOLDS.identicalFailures
+  }
+  if (pattern === 'unchanged-read') {
+    return PROGRESS_MATCHER_THRESHOLDS.unchangedReads
+  }
+  return 3
+}
+
+export const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 } as const
