@@ -445,6 +445,7 @@ test.describe('pi-bolt trajectory inspector', () => {
               type?: string
               phase?: string
               outcome?: string
+              file?: string | { unknown: string }
             }[]
           }
           if (result.status !== 'page' || !result.events) {
@@ -452,7 +453,14 @@ test.describe('pi-bolt trajectory inspector', () => {
           }
           const byAttempt = new Map<
             string,
-            { run: string; attempt: string; successes: number; failures: number }
+            {
+              run: string
+              attempt: string
+              successes: number
+              failures: number
+              editAfterFailure: boolean
+              lastOutcome: string
+            }
           >()
           for (const event of result.events) {
             const run = event.scope?.run ?? ''
@@ -461,30 +469,62 @@ test.describe('pi-bolt trajectory inspector', () => {
               continue
             }
             const key = `${run}:${attempt}`
-            const entry = byAttempt.get(key) ?? { run, attempt, successes: 0, failures: 0 }
+            const entry = byAttempt.get(key) ?? {
+              run,
+              attempt,
+              successes: 0,
+              failures: 0,
+              editAfterFailure: false,
+              lastOutcome: ''
+            }
             if (event.type === 'tool' && event.phase === 'ended' && event.outcome === 'success') {
               entry.successes += 1
             }
             if (event.type === 'tool' && event.phase === 'ended' && event.outcome === 'failure') {
               entry.failures += 1
             }
+            if (typeof event.outcome === 'string') {
+              entry.lastOutcome = event.outcome
+            }
+            if (event.type === 'edit' && entry.failures > 0 && typeof event.file === 'string') {
+              entry.editAfterFailure = true
+            }
             byAttempt.set(key, entry)
           }
-          return { attempts: [...byAttempt.values()], refusal: null }
+          return {
+            attempts: [...byAttempt.values()].map(
+              ({ run: r, attempt: a, successes, failures, editAfterFailure, lastOutcome }) => ({
+                run: r,
+                attempt: a,
+                successes,
+                failures,
+                editAfterFailure,
+                finalPass: failures > 0 && lastOutcome === 'success'
+              })
+            ),
+            refusal: null
+          }
         }, target)
       const initialScope = await observingScope()
       if (!initialScope || initialScope.project === '' || initialScope.agent === '') {
         throw new Error('observing scope missing')
       }
       const scopeTarget = { project: initialScope.project, agent: initialScope.agent }
-      // Non-acting readiness on evidenced entries: both seeded failures ingested.
+      // Non-acting readiness on evidenced entries: both seeded failures ingested, and the
+      // fix attempt carries a known-file edit after its failure plus a final passing command.
       await expect
         .poll(
-          async () =>
-            (await readAttempts(scopeTarget)).attempts.filter((entry) => entry.failures > 0).length,
+          async () => {
+            const entries = (await readAttempts(scopeTarget)).attempts
+            const failing = entries.filter((entry) => entry.failures > 0)
+            return failing.length >= 2 &&
+              failing.some((entry) => entry.editAfterFailure && entry.finalPass)
+              ? 1
+              : 0
+          },
           { timeout: 120_000 }
         )
-        .toBeGreaterThanOrEqual(2)
+        .toBe(1)
       const beforeRead = await readAttempts(scopeTarget)
       expect(
         beforeRead.refusal,

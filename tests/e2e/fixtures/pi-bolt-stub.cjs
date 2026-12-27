@@ -284,7 +284,7 @@ const TOOLS = {
   write({ path: file, content }) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, content)
-    return `Successfully wrote ${Buffer.byteLength(content)} bytes to ${file}`
+    return `Successfully wrote to ${file}`
   },
   bash: ({ command }) =>
     execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }) || '(no output)'
