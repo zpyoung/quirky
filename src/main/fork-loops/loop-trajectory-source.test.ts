@@ -80,9 +80,10 @@ function checkObs(outcome: LoopAttemptObservation['outcome']): LoopAttemptObserv
 
 function stableMeasurement(
   value: number,
-  reliability: LoopAttemptMeasurement['reliability'] = 'stable'
+  reliability: LoopAttemptMeasurement['reliability'] = 'stable',
+  minimumChange = 1
 ): LoopAttemptMeasurement {
-  return { value, unit: 'failures', reliability, better: 'down', minimumChange: 1, target: 0 }
+  return { value, unit: 'failures', reliability, better: 'down', minimumChange, target: 0 }
 }
 
 function failedCheck(
@@ -332,6 +333,65 @@ describe('loop trajectoryFindings provider', () => {
       })
     ]
     expect(await harness({ events, attempts }).provider(input)).toEqual([])
+  })
+
+  it('clears the run on a genuinely passed named check', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const attempts = [loopAttempt({ disposition: 'advanced', observations: [checkObs('passed')] })]
+    expect(await harness({ events, attempts }).provider(input)).toEqual([])
+  })
+
+  it('does not clear the run without positive evidence of gain', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const flat = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('passed')],
+        measurement: stableMeasurement(6),
+        delta: { value: 0, unit: 'failures', reliability: 'stable' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: flat }).provider(input))?.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+    const below = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6, 'stable', 5),
+        delta: { value: -2, unit: 'failures', reliability: 'stable' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: below }).provider(input))?.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+    const constraintOnly = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [
+          {
+            id: 'guard',
+            source: 'constraint',
+            outcome: 'passed',
+            reliability: 'stable',
+            summary: null
+          }
+        ]
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: constraintOnly }).provider(input))?.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['identical-failure-retry'])
   })
 
   it('does not clear the run on noisy or mismatched measurement claims', async () => {

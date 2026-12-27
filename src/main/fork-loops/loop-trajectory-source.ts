@@ -187,14 +187,18 @@ function joinedCheckOf(attempt: LoopAttempt): {
   }
   const delta = CHECK_DELTA_BY_DISPOSITION[attempt.disposition] ?? 'unknown'
   if (delta === 'improved') {
-    const improving =
-      measurement !== null &&
-      recorded !== null &&
-      (measurement.better === 'down' ? 0 > recorded.value : recorded.value > 0)
-    const failedCheck = host.some(
-      (observation) => observation.source === 'check' && observation.outcome === 'failed'
-    )
-    if (!improving && failedCheck) {
+    // Positive evidence only: a stable measurement that actually moved at least the minimum
+    // change in matching units, or a named host check observed passing outright. A failed
+    // constraint, an unchanged measurement or a missing delta proves no gain.
+    let improving = false
+    if (measurement !== null && recorded !== null) {
+      const gain = measurement.better === 'down' ? -recorded.value : recorded.value
+      improving = gain > 0 && gain >= measurement.minimumChange
+    }
+    const checks = host.filter((observation) => observation.source === 'check')
+    const checkImprovement =
+      checks.length > 0 && checks.every((observation) => observation.outcome === 'passed')
+    if (!improving && !checkImprovement) {
       return unknown
     }
   }
@@ -357,7 +361,21 @@ export function createLoopTrajectoryFindings(
       )
     }
     const kept: TrajectoryEvent[] = []
-    const bindingByTuple = new Map<string, { name: string; attempt: LoopAttempt }>()
+    const joinedByAttempt = new Map<string, ReturnType<typeof joinedCheckOf>>()
+    const joinedOnce = (attempt: LoopAttempt): ReturnType<typeof joinedCheckOf> => {
+      const key = attemptName(attempt)
+      const held = joinedByAttempt.get(key)
+      if (held) {
+        return held
+      }
+      const joined = joinedCheckOf(attempt)
+      joinedByAttempt.set(key, joined)
+      return joined
+    }
+    const bindingByTuple = new Map<
+      string,
+      { name: string; joined: ReturnType<typeof joinedCheckOf> }
+    >()
     const ambiguous = new Set<string>()
     const scopes = new Set<string>()
     for (const [sessionId, collected] of collectedByRecord) {
@@ -439,7 +457,7 @@ export function createLoopTrajectoryFindings(
           bindingByTuple.delete(trajectoryKey)
           continue
         }
-        bindingByTuple.set(trajectoryKey, { name, attempt: inside[0] })
+        bindingByTuple.set(trajectoryKey, { name, joined: joinedOnce(inside[0]) })
         kept.push(event)
       }
     }
@@ -460,7 +478,7 @@ export function createLoopTrajectoryFindings(
       host,
       attemptBindingOf: (parts) => {
         const held = bindingByTuple.get(tupleKeyOf(parts))
-        return held ? { name: held.name, ...joinedCheckOf(held.attempt) } : null
+        return held ? { name: held.name, ...held.joined } : null
       }
     }).findings
   }
