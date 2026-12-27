@@ -5,7 +5,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - '.github/workflows/controlled-recovery.yml'
+      - '.github/actions/install-node-dependencies/**'
       - 'plugins/evaluations/**'
+      - 'src/cli/plugin-build.ts'
+      - 'src/packages/plugin-sdk/**'
   workflow_dispatch:
 
 permissions:
@@ -20,22 +23,31 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      CONTROLLED_RECOVERY_FULL: '1'
-      CONTROLLED_RECOVERY_REPORT: ${{ runner.temp }}/controlled-recovery/controlled-recovery-report.json
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
-      - name: Run the full controlled recovery qualification
+      - name: Build CLI and pack the SDK
         run: |
-          mkdir -p "$RUNNER_TEMP/controlled-recovery"
-          cd plugins/evaluations
-          npx vitest run src/experiments/controlled-recovery-full-report.test.ts
+          pnpm run build:cli
+          mkdir "$RUNNER_TEMP/plugin-kit"
+          npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
+      - name: Run the full controlled recovery qualification in an isolated plugin directory
+        run: |
+          dir="$RUNNER_TEMP/controlled-recovery/plugin"
+          mkdir -p "$dir" "$RUNNER_TEMP/controlled-recovery"
+          cp -R plugins/evaluations/. "$dir"
+          mkdir "$dir/sdk"
+          tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$dir/sdk" --strip-components=1
+          cd "$dir"
+          npm ci --ignore-scripts --no-audit --no-fund
+          CONTROLLED_RECOVERY_FULL=1 QUIRKY_PR_HEAD_SHA="${{ github.event.pull_request.head.sha }}" CONTROLLED_RECOVERY_REPORT="$RUNNER_TEMP/controlled-recovery/controlled-recovery-report.json" ./node_modules/.bin/vitest run src/experiments/controlled-recovery-full-report.test.ts
+          test -s "$RUNNER_TEMP/controlled-recovery/controlled-recovery-report.json"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: controlled-recovery-report
           path: ${{ runner.temp }}/controlled-recovery
+          if-no-files-found: error
           retention-days: 30

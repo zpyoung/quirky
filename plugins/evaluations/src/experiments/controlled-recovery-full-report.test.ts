@@ -135,6 +135,7 @@ describe.skipIf(!runFull)('controlled recovery full report', () => {
             seed: report.seed,
             scope: report.provenance.scope,
             revision: process.env.GITHUB_SHA ?? 'unknown',
+            headSha: process.env.QUIRKY_PR_HEAD_SHA || process.env.GITHUB_SHA || 'unknown',
             digest: report.digest,
             provenance: report.provenance,
             report
