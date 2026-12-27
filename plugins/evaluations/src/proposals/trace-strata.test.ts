@@ -284,7 +284,11 @@ describe('FAB-78 trace strata and hypotheses', () => {
       absent: { failed: 0, succeeded: 12 }
     })
     expect(supportOf(groupB)).toMatchObject({ status: 'observation' })
-    expect(codesOf(groupB)).toContain('no_effect')
+    // Equal point estimates on 12+12 tasks do not prove an exact null: the interval stays
+    // wider than the tolerance, so the benign stratum is refused as uncertain, never as proven equal.
+    expect(supportOf(groupB).effect?.relation).toBe('uncertain')
+    expect(codesOf(groupB)).toContain('effect_uncertain')
+    expect(codesOf(groupB)).not.toContain('harm_supported')
     expect(supportOf(groupB).contraryRunIds).toHaveLength(12)
   })
 
