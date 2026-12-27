@@ -636,6 +636,10 @@ function serve() {
 
   async function respondTo(current, text) {
     await userMessage(text)
+    const extension = await extensionLoaded
+    if (extension.aborted()) {
+      return
+    }
     const chosen = await chosenRows()
     if (chosen.length > 0) {
       await answer(current, `${chosen.map((row) => row.slice(2)).join('. ')}.`)
@@ -727,9 +731,7 @@ function serve() {
       send({ type: 'agent_start' })
       send({ type: 'turn_start' })
       await extension.emit('agent_start')
-      if (!extension.aborted()) {
-        await script(current)
-      }
+      await script(current)
       return extension
     }
     current.done = begin().then(async (extension) => {
@@ -737,7 +739,10 @@ function serve() {
       send({ type: 'agent_end', messages: [], willRetry: false })
       await extension.emit('agent_settled')
       run = null
-      send({ type: 'agent_settled', aborted: current.aborted })
+      send({ type: 'agent_settled', aborted: current.aborted || extension.aborted() })
+      if (extension.aborted()) {
+        current.ownRun = null
+      }
       const next = current.queued.shift()
       if (next !== undefined && !current.aborted) {
         startRun((following) => respondTo(following, next))

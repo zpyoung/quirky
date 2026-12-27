@@ -268,13 +268,16 @@ test('managed Pi request carries only permitted resource text, across revocation
           const blockedReply = 'Stand-in reply to: evidence check imports limit settings one'
           const repliesBefore = await second.getByText(blockedReply).count()
           await send(page, second, 'evidence check imports limit settings one')
-          await expect(second.getByText(/evidence_missing/).first()).toBeVisible({
+          await expect(second.getByText(unresolvedNote).nth(notesBefore)).toBeVisible({
             timeout: 30_000
           })
           await expect(composerStop(second)).toBeHidden({ timeout: 30_000 })
           expect(requestCount()).toBe(beforeEvidence)
           expect(await second.getByText(blockedReply).count()).toBe(repliesBefore)
           await send(page, second, 'evidence check imports limit settings two')
+          await expect(second.getByText(unresolvedNote).nth(notesBefore)).toBeVisible({
+            timeout: 30_000
+          })
           await expect(composerStop(second)).toBeHidden({ timeout: 30_000 })
           expect(requestCount()).toBe(beforeEvidence)
           expect(await second.getByText(blockedReply).count()).toBe(repliesBefore)
