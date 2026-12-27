@@ -17,6 +17,7 @@ import { delimiter, join } from 'node:path'
 import { z } from 'zod'
 import {
   allowAgent,
+  capture,
   closeSettings,
   composerStop,
   expectReply,
@@ -225,6 +226,8 @@ test('managed Pi request carries only permitted resource text, across revocation
             .filter({ hasText: KNOWLEDGE })
           await expect(proposed).toContainText('Waiting for you')
           await proposed.getByRole('button', { name: 'Approve' }).click()
+          await expect(proposed).not.toContainText('Waiting for you')
+          await capture(page, testInfo, 'resources-knowledge-approved')
           await page.keyboard.press('Escape')
           await expect(page.getByRole('dialog', { name: 'Pinned context' })).toBeHidden()
 
@@ -242,16 +245,16 @@ test('managed Pi request carries only permitted resource text, across revocation
               policy: 'human-only'
             })
           )
-          await send(page, chat, 'what did you get')
-          await expectReply(chat, 'Stand-in reply to: what did you get')
+          await send(page, chat, 'after revoke imports limit settings check')
+          await expectReply(chat, 'Stand-in reply to: after revoke imports limit settings check')
           expect(latestRequest()).not.toContain(REQUIRED_MARKER)
           expect(latestRequest()).not.toContain(REQUIRED_LABEL)
 
           // A fresh Pi session rebuilds context and re-resolves the same way, while the
           // owner-approved knowledge entry is project-wide and still delivered.
           const second = await openPiChat()
-          await send(page, second, 'hello from quirky')
-          await expectReply(second, 'Stand-in reply to: hello from quirky')
+          await send(page, second, 'hello imports limit settings please')
+          await expectReply(second, 'Stand-in reply to: hello imports limit settings please')
           expect(latestRequest()).toContain(KNOWLEDGE)
           expect(latestRequest()).not.toContain(REQUIRED_MARKER)
           expect(latestRequest()).not.toContain(HUMANONLY_MARKER)
@@ -259,24 +262,19 @@ test('managed Pi request carries only permitted resource text, across revocation
           // Evidence without a verified frozen copy fails closed instead of sending text.
           const evidenceId = await seed('Evidence note', EVIDENCE_MARKER, 'evidence')
           const beforeEvidence = requestCount()
-          const repliesBefore = await second
-            .getByText('Stand-in reply to: what did you get')
-            .count()
-          await send(page, second, 'what did you get')
+          const blockedReply = 'Stand-in reply to: evidence check imports limit settings one'
+          const repliesBefore = await second.getByText(blockedReply).count()
+          await send(page, second, 'evidence check imports limit settings one')
           await expect(second.getByText(/evidence_missing/).first()).toBeVisible({
             timeout: 30_000
           })
           await expect(composerStop(second)).toBeHidden({ timeout: 30_000 })
           expect(requestCount()).toBe(beforeEvidence)
-          expect(await second.getByText('Stand-in reply to: what did you get').count()).toBe(
-            repliesBefore
-          )
-          await send(page, second, 'what did you get')
+          expect(await second.getByText(blockedReply).count()).toBe(repliesBefore)
+          await send(page, second, 'evidence check imports limit settings two')
           await expect(composerStop(second)).toBeHidden({ timeout: 30_000 })
           expect(requestCount()).toBe(beforeEvidence)
-          expect(await second.getByText('Stand-in reply to: what did you get').count()).toBe(
-            repliesBefore
-          )
+          expect(await second.getByText(blockedReply).count()).toBe(repliesBefore)
           okSchema.parse(
             await runResources(page, 'policies.setOverride', {
               projectKey: project,
@@ -286,8 +284,8 @@ test('managed Pi request carries only permitted resource text, across revocation
               policy: 'human-only'
             })
           )
-          await send(page, second, 'what did you get')
-          await expectReply(second, 'Stand-in reply to: what did you get')
+          await send(page, second, 'evidence lifted imports limit settings now')
+          await expectReply(second, 'Stand-in reply to: evidence lifted imports limit settings now')
           expect(requestCount()).toBeGreaterThan(beforeEvidence)
           expect(latestRequest()).not.toContain(EVIDENCE_MARKER)
           expect(latestRequest()).not.toContain(REQUIRED_MARKER)
