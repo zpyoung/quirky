@@ -33,6 +33,7 @@ import {
   reviewModules,
   send
 } from './helpers/plugin-agent-chat-steps'
+import { chatComposer } from './helpers/native-chat-view'
 import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
 import {
   openResources,
@@ -604,6 +605,7 @@ test('managed Pi request carries only permitted resource text, across revocation
             approvedRow.getByText(`From: ${acceptedReview.author.name} (agent tools)`)
           ).toBeVisible({ timeout: 30_000 })
           expect(await reviewFrame.getByText(/Forged Agent/).count()).toBe(0)
+          await capture(page, testInfo, 'resources-owner-copy-row')
           const copyButton = approvedRow.locator('button[data-control="copy-knowledge-review"]')
           await copyButton.click()
           await expect(reviewFrame.locator('#feedback')).toContainText('Copied.', {
@@ -632,6 +634,25 @@ test('managed Pi request carries only permitted resource text, across revocation
           await expect(reviewFrame.locator('#feedback')).not.toContainText('Copied.')
 
           // With the provider off the manifest is unavailable and ordinary chat carries on.
+          // Settings is a separate tab: save the fork chat's tab identity first, then
+          // restore that same existing chat afterwards instead of accepting whichever
+          // chat the close lands on, and prove its composer is ready before sending.
+          const forkTab = await page.evaluate(() => {
+            const state = window.__store?.getState()
+            const activeTabId = state?.activeTabId
+            for (const [worktreeId, tabs] of Object.entries(state?.unifiedTabsByWorktree ?? {})) {
+              const tab = tabs.find(
+                (one) => one.id === activeTabId && one.contentType === 'agent-session'
+              )
+              if (tab) {
+                return { tabId: tab.id, worktreeId, entityId: tab.entityId }
+              }
+            }
+            return null
+          })
+          if (!forkTab) {
+            throw new Error('active fork chat tab missing before settings')
+          }
           await openPluginSettings(page)
           await page.getByRole('switch', { name: 'Disable Project Resources' }).click()
           await expect(page.getByRole('switch', { name: 'Enable Project Resources' })).toBeVisible()
