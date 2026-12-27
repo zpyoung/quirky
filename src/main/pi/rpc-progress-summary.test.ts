@@ -235,6 +235,32 @@ describe('summarizeEvidencePages', () => {
     expect(publishedEvents).toBeLessThan(10 * 48)
   })
 
+  it('publishes nothing after observation turns off even with events still present', () => {
+    const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
+    const result = matchProgressEvents(events)
+    let enabled = true
+    const seen: string[] = []
+    const publish = () =>
+      publishTrajectoryLiveSummary(
+        {
+          isEnabled: () => enabled,
+          events: () => events,
+          result: () => result,
+          objectiveIndex: () => 0
+        },
+        idle,
+        100,
+        ({ summary, pages }) => {
+          seen.push(summary === null ? 'summary-null' : 'summary')
+          seen.push(pages === null ? 'pages-null' : 'pages')
+        }
+      )
+    publish()
+    enabled = false
+    publish()
+    expect(seen).toEqual(['summary', 'pages', 'summary-null', 'pages-null'])
+  })
+
   it('clears pages with the summary when observation is off', () => {
     const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
     const result = matchProgressEvents(events)

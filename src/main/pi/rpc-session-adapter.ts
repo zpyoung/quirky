@@ -70,8 +70,14 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()
   private readonly retiring = new Set<Promise<void>>()
   private readonly stopFollowing: (() => void) | undefined
+  private readonly stopProgressWatch: (() => void) | undefined
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     const { profile, harness } = deps
+    this.stopProgressWatch = deps.onProgressModeChanged?.(() => {
+      for (const session of this.sessions.values()) {
+        session.revokeTrajectoryObservation()
+      }
+    })
     this.stopFollowing = profile?.harnessExtension?.onChanged(() => {
       if (!profile.harnessExtension?.approved()?.modules.includes(DELEGATION_CONTRACT.id)) {
         harness?.delegationTurnedOff(profile.agent)
@@ -417,6 +423,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     void retirement.then(() => this.retiring.delete(retirement))
   }
   async closeAll(): Promise<void> {
+    this.stopProgressWatch?.()
     this.stopFollowing?.()
     await Promise.all([...this.sessions.keys()].map((id) => this.closeSession(id)))
   }

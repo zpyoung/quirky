@@ -35,7 +35,8 @@ import { enrichMissingRepoGitRemoteIdentities } from '../../repo-git-remote-iden
 import { enrichRepoGitUsernames } from '../../repo-git-username-enrichment'
 import {
   ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
-  onNativeChatUnsharedSkillPathsChange
+  onNativeChatUnsharedSkillPathsChange,
+  onPiProgressModeChanged
 } from '../structured-agent-session-runtime'
 import {
   createStructuredAttentionMobileDelivery,
@@ -465,6 +466,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
               ? 'observe'
               : 'off'
       },
+      onPiProgressModeChanged: (listener) => onPiProgressModeChanged(this.requireStore(), listener),
       takesViewAnswers: () => this.requireStore().getSettings().nativeChatViewReplies !== false,
       nativeChatSharedSkills: {
         unsharedSkillPaths: () => this.requireStore().getSettings().nativeChatUnsharedSkills ?? [],

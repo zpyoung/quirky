@@ -114,6 +114,8 @@ export type PiRpcProgressObserverOptions = {
    * back on starts from an empty window instead of stale history. Absent means always on.
    */
   enabled?: () => boolean
+  /** Called when a revoke finds observation off, so pending advice is discarded. */
+  onRevoked?: () => void
 }
 
 const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
@@ -138,6 +140,7 @@ export class PiRpcProgressObserver {
   private readonly recent: ProgressMatchEvent[] = []
   private readonly announced = new Set<string>()
   private readonly onEvent: (() => void) | undefined
+  private readonly onRevoked: (() => void) | undefined
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
   private readonly announce: ((text: string) => void) | undefined
@@ -151,6 +154,7 @@ export class PiRpcProgressObserver {
     options: PiRpcProgressObserverOptions = {}
   ) {
     this.onEvent = options.onEvent
+    this.onRevoked = options.onRevoked
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
@@ -406,6 +410,15 @@ export class PiRpcProgressObserver {
 
   result(): ProgressMatchResult {
     return this.matcher.result('running')
+  }
+
+  /** Re-reads the gate now: when off, retained evidence goes and readers republish empty. */
+  revoke(): void {
+    if (this.syncEnabled()) {
+      return
+    }
+    this.onRevoked?.()
+    this.onEvent?.()
   }
 
   objectiveIndex(): number {

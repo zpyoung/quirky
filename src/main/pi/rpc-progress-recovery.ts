@@ -174,6 +174,12 @@ export class PiRpcProgressRecovery {
 
   constructor(private readonly options: PiRpcProgressRecoveryOptions) {}
 
+  /** Observation was revoked: any reserved guidance is dropped and cannot be consumed later. */
+  clearPending(): void {
+    this.pending = null
+    this.generation += 1
+  }
+
   /** A new user request ends the old window: its guidance allowance and cooldown start over. */
   newObjective(): void {
     this.generation += 1

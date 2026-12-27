@@ -153,6 +153,29 @@ describe('PiRpcProgressRecovery modes', () => {
     expect(said).toHaveLength(1)
   })
 
+  it('discards reserved guidance when observation is revoked', async () => {
+    const revoked = setup('advise')
+    failBash(revoked.observer, 'c1', 10)
+    failBash(revoked.observer, 'c2', 20)
+    failBash(revoked.observer, 'c3', 30)
+    expect(await revoked.recovery.atBoundary(idle)).toMatchObject({
+      kind: 'displayed',
+      step: 'advice'
+    })
+    revoked.recovery.clearPending()
+    expect(
+      await revoked.recovery.prepareGuidance(frame({ type: 'prompt' }), true, 100_000)
+    ).toBeNull()
+    const kept = setup('advise')
+    failBash(kept.observer, 'c1', 10)
+    failBash(kept.observer, 'c2', 20)
+    failBash(kept.observer, 'c3', 30)
+    await kept.recovery.atBoundary(idle)
+    expect(
+      await kept.recovery.prepareGuidance(frame({ type: 'prompt' }), true, 100_000)
+    ).not.toBeNull()
+  })
+
   it('does not let its own guidance reset the objective window or the ladder', async () => {
     const { observer, recovery, advance } = setup('advise')
     failBash(observer, 'c1', 10)
