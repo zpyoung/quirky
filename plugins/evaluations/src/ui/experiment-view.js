@@ -85,9 +85,13 @@ function paybackRankingSection(ranking, experiments, context, open, setAssumptio
     const head = entry.isEligible
       ? t('experiments.payback.paysBack', {
           candidate,
-          completions: String(entry.paybackCompletions),
+          completions: String(entry.realizedPaybackCompletions ?? entry.paybackCompletions),
           volume: String(entry.volume),
-          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+          net: amountText(
+            context,
+            'usd-micros',
+            entry.realizedProjectedNetMicros ?? entry.projectedNetMicros
+          )
         })
       : candidate
     return el(
@@ -632,9 +636,13 @@ function paybackSection(data, context) {
     const head = entry.isEligible
       ? t('experiments.payback.paysBack', {
           candidate,
-          completions: String(entry.paybackCompletions),
+          completions: String(entry.realizedPaybackCompletions ?? entry.paybackCompletions),
           volume: String(entry.volume),
-          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+          net: amountText(
+            context,
+            'usd-micros',
+            entry.realizedProjectedNetMicros ?? entry.projectedNetMicros
+          )
         })
       : candidate
     const range =

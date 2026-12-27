@@ -1295,6 +1295,12 @@ catches up. An older version opens the same database and ignores the admission
 records and the new actions; a deployment it stops stays stopped, because the stopped phase
 is the record both versions read.
 
+Version 1.16.0 adds no tables and asks for no new permission. Experiment payback joins the
+delivery ledger by project, cohort and revision: realized per-success savings are shown apart
+from the offline trial estimate, and no positive payback is claimed while delivery is absent,
+partial, ambiguous or in another currency. An older version opens the same database and
+shows the offline estimate alone, without the delivery join.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 

@@ -20,6 +20,7 @@ import {
   type PaybackInput
 } from './payback'
 import { trialEvidence } from './trial-ledger'
+import type { DeliveryArm, DeliveryJoin } from './payback-delivery'
 import type { TrialEvidence } from './trial-result'
 import { buildTrialSchedule } from './trial-schedule'
 
@@ -29,6 +30,30 @@ const arm = (perSuccessMicros: number | null, successes: number | null = 10) => 
   trials: successes ?? 0
 })
 
+const deliveryArm = (
+  state: DeliveryArm['state'],
+  perSuccessMicros: number | null,
+  currency: string | null = 'USD'
+): DeliveryArm => ({
+  definitionKey: 'feature@1:a',
+  state,
+  perSuccessMicros,
+  currency,
+  successes: perSuccessMicros === null ? 0 : 10,
+  issues: 10,
+  unresolved: 0,
+  missingCharges: 0,
+  excludedIssues: 0
+})
+
+const completeDelivery = (baseline = 3_200_000, candidate = 2_400_000): DeliveryJoin => ({
+  baseline: deliveryArm('complete', baseline),
+  candidate: deliveryArm('complete', candidate),
+  windowDays: 7,
+  projectKey: 'project:shop',
+  taskClass: 'review',
+  risk: 'low'
+})
 const base: PaybackInput = {
   experimentId: 'exp-1',
   verdictId: 'verdict_1',
@@ -39,7 +64,8 @@ const base: PaybackInput = {
   candidate: arm(2_400_000),
   blockers: [],
   currency: 'USD',
-  volume: 1_000
+  volume: 1_000,
+  delivery: completeDelivery()
 }
 
 const codes = (entry: PaybackEntry) => entry.reasons.map(({ code }) => code)
@@ -92,6 +118,89 @@ describe('computePayback', () => {
   })
 })
 
+describe('authoritative delivery', () => {
+  it('shows realized $800 gross and $760 net at 1,000, apart from the offline estimate', () => {
+    const entry = computePayback(base)
+    expect(entry.savingsBasis).toBe('offline-estimate')
+    expect(entry.realizedUnitSavingsMicros).toBe(800_000)
+    expect(entry.realizedPaybackCompletions).toBe(50)
+    expect(entry.realizedGrossSavingsMicros).toBe(800_000_000)
+    expect(entry.realizedProjectedNetMicros).toBe(760_000_000)
+    expect(entry.delivery?.windowDays).toBe(7)
+  })
+
+  it('keeps the offline calculation visible but claims nothing while delivery is absent', () => {
+    const entry = computePayback({ ...base, delivery: null })
+    expect(entry.isEligible).toBe(false)
+    expect(codes(entry)).toContain('delivery_unknown')
+    expect(entry.paybackCompletions).toBe(50)
+    expect(entry.realizedUnitSavingsMicros).toBeNull()
+    expect(entry.realizedProjectedNetMicros).toBeNull()
+  })
+
+  it('blocks partial, ambiguous, foreign-currency and success-free delivery', () => {
+    const partial = computePayback({
+      ...base,
+      delivery: { ...completeDelivery(), candidate: deliveryArm('partial', 2_400_000) }
+    })
+    expect(partial.isEligible).toBe(false)
+    expect(codes(partial)).toContain('delivery_partial')
+    expect(partial.realizedUnitSavingsMicros).toBeNull()
+
+    const ambiguous = computePayback({
+      ...base,
+      delivery: { ...completeDelivery(), baseline: deliveryArm('ambiguous', 3_200_000) }
+    })
+    expect(codes(ambiguous)).toContain('delivery_ambiguous')
+
+    const foreign = computePayback({
+      ...base,
+      delivery: {
+        ...completeDelivery(),
+        candidate: deliveryArm('currency-mismatch', null, 'EUR')
+      }
+    })
+    expect(codes(foreign)).toContain('currency_mismatch')
+
+    const empty = computePayback({
+      ...base,
+      delivery: { ...completeDelivery(), candidate: deliveryArm('no-success', null, null) }
+    })
+    expect(codes(empty)).toContain('no_successes')
+  })
+
+  it('claims no realized saving at equal delivery costs, and none on drift', () => {
+    const equal = computePayback({ ...base, delivery: completeDelivery(3_200_000, 3_200_000) })
+    expect(equal.isEligible).toBe(false)
+    expect(codes(equal)).toContain('no_positive_savings')
+    expect(equal.realizedPaybackCompletions).toBeNull()
+    expect(equal.realizedGrossSavingsMicros).toBe(0)
+    expect(equal.realizedProjectedNetMicros).toBe(-40_000_000)
+
+    const drifted = computePayback({ ...base, blockers: ['runtime_drift'] })
+    expect(drifted.isEligible).toBe(false)
+    expect(codes(drifted)).toContain('runtime_drift')
+  })
+
+  it('still requires the offline range to save when delivery saves', () => {
+    const entry = computePayback({
+      ...base,
+      baseline: {
+        ...arm(3_200_000),
+        perSuccessLowMicros: 2_000_000,
+        perSuccessHighMicros: 4_000_000
+      },
+      candidate: {
+        ...arm(2_400_000),
+        perSuccessLowMicros: 2_300_000,
+        perSuccessHighMicros: 5_000_000
+      }
+    })
+    expect(entry.isEligible).toBe(false)
+    expect(codes(entry)).toContain('effect_uncertain')
+    expect(entry.realizedUnitSavingsMicros).toBe(800_000)
+  })
+})
 const improves = (trial: { armId: string }) => scored(trial.armId === 'candidate' ? 1 : 0)
 
 describe('uncertainty', () => {
@@ -294,7 +403,9 @@ describe('paybackEntriesOf', () => {
     expect(candidateArm.perSuccessMicros).toBe(150)
     // The same correction delivered again changes nothing: charged once, never twice.
     expect(armPaybackOf(corrected, 'candidate', 'hidden-tests-passed')).toEqual(candidateArm)
-    const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000)
+    const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000, 1_000, 12, () =>
+      completeDelivery(900, 150)
+    )
     expect(entry.isEligible).toBe(true)
     expect(codes(entry)).toEqual([])
     // Independent expectations, not echoes of entry fields: the point saving is exactly the
@@ -329,7 +440,9 @@ describe('paybackEntriesOf', () => {
 
   it('refuses a measured verdict whose three-unit sample cannot separate the costs', () => {
     const { frozen, verdict, corrected } = measuredPaybackFixture()
-    const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000)
+    const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000, 1_000, 12, () =>
+      completeDelivery(900, 150)
+    )
     expect(entry.isEligible).toBe(false)
     expect(codes(entry)).toContain('effect_uncertain')
     expect(entry.paybackCompletions).toBeNull()

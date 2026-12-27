@@ -47,6 +47,15 @@ import { untestedAttempts } from './hidden-test-scorer'
 import { matchedRecoveryReport, type MatchedRecoveryReport } from './matched-recovery-report'
 import { parseRecordedPlan, recordedArms } from './recorded-plan'
 import { paybackEntriesOf, rankPayback } from './payback'
+import { StoredLoops } from '../loops/loop-store'
+import { OutcomeLedger } from '../outcomes/outcome-ledger'
+import { RunObservations } from '../store/run-observations'
+import {
+  deliveryJoinOf,
+  deliverySnapshotOf,
+  revisionKey,
+  type DeliverySnapshot
+} from './payback-delivery'
 import { trialEvidence } from './trial-ledger'
 import { buildTrialSchedule } from './trial-schedule'
 
@@ -179,7 +188,11 @@ function resultsOf(store: RecordedStore, wanted: string) {
   )
 }
 
-/** Search spend whose frozen shortlist this plan compares, or null while any part is unknown. */
+/**
+ * Search spend whose frozen shortlist this plan compares, or null while any part is unknown.
+ * A retried search of the same shortlist settles to the same total and is counted once; two
+ * searches of it disagreeing, or one with an unknown operation, leave the cost unknown.
+ */
 function searchOneTimeMicros(store: RecordedStore, shortlistDigest: string | null): number | null {
   if (shortlistDigest === null) {
     return null
@@ -188,6 +201,8 @@ function searchOneTimeMicros(store: RecordedStore, shortlistDigest: string | nul
     ...store.records.openStates(store.projectKey, 'search'),
     ...store.records.closedStates(store.projectKey, 'search')
   ]
+  let found: number | null = null
+  let seen = false
   for (const key of keys) {
     const parsed = searchStateSchema.safeParse(store.records.state(key)?.state)
     if (
@@ -195,29 +210,68 @@ function searchOneTimeMicros(store: RecordedStore, shortlistDigest: string | nul
       parsed.data.shortlist !== null &&
       shortlistFreezeDigest(parsed.data.shortlist) === shortlistDigest
     ) {
-      return searchSpend(parsed.data).totalMicros
+      const total = searchSpend(parsed.data).totalMicros
+      if (total === null || (seen && total !== found)) {
+        return null
+      }
+      found = total
+      seen = true
     }
   }
-  return null
+  return seen ? found : null
+}
+
+/** One read's delivery outcomes, under the rule in force. Late corrections land in the next read. */
+function deliverySnapshot(store: RecordedStore, now: number): DeliverySnapshot {
+  const db = store.datasets.cases.store
+  const ledger = new OutcomeLedger(db, store.projectKey)
+  const [current] = ledger.rules()
+  return deliverySnapshotOf(
+    ledger.records(),
+    new RunObservations(db).runs(store.projectKey),
+    current?.rule ?? null,
+    now,
+    new StoredLoops(db, store.projectKey).loopsByIssue()
+  )
 }
 
 /** What each settled candidate would take to earn back, at the stated volume and no more. */
-function paybackOf(store: RecordedStore, wanted: string, volume?: number, horizonMonths?: number) {
+function paybackOf(
+  store: RecordedStore,
+  wanted: string,
+  volume?: number,
+  horizonMonths?: number,
+  snapshot?: DeliverySnapshot
+) {
   const plan = attemptPlan(store, wanted)
   if (!plan) {
     return []
   }
   const verdicts = storedVerdicts(store.records, store.projectKey, plan.run.frozen.digest)
-  return verdicts.length === 0
-    ? []
-    : paybackEntriesOf(
-        plan.run.frozen,
-        trialEvidence(plan.run.frozen, plan.ledger),
-        verdicts,
-        searchOneTimeMicros(store, plan.run.frozen.plan.shortlistDigest),
-        volume,
-        horizonMonths
-      )
+  if (verdicts.length === 0) {
+    return []
+  }
+  const { frozen } = plan.run
+  const taken = snapshot ?? deliverySnapshot(store, Date.now())
+  const { cohort } = frozen.plan.basis
+  return paybackEntriesOf(
+    frozen,
+    trialEvidence(frozen, plan.ledger),
+    verdicts,
+    searchOneTimeMicros(store, frozen.plan.shortlistDigest),
+    volume,
+    horizonMonths,
+    (arm) =>
+      deliveryJoinOf(taken, {
+        projectKey: store.projectKey,
+        cohortProjectKey: cohort.projectKey,
+        taskClass: cohort.taskClass,
+        risk: cohort.risk,
+        baselineKey: revisionKey(frozen.plan.baseline.candidate.configuration.definition),
+        candidateKey: revisionKey(arm.candidate.configuration.definition),
+        currency: frozen.plan.limits.currency
+      })
+  )
 }
 
 /** What measured mode has bound for this experiment, or that the recorded lane drives it. */
@@ -338,6 +392,7 @@ export async function readExperiments(
             ...records.closedStates(input.projectKey, RECORDED_EXPERIMENT)
           ].toSorted((left, right) => rank(left) - rank(right))
           const shown = all.slice(0, LIST_LIMIT)
+          const snapshot = deliverySnapshot(store, Date.now())
           return {
             counts: counts(store),
             folders: openFolderCount(store),
@@ -346,7 +401,7 @@ export async function readExperiments(
             // access or routing changes with it.
             paybackRanking: rankPayback(
               shown.flatMap(({ stateId }) =>
-                paybackOf(store, stateId, input.volume, input.horizonMonths)
+                paybackOf(store, stateId, input.volume, input.horizonMonths, snapshot)
               )
             ).slice(0, 12)
           }
