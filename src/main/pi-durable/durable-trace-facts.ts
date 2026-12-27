@@ -68,13 +68,14 @@ function childFact(
 function usageFact(
   fact: PiDurableModelCallFact,
   turnKey: string | null,
-  previous: LastCall | null,
-  revision: number
+  previous: LastCall | null
 ): TraceFactInput {
   const spent = fact.spent
   if (spent === null) {
     throw new Error('usage fact without a spend record')
   }
+  // The ledger's own order is the revision, so every restart assigns the same one to the same spend.
+  const revision = spent.state === 'settled' ? 3 : spent.state === 'uncertain' ? 2 : 1
   const settled =
     spent.state === 'settled' && spent.settledMicros !== null && spent.costKind === 'priced'
   return {
@@ -116,8 +117,7 @@ function usageFact(
 export function modelCallFacts(
   fact: PiDurableModelCallFact,
   turnKey: string | null,
-  previous: LastCall | null,
-  revision: number
+  previous: LastCall | null
 ): TraceFactInput[] {
   const facts: TraceFactInput[] = []
   if (fact.kind === 'delegate') {
@@ -145,7 +145,7 @@ export function modelCallFacts(
     })
   }
   if (fact.spent) {
-    facts.push(usageFact(fact, turnKey, previous, revision))
+    facts.push(usageFact(fact, turnKey, previous))
   }
   return facts
 }

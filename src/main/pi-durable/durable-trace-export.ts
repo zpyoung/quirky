@@ -22,9 +22,10 @@ import {
   toolFact,
   withdrawnFact,
   type FactBody,
+  type LastCall,
   type TraceFactInput
 } from './durable-trace-facts'
-import { readCursorState, saveCursorState, type CursorState } from './durable-trace-export-cursor'
+import { readCursorState, saveCursorState } from './durable-trace-export-cursor'
 
 const MAX_PENDING_JOBS = 4
 const REMEMBERED = 1024
@@ -39,6 +40,9 @@ type TraceJob = {
   hasLaunch: boolean
   attempts: number
   gapOnly: boolean
+  modelCall?: PiDurableModelCallFact
+  callBuilt?: boolean
+  callUpdate?: { attempt: string; turn: string; previous: LastCall | null }
 }
 
 type OpenRun = { requests: string[] }
@@ -82,13 +86,10 @@ export class DurableTraceExport {
   private settledRuns: { [run: string]: boolean } = Object.create(null)
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
   private uncommittedRuns: { [run: string]: boolean } = Object.create(null)
-  // Last spend reported per attempt. Unsettled entries persist in the cursor file, so a settled
-  // replacement after a restart carries the next revision instead of colliding with the first.
+  // The call before each attempt's first admitted report. A later correction reuses that
+  // predecessor instead of linking to whatever call is latest when it happens to land.
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
-  private usageByAttempt: {
-    // oxlint-disable-next-line typescript/consistent-indexed-object-style
-    [attempt: string]: { revision: number; snapshot: string; settled: boolean; turn: string | null }
-  } = Object.create(null)
+  private callPredecessors: { [attempt: string]: LastCall | null } = Object.create(null)
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
   private lastCallByTurn: { [turn: string]: { attempt: string; end: string } } = Object.create(null)
   private sequence = 0
@@ -113,14 +114,6 @@ export class DurableTraceExport {
     this.sealedCursor = state.cursor
     this.droppedThrough = state.gap
     this.gapPending = state.gap > 0
-    for (const [attempt, pending] of Object.entries(state.usage)) {
-      this.usageByAttempt[attempt] = {
-        revision: pending.revision,
-        snapshot: pending.snapshot,
-        settled: false,
-        turn: pending.turn
-      }
-    }
   }
 
   observe(frame: PiDurableChatFrame): void {
@@ -159,21 +152,26 @@ export class DurableTraceExport {
     if (this.closed) {
       return
     }
-    const facts = this.factsForModelCall(fact)
-    if (facts.length === 0) {
+    // Counting only: facts are built when the job is admitted, so a dropped or refused
+    // receipt leaves no tracker state behind and can be offered again as new.
+    const known = this.buildModelCallFacts(fact).facts.length
+    if (known === 0) {
       return
     }
     if (this.queue.length >= MAX_PENDING_JOBS) {
-      this.droppedFacts += facts.length
+      this.droppedFacts += known
       this.gapPending = true
-      this.deps.log(`Trace export dropped ${facts.length} model-call fact(s)`)
+      this.deps.log(`Trace export dropped ${known} model-call fact(s)`)
       return
     }
-    if (this.droppedFacts > 0 && facts[0]) {
-      facts[0].missing = [...facts[0].missing, 'queue_dropped']
-      this.droppedFacts = 0
-    }
-    this.queue.push({ cursor: null, facts, hasLaunch: false, attempts: 0, gapOnly: false })
+    this.queue.push({
+      cursor: null,
+      facts: [],
+      hasLaunch: false,
+      attempts: 0,
+      gapOnly: false,
+      modelCall: fact
+    })
     void this.pump()
   }
 
@@ -279,45 +277,57 @@ export class DurableTraceExport {
     return [settlementFact(run, reason, missing)]
   }
 
-  private factsForModelCall(fact: PiDurableModelCallFact): TraceFactInput[] {
+  private buildModelCallFacts(fact: PiDurableModelCallFact) {
     const run = fact.requests
       .map((request) => this.requestRun[request] ?? null)
       .find((value) => value !== null)
-    const held = this.usageByAttempt[fact.attempt]
-    const turnKey = run === null || run === undefined ? (held?.turn ?? null) : `run:${run}`
-    const previousCall = turnKey === null ? null : (this.lastCallByTurn[turnKey] ?? null)
-    const previous = previousCall?.attempt === fact.attempt ? null : previousCall
-    if (!fact.spent) {
-      return modelCallFacts(fact, turnKey, previous, 0)
+    const turnKey = run === null || run === undefined ? null : `run:${run}`
+    const held = this.callPredecessors[fact.attempt]
+    const last = turnKey === null ? null : (this.lastCallByTurn[turnKey] ?? null)
+    const previous = held !== undefined ? held : last?.attempt === fact.attempt ? null : last
+    return { facts: modelCallFacts(fact, turnKey, previous), turnKey, previous }
+  }
+
+  // Builds a model-call job's facts at admission and commits its call order then, in queue
+  // order. A correction for an attempt already admitted reuses its first predecessor.
+  private admitModelCall(job: TraceJob): TraceFactInput[] {
+    if (job.callBuilt || job.modelCall === undefined) {
+      return job.facts
     }
-    const snapshot = JSON.stringify({
-      spent: fact.spent,
-      kind: fact.kind,
-      end: fact.end,
-      provider: fact.provider,
-      model: fact.model,
-      servedModel: fact.servedModel
-    })
-    // An exact repeat is a retried receipt; an unsettled repeat after settlement is stale news.
-    if (held?.snapshot === snapshot) {
-      return []
+    const fact = job.modelCall
+    const built = this.buildModelCallFacts(fact)
+    if (this.droppedFacts > 0 && built.facts[0]) {
+      built.facts[0].missing = [...built.facts[0].missing, 'queue_dropped']
+      this.droppedFacts = 0
     }
-    if (held?.settled && fact.spent.state !== 'settled') {
-      return []
+    job.facts = built.facts
+    job.callBuilt = true
+    if (fact.spent && this.callPredecessors[fact.attempt] === undefined) {
+      this.callPredecessors[fact.attempt] = built.previous
+      boundRecord(this.callPredecessors)
+      if (built.turnKey !== null) {
+        job.callUpdate = { attempt: fact.attempt, turn: built.turnKey, previous: built.previous }
+        this.lastCallByTurn[built.turnKey] = { attempt: fact.attempt, end: fact.end }
+        boundRecord(this.lastCallByTurn)
+      }
     }
-    const revision = (held?.revision ?? 0) + 1
-    this.usageByAttempt[fact.attempt] = {
-      revision,
-      snapshot,
-      settled: fact.spent.state === 'settled',
-      turn: turnKey
+    return job.facts
+  }
+
+  private rollbackCall(job: TraceJob): void {
+    const update = job.callUpdate
+    if (update === undefined) {
+      return
     }
-    boundRecord(this.usageByAttempt)
-    if (turnKey !== null) {
-      this.lastCallByTurn[turnKey] = { attempt: fact.attempt, end: fact.end }
-      boundRecord(this.lastCallByTurn)
+    job.callUpdate = undefined
+    delete this.callPredecessors[update.attempt]
+    if (this.lastCallByTurn[update.turn]?.attempt === update.attempt) {
+      if (update.previous === null) {
+        delete this.lastCallByTurn[update.turn]
+      } else {
+        this.lastCallByTurn[update.turn] = update.previous
+      }
     }
-    return modelCallFacts(fact, turnKey, previous, revision)
   }
 
   private async pump(force = false) {
@@ -344,7 +354,7 @@ export class DurableTraceExport {
             await this.settleJob(job, true)
             continue
           }
-          if (job.facts.length > 0 || !this.launchKept) {
+          if (job.facts.length > 0 || job.modelCall !== undefined || !this.launchKept) {
             const grant = await boundedGate(this.deps.gate, this.deps.scope, this.callTimeoutMs)
             if (grant === null) {
               if (job.hasLaunch) {
@@ -356,6 +366,7 @@ export class DurableTraceExport {
             }
             const outcome = await this.deliver(grant, job)
             if (outcome === 'ended') {
+              this.rollbackCall(job)
               if (job.hasLaunch) {
                 this.launchKept = false
               }
@@ -370,6 +381,7 @@ export class DurableTraceExport {
           job.attempts += 1
           this.deps.log(`Trace export was not stored: ${failureName(error)}`)
           if (job.attempts >= this.maxAttempts) {
+            this.rollbackCall(job)
             this.queue.shift()
             await this.settleJob(job, true)
             continue
@@ -389,7 +401,7 @@ export class DurableTraceExport {
   }
 
   private async deliver(grant: TraceCollectionGrant, job: TraceJob) {
-    const facts = job.facts
+    const facts = job.modelCall !== undefined ? this.admitModelCall(job) : job.facts
     if (!this.launchKept && !job.hasLaunch) {
       facts.unshift(launchFact(this.deps.generation, this.deps.origin, this.deps.producer))
       job.hasLaunch = true
@@ -503,20 +515,9 @@ export class DurableTraceExport {
       }
     }
     try {
-      const pendingUsage: CursorState['usage'] = Object.create(null)
-      for (const [attempt, held] of Object.entries(this.usageByAttempt)) {
-        if (!held.settled) {
-          pendingUsage[attempt] = {
-            revision: held.revision,
-            snapshot: held.snapshot,
-            turn: held.turn
-          }
-        }
-      }
       await saveCursorState(this.deps.directory, {
         cursor: this.settledCursor,
-        gap: this.droppedThrough,
-        usage: pendingUsage
+        gap: this.droppedThrough
       })
     } catch (error) {
       this.deps.log(`Trace export cursor was not saved: ${failureName(error)}`)
