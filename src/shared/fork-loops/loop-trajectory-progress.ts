@@ -3,9 +3,12 @@
 // read-only: it decides nothing, stores nothing and needs no trajectory database, so a disabled
 // store or plugin simply yields no events. Only events the binding proves in-window are mapped;
 // anything else is excluded behind a gap, never silently counted. Unknowns stay unknown: a
-// trajectory check is the agent's own report, so `checkDelta` is always `unknown` here and no
-// gain, checkpoint or gate decision can be derived from it. Cost is a separate usage fact and is
-// never invented per call, so `costUsd` stays null rather than zero.
+// trajectory check is the agent's own report, so `checkDelta` is `unknown` unless the binding
+// joins the host's independent check for the attempt, and no gain, checkpoint or gate decision
+// can be derived from the agent's report alone. A tool event names the tool, never the command
+// it ran, so tool identity stays unavailable here and same-tool calls are never called
+// identical. Cost is a separate usage fact and is never invented per call, so `costUsd` stays
+// null rather than zero.
 import {
   isTrajectoryUnknown,
   readTrajectoryEvent,
@@ -40,8 +43,15 @@ export type TrajectoryProgressBinding = {
   run?: string | null
   /** When set, only events proving this objective revision are in-window. */
   objectiveRevision?: string | null
-  /** Names a trajectory attempt in the caller's own attempt terms; unmapped attempts stay opaque. */
-  attemptOf?: (parts: TrajectoryAttemptParts) => string | null
+  /**
+   * Resolves one trajectory attempt once: the caller's name for it plus the host's independent
+   * check outcome. Null leaves the attempt opaque and its check unknown.
+   */
+  attemptBindingOf?: (parts: TrajectoryAttemptParts) => {
+    name: string | null
+    delta: ProgressMatchEvent['checkDelta']
+    waiting: boolean
+  } | null
 }
 
 /** The binding one loop objective/queue window reads trajectory evidence under. */
@@ -95,10 +105,17 @@ function atOf(event: TrajectoryEvent): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function attemptToken(event: TrajectoryEvent, binding: TrajectoryProgressBinding): string {
+function resolvedAttempt(
+  event: TrajectoryEvent,
+  binding: TrajectoryProgressBinding
+): { name: string | null; delta: ProgressMatchEvent['checkDelta']; waiting: boolean } {
   const { project, host, session, run, attempt } = event.scope
-  const mapped = binding.attemptOf?.({ project, host, session, run, attempt })
-  return mapped && TOKENISH.test(mapped) ? mapped : digest(`${run}\n${attempt}`)
+  const resolved = binding.attemptBindingOf?.({ project, host, session, run, attempt }) ?? null
+  return {
+    name: resolved?.name ?? null,
+    delta: resolved?.delta ?? 'unknown',
+    waiting: resolved?.waiting ?? false
+  }
 }
 
 function actorOf(event: TrajectoryEvent): ProgressMatchActor {
@@ -152,21 +169,25 @@ function inWindow(event: TrajectoryEvent, binding: TrajectoryProgressBinding): b
 
 function baseOf(
   event: TrajectoryEvent,
-  binding: TrajectoryProgressBinding
+  binding: TrajectoryProgressBinding,
+  resolved: ReturnType<typeof resolvedAttempt>
 ): Omit<ProgressMatchEvent, 'kind' | 'phase'> {
   return {
     id: event.id,
     scope: binding.scope,
     actor: actorOf(event),
     at: atOf(event),
-    attempt: attemptToken(event, binding),
+    attempt:
+      resolved.name && TOKENISH.test(resolved.name)
+        ? resolved.name
+        : digest(`${event.scope.run}\n${event.scope.attempt}`),
     input: snapshotDigest(event),
     command: null,
     approach: null,
     outcome: 'unknown',
     errorSignature: null,
     materialChange: null,
-    checkDelta: 'unknown',
+    checkDelta: resolved.delta,
     costUsd: null,
     intent: null
   }
@@ -187,7 +208,24 @@ function mappedEvent(
   event: TrajectoryEvent,
   binding: TrajectoryProgressBinding
 ): ProgressMatchEvent | null {
-  const base = baseOf(event, binding)
+  const resolved = resolvedAttempt(event, binding)
+  const base = baseOf(event, binding, resolved)
+  if (
+    resolved.waiting &&
+    (event.type === 'tool' || event.type === 'check' || event.type === 'edit')
+  ) {
+    return {
+      ...base,
+      kind: 'wait',
+      phase: null,
+      command: null,
+      approach: null,
+      outcome: 'unknown',
+      materialChange: null,
+      checkDelta: 'unknown',
+      intent: null
+    }
+  }
   switch (event.type) {
     case 'tool': {
       if (event.phase !== 'ended') {
@@ -197,7 +235,8 @@ function mappedEvent(
         ...base,
         kind: 'command',
         phase: null,
-        command: isTrajectoryUnknown(event.name) ? null : digest(`tool:${event.name}`),
+        // The event names the tool, not the command it ran: identity unavailable, never inferred.
+        command: null,
         outcome: outcomeOf(event.outcome)
       }
     }

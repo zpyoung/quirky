@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
-import { createLoopAttempt, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import {
+  createLoopAttempt,
+  type LoopAttempt,
+  type LoopAttemptMeasurement,
+  type LoopAttemptObservation
+} from '../../shared/fork-loops/loop-attempt'
 import type { CollectedTrace } from '../trace-observation/collected-trace-events'
 import type { TraceProjectCatalog } from '../trace-observation/trace-session-scope'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
@@ -22,6 +27,10 @@ function loopAttempt(
     endedAt?: number
     operationIds?: string[]
     queueItemId?: string | null
+    disposition?: LoopAttempt['disposition']
+    observations?: LoopAttempt['verified']['observations']
+    measurement?: LoopAttempt['verified']['measurement']
+    delta?: LoopAttempt['verified']['delta']
   } = {}
 ): LoopAttempt {
   return createLoopAttempt({
@@ -36,9 +45,9 @@ function loopAttempt(
     input: { identity: 'suite-1', parentCheckpoint: null, restored: false, steered: false },
     claimed: { hypothesis: null, approach: null },
     verified: {
-      observations: [],
-      measurement: null,
-      delta: null,
+      observations: over.observations ?? [],
+      measurement: over.measurement ?? null,
+      delta: over.delta ?? null,
       failureSignature: null,
       treeAfter: 'tree-2',
       changedPaths: 1,
@@ -52,13 +61,67 @@ function loopAttempt(
       externalWaitMs: 0
     },
     cost: { micros: null, quality: 'unavailable', operationIds: over.operationIds ?? ['op-1'] },
-    disposition: 'unchanged',
+    disposition: over.disposition ?? 'unchanged',
     actionTaken: null,
     evidence: []
   })
 }
 
-function failedTool(
+function measureObs(
+  outcome: LoopAttemptObservation['outcome'],
+  reliability: LoopAttemptObservation['reliability'] = 'stable'
+): LoopAttemptObservation {
+  return { id: 'metric', source: 'measure', outcome, reliability, summary: null }
+}
+
+function checkObs(outcome: LoopAttemptObservation['outcome']): LoopAttemptObservation {
+  return { id: 'suite', source: 'check', outcome, reliability: 'stable', summary: null }
+}
+
+function stableMeasurement(
+  value: number,
+  reliability: LoopAttemptMeasurement['reliability'] = 'stable',
+  minimumChange = 1
+): LoopAttemptMeasurement {
+  return { value, unit: 'failures', reliability, better: 'down', minimumChange, target: 0 }
+}
+
+function failedCheck(
+  id: string,
+  offsetMs: number,
+  sequence: number,
+  run = 'run-1'
+): TrajectoryEvent {
+  return {
+    version: 1,
+    id,
+    revision: 1,
+    source: { id: 'journal', epoch: 'epoch-1', sequence },
+    observedAt: new Date(T0 + offsetMs).toISOString(),
+    scope: {
+      project: 'project-1',
+      host: 'local',
+      objectiveRevision: { unknown: 'not_reported' },
+      session: 'handle-1',
+      run,
+      attempt: 'traj-attempt',
+      branch: null,
+      turn: 'turn-1'
+    },
+    actor: { kind: 'agent', id: 'main' },
+    span: `span-${id}`,
+    parentSpan: null,
+    provenance: { producer: 'peer', producerVersion: '1.0.0', basis: 'observed' },
+    snapshot: SNAPSHOT,
+    coverage: { status: 'complete', missing: [] },
+    type: 'check',
+    check: 'suite',
+    status: 'failed',
+    evidence: []
+  }
+}
+
+function failedBash(
   id: string,
   offsetMs: number,
   sequence: number,
@@ -128,9 +191,9 @@ function harness(
 ) {
   const calls: string[] = []
   const events = over.events ?? [
-    failedTool('f1', 1_000, 1),
-    failedTool('f2', 2_000, 2),
-    failedTool('f3', 3_000, 3)
+    failedCheck('f1', 1_000, 1),
+    failedCheck('f2', 2_000, 2),
+    failedCheck('f3', 3_000, 3)
   ]
   // SAFETY: fakes carry only the fields the provider reads; the real services type the rest.
   const record = makeRecord('sess-1', 'folder:folder-1')
@@ -235,6 +298,142 @@ describe('loop trajectoryFindings provider', () => {
     expect(findings?.[0].attempts).toEqual(['2.1'])
   })
 
+  it('never calls same-tool failures identical without command identity', async () => {
+    const events = [
+      failedBash('b1', 1_000, 1),
+      failedBash('b2', 2_000, 2),
+      failedBash('b3', 3_000, 3)
+    ]
+    expect(await harness({ events }).provider(input)).toEqual([])
+  })
+
+  it('does not manufacture a gain from disposition alone', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const attempts = [loopAttempt({ disposition: 'advanced' })]
+    const findings = await harness({ events, attempts }).provider(input)
+    expect(findings?.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+  })
+
+  it('clears the run only on stable measured improvement', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const attempts = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6),
+        delta: { value: -6, unit: 'failures', reliability: 'stable' }
+      })
+    ]
+    expect(await harness({ events, attempts }).provider(input)).toEqual([])
+  })
+
+  it('clears the run on a genuinely passed named check', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const attempts = [loopAttempt({ disposition: 'advanced', observations: [checkObs('passed')] })]
+    expect(await harness({ events, attempts }).provider(input)).toEqual([])
+  })
+
+  it('does not clear the run without positive evidence of gain', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const flat = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('passed')],
+        measurement: stableMeasurement(6),
+        delta: { value: 0, unit: 'failures', reliability: 'stable' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: flat }).provider(input))?.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+    const below = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6, 'stable', 5),
+        delta: { value: -2, unit: 'failures', reliability: 'stable' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: below }).provider(input))?.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+    const constraintOnly = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [
+          {
+            id: 'guard',
+            source: 'constraint',
+            outcome: 'passed',
+            reliability: 'stable',
+            summary: null
+          }
+        ]
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: constraintOnly }).provider(input))?.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['identical-failure-retry'])
+  })
+
+  it('does not clear the run on noisy or mismatched measurement claims', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const noisy = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6, 'noisy'),
+        delta: { value: -6, unit: 'failures', reliability: 'noisy' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: noisy }).provider(input))?.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+    const mismatched = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6),
+        delta: { value: -6, unit: 'ms', reliability: 'stable' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: mismatched }).provider(input))?.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['identical-failure-retry'])
+    const failedOnly = [
+      loopAttempt({ disposition: 'advanced', observations: [checkObs('failed')] })
+    ]
+    expect(
+      (await harness({ events, attempts: failedOnly }).provider(input))?.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['identical-failure-retry'])
+  })
+
   it('answers unavailable for a mismatched objective without touching the trace service', async () => {
     const { provider, calls } = harness()
     expect(await provider({ ...input, objectiveRevision: '99' })).toBeNull()
@@ -250,9 +449,9 @@ describe('loop trajectoryFindings provider', () => {
 
   it('leaves events outside every recorded attempt window unmapped', async () => {
     const early = [
-      failedTool('f1', -60_000, 1),
-      failedTool('f2', -59_000, 2),
-      failedTool('f3', -58_000, 3)
+      failedCheck('f1', -60_000, 1),
+      failedCheck('f2', -59_000, 2),
+      failedCheck('f3', -58_000, 3)
     ]
     expect(await harness({ events: early }).provider(input)).toEqual([])
   })
@@ -302,28 +501,28 @@ describe('loop trajectoryFindings provider integrity', () => {
 
   it('excludes later events from a reused session outside the recorded window', async () => {
     const late = [
-      failedTool('f1', 120_000, 1),
-      failedTool('f2', 121_000, 2),
-      failedTool('f3', 122_000, 3)
+      failedCheck('f1', 120_000, 1),
+      failedCheck('f2', 121_000, 2),
+      failedCheck('f3', 122_000, 3)
     ]
     expect(await harness({ events: late }).provider(input)).toEqual([])
   })
 
   it('excludes a collection mixing project scopes', async () => {
     const events = [
-      failedTool('f1', 1_000, 1),
+      failedCheck('f1', 1_000, 1),
       {
-        ...failedTool('f2', 2_000, 2),
-        scope: { ...failedTool('x', 0, 0).scope, project: 'project-other' }
+        ...failedCheck('f2', 2_000, 2),
+        scope: { ...failedCheck('x', 0, 0).scope, project: 'project-other' }
       },
-      failedTool('f3', 3_000, 3)
+      failedCheck('f3', 3_000, 3)
     ]
     expect(await harness({ events }).provider(input)).toEqual([])
   })
 
   it('refuses an uncapped scan instead of answering from a partial read', async () => {
     const events = Array.from({ length: 20_001 }, (_, index) =>
-      failedTool(`f${index}`, 1_000 + index, index + 1)
+      failedCheck(`f${index}`, 1_000 + index, index + 1)
     )
     expect(await harness({ events }).provider(input)).toBeNull()
   })
@@ -337,18 +536,18 @@ describe('loop trajectoryFindings provider revalidation', () => {
 
   it('keeps ambiguity sticky: A then B then B never relabels the A events', async () => {
     const events = [
-      failedTool('f1', 1_000, 1),
-      failedTool('f2', 21_000, 2),
-      failedTool('f3', 22_000, 3)
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 21_000, 2),
+      failedCheck('f3', 22_000, 3)
     ]
     expect(await harness({ events, attempts: twoAttempts() }).provider(input)).toEqual([])
   })
 
   it('keeps shared session and attempt ids apart by run', async () => {
     const events = [
-      failedTool('f1', 1_000, 1, 'run-1'),
-      failedTool('f2', 21_000, 2, 'run-2'),
-      failedTool('f3', 22_000, 3, 'run-2')
+      failedCheck('f1', 1_000, 1, 'run-1'),
+      failedCheck('f2', 21_000, 2, 'run-2'),
+      failedCheck('f3', 22_000, 3, 'run-2')
     ]
     const findings = await harness({ events, attempts: twoAttempts() }).provider(input)
     expect(findings?.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])

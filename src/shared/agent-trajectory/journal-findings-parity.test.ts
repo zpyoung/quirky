@@ -173,7 +173,7 @@ describe('summarizer and matcher findings parity across agents', () => {
 })
 
 describe('a synthetic Pi-shaped peer on the same repeated-failure story', () => {
-  it('reaches the same failure finding and earns the identical-retry finding', () => {
+  it('reaches the same failure finding without inventing command identity', () => {
     const peerEvent = (
       id: string,
       seconds: number,
@@ -229,7 +229,9 @@ describe('a synthetic Pi-shaped peer on the same repeated-failure story', () => 
     const peer = findingsOf(events)
     expect(peer.summaryOutcomes).toEqual(['failure'])
     expect(peer.failedTools).toBe(3)
-    expect(peer.patterns).toEqual(['identical-failure-retry'])
+    // The peer proves three failures of one tool; no delivered event names the command, so
+    // no identical-retry finding is earned from the tool name alone.
+    expect(peer.patterns).toEqual([])
 
     const journal = findingsOf(storyEvents('codex', 'repeated-failure'))
     // Same recognised failure, distinct settlement kinds: the journal proves it at turn
