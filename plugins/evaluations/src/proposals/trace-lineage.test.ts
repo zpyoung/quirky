@@ -130,4 +130,30 @@ describe('lineageIdsFor', () => {
     expect(lineage.live.size).toBe(0)
     expect(lineage.hidden.size).toBe(0)
   })
+
+  it('resolves a missing pinned revision from the latest case revision', () => {
+    const freeze = {
+      members: [{ caseKey: 'case-hold', revision: 99, digest: 'd3', partition: 'holdout' }]
+    } as unknown as Freeze
+    const datasets = {
+      cases: { list: () => [storedCase('case-hold', 'fam-hold', 'run-hold')] },
+      partitions: { list: () => [freeze] }
+    }
+    const lineage = lineageIdsFor(datasets)
+    expect(lineage.hidden.has('run:run-hold')).toBe(true)
+    expect(lineage.hidden.has('family:fam-hold')).toBe(true)
+    expect(lineage.live.size).toBe(0)
+  })
+
+  it('never approves a development member whose case cannot be resolved', () => {
+    const freeze = {
+      members: [{ caseKey: 'case-gone', revision: 3, digest: 'd9', partition: 'development' }]
+    } as unknown as Freeze
+    const lineage = lineageIdsFor({
+      cases: { list: () => [] },
+      partitions: { list: () => [freeze] }
+    })
+    expect(lineage.live.has('case:case-gone')).toBe(false)
+    expect(lineage.hidden.has('case:case-gone')).toBe(true)
+  })
 })

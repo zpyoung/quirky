@@ -27,21 +27,38 @@ export function lineageIdsFor({ cases, partitions }: Datasets): LineageIds {
   if (freeze === undefined) {
     return { live, hidden }
   }
+  const stored = cases.list()
   const byRevision = new Map(
-    cases.list().map((item) => [`${item.caseKey}@${item.revision}`, item] as const)
+    stored.map((item) => [`${item.caseKey}@${item.revision}`, item] as const)
   )
+  const latestByKey = new Map<string, StoredCase>()
+  for (const item of stored) {
+    const held = latestByKey.get(item.caseKey)
+    if (held === undefined || item.revision > held.revision) {
+      latestByKey.set(item.caseKey, item)
+    }
+  }
   for (const member of freeze.members) {
-    const found = byRevision.get(`${member.caseKey}@${member.revision}`)
-    const ids = [
-      `case:${member.caseKey}`,
-      ...(found === undefined ? [] : [`family:${found.facts.family}`, ...sourceIds(found.facts)])
-    ]
-    const target = member.partition === 'development' ? live : hidden
-    for (const id of ids) {
-      target.add(id)
+    const found =
+      byRevision.get(`${member.caseKey}@${member.revision}`) ?? latestByKey.get(member.caseKey)
+    // An unresolvable pinned revision is never approved: it lands hidden-only.
+    const target = found !== undefined && member.partition === 'development' ? live : hidden
+    target.add(`case:${member.caseKey}`)
+    if (found !== undefined) {
+      target.add(`family:${found.facts.family}`)
+      for (const id of sourceIds(found.facts)) {
+        target.add(id)
+      }
     }
   }
   return { live, hidden }
+}
+
+/** Pipeline runs a hidden case names. Their whole task is contaminated, so callers drop the task. */
+export function hiddenRunIdsOf({ hidden }: LineageIds): ReadonlySet<string> {
+  return new Set(
+    [...hidden].filter((id) => id.startsWith('run:')).map((id) => id.slice('run:'.length))
+  )
 }
 
 function recordIds(record: HeldRecord): string[] {

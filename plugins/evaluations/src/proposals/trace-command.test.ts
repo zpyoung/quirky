@@ -466,4 +466,24 @@ describe('analyze then draft through the panel commands', () => {
     expect(stored?.proposal.sources[0]?.evidenceIds).not.toContain(canaryEvidence)
     expect(stored?.proposal.sources[0]?.state).toBe('current')
   })
+
+  it('stales a draft when its evidence is hidden after the analysis', async () => {
+    seedTraces()
+    const findingId = await analyzeAndFind()
+    admitCase(historicalCase('latedanger', 'run-missed-2'))
+    const assignment: Record<string, 'development' | 'holdout'> = {}
+    for (let index = 0; index < 24; index += 1) {
+      assignment[`family-${index}`] = 'development'
+    }
+    assignment['latedanger'] = 'holdout'
+    scene.datasets.partitions.freeze(assignment, 'owner')
+    const answer = await draft(findingId, 'late-hide-op')
+    if (answer.proposalId === undefined) {
+      expect(answer.ok).toBe(false)
+      return
+    }
+    const stored = loadProposal(scene.records, proposalKey(PROJECT, answer.proposalId))
+    expect(stored?.proposal.sources[0]?.state).toBe('stale')
+    expect(answer.reasons?.map(({ code }) => code)).toContain('evidence_stale')
+  })
 })
