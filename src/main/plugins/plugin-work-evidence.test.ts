@@ -296,6 +296,59 @@ it('accepts every record that the shared fixtures say a host exports', () => {
   }
 })
 
+it('exports bounded wire trace facts and still rejects event ids or extra fields', () => {
+  const base = Object.values(WORK_EVIDENCE_FIXTURES)
+    .flat()
+    .find((record) =>
+      record.attempts.some(
+        (attempt) => attempt.trace.state === 'recorded' || attempt.trace.state === 'partial'
+      )
+    )
+  if (base === undefined) {
+    throw new Error('fixture_without_recorded_trace')
+  }
+  const wireFacts = {
+    signals: [
+      {
+        pattern: { id: 'trace-repeated-check-failure', version: 1 },
+        presence: 'present' as const,
+        actionableAt: 1000,
+        costAfterMicros: 200,
+        timeAfterMs: 300,
+        intervention: 'retry'
+      }
+    ],
+    outcome: { status: 'failed' as const, at: 2000 },
+    startedAt: 0,
+    endedAt: 2000,
+    durationMs: 2000,
+    model: 'model-a',
+    modelAmbiguous: false,
+    cost: { micros: 1000, quality: 'reported' as const },
+    isComplete: true
+  }
+  const withFacts = (facts: unknown) => ({
+    ...base,
+    attempts: base.attempts.map((attempt) =>
+      attempt.trace.state === 'recorded' || attempt.trace.state === 'partial'
+        ? { ...attempt, trace: { ...attempt.trace, facts } }
+        : attempt
+    )
+  })
+  expect(workEvidenceRecord.parse(withFacts(wireFacts))).toEqual(withFacts(wireFacts))
+  expect(() => workEvidenceRecord.parse(withFacts({ ...wireFacts, failureIds: ['e1'] }))).toThrow()
+  expect(() =>
+    workEvidenceRecord.parse({
+      ...withFacts(wireFacts),
+      attempts: base.attempts.map((attempt) =>
+        attempt.trace.state === 'recorded' || attempt.trace.state === 'partial'
+          ? { ...attempt, trace: { ...attempt.trace, facts: wireFacts, rawOutput: 'secret' } }
+          : attempt
+      )
+    })
+  ).toThrow()
+})
+
 describe('the grant', () => {
   it('is checked at every read, and once more after the host answered', async () => {
     chat('one')

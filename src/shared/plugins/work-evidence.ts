@@ -64,6 +64,35 @@ const spend = z.strictObject({
   requests: count,
   unpriced: count
 })
+/** Host-derived recurring-pattern facts: closed vocabularies and counts only, never event ids or raw output. */
+const traceFacts = z.strictObject({
+  signals: z
+    .array(
+      z.strictObject({
+        pattern: z.strictObject({ id: name, version: z.number().int().positive() }),
+        presence: z.enum(['present', 'absent', 'unknown']),
+        actionableAt: time.nullable(),
+        costAfterMicros: count.nullable(),
+        timeAfterMs: count.nullable(),
+        intervention: name.nullable()
+      })
+    )
+    .max(16),
+  outcome: z.strictObject({
+    status: z.enum(['succeeded', 'failed', 'unknown']),
+    at: time.nullable()
+  }),
+  startedAt: time,
+  endedAt: time.nullable(),
+  durationMs: count.nullable(),
+  model: name.nullable(),
+  modelAmbiguous: z.boolean(),
+  cost: z.strictObject({
+    micros: count.nullable(),
+    quality: z.enum(['reported', 'estimated', 'partial', 'unavailable'])
+  }),
+  isComplete: z.boolean()
+})
 const trace = z.union([
   z.strictObject({
     state: z.enum(['recorded', 'partial']),
@@ -74,7 +103,8 @@ const trace = z.union([
     lost: count,
     retainUntil: time,
     spend,
-    interventions: known(count)
+    interventions: known(count),
+    facts: traceFacts.optional()
   }),
   z.strictObject({ state: z.enum(['off', 'not-shared', 'missing', 'expired', 'unavailable']) })
 ])

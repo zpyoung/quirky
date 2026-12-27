@@ -181,6 +181,22 @@ export type TraceRetentionAdvice = {
   projectedMicros: number | null
   /** How the actual post-compaction history compares with the advice. */
   comparison: { verdict: 'supported' | 'contradicted' | 'unknown'; notes: string[] } | null
+  /** Offline shadow replay at the last compaction, compared with what happened and with replayed Observe/Advise. */
+  shadowReplay?: {
+    proposed: string | null
+    reason: string | null
+    takenAction: string | null
+    takenBy: string | null
+    nextStatus: 'passed' | 'failed' | null
+    guidance: {
+      matched: number
+      agreed: number
+      disagreed: number
+      pairs: { shadow: string; mode: string; step: string; count: number }[]
+    } | null
+    model: string | null
+    missing: string[]
+  } | null
   compactions: number
   windowEvents: number
 }

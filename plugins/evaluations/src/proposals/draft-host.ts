@@ -16,6 +16,7 @@ import {
 import { readFinding, SNAPSHOT_DOCUMENT, type Finding } from './analysis-record'
 import { PROTECTED_PATHS, toDraft, type ChangeIdea } from './change-idea'
 import { putProposedSearch, retireWithoutCases } from './proposed-search'
+import { TRACE_PATTERNS } from './trace-observations'
 import { draftProposal, type DraftAnswer } from './proposal-drafting'
 import type { Proposal } from './proposal-record'
 import {
@@ -132,7 +133,9 @@ export async function draftFromFinding(
       { operationId, findingId, draft },
       {
         proposer,
-        origin: 'run-analysis',
+        origin: TRACE_PATTERNS.some(({ id }) => id === finding.pattern.id)
+          ? 'trace-analysis'
+          : 'run-analysis',
         parent,
         candidate: null,
         evidence: [],

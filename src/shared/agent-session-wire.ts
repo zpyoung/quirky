@@ -416,6 +416,8 @@ export type AgentSessionModelOption = {
   supportsFastMode?: boolean
   /** Whether the model runs Approve for me; absent is unknown, which neither offers nor launches it. */
   supportsAutoMode?: boolean
+  /** Tokens the model's context window holds, where the provider listing states it. Absent is unknown and fails closed. */
+  contextWindowTokens?: number
   /** Service tiers the provider lists for this model besides its standard one, each valued by the
    *  provider's own tier id. Absent means unknown; a client that reads it offers one speed choice
    *  (`default` for standard) in place of the Fast toggle. */

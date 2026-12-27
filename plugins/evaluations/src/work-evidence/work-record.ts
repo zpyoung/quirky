@@ -67,7 +67,35 @@ export const workTrace: z.ZodType<WorkTrace> = z.union([
     lost: count,
     retainUntil: time,
     spend,
-    interventions: known(count)
+    interventions: known(count),
+    facts: z
+      .object({
+        signals: z.array(
+          z.object({
+            pattern: z.object({ id: text, version: count }),
+            presence: z.enum(['present', 'absent', 'unknown']),
+            actionableAt: time.nullable(),
+            costAfterMicros: count.nullable(),
+            timeAfterMs: count.nullable(),
+            intervention: text.nullable()
+          })
+        ),
+        outcome: z.object({
+          status: z.enum(['succeeded', 'failed', 'unknown']),
+          at: time.nullable()
+        }),
+        startedAt: time,
+        endedAt: time.nullable(),
+        durationMs: count.nullable(),
+        model: text.nullable(),
+        modelAmbiguous: z.boolean(),
+        cost: z.object({
+          micros: count.nullable(),
+          quality: z.enum(['reported', 'estimated', 'partial', 'unavailable'])
+        }),
+        isComplete: z.boolean()
+      })
+      .optional()
   }),
   z.object({ state: z.enum(['off', 'not-shared', 'missing', 'expired', 'unavailable']) })
 ])

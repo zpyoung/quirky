@@ -354,6 +354,47 @@ describe('what comes late, disagrees or goes away', () => {
     expect(host.store.importState().state).toBe('unavailable')
   })
 
+  it('ingests wire trace facts and drops them again at expiry', async () => {
+    const wireFacts = {
+      signals: [
+        {
+          pattern: { id: 'trace-repeated-check-failure', version: 1 },
+          presence: 'present' as const,
+          actionableAt: WORK_EVIDENCE_START + 60_000,
+          costAfterMicros: 200,
+          timeAfterMs: 300,
+          intervention: 'retry'
+        }
+      ],
+      outcome: { status: 'failed' as const, at: WORK_EVIDENCE_START + 120_000 },
+      startedAt: WORK_EVIDENCE_START,
+      endedAt: WORK_EVIDENCE_START + 120_000,
+      durationMs: 120_000,
+      model: 'model-a',
+      modelAmbiguous: false,
+      cost: { micros: 1000, quality: 'reported' as const },
+      isComplete: true
+    }
+    host.put({
+      ...standaloneChat,
+      attempts: standaloneChat.attempts.map((attempt) =>
+        attempt.trace.state === 'recorded' || attempt.trace.state === 'partial'
+          ? { ...attempt, trace: { ...attempt.trace, facts: wireFacts } }
+          : attempt
+      )
+    })
+    await host.import()
+    const held = host.store.records().find((record) => record.id === standaloneChat.id)
+    const trace = held?.attempts[0]?.trace
+    expect(trace).toMatchObject({ state: 'recorded', facts: wireFacts })
+    expect(JSON.stringify(trace)).not.toContain('failureIds')
+
+    host.now = WORK_EVIDENCE_START + 14 * 24 * 60 * 60_000
+    expireTraces(outcomes.db, host.now)
+    const expired = host.store.records().find((record) => record.id === standaloneChat.id)
+    expect(expired?.attempts[0]?.trace).toEqual({ state: 'expired' })
+  })
+
   it('keeps an imported trace when Observe is merely off, and drops one that is no longer shared', async () => {
     const withTrace = (state: 'off' | 'not-shared') =>
       host.put({

@@ -5,14 +5,16 @@ import type {
   TrajectoryContext,
   TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
+import { requestContext } from './trace-cost-test-fixture'
 import { retentionAdvice } from './trace-retention-advice'
+
+const EMPTY_EVIDENCE = { pinnedOutputs: new Set<string>(), deniedOutputs: new Set<string>() }
 
 function event(
   id: string,
   body: TrajectoryBody,
   patch: { branch?: string; session?: string; context?: Known<TrajectoryContext> } = {}
 ): TrajectoryEvent {
-  // SAFETY: envelope and body are disjoint by construction; only their intersection typechecks.
   return {
     version: 1,
     id,
@@ -32,12 +34,12 @@ function event(
     actor: { kind: 'agent', id: null },
     span: `span:${id}`,
     parentSpan: null,
-    provenance: { producer: 'test', producerVersion: null, basis: 'observed' },
+    provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
     snapshot: null,
     coverage: { status: 'complete', missing: [] },
     ...(patch.context ? { context: patch.context } : {}),
     ...body
-  } as unknown as TrajectoryEvent
+  }
 }
 
 function resultEvent(
@@ -53,7 +55,7 @@ function resultEvent(
       phase: 'ended',
       outcome: 'success',
       durationMs: 1
-    } as unknown as TrajectoryBody,
+    },
     {
       branch: patch.branch,
       session: patch.session,
@@ -72,17 +74,9 @@ function resultEvent(
 }
 
 function requestEvent(id: string, session?: string): TrajectoryEvent {
-  return event(id, usageBody() as unknown as TrajectoryBody, {
+  return event(id, usageBody(), {
     session,
-    context: {
-      version: 1,
-      request: {
-        segments: [],
-        messages: 3,
-        shared: { unknown: 'not_reported' },
-        evicted: ['diag-out']
-      }
-    }
+    context: requestContext({ said: ['hello'] }, undefined, ['diag-out']).context
   })
 }
 
@@ -107,7 +101,7 @@ function compactionEvent(id: string, branch?: string): TrajectoryEvent {
       tokensBefore: 50_000,
       tokensAfter: 10_000,
       outcome: 'success'
-    } as unknown as TrajectoryBody,
+    },
     { branch }
   )
 }
@@ -117,7 +111,7 @@ function settlementEvent(id: string): TrajectoryEvent {
     type: 'settlement',
     target: 'turn',
     outcome: 'success'
-  } as unknown as TrajectoryBody)
+  })
 }
 
 /** A diagnostic evicted and recalled twice before compaction, then re-fetched after it. */
@@ -128,16 +122,21 @@ function history(): TrajectoryEvent[] {
     resultEvent('e3', { kind: 'recall' }),
     requestEvent('e4'),
     resultEvent('e5', { kind: 'recall' }),
-    event('e6', usageBody() as unknown as TrajectoryBody),
+    event('e6', usageBody()),
     compactionEvent('e7'),
     resultEvent('e8', { kind: 'recall' }),
     settlementEvent('e9')
   ]
 }
 
-describe('retentionAdvice', () => {
-  it('recommends from pre-compaction evidence and confirms it against post-compaction re-fetches', () => {
-    const advice = retentionAdvice({ events: history(), session: 'session-1', coverageMissing: 0 })
+describe('retentionAdvice', async () => {
+  it('recommends from pre-compaction evidence and confirms it against post-compaction re-fetches', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
     expect(advice.suggestion).toBe('defer_eviction')
     expect(advice.compactions).toBe(1)
     expect(advice.comparison?.verdict).toBe('supported')
@@ -147,10 +146,11 @@ describe('retentionAdvice', () => {
     expect(advice.evidenceIds).toContain('e2')
   })
 
-  it('answers none with no_compaction when the history never compacted', () => {
-    const advice = retentionAdvice({
+  it('answers none with no_compaction when the history never compacted', async () => {
+    const advice = await retentionAdvice({
       events: [resultEvent('e1'), requestEvent('e2')],
       session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
     })
     expect(advice).toMatchObject({
@@ -161,7 +161,7 @@ describe('retentionAdvice', () => {
     })
   })
 
-  it('excludes foreign-scope events from the evidence', () => {
+  it('excludes foreign-scope events from the evidence', async () => {
     const events = [
       resultEvent('f1', { session: 'session-2' }),
       requestEvent('f2', 'session-2'),
@@ -171,30 +171,95 @@ describe('retentionAdvice', () => {
       resultEvent('e3', { kind: 'recall' }),
       compactionEvent('e4')
     ]
-    const advice = retentionAdvice({ events, session: 'session-1', coverageMissing: 0 })
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
     // Scoped history recovered only once, below the retention threshold.
     expect(advice.suggestion).toBe('none')
     expect(advice.missing).toContain('foreign_scope_excluded')
     expect(advice.evidenceIds).not.toContain('f2')
   })
 
-  it('marks the comparison unknown when the branch changed since compaction', () => {
+  it('marks the comparison unknown when the branch changed since compaction', async () => {
     const events = [
       ...history().slice(0, 7),
       resultEvent('e8', { kind: 'recall', branch: 'feature' })
     ]
-    const advice = retentionAdvice({ events, session: 'session-1', coverageMissing: 0 })
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
     expect(advice.comparison?.verdict).toBe('unknown')
     expect(advice.comparison?.notes).toContain('branch_changed_since_compaction')
   })
 
-  it('reports incomplete coverage instead of hiding it', () => {
-    const advice = retentionAdvice({ events: history(), session: 'session-1', coverageMissing: 3 })
+  it('reports incomplete coverage instead of hiding it', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 3
+    })
     expect(advice.missing).toContain('collection_incomplete')
   })
 
-  it('reads a whole project when no session is named', () => {
-    const advice = retentionAdvice({ events: history(), session: null, coverageMissing: 0 })
+  it('replays shadow at the compaction cut against Observe and Advise, without acting', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
+    expect(advice.shadowReplay).toMatchObject({
+      proposed: 'abstain',
+      reason: 'inadequate_evidence',
+      takenAction: null,
+      nextStatus: null,
+      guidance: { matched: 2, agreed: 2, disagreed: 0 }
+    })
+  })
+
+  it('makes no retention recommendation without pin or denial evidence', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: null,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.reasons).toContain('pin_or_denial_evidence_unavailable')
+    expect(advice.missing).toContain('pin_evidence_unavailable')
+    expect(advice.missing).toContain('denial_evidence_unavailable')
+    expect(advice.evidenceIds).toEqual([])
+    expect(advice.projectedTokens).toBe(0)
+    expect(advice.shadowReplay).not.toBeNull()
+  })
+
+  it('refuses the replay when the compaction itself is undated', async () => {
+    const events = history().map((entry) =>
+      entry.id === 'e7' ? { ...entry, observedAt: { unknown: 'not_reported' } as const } : entry
+    )
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
+    expect(advice.shadowReplay).toMatchObject({ proposed: null, reason: 'no_dated_compaction' })
+  })
+
+  it('reads a whole project when no session is named', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: null,
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
     expect(advice.suggestion).toBe('defer_eviction')
   })
 })

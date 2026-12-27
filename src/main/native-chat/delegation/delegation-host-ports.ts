@@ -32,6 +32,11 @@ function costOf({
     : { micros, quality: isMissing ? 'partial' : isEstimated ? 'estimated' : 'reported' }
 }
 
+/** Only a safe positive integer from a trusted listing counts; anything else stays unknown. */
+function safeContextWindow(value: number | null): number | null {
+  return value !== null && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
 export function delegationHostPorts(
   host: StructuredAgentSessionHost,
   engine: ConsultEngine,
@@ -78,12 +83,13 @@ export function delegationHostPorts(
         namedRefs.push(...(preferences.roles[role] ?? []))
       }
       const agents = [leadAgent, ...new Set(namedRefs.map(({ agent }) => agent))]
+      // Locality is not observable from any trusted host-owned listing today: no producer states
+      // endpoint locality, and inferring it from a name or URL would be fabrication. Privacy
+      // therefore stays null, which fails closed for local-only tasks downstream.
       const candidates: DelegationModelCandidate[] = []
       let catalogKnown = false
       for (const agent of agents) {
-        const modelIds = await modelIdsOf(host, leadSessionId, agent, leadAgent).catch(
-          () => [] as string[]
-        )
+        const modelIds = await modelIdsOf(host, leadSessionId, agent, leadAgent).catch(() => [])
         if (agent === leadAgent && modelIds.length > 0) {
           catalogKnown = true
         }
@@ -92,12 +98,12 @@ export function delegationHostPorts(
         const proven = availability?.state === 'available'
         for (const model of modelIds) {
           candidates.push({
-            ref: { agent, model },
+            ref: { agent, model: model.id },
             available: proven,
             ...(proven ? {} : { problem: 'availability-not-proven' }),
-            contextWindowTokens: null,
+            contextWindowTokens: safeContextWindow(model.contextWindowTokens),
             privacy: null,
-            price: priceOf(model),
+            price: priceOf(model.id),
             flat: false
           })
         }
@@ -152,9 +158,12 @@ async function modelIdsOf(
   leadSessionId: string,
   agent: string,
   leadAgent: string
-): Promise<string[]> {
+): Promise<{ id: string; contextWindowTokens: number | null }[]> {
   if (agent === leadAgent) {
-    return (await host.readOptions(leadSessionId)).models.map(({ id }) => id)
+    return (await host.readOptions(leadSessionId)).models.map(({ id, contextWindowTokens }) => ({
+      id,
+      contextWindowTokens: contextWindowTokens ?? null
+    }))
   }
   const catalog = host.deps.modelCatalog
   if (!catalog) {
@@ -163,7 +172,12 @@ async function modelIdsOf(
   const listed = await catalog
     .read({ agent, sessionId: leadSessionId, savedOnly: true })
     .catch(() => null)
-  return listed === null || listed.origin === 'unknown' ? [] : listed.models.map(({ id }) => id)
+  return listed === null || listed.origin === 'unknown'
+    ? []
+    : listed.models.map(({ id, contextWindowTokens }) => ({
+        id,
+        contextWindowTokens: contextWindowTokens ?? null
+      }))
 }
 
 function priceOf(model: string): DelegationModelCandidate['price'] {

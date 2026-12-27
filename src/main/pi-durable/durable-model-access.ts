@@ -102,6 +102,8 @@ export class PiDurableModelAccess {
             ? piDurableModelProblem(problem, id).message
             : `Sent to ${this.approvals.destination(approved)} with the key saved on this computer.`,
           isDefault: false,
+          // The approval record's own positive context window, validated when the file loads.
+          contextWindowTokens: approved.contextWindow,
           efforts: PLUGIN_AGENT_EFFORTS.filter((effort) => approved.efforts.includes(effort)).map(
             (value) => ({ value, label: effortLabel(value) })
           )

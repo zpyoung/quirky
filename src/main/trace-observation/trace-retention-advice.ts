@@ -13,6 +13,7 @@ import {
   recommendRetention
 } from '../../shared/adaptive-shadow/shadow-retention'
 import type { TraceRetentionAdvice } from '../../shared/trace-cost'
+import { shadowReplay } from './trace-shadow-replay'
 
 export type RetentionAdviceInput = {
   events: readonly TrajectoryEvent[]
@@ -20,6 +21,11 @@ export type RetentionAdviceInput = {
   session: string | null
   /** Events the collection is missing, from its coverage. */
   coverageMissing: number
+  /**
+   * Per-artifact pin/deny evidence from the approved publisher, when it has any. Null or absent
+   * means unavailable: no retention recommendation is made then, only the gap is named.
+   */
+  pinEvidence?: { pinnedOutputs: ReadonlySet<string>; deniedOutputs: ReadonlySet<string> } | null
 }
 
 function knownString(value: Known<string | null> | undefined): string | null {
@@ -105,11 +111,12 @@ function verifiedOutcome(events: readonly TrajectoryEvent[]): boolean | null {
  * is the shadow comparison, never input to the recommendation itself. Foreign-scope events are
  * excluded; a branch change since the compaction makes the comparison unknown.
  */
-export function retentionAdvice({
+export async function retentionAdvice({
   events,
   session,
-  coverageMissing
-}: RetentionAdviceInput): TraceRetentionAdvice {
+  coverageMissing,
+  pinEvidence
+}: RetentionAdviceInput): Promise<TraceRetentionAdvice> {
   const scoped =
     session === null ? events : events.filter((event) => event.scope.session === session)
   const foreign = events.length - scoped.length
@@ -119,6 +126,12 @@ export function retentionAdvice({
   }
   if (coverageMissing > 0) {
     missing.push('collection_incomplete')
+  }
+  // The trace producer emits no per-artifact pin or denial sets, so neither is silently assumed:
+  // stale metadata (revision, branch, edits since eviction) is derived from the events instead.
+  const pinEvidenceKnown = pinEvidence !== undefined && pinEvidence !== null
+  if (!pinEvidenceKnown) {
+    missing.push('pin_evidence_unavailable', 'denial_evidence_unavailable')
   }
   let lastCompaction = -1
   let compactions = 0
@@ -137,15 +150,29 @@ export function retentionAdvice({
       projectedTokens: 0,
       projectedMicros: null,
       comparison: null,
+      shadowReplay: null,
       compactions,
       windowEvents: scoped.length
     }
   }
   const before = scoped.slice(0, lastCompaction + 1)
   const after = scoped.slice(lastCompaction + 1)
-  const recommendation = recommendRetention(before, {
-    pricePerMillionInputMicros: pricePerMillionInputMicros(before)
+  const baseRecommendation = recommendRetention(before, {
+    pricePerMillionInputMicros: pricePerMillionInputMicros(before),
+    ...(pinEvidenceKnown
+      ? { pinnedOutputs: pinEvidence.pinnedOutputs, deniedOutputs: pinEvidence.deniedOutputs }
+      : {})
   })
+  // Without pin/deny evidence a recommendation could retain a denied artifact or summarize a
+  // pinned one, so the gap is preserved and nothing is recommended.
+  const recommendation = pinEvidenceKnown
+    ? baseRecommendation
+    : {
+        ...baseRecommendation,
+        suggestion: 'none' as const,
+        reasons: [...baseRecommendation.reasons, 'pin_or_denial_evidence_unavailable'],
+        evidenceIds: []
+      }
   const comparison = compareRetentionShadow(recommendation, {
     refetches: refetchesAfter(after, evictedOutputs(before)),
     requestTokens: sumKnown(
@@ -168,9 +195,10 @@ export function retentionAdvice({
     reasons: recommendation.reasons,
     missing: [...new Set([...missing, ...recommendation.missing])],
     evidenceIds: recommendation.evidenceIds,
-    projectedTokens: recommendation.projected.tokens,
-    projectedMicros: isTrajectoryUnknown(money) ? null : money.micros,
+    projectedTokens: pinEvidenceKnown ? recommendation.projected.tokens : 0,
+    projectedMicros: pinEvidenceKnown && !isTrajectoryUnknown(money) ? money.micros : null,
     comparison,
+    shadowReplay: await shadowReplay({ before, after, recommendation, coverageMissing }),
     compactions,
     windowEvents: scoped.length
   }
