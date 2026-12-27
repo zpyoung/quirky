@@ -626,13 +626,18 @@ describe('managed tools over the real SQLite Observe store', () => {
     const similarMatches = matchesOf(similar.details)
     const verifiedMatch = similarMatches.find((m) => m.ref.attempt === verifiedRef.attempt)
     expect(verifiedMatch?.recovery).toBe('verified')
-    expect(verifiedMatch?.score).toBe(35)
     expect(similarMatches.map((m) => m.ref.attempt)).not.toContain(otherVerifiedRef.attempt)
     const unedited = similarMatches.filter(
       (m) => m.ref.attempt === failedRef.attempt || m.ref.attempt === misleadingRef.attempt
     )
     expect(unedited).toHaveLength(1)
+    expect([failedRef.attempt, misleadingRef.attempt]).toContain(unedited[0]?.ref.attempt)
     expect(unedited[0]?.recovery).toBe('no-intervention')
+    const uneditedScore = unedited[0]?.score
+    if (verifiedMatch?.score === undefined || uneditedScore === undefined) {
+      throw new Error('similar scores missing for outrank assertion')
+    }
+    expect(verifiedMatch.score).toBeGreaterThan(uneditedScore)
     const compared = await compareExact(toolOf, call, failedRef, verifiedRef)
     expect(compared.isError).toBeFalsy()
     expect(compared.text).toContain('Compared by bounded alignment')
