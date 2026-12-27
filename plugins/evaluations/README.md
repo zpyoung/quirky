@@ -1129,6 +1129,8 @@ It needs a success rule under Outcomes.
 | Pattern                                     | Counts when                                                            |
 | ------------------------------------------- | ---------------------------------------------------------------------- |
 | The same check fails again                  | One check or reviewer failed in more than one turn                     |
+| The same tool fails again                   | One tool failed twice in one chat attempt                              |
+| Read back after eviction                    | The same unchanged output was recovered twice after being left out     |
 | The work was started again                  | An issue needed another run                                            |
 | Delivered without another agent's review    | Nothing shows a review of the first delivered attempt before delivery  |
 | A person or coordinator agent had to decide | One of them settled a decision in the run. Pipelines doesn't say which |

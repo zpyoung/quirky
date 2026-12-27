@@ -3,6 +3,8 @@ import type { TrajectoryEvent } from './trajectory.js'
 export declare const TRACE_PATTERNS_VERSION: 1
 export declare const TRACE_REPEATED_FAILURE: TracePatternRef
 export declare const TRACE_ALTERNATING_FAILURES: TracePatternRef
+export declare const TRACE_REPEATED_TOOL_FAILURE: TracePatternRef
+export declare const TRACE_EVICTION_RECOVERY: TracePatternRef
 export declare const TRACE_PATTERNS: readonly TracePatternRef[]
 
 export type TracePatternRef = { id: string; version: number }
