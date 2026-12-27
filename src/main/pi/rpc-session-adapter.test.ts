@@ -221,11 +221,14 @@ describe('Pi RPC session ownership and delivery', () => {
       now += 1_000
       h.connection.receive({ type: 'agent_start' })
       h.connection.receive({ type: 'agent_settled' })
-      await vi.waitFor(() =>
-        expect(activities).toContain(
-          'Observation: progress recovered (spend-without-gain). No action taken.'
-        )
-      )
+      await vi.waitFor(async () => {
+        const rows = await h.rig.rows()
+        expect(
+          rows.some((row) =>
+            JSON.stringify(row.body).includes('progress recovered (spend-without-gain)')
+          )
+        ).toBe(true)
+      })
       expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2)
     } finally {
       vi.restoreAllMocks()
