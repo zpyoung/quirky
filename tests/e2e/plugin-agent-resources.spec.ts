@@ -119,6 +119,12 @@ test('managed Pi request carries only permitted resource text, across revocation
             )
             return listed.id
           }
+          const loggedMessageSchema = z.looseObject({
+            timestamp: z.number().optional(),
+            content: z
+              .array(z.looseObject({ type: z.string(), text: z.string().optional() }))
+              .optional()
+          })
           const requestEntries = function () {
             const log = join(standIn.agentDir, 'stand-in-requests.jsonl')
             if (!existsSync(log)) {
@@ -133,27 +139,28 @@ test('managed Pi request carries only permitted resource text, across revocation
                 return line.length !== 0
               })
               .map(function (line) {
-                return JSON.parse(line).messages.map(function (entry: string) {
-                  return JSON.parse(entry)
+                const parsed = z.object({ messages: z.array(z.string()) }).parse(JSON.parse(line))
+                return parsed.messages.map(function (entry) {
+                  return loggedMessageSchema.parse(JSON.parse(entry))
                 })
               })
           }
-          // Only segments Quirky injected for this request (timestamp 0): transcript echoes
-          // such as the agent's own tool-call arguments never count here.
-          const injectedTextOf = function (entry: {
-            messages: { timestamp?: unknown; content?: unknown }[]
-          }) {
+          // Only segments Quirky injected for this request (timestamp 0, the pinned-context
+          // prepend): transcript echoes such as tool-call arguments never count here.
+          const injectedTextOf = function (
+            messages: readonly {
+              timestamp?: number
+              content?: { type: string; text?: string }[]
+            }[]
+          ) {
             const texts = []
-            for (const message of entry.messages) {
+            for (const message of messages) {
               if (message.timestamp !== 0) {
                 continue
               }
-              const content = Array.isArray(message.content) ? message.content : []
-              for (const part of content) {
-                if (part) {
-                  if (part.type === 'text') {
-                    texts.push(part.text ?? '')
-                  }
+              for (const part of message.content ?? []) {
+                if (part.type === 'text') {
+                  texts.push(part.text ?? '')
                 }
               }
             }
@@ -259,6 +266,12 @@ test('managed Pi request carries only permitted resource text, across revocation
           await expect(second.getByText(/evidence_missing/).first()).toBeVisible({
             timeout: 30_000
           })
+          await expect(composerStop(second)).toBeHidden({ timeout: 30_000 })
+          expect(requestCount()).toBe(beforeEvidence)
+          expect(await second.getByText('Stand-in reply to: what did you get').count()).toBe(
+            repliesBefore
+          )
+          await send(page, second, 'what did you get')
           await expect(composerStop(second)).toBeHidden({ timeout: 30_000 })
           expect(requestCount()).toBe(beforeEvidence)
           expect(await second.getByText('Stand-in reply to: what did you get').count()).toBe(
