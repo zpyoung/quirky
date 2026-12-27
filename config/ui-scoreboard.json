@@ -61,13 +61,13 @@
     },
     {
       "id": "candidate-checkpoints",
-      "sourceSha": "5a5f12a25de50f8b6696e22360a4862e41fe514c",
-      "runId": 51984495500,
+      "sourceSha": "9e89ad72e8ad70d29a57b60b3481d349c8c13669",
+      "runId": 52046533724,
       "specs": [
         "tests/e2e/candidate-checkpoints-dialog.spec.ts",
-        "tests/e2e/headless-decision-qualification.spec.ts"
+        "tests/e2e/headless-candidate-checkpoints.spec.ts"
       ],
-      "artifacts": ["appearance-screenshots"]
+      "artifacts": ["appearance-screenshots", "native-render-candidate-checkpoints"]
     },
     {
       "id": "chat-early-workflow-command",
@@ -1775,10 +1775,7 @@
       "id": "finish-15-shadow",
       "sourceSha": "a0fc98f202d2d0600dd27b8ff24482de8b63b078",
       "runId": 52023577086,
-      "specs": [
-        "tests/e2e/evaluations-searches.spec.ts",
-        "tests/e2e/pi-progress-settings.spec.ts"
-      ],
+      "specs": ["tests/e2e/evaluations-searches.spec.ts", "tests/e2e/pi-progress-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
