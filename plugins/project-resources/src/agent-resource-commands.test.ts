@@ -178,7 +178,7 @@ describe('agent suggestions', () => {
   })
 
   it('keeps a declined suggestion declined when it is proposed again', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const first = await proposed(entry)
     expect(await decide('suggestions.decline', first)).toMatchObject({ ok: true })
     const again = suggestionOf(await propose(APP, payloadOf(entry)))
@@ -188,7 +188,7 @@ describe('agent suggestions', () => {
   })
 
   it('refuses a malicious rationale and a stale source without keeping text', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const malicious = await propose(APP, {
       ...payloadOf(entry),
       rationale: 'Use AKIAIOSFODNN7EXAMPLE to deploy'
@@ -207,10 +207,42 @@ describe('agent suggestions', () => {
     expect(stale).toMatchObject({ ok: false, code: 'suggestion_changed' })
   })
 
+  it('refuses an agent proposal over a people-only source, and an edit after revocation', async () => {
+    const people = await snippet()
+    expect(await propose(APP, payloadOf(people))).toMatchObject({ ok: false, code: 'people_only' })
+    const entry = await sharedSnippet(APP, 'Revoked before edit')
+    const first = suggestionOf(await propose(APP, payloadOf(entry)))
+    await call('resources.share', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedRevision: entry.revision,
+      visibility: 'people'
+    })
+    const fresh = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ items: z.array(resourceEntrySchema) })
+      })
+      .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items[0]
+    if (!fresh) {
+      throw new Error('unreachable')
+    }
+    expect(
+      await call('suggestions.edit', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: first.id,
+        expectedRevision: first.revision,
+        digest: first.digest,
+        payload: payloadOf(fresh)
+      })
+    ).toMatchObject({ ok: false, code: 'people_only' })
+  })
   it('expires a draft whole: no catalog entry, no agent context, no resurrection', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_700_000_000_000)
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const first = suggestionOf(await propose(APP, payloadOf(entry), { ttlMs: 60_000 }))
     vi.setSystemTime(1_700_000_000_000 + 120_000)
     const listed = z
@@ -220,6 +252,13 @@ describe('agent suggestions', () => {
     expect(await decide('suggestions.accept', first)).toMatchObject({
       ok: false,
       code: 'suggestion_expired'
+    })
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'human-only'
     })
     const manifest = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
     expect(manifest.agentManifest.map((one) => one.resourceId)).not.toContain(entry.id)
@@ -292,7 +331,7 @@ describe('agent suggestions', () => {
     expect(members.map((member) => member.membership.resourceId)).toEqual([one.id, two.id])
 
     // A second group whose second source changes is refused whole.
-    const three = await snippet(APP, 'Third note')
+    const three = await sharedSnippet(APP, 'Third note')
     const stalePayload = {
       ...payload,
       sources: [
@@ -335,7 +374,7 @@ describe('agent suggestions', () => {
   })
 
   it('lets a paired device read the review but not decide or set a policy', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     await proposed(entry)
     const read = await call('suggestions.list', { projectKey: APP }, PAIRED)
     expect(read).toMatchObject({ ok: true })
@@ -717,7 +756,7 @@ describe('trusted scope from the host catalog', () => {
 
 describe('suggestion field consent and destination revision', () => {
   it('refuses guidance the proposal never consented to show', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const first = suggestionOf(
       await propose(APP, {
         ...payloadOf(entry),
@@ -809,6 +848,22 @@ describe('task identity and capture-path proposals', () => {
 
   it('proposes from an approved capture with the verified principal', async () => {
     const saved = (await save(APP, PAGE, 'Guide')).entry
+    const listed = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ items: z.array(resourceEntrySchema) })
+      })
+      .parse(await call('resources.list', { projectKey: APP, only: saved.id })).value.items[0]
+    if (!listed) {
+      throw new Error('unreachable')
+    }
+    await call('resources.share', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: listed.id,
+      expectedRevision: listed.revision,
+      visibility: 'agents'
+    })
     host.captures.confirm.mockResolvedValue({
       status: 'ready',
       draft: {
