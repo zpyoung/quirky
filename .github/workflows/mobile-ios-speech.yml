@@ -20,6 +20,9 @@ concurrency:
 
 jobs:
   compile:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-compile', github.run_id) }}
+      queue: max
     if: github.event.pull_request.draft != true
     runs-on: macos-26
     timeout-minutes: 45

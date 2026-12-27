@@ -281,7 +281,8 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
     consumers.add(file)
   }
   for (const [file, source] of sources) {
-    if (file.endsWith('.json')) {
+    // Data and documentation are graph nodes (import and path-read targets) but carry no imports.
+    if (file.endsWith('.json') || /\.(?:md|mdx|txt)$/.test(file)) {
       continue
     }
     const markAmbient = () => ambientReaders.add(file)
@@ -341,7 +342,10 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
       if (/^[\w./@*?-]*\*[\w./@*?-]*\.test\.[cm]?[jt]sx?$/.test(text)) {
         return
       }
-      if (/^[\w./@-]+\.[cm]?[jt]sx?$/.test(text) || /^\.{1,2}\/[\w./@-]+$/.test(text)) {
+      if (
+        /^[\w./@-]+\.(?:[cm]?[jt]sx?|md|mdx|txt|json)$/.test(text) ||
+        /^\.{1,2}\/[\w./@-]+$/.test(text)
+      ) {
         addPath(text, directory || text.endsWith('/'))
         if (!text.startsWith('.') && !text.startsWith('/')) {
           addPath(`./${text}`, directory)
@@ -404,7 +408,15 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
 export function collectUnitDependencyGraph(root = process.cwd()) {
   root = realpathSync(root)
   const entries = globSync(
-    '{src,config,tests,mobile,plugins}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}',
+    [
+      '{src,config,tests,mobile,plugins}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}',
+      // Documentation nodes, so docs path readers are proven coverage rather than invisible inputs.
+      'docs/**/*.{md,mdx,txt}',
+      '*.{md,mdx}',
+      '.github/*.{md,mdx}',
+      '.github/CODEOWNERS',
+      'LICENSE'
+    ],
     {
       cwd: root,
       exclude: ['**/node_modules/**', '**/dist/**', '**/.expo/**', '**/build/**'],

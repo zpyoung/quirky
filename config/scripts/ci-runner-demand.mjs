@@ -45,17 +45,28 @@ export async function collectRunnerDemand(
     start: new Date(end.getTime() - 86_400_000).toISOString(),
     end: end.toISOString(),
     method:
-      'Stratified by workflow/conclusion, six sampled runs per stratum; latest attempts only; incomplete jobs excluded',
+      'All successful PR Checks runs, otherwise six samples per workflow/conclusion; latest job attempts only; incomplete jobs excluded',
     ...runnerDemand(runs, samples)
   }
   return { report, runs, samples }
 }
 
 export function demandMarkdown(report) {
+  const { count, p50, p95, slow } = report.gateLatency
+  const minutes = (value) => value?.toFixed(1) ?? '—'
   return [
     `## CI demand: ${report.start} to ${report.end}`,
     '',
     `Estimated full job duration for runs created in this window (not window-clipped occupancy); ${report.sampledRuns}/${report.populationRuns} runs sampled. ${report.method}.`,
+    '',
+    `Time to required green, including reruns (${count} gates): p50 ${minutes(p50)} min, p95 ${minutes(p95)} min. ${slow.length} exceeded 15 minutes.`,
+    '',
+    '| Slow run | Minutes | Attempts | Last dependency | Queue min | Execution min | Wait for gate min |',
+    '| --- | ---: | ---: | --- | ---: | ---: | ---: |',
+    ...slow.map(
+      (row) =>
+        `| [${row.id}](https://github.com/zpyoung/quirky/actions/runs/${row.id}) | ${minutes(row.minutes)} | ${row.attempts} | ${row.lastJob ?? '—'} | ${minutes(row.queue)} | ${minutes(row.execution)} | ${minutes(row.gateWait)} |`
+    ),
     '',
     '| Workflow | Runs | Runner hours | Cancelled-run hours | Minutes/completed PR run |',
     '| --- | ---: | ---: | ---: | ---: |',

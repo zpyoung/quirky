@@ -140,8 +140,10 @@ it.each([
   expect(() => plan(env)).toThrow()
 })
 
-it('gives a background suite at most half of a fair share', () => {
-  expect([40, 28, 20, 10, 1].map(fullSuiteParallelism)).toEqual([16, 14, 10, 5, 4])
+it('gives a background suite at most half of its reserved share', () => {
+  expect([40, 28, 20, 10, 2].map(fullSuiteParallelism)).toEqual([16, 14, 10, 5, 1])
+  // No grant under a full PR reserve: one shard at a time, never a per-planner floor.
+  expect(fullSuiteParallelism(0)).toBe(1)
 })
 
 const env = { GITHUB_REPOSITORY_ID: '5', GITHUB_RUN_ID: '99', GITHUB_WORKFLOW_SHA: 'b'.repeat(40) }

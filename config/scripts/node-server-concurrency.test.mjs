@@ -15,7 +15,7 @@ function context(event, runId, inputs = {}) {
     },
     inputs: { build_template: false, ref: '', ...inputs },
     matrix: { os: 'windows-2022' },
-    format: (template, value) => template.replace('{0}', value)
+    format: (template, ...values) => template.replace(/\{(\d+)\}/g, (_, index) => values[index])
   }
 }
 

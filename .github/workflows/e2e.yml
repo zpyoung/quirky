@@ -304,7 +304,8 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # Manual suites leave room for ready PRs; see fullSuiteParallelism.
+      # Manual suites leave room for ready PRs: the planner reserves PR capacity first
+      # (see ci-linux-runner-share.mjs), then caps overlap at half of what remains.
       max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel) }}
       matrix:
         include:

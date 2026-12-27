@@ -36,6 +36,9 @@ jobs:
           - os: ubuntu-latest
             skills-cli: latest
     continue-on-error: ${{ matrix.skills-cli == 'latest' }}
+    concurrency:
+      group: pr-macos-${{ startsWith(matrix.os, 'macos-') && github.event.pull_request.number || format('run-{0}-{1}', github.run_id, strategy.job-index) }}
+      queue: max
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

@@ -190,6 +190,22 @@ it('rejects a successful worker result that silently omitted an assigned test fi
   })
 })
 
+it('lets a failed-file retry report only the retried subset', () => {
+  withReporterOutputs(() => {
+    vi.stubEnv('QUIRKY_UNIT_EXPECTED_MODE', 'selected')
+    vi.stubEnv('QUIRKY_UNIT_FAILED_FILE_RETRY_ATTEMPT', '1')
+    writeFileSync(
+      process.env.QUIRKY_SHARD_MANIFEST,
+      JSON.stringify({ shards: [{ files: ['src/first.test.ts', 'src/second.test.ts'] }] })
+    )
+    const reporter = new UnitTimingReporter()
+    reporter.onInit(phaseContext({}))
+    expect(() =>
+      reporter.onTestRunEnd([phaseModule('src/second.test.ts')], [], 'passed')
+    ).not.toThrow()
+  })
+})
+
 describe('optional unit phase diagnostics', () => {
   it('leaves the timing report identical and writes nothing extra when disabled', () => {
     withReporterOutputs(({ timingPath, phasePath }) => {

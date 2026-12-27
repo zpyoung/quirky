@@ -73,6 +73,8 @@ const GIT_COMPAT_PREFIXES = [
 const RUST_NATIVE_PREFIXES = [
   'native/',
   '.github/workflows/rust-native.yml',
+  '.github/workflows/unit-darwin.yml',
+  '.github/actions/check-rust-native/action.yml',
   'config/scripts/rust-clippy.mjs',
   'config/scripts/rust-binary-build.mjs',
   'config/scripts/macos-arm64.cjs',

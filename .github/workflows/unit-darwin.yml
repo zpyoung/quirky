@@ -2,27 +2,42 @@ name: Darwin unit tests
 
 on:
   workflow_call:
+    inputs:
+      units:
+        type: boolean
+        default: true
+      rust:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   macos-only:
-    name: Darwin-only unit tests
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-macos-only', github.run_id) }}
+      queue: max
+    name: macOS checks
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: ./.github/actions/check-rust-native
+        if: inputs.rust
       - uses: ./.github/actions/install-node-dependencies
+        if: inputs.units
         with:
           native-runtime: node
           node-version: '24.23.0'
           cache-electron-package: 'true'
       - name: Install Electron package binary for tests
+        if: inputs.units
         run: node config/scripts/install-electron-package-binary.mjs
       - name: Run suites that Ubuntu skips
+        if: inputs.units
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         run: |

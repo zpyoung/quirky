@@ -7,40 +7,53 @@ import {
 import { UNIT_SETUP_FILES } from './ci-unit-files.mjs'
 import { UNIT_PLAN_VERSION, unitShardMatrix } from './ci-unit-plan-evidence.mjs'
 import { integrationGroup, rankFilesByDuration } from './ci-shard-assignment.mjs'
-import { classifyPrJobs } from './pr-code-change-scope.mjs'
+import { classifyPrJobs, isDocsOnlyPath } from './pr-code-change-scope.mjs'
 
 const GLOBAL_UNIT_INPUTS = ['config/vitest.config.ts', ...UNIT_SETUP_FILES]
 const RISKY_ROOT =
   /^src\/(?:packages|preload|relay|types|main\/(?:daemon|pty|ssh|quirkyd|sqlite|startup|browser|plugins))\//
 const RISKY_NAME =
   /(?:^|[./-])(?:auth(?:entication|orization)?|permissions?|trust|security|sandbox|secrets?|credentials?|crypto|signing|certificates?|native-runtime|node-runtime|node-pty|electron|platform|darwin|macos|linux|bootstrap|toolchain)(?:[./-]|$)/i
+// Graph-provable inputs: product source and isolated tooling only; everything else falls back full before the graph is read.
+const PRIMARY_INPUT = /^(?:src\/|config\/scripts\/|tests\/tools\/)[\w./@-]+\.(?:[cm]?[jt]sx?|json)$/
+// Global tooling shapes every suite's execution, so its edits always fall back full.
+const GLOBAL_TOOLING_INPUT = /^config\/scripts\/(?:ci-|run-vitest(?:\.|-|$)|vitest-)/
 
 export function selectUnitFiles(files, changed, graphInput) {
   const full = (reason) => ({ files, reason, full: true })
   if (!changed.length) {
     return full('Missing changed-path evidence')
   }
-  if (changed.length > 20 || new Set(changed).size !== changed.length) {
+  if (new Set(changed).size !== changed.length) {
+    return full('Broad or inconsistent change set')
+  }
+  // Docs-only paths are set aside first and rejoin only when the completed graph proves a reader.
+  const docsOnly = changed.filter(isDocsOnlyPath)
+  const primary = changed.filter((file) => !isDocsOnlyPath(file))
+  if (primary.length > 20) {
     return full('Broad or inconsistent change set')
   }
   if (
-    changed.some(
-      (file) => !file.startsWith('src/') || !/\.(?:ts|tsx)$/.test(file) || file.endsWith('.d.ts')
+    primary.some(
+      (file) =>
+        !PRIMARY_INPUT.test(file) ||
+        /\.d\.[cm]?[jt]sx?$/.test(file) ||
+        GLOBAL_TOOLING_INPUT.test(file)
     )
   ) {
     return full('Non-source or toolchain input changed')
   }
-  const environments = new Set(changed.map(unitEnvironment))
+  const environments = new Set(primary.map(unitEnvironment))
   if ([...environments].some(needsFullUnitEnvironment)) {
     return full('Unverified or separately routed runtime environment changed')
   }
-  const jobs = classifyPrJobs(changed)
+  const jobs = classifyPrJobs(primary)
   if (
     jobs['cross-version-wire'] ||
     jobs.shell_contracts ||
     jobs.quirkyd_browser ||
     jobs.managed_hook_node18 ||
-    changed.some((file) => RISKY_ROOT.test(file) || RISKY_NAME.test(file))
+    primary.some((file) => RISKY_ROOT.test(file) || RISKY_NAME.test(file))
   ) {
     return full('Platform, compatibility or security input changed')
   }
@@ -55,22 +68,34 @@ export function selectUnitFiles(files, changed, graphInput) {
     !graph.pathReaders ||
     !graph.unresolved ||
     files.some((file) => !graph.files.has(file)) ||
-    changed.some((file) => !graph.files.has(file))
+    primary.some((file) => !graph.files.has(file)) ||
+    docsOnly.some((file) => !graph.files.has(file))
   ) {
     return full('Incomplete source or test dependency graph')
   }
   const { reverse, typeOnlyConsumers, pathReaders, opaque, ambientReaders, referencedTests } = graph
   const consumesRuntimeInput = (seeds) => unitConsumers(seeds, reverse, typeOnlyConsumers)
   const usesGlobalSetup = (consumers) => GLOBAL_UNIT_INPUTS.some((input) => consumers.has(input))
-  if (changed.some((file) => opaque.has(file) || graph.unresolved.has(file))) {
+  // A docs path with no graph reader evidence is unread by the suite; one missing from the graph fails closed above.
+  const hasReaderEvidence = (file) =>
+    reverse.has(file) || referencedTests.has(file) || unitSourceReaders(file, pathReaders).size > 0
+  const effective = [...primary, ...docsOnly.filter(hasReaderEvidence)]
+  if (!effective.length) {
+    return full('Missing changed-path evidence')
+  }
+  if (effective.length > 20) {
+    return full('Broad or inconsistent change set')
+  }
+  if (effective.some((file) => opaque.has(file) || graph.unresolved.has(file))) {
     return full('Changed input has unbounded or unresolved runtime dependencies')
   }
+  const primarySet = new Set(primary)
   const tests = new Set(files)
   const affected = new Set()
-  for (const file of changed) {
+  for (const file of effective) {
     const consumers = unitConsumers([file], reverse)
     if (
-      /\.test\.tsx?$/.test(file) &&
+      /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file) &&
       (!tests.has(file) || consumers.size > 1 || referencedTests.has(file))
     ) {
       return full('Shared or separately routed test changed')
@@ -78,6 +103,7 @@ export function selectUnitFiles(files, changed, graphInput) {
     const runtimeConsumers = typeOnlyConsumers.size
       ? unitConsumers([file], reverse, typeOnlyConsumers)
       : consumers
+    const readers = consumesRuntimeInput(unitSourceReaders(file, pathReaders))
     let covered = false
     for (const consumer of runtimeConsumers) {
       if (tests.has(consumer)) {
@@ -85,10 +111,18 @@ export function selectUnitFiles(files, changed, graphInput) {
         break
       }
     }
+    // Docs coverage may come from a test reading the path as data; source still requires an import consumer.
+    if (!covered && !primarySet.has(file)) {
+      for (const reader of readers) {
+        if (tests.has(reader)) {
+          covered = true
+          break
+        }
+      }
+    }
     if (!covered) {
       return full('No proven test coverage for changed inputs')
     }
-    const readers = consumesRuntimeInput(unitSourceReaders(file, pathReaders))
     if (usesGlobalSetup(runtimeConsumers) || usesGlobalSetup(readers)) {
       return full('Vitest setup or runtime input changed')
     }
@@ -119,7 +153,8 @@ export function selectUnitFiles(files, changed, graphInput) {
   // Filesystem and subprocess capabilities alone do not make every host test a source reader.
   const local = []
   const external = []
-  const changedEnvironments = [...environments]
+  // Docs changes also bucket ambient readers in the unknown/source/tooling environments.
+  const changedEnvironments = [...environments, ...(docsOnly.length ? ['unknown'] : [])]
   for (const reader of ambientReaders) {
     const environment = unitEnvironment(reader)
     const bucket = changedEnvironments.some((target) => mayReadUnitEnvironment(environment, target))

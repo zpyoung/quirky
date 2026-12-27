@@ -12,39 +12,19 @@ on:
       - 'config/scripts/macos-arm64.cjs'
       - 'config/scripts/build-rust-helpers-macos.mjs'
       - '.github/workflows/rust-native.yml'
-  workflow_call:
+      - '.github/actions/check-rust-native/action.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: rust-native-${{ github.event.pull_request.number || github.ref }}
+  group: rust-native-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   rust:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 20
-    env:
-      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        working-directory: native
-        run: rustc --version
-      - uses: actions/cache@v5
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            native/quirky-sidecar/target
-            native/quirky-terminal-host/target
-          key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
-          restore-keys: |
-            rust-native-${{ runner.os }}-${{ runner.arch }}-
-      - name: Run Clippy and Rust tests
-        run: node config/scripts/rust-clippy.mjs --require-toolchain --test
-      - name: Build release Rust helpers
-        run: node config/scripts/build-rust-helpers-macos.mjs
+      - uses: ./.github/actions/check-rust-native

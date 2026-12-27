@@ -19,6 +19,54 @@ export function weightedPercentile(values, percentile) {
   return null
 }
 
+function gateLatency(samples) {
+  const green = []
+  const slow = []
+  for (const { run, jobs } of samples) {
+    if (workflowPath(run) !== '.github/workflows/pr.yml' || run.event !== 'pull_request') {
+      continue
+    }
+    const gate = jobs.find((job) => job.name === 'PR checks passed' && job.conclusion === 'success')
+    if (!gate?.completed_at || !run.created_at) {
+      continue
+    }
+    const minutes = minutesBetween(run.created_at, gate.completed_at)
+    green.push({ value: minutes, weight: 1 })
+    if (minutes <= 15) {
+      continue
+    }
+    let last
+    for (const job of jobs) {
+      if (
+        !job.runner_name ||
+        !job.completed_at ||
+        job === gate ||
+        job.name.startsWith('unit_selection_evidence /')
+      ) {
+        continue
+      }
+      if (!last || job.completed_at > last.completed_at) {
+        last = job
+      }
+    }
+    slow.push({
+      id: run.id,
+      minutes,
+      attempts: run.run_attempt,
+      lastJob: last?.name,
+      queue: last?.created_at ? minutesBetween(last.created_at, last.started_at) : null,
+      execution: last ? minutesBetween(last.started_at, last.completed_at) : null,
+      gateWait: last ? minutesBetween(last.completed_at, gate.started_at) : null
+    })
+  }
+  return {
+    count: green.length,
+    p50: weightedPercentile(green, 0.5),
+    p95: weightedPercentile(green, 0.95),
+    slow: slow.sort((a, b) => b.minutes - a.minutes)
+  }
+}
+
 export function runnerDemand(runs, samples) {
   const workflows = new Map()
   const pools = new Map()
@@ -73,6 +121,7 @@ export function runnerDemand(runs, samples) {
   }
   return {
     populationRuns: runs.length,
+    gateLatency: gateLatency(samples),
     sampledRuns: samples.length,
     incompleteJobs,
     workflows: [...workflows.values()]
@@ -99,6 +148,12 @@ export function sampleWorkflowRuns(runs, perStratum = 6, random = Math.random) {
     groups.get(key).push(run)
   }
   return [...groups.values()].flatMap((group) => {
+    if (
+      workflowPath(group[0]) === '.github/workflows/pr.yml' &&
+      group[0].conclusion === 'success'
+    ) {
+      return group.map((run) => ({ run, weight: 1 }))
+    }
     const shuffled = [...group]
     for (let index = shuffled.length - 1; index > 0; index--) {
       const target = Math.floor(random() * (index + 1))

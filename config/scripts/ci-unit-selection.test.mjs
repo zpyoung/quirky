@@ -323,6 +323,13 @@ describe('conservative unit selection', () => {
       ['src/renderer/src/runtime/remote-runtime-command.ts'],
       ['src/renderer/src/components/terminal-pane/fish-color-scheme.ts'],
       ['mobile/src/feature.ts'],
+      ['src/leaf.d.mts'],
+      ['src/leaf.d.cts'],
+      ['tests/e2e/example.unit.test.ts'],
+      ['tests/e2e/cross-version-wire/example.ts'],
+      ['config/scripts/run-vitest.mjs'],
+      ['config/scripts/ci-unit-plan.mjs'],
+      ['config/scripts/ci-unit-selection.mjs'],
       Array.from({ length: 21 }, (_, index) => `src/${index}.tsx`)
     ].map((changed) => ({ changed }))
   )('keeps full coverage without reading the graph for %j', ({ changed }) => {
@@ -338,6 +345,67 @@ describe('conservative unit selection', () => {
     expect(plan.mode).toBe('full')
     expect(plan.executionFiles).toEqual(files)
     expect(loadGraph).not.toHaveBeenCalled()
+  })
+
+  it('ignores unread docs mixed with a source change, including past the broad-change cap', () => {
+    const mixed = new Map(sources)
+    for (let index = 0; index < 21; index++) {
+      mixed.set(`docs/guide-${index}.md`, '# Guide')
+    }
+    const changed = ['src/leaf.ts', ...[...mixed.keys()].filter((f) => f.startsWith('docs/'))]
+    expect(selectUnitFiles(files, changed, graphOf(mixed))).toEqual(
+      selectUnitFiles(files, ['src/leaf.ts'], graphOf(mixed))
+    )
+    expect(selectUnitFiles(files, changed, graphOf(mixed)).full).toBe(false)
+    // A docs path absent from the completed graph has invisible readers: fail closed.
+    expect(selectUnitFiles(files, changed, graph)).toMatchObject({ full: true, files })
+    expect(selectUnitFiles(files, ['docs/guide-0.md'], graphOf(mixed))).toMatchObject({
+      full: true,
+      files
+    })
+  })
+
+  it('runs the reader of a docs path mixed with a source change', () => {
+    const scoped = new Map(sources)
+    scoped.set('docs/guide.md', '# Guide')
+    scoped.set(
+      'config/scripts/check-guide.mjs',
+      "import { readFileSync } from 'node:fs'; readFileSync('docs/guide.md', 'utf8')"
+    )
+    scoped.set('config/scripts/check-guide.test.mjs', "import './check-guide.mjs'")
+    const tests = [...scoped.keys()].filter((f) => f.includes('.test.')).sort()
+    const selected = selectUnitFiles(tests, ['src/leaf.ts', 'docs/guide.md'], graphOf(scoped))
+    expect(selected.full).toBe(false)
+    expect(selected.files).toContain('config/scripts/check-guide.test.mjs')
+    expect(selected.files).toContain('src/consumer.test.ts')
+    expect(selected.files).not.toContain('src/unrelated.test.ts')
+  })
+
+  it('selects isolated tooling and source data inputs with proven coverage, else full', () => {
+    const scoped = new Map(sources)
+    scoped.set('config/scripts/tool.mjs', 'export const tool = true')
+    scoped.set('config/scripts/tool.test.mjs', "import './tool.mjs'")
+    scoped.set('config/scripts/orphan.mjs', 'export const orphan = true')
+    scoped.set('src/data.json', '{"value":1}')
+    scoped.set('src/data.test.ts', "import data from './data.json'")
+    const tests = [...scoped.keys()].filter((f) => f.includes('.test.')).sort()
+    const toolSelected = selectUnitFiles(tests, ['config/scripts/tool.mjs'], graphOf(scoped))
+    expect(toolSelected.full).toBe(false)
+    expect(toolSelected.files).toContain('config/scripts/tool.test.mjs')
+    expect(toolSelected.files).not.toContain('src/unrelated.test.ts')
+    expect(selectUnitFiles(tests, ['config/scripts/tool.test.mjs'], graphOf(scoped))).toMatchObject(
+      {
+        full: false,
+        files: expect.arrayContaining(['config/scripts/tool.test.mjs'])
+      }
+    )
+    expect(selectUnitFiles(tests, ['src/data.json'], graphOf(scoped)).files).toContain(
+      'src/data.test.ts'
+    )
+    expect(selectUnitFiles(tests, ['config/scripts/orphan.mjs'], graphOf(scoped))).toMatchObject({
+      full: true,
+      files: tests
+    })
   })
 
   it('selects ready but not draft or unknown PR events, while preserving explicit shadow and full runs', () => {

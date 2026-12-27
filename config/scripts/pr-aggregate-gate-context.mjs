@@ -81,6 +81,9 @@ export function aggregateNeeds(selected = 'true', overrides = {}) {
       ])
     )
   }
+  if (outputs.rust_native === 'true') {
+    needs.darwin.result = 'success'
+  }
   needs.preflight.result =
     aggregateEnvironmentExpressions.PREFLIGHT_SHOULD_RUN({ needs }).coerceString() === 'true'
       ? 'success'

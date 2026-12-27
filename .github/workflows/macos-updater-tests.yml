@@ -68,6 +68,9 @@ jobs:
           fi
 
   updater:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-updater', github.run_id) }}
+      queue: max
     needs: changes
     if: >-
       ${{ !cancelled() && needs.changes.outputs.should_run != 'false' &&

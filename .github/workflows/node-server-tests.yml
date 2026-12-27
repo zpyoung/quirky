@@ -137,7 +137,8 @@ jobs:
     permissions:
       contents: read
     concurrency:
-      group: node-server-persistence-${{ matrix.os }}-${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' && github.ref || github.run_id }}
+      group: ${{ github.event_name == 'pull_request' && matrix.os == 'macos-15' && format('pr-macos-{0}', github.event.pull_request.number) || format('node-server-persistence-{0}-{1}', matrix.os, github.event_name == 'push' && !inputs.build_template && inputs.ref == '' && github.ref || github.run_id) }}
+      queue: ${{ github.event_name == 'pull_request' && 'max' || 'single' }}
       cancel-in-progress: ${{ github.event_name == 'push' && !inputs.build_template && inputs.ref == '' }}
     # Missing/failed detection runs the full matrix; scheduled and manual runs stay unconditional.
     # Drafts re-trigger at readiness; inherited caller events must not depend on PR fields.

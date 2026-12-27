@@ -213,6 +213,9 @@ jobs:
   # as the runner user with PATH cut to the toolchain shims and /usr/bin:/bin, so Homebrew's node
   # and npm are unreachable; see ssh-hostile-host-local-sshd.ts for what SIP keeps in /usr/bin.
   macos_hosts:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-macos_hosts', github.run_id) }}
+      queue: max
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
     runs-on: macos-15
     timeout-minutes: 40

@@ -148,6 +148,9 @@ jobs:
           fi
 
   build:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-build', github.run_id) }}
+      queue: max
     needs: gate
     # No secrets, no caches and no Quirky code: this job runs fork code.
     runs-on: macos-15
@@ -187,6 +190,9 @@ jobs:
           retention-days: 7
 
   rehearse:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-rehearse', github.run_id) }}
+      queue: max
     needs: [gate, build]
     if: github.event_name == 'pull_request'
     runs-on: macos-15

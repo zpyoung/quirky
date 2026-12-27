@@ -48,6 +48,9 @@ jobs:
       expose_store: true
 
   packaged:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-packaged', github.run_id) }}
+      queue: max
     needs: [stock-javascript, companion-javascript]
     if: ${{ !cancelled() && !failure() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15

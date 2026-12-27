@@ -19,6 +19,9 @@ permissions:
 
 jobs:
   ios:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-ios', github.run_id) }}
+      queue: max
     name: iOS WebView adoption
     if: github.event_name == 'pull_request'
     runs-on: macos-26

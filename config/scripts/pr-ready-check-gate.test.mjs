@@ -95,9 +95,13 @@ describe.skipIf(false)('required PR checks through the real aggregate shell', ()
     )
   })
 
-  it('gates Darwin on its own selector beside the Linux matrix and preflight', async () => {
-    const excluded = aggregateNeeds('true', { darwin: 'false' })
-    const ranWhenExcluded = aggregateNeeds('true', { darwin: 'false' })
+  it('requires the shared Mac job when either Rust or Darwin is selected', async () => {
+    const rust = aggregateNeeds('false', { rust_native: 'true' })
+    const units = aggregateNeeds('false', { darwin: 'true' })
+    const missingRust = aggregateNeeds('false', { rust_native: 'true' })
+    missingRust.darwin.result = 'skipped'
+    const excluded = aggregateNeeds('true', { darwin: 'false', rust_native: 'false' })
+    const ranWhenExcluded = aggregateNeeds('true', { darwin: 'false', rust_native: 'false' })
     ranWhenExcluded.darwin.result = 'success'
     const failed = aggregateNeeds('true')
     failed.darwin.result = 'failure'
@@ -110,6 +114,9 @@ describe.skipIf(false)('required PR checks through the real aggregate shell', ()
     unclassified.code_paths = { result: 'failure', outputs: {} }
     unclassified.darwin.result = 'skipped'
     const cases = [
+      rust,
+      units,
+      missingRust,
       excluded,
       ranWhenExcluded,
       failed,
@@ -117,7 +124,9 @@ describe.skipIf(false)('required PR checks through the real aggregate shell', ()
       preflightFailed,
       unclassified
     ]
-    expect(await verifyCases(cases.map(aggregateEnvironment), gate.run)).toEqual([0, 1, 1, 1, 1, 1])
+    expect(await verifyCases(cases.map(aggregateEnvironment), gate.run)).toEqual([
+      0, 0, 1, 0, 1, 1, 1, 1, 1
+    ])
   })
 
   it('rejects missing, failed, cancelled or incorrectly skipped required results', async () => {

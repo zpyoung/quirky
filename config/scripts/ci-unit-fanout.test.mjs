@@ -43,7 +43,13 @@ it('keeps an explicit width whatever the demand', () => {
   })
 })
 
-it.each([undefined, '', 'not json', '{"slots":0}', '{"slots":"9"}'])(
+it('treats a zero-slot grant as demand and plans the narrowest width', () => {
+  expect(
+    resolveFullShardCount({ requested: 'auto', workMs, sharePath: shareFile('{"slots":0}') })
+  ).toMatchObject({ count: 8, source: 'demand' })
+})
+
+it.each([undefined, '', 'not json', '{"slots":-1}', '{"slots":"9"}'])(
   'uses the default width when demand is %s',
   (contents) => {
     const sharePath = contents === undefined ? undefined : shareFile(contents)

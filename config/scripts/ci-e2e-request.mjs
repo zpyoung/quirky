@@ -14,13 +14,14 @@ import {
   selectGeneralE2eSpecs
 } from './ci-e2e-job-selection.mjs'
 import { balanceFiles, readTimingBaseline } from './ci-shard-assignment.mjs'
-import { measureLinuxRunnerShare } from './ci-linux-runner-share.mjs'
+import { PR_RESERVE_SLOTS, measureLinuxRunnerShare } from './ci-linux-runner-share.mjs'
 
 const WORKFLOW_PATH = '.github/workflows/e2e.yml'
 const BUILD_JOB = 'build e2e app'
 const PLAN_JOB = 'plan e2e request'
 const FULL_SUITE_SHARDS = 16
-const LEAST_PARALLEL = 4
+// When demand cannot be measured, assume one PR fanout is competing for the pool.
+const PR_FALLBACK_SLOTS = PR_RESERVE_SLOTS
 const LANE_BUDGET_MS = 600_000
 const MAX_LANES = 6
 const MAX_REPEATS = 20
@@ -64,9 +65,14 @@ export function planChangedLanes(specs, timings, repeat = 1) {
   return lanes.map((lane, index) => ({ ...lane, index: index + 1, count: lanes.length }))
 }
 
-/** Background suites take at most half of a fair share, so ready PRs keep starting. */
+/**
+ * At most half the (PR-reserved) share, min. 1. No per-planner floor: concurrent manual
+ * planners would each claim it over the reserve. Low parallelism is timeout-safe: each
+ * shard's files are fixed at 1/16 and its 30m cap runs from job start, so only waves
+ * serialize (worst case 16x30m, inside the build artifact's 1-day retention).
+ */
 export function fullSuiteParallelism(slots) {
-  return Math.min(FULL_SUITE_SHARDS, Math.max(LEAST_PARALLEL, Math.floor(slots / 2)))
+  return Math.min(FULL_SUITE_SHARDS, Math.max(1, Math.floor(slots / 2)))
 }
 
 function repeatCount(value) {
@@ -241,9 +247,14 @@ async function main([command, ...args], env = process.env) {
     let parallel = FULL_SUITE_SHARDS
     if (env.TEST_FILES_JSON === '' && plan.build_key) {
       try {
-        parallel = fullSuiteParallelism((await measureLinuxRunnerShare({ env })).slots)
+        const share = await measureLinuxRunnerShare({ env })
+        parallel = fullSuiteParallelism(share.slots)
+        console.log(
+          `Runner share: priority=${share.priority} slots=${share.slots} reservedForPrs=${share.reservedForPrs} complete=${share.complete}`
+        )
       } catch (error) {
-        parallel = fullSuiteParallelism(FULL_SUITE_SHARDS)
+        // Unknown demand must not claim the whole pool a concurrent PR planner may own.
+        parallel = fullSuiteParallelism(PR_FALLBACK_SLOTS)
         console.log(`Runner demand unavailable; using ${parallel} shards at once. ${error}`)
       }
     }

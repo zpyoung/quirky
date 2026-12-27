@@ -32,6 +32,9 @@ jobs:
             platform: linux-x64
           - os: macos-15
             platform: darwin-arm64
+    concurrency:
+      group: pr-macos-${{ startsWith(matrix.os, 'macos-') && github.event.pull_request.number || format('run-{0}-{1}', github.run_id, strategy.job-index) }}
+      queue: max
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:

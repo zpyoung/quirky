@@ -47,10 +47,11 @@ export function resolveFullShardCount({ requested, workMs, sharePath }) {
   }
   try {
     const share = JSON.parse(readFileSync(sharePath, 'utf8'))
-    if (!Number.isInteger(share.slots) || share.slots < 1) {
+    // Zero slots is a real grant, not bad evidence: narrowest width, not the default.
+    if (!Number.isInteger(share.slots) || Math.sign(share.slots) === -1) {
       throw new Error('Invalid runner share')
     }
-    const estimates = estimateFullWidths(workMs, share.slots)
+    const estimates = estimateFullWidths(workMs, Math.max(1, share.slots))
     return { count: chooseFullWidth(estimates), source: 'demand', share, estimates }
   } catch (error) {
     return { count: FULL_SHARD_COUNT, source: 'fallback', reason: String(error) }

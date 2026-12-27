@@ -39,6 +39,9 @@ jobs:
         run: node config/scripts/mercury-real-owner-rebuild-scope.mjs
 
   rebuild:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-rebuild-{1}', github.run_id, strategy.job-index) }}
+      queue: max
     name: pinned ${{ matrix.generation }} gateway rebuilds from source to the same digests
     needs: scope
     if: >-

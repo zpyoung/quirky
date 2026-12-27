@@ -82,6 +82,9 @@ jobs:
           config/scripts/release-javascript-artifact.test.mjs
           config/scripts/macos-tcc-prompt-localization.test.mjs
   lock:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-lock', github.run_id) }}
+      queue: max
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: macos-15
     timeout-minutes: 5
