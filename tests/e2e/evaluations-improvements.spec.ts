@@ -111,21 +111,43 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
   const base = await mkdtemp(join(tmpdir(), 'evaluations-improvements-'))
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
   const panel = await openEvaluationsPanel(page, electronApp, base)
-  const { frame, press, capture } = panel
-  const regionNamed = (name: string) => frame.getByRole('region', { name, exact: true }).first()
-  /** Findings are paged eight at a time in analysis order; the new patterns come after the first page. */
-  const showRegion = async (name: string) => {
-    for (let pageIndex = 0; pageIndex < 4; pageIndex += 1) {
-      const found = await regionNamed(name)
-        .waitFor({ state: 'attached', timeout: 8000 })
-        .then(() => true)
-        .catch(() => false)
-      if (found) {
-        return regionNamed(name)
+  const { frame, press, captureThemes } = panel
+  const findingsRegion = () => frame.getByRole('region', { name: 'What was found', exact: true })
+  const headingTexts = () => findingsRegion().locator('h3')
+  /** The findings on screen right now, named by their headings in order. */
+  const pageIdentity = async (): Promise<string> => (await headingTexts().allInnerTexts()).join('|')
+
+  /** Waits until the findings page has actually rendered, not merely until the tab was pressed. */
+  const settleFindingsPage = async (): Promise<string> => {
+    await expect(findingsRegion()).toBeVisible()
+    await expect.poll(async () => headingTexts().count(), { timeout: 30000 }).toBeGreaterThan(0)
+    return pageIdentity()
+  }
+
+  /**
+   * Finds one named section, paging only forwards from the settled page. Each Next press waits
+   * for the page identity to change before the next lookup, the settled page decides whether
+   * Next exists, and reaching the last page without the target fails by name.
+   */
+  const showRegion = async (name: string, sectionText?: string) => {
+    const section =
+      sectionText === undefined
+        ? frame.getByRole('region', { name, exact: true })
+        : frame.locator(`section[aria-label="${name}"]`, { hasText: sectionText })
+    let identity = await settleFindingsPage()
+    for (let pageIndex = 0; pageIndex < 5; pageIndex += 1) {
+      if ((await section.count()) > 0) {
+        return section.first()
       }
-      await press('Next', { timeout: 8000 }).catch(() => undefined)
+      const next = frame.getByRole('button', { name: 'Next', exact: true })
+      if (!(await next.isVisible())) {
+        throw new Error(`finding_missing: ${name}`)
+      }
+      await press('Next')
+      await expect.poll(() => pageIdentity(), { timeout: 30000 }).not.toBe(identity)
+      identity = await pageIdentity()
     }
-    return regionNamed(name)
+    throw new Error(`finding_missing: ${name}`)
   }
 
   try {
@@ -140,12 +162,15 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
     await expect(wasted).toContainText('Seen in 12 of 52 issues')
     await expect(wasted.getByRole('button', { name: 'Draft a change' })).toBeVisible()
 
-    const delivered = regionNamed('Delivered while its last checks still failed')
+    const delivered = await showRegion('Delivered while its last checks still failed')
     await expect(delivered).toBeVisible()
     await expect(delivered).toContainText('Confirmed')
     await expect(delivered).toContainText('Seen in 12 of 52 issues')
 
-    const answered = regionNamed('trace-repeated-check-failure')
+    const answered = await showRegion(
+      'trace-repeated-check-failure',
+      'Issues that answered by gathering more context first instead'
+    )
     await expect(answered).toBeVisible()
     await expect(answered).toContainText('Confirmed')
     await expect(answered).toContainText('Issues that answered by retrying at once')
@@ -153,7 +178,7 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
       'Issues that answered by gathering more context first instead'
     )
 
-    await capture('improvements-hypotheses')
+    await captureThemes('improvements-hypotheses', wasted, ['Improvements', 'Next'])
   } finally {
     await panel.close()
   }
