@@ -12,6 +12,7 @@ export type LiveComparison =
   | {
       kind: 'compare'
       generation: string | null
+      objective: number | null
       left: LiveHandle
       right: LiveHandle
       commonSteps: number
@@ -35,6 +36,7 @@ export type LiveComparison =
       kind: 'similar'
       mode: 'similar' | 'recoveries'
       generation: string | null
+      objective: number | null
       searchedAttempts: number
       eligibleAttempts: number
       dedupedAttempts: number
@@ -103,7 +105,7 @@ function tokenOf(value: unknown, max: number): string | null {
   return value
 }
 
-function indexOf(value: unknown): number | null {
+export function indexOf(value: unknown): number | null {
   const parsed = numberOrNull(value)
   return parsed !== null && parsed >= 0 ? Math.trunc(parsed) : null
 }
@@ -174,6 +176,7 @@ export function readComparison(value: unknown): LiveComparison | null {
     return {
       kind: 'compare',
       generation,
+      objective: indexOf(parsed.objective),
       left,
       right,
       commonSteps: countOf(parsed.commonSteps),
@@ -231,6 +234,7 @@ export function readComparison(value: unknown): LiveComparison | null {
       kind: 'similar',
       mode: parsed.mode === 'recoveries' ? 'recoveries' : 'similar',
       generation,
+      objective: indexOf(parsed.objective),
       searchedAttempts: countOf(parsed.searchedAttempts),
       eligibleAttempts: countOf(parsed.eligibleAttempts),
       dedupedAttempts: countOf(parsed.dedupedAttempts),

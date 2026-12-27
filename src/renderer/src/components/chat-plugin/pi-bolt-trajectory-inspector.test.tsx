@@ -503,6 +503,9 @@ function compareProjection(overrides: Record<string, unknown> = {}): Record<stri
     version: 1,
     kind: 'compare',
     generation: null,
+    objective: 0,
+    subject: 'subject-1',
+    seq: 1,
     capturedAt: 100,
     left: { run: 'run-1', attempt: 'attempt-failed' },
     right: { run: 'run-1', attempt: 'attempt-passed' },
@@ -529,11 +532,8 @@ function compareProjection(overrides: Record<string, unknown> = {}): Record<stri
 describe('TrajectoryInspector comparison projection', () => {
   afterEach(cleanup)
 
-  it('drills into a generation-bound compare_runs projection locally', () => {
-    publishWithComparison(
-      { ...summaryWith([finding({})]), generation: 'gen-1' },
-      compareProjection({ generation: 'gen-1' })
-    )
+  it('drills into an objective-bound compare_runs projection locally', () => {
+    publishWithComparison(summaryWith([finding({})]), compareProjection())
     const { container } = render(<TrajectoryInspector />)
     openPanel(container)
     fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
@@ -553,6 +553,7 @@ describe('TrajectoryInspector comparison projection', () => {
       kind: 'similar',
       mode: 'recoveries',
       generation: null,
+      objective: 0,
       capturedAt: 100,
       searchedAttempts: 4,
       eligibleAttempts: 3,
@@ -579,19 +580,12 @@ describe('TrajectoryInspector comparison projection', () => {
     expect(detail).toContain('differs: different component')
   })
 
-  it('hides a projection from another generation or a truncated row', () => {
-    publishWithComparison(
-      { ...summaryWith([finding({})]), generation: 'gen-1' },
-      compareProjection({ generation: 'gen-other' })
-    )
+  it('hides a projection from another objective window or a truncated row', () => {
+    publishWithComparison({ ...summaryWith([finding({})]), objective: 1 }, compareProjection())
     const { container, rerender } = render(<TrajectoryInspector />)
     openPanel(container)
     expect(screen.queryByRole('button', { name: /Historical comparison/ })).toBeNull()
-    publishWithComparison(
-      { ...summaryWith([finding({})]), generation: 'gen-1' },
-      compareProjection({ generation: 'gen-1' }),
-      true
-    )
+    publishWithComparison(summaryWith([finding({})]), compareProjection(), true)
     rerender(<TrajectoryInspector />)
     expect(screen.queryByRole('button', { name: /Historical comparison/ })).toBeNull()
     expect(container.querySelector('.pi-bolt-view-trajectory-toggle')).not.toBeNull()
@@ -621,6 +615,7 @@ describe('TrajectoryInspector comparison projection', () => {
       kind: 'similar',
       mode: 'similar',
       generation: null,
+      objective: 0,
       capturedAt: 100,
       searchedAttempts: 41,
       eligibleAttempts: 41,

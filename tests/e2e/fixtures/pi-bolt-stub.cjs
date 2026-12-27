@@ -179,6 +179,19 @@ const FILE_WORK = {
       running(RECOVER_COMMAND)
     ]
   },
+  'fail, fix, then pass': {
+    reply: 'Fixed and passed.',
+    // Fails, edits, then the same command passes unchanged: an intervention, but no fresh
+    // check evidence, so history must call it unverified rather than a verified recovery.
+    calls: [
+      running('rm -f .recover-count'),
+      running(RECOVER_COMMAND),
+      bump('src/retry.ts', 'retry', 3),
+      running(RECOVER_COMMAND),
+      running(RECOVER_COMMAND),
+      running(RECOVER_COMMAND)
+    ]
+  },
   'inspect the progress': {
     reply: 'Inspected.',
     calls: [{ name: 'inspect_progress', args: {} }]
@@ -608,33 +621,65 @@ function serve() {
     return { details, isError }
   }
 
-  /** Reads the timeline, recoveries and similar runs, then compares a failed attempt with a passing one. */
+  /**
+   * Compares the exact seeded controls, with no fallback: a bash failure with no
+   * intervention, a later success whose intervention stays unverified (and so must be
+   * absent from recoveries), plus a distinct unrelated successful timeline attempt.
+   */
   async function compareHistory(current) {
     const timeline = await callTool(current, { name: 'inspect_timeline', args: { limit: 50 } })
-    await callTool(current, { name: 'find_recoveries', args: { failureTool: 'bash' } })
-    await callTool(current, { name: 'find_similar_runs', args: { failureTool: 'bash' } })
+    const recoveries = await callTool(current, {
+      name: 'find_recoveries',
+      args: { failureTool: 'bash' }
+    })
+    const similar = await callTool(current, {
+      name: 'find_similar_runs',
+      args: { failureTool: 'bash' }
+    })
     const attempts =
-      timeline && timeline.details && Array.isArray(timeline.details.attempts)
+      timeline && timeline.details && timeline.details.kind === 'ok'
         ? timeline.details.attempts
-        : []
-    const failed = attempts.find((attempt) => attempt.outcome === 'failure') ?? attempts[0]
-    const different = (attempt) =>
-      attempt.ref.run !== failed.ref.run || attempt.ref.attempt !== failed.ref.attempt
-    const passing = failed
-      ? (attempts.find((attempt) => attempt.outcome === 'success' && different(attempt)) ??
-        attempts.find(different))
-      : undefined
-    if (!failed || !passing) {
-      await answer(current, 'Not enough history yet.')
+        : null
+    const recMatches =
+      recoveries && recoveries.details && recoveries.details.kind === 'ok'
+        ? recoveries.details.matches
+        : null
+    const simMatches =
+      similar && similar.details && similar.details.kind === 'ok' ? similar.details.matches : null
+    if (!attempts || !recMatches || !simMatches) {
+      await answer(current, 'Controls missing.')
+      return
+    }
+    const keyOf = (ref) => ref.run + ':' + ref.attempt
+    const failedMatch = simMatches.find(
+      (match) =>
+        match.failureTools.includes('bash') &&
+        (match.recovery === 'no-intervention' || match.recovery === 'failed-intervention')
+    )
+    const misleadingMatch = simMatches.find((match) => match.recovery === 'unverified')
+    if (!failedMatch || !misleadingMatch) {
+      await answer(current, 'Controls missing.')
+      return
+    }
+    const controlKeys = new Set([keyOf(failedMatch.ref), keyOf(misleadingMatch.ref)])
+    if (recMatches.some((match) => controlKeys.has(keyOf(match.ref)))) {
+      await answer(current, 'Controls missing.')
+      return
+    }
+    const unrelated = attempts.find(
+      (attempt) => attempt.outcome === 'success' && !controlKeys.has(keyOf(attempt.ref))
+    )
+    if (!unrelated) {
+      await answer(current, 'Controls missing.')
       return
     }
     const compared = await callTool(current, {
       name: 'compare_runs',
       args: {
-        leftRun: failed.ref.run,
-        leftAttempt: failed.ref.attempt,
-        rightRun: passing.ref.run,
-        rightAttempt: passing.ref.attempt
+        leftRun: failedMatch.ref.run,
+        leftAttempt: failedMatch.ref.attempt,
+        rightRun: misleadingMatch.ref.run,
+        rightAttempt: misleadingMatch.ref.attempt
       }
     })
     await answer(

@@ -359,6 +359,14 @@ test.describe('pi-bolt trajectory inspector', () => {
     // Observe traces run on a build with a committed report, as in the cost spec.
     test.use({ standInPlatform: 'linux-x64' })
 
+    async function openSeedChat(page: Page): Promise<Locator> {
+      const chat = await openNewChat(page)
+      await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
+      await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
+      await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
+      return chat
+    }
+
     test('projects a user-requested comparison into the inspector without a model turn', async ({
       claudeStub,
       standIn,
@@ -373,21 +381,55 @@ test.describe('pi-bolt trajectory inspector', () => {
       await observeProject(page, worktreeId)
       await send(page, chat, 'repeat the failing command')
       await expect(chat.getByText('Repeated it.')).toBeVisible({ timeout: 30_000 })
-      await send(page, chat, 'fail then recover')
-      await expect(chat.getByText('Recovered it.')).toBeVisible({ timeout: 30_000 })
-      await send(page, chat, 'run a command here')
-      await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
-      // Observe ingestion lags the chat; ask again until the comparison can be served.
-      await expect(async () => {
-        await send(page, chat, 'compare the failed and passing runs')
-        await expect(chat.getByText('Compared them.').last()).toBeVisible({ timeout: 5_000 })
-      }).toPass({ timeout: 120_000 })
-      const region = chat.getByRole('region', { name: 'Trajectory' })
-      await expect(region).toContainText('failed', { timeout: 30_000 })
-      const composer = chatComposer(chat)
+      const fixed = await openSeedChat(page)
+      await send(page, fixed, 'fail, fix, then pass')
+      await expect(fixed.getByText('Fixed and passed.')).toBeVisible({ timeout: 30_000 })
+      const caller = await openSeedChat(page)
+      await send(page, caller, 'run a command here')
+      await expect(caller.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+      const observingScope = () =>
+        page.evaluate(async () => {
+          const response = await window.api.runtime.call({
+            method: 'traceObservation.status',
+            params: {}
+          })
+          if (!response.ok) {
+            return null
+          }
+          const result = response.result as {
+            scopes?: {
+              state?: string
+              project?: string
+              agent?: string
+              stored?: { events?: number } | null
+            }[]
+          }
+          const scope = result.scopes?.find((entry) => entry.state === 'observing')
+          return scope
+            ? {
+                project: scope.project ?? '',
+                agent: scope.agent ?? '',
+                events: scope.stored?.events ?? 0
+              }
+            : null
+        })
+      // Non-acting readiness: wait for Observe ingestion, never by sending more prompts.
+      await expect
+        .poll(async () => (await observingScope())?.events ?? 0, { timeout: 120_000 })
+        .toBeGreaterThanOrEqual(20)
+      const composer = chatComposer(caller)
+      await composer.click()
+      await page.keyboard.type('draft before comparing')
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('Backspace')
+      const promptsBefore = standIn.prompts().length
+      await send(page, caller, 'compare the failed and passing runs')
+      await expect(caller.getByText('Compared them.')).toBeVisible({ timeout: 60_000 })
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 1)
+      const region = caller.getByRole('region', { name: 'Trajectory' })
+      await expect(region).toBeVisible({ timeout: 30_000 })
       await composer.click()
       await page.keyboard.type('draft during comparison')
-      const promptsBefore = standIn.prompts().length
       await region.getByRole('button').first().click()
       const historical = region.getByRole('button', { name: /Historical comparison/ })
       await expect(historical).toBeVisible({ timeout: 30_000 })
@@ -395,22 +437,43 @@ test.describe('pi-bolt trajectory inspector', () => {
       await expect(region).toContainText('From your last compare_runs request')
       await expect(region).toContainText(/common steps/)
       await expect(region).toContainText(/First divergence at left/)
-      expect(standIn.prompts()).toHaveLength(promptsBefore)
-      await expect(chat.getByText('draft during comparison')).toBeVisible()
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 1)
+      await expect(caller.getByText('draft during comparison')).toBeVisible()
       await capture(page, testInfo, 'trajectory-comparison-projection')
-      await page.evaluate(async () => {
-        await window.__store?.getState().updateSettings({ piBoltProgressObservation: false })
-        await window.api.plugins.refresh()
-      })
-      await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0, {
+      await chooseFromViewMenu(page, 'menuitemradio', 'Built-in, for this chat')
+      await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
+      await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
+      await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
+      await expect(region.getByRole('button', { name: /Historical comparison/ })).toBeVisible({
         timeout: 30_000
       })
-      await expect(chat.getByText('draft during comparison')).toBeVisible()
+      const scope = await observingScope()
+      if (!scope || scope.project === '' || scope.agent === '') {
+        throw new Error('observing scope missing')
+      }
+      await page.evaluate(
+        async (target) => {
+          const response = await window.api.runtime.call({
+            method: 'traceObservation.stop',
+            params: target
+          })
+          if (!response.ok) {
+            throw new Error('traceObservation.stop failed')
+          }
+        },
+        { project: scope.project, agent: scope.agent }
+      )
+      await expect(region.getByRole('button', { name: /Historical comparison/ })).toHaveCount(0, {
+        timeout: 30_000
+      })
+      await expect(region).toBeVisible()
+      await expect(caller.getByText('draft during comparison')).toBeVisible()
       await composer.click()
       await page.keyboard.press('ControlOrMeta+A')
       await page.keyboard.press('Backspace')
-      await send(page, chat, 'run a command here')
-      await expect(chat.getByText('Ran a command here.').last()).toBeVisible({ timeout: 30_000 })
+      await send(page, caller, 'run a command here')
+      await expect(caller.getByText('Ran a command here.').last()).toBeVisible({ timeout: 30_000 })
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 2)
     })
   })
 })

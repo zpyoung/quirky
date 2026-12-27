@@ -70,6 +70,14 @@ function createPiRpcAdapter(
     },
     ...(profile ? { profile } : {}),
     progressMode: () => deps.piProgressMode?.() ?? 'off',
+    onTrajectoryGrantChange: (listener) => {
+      const observed = deps.traceObservation?.()
+      if (!observed) {
+        return false
+      }
+      observed.onGrantChange(listener)
+      return true
+    },
     ...(deps.onPiProgressModeChanged
       ? { onProgressModeChanged: deps.onPiProgressModeChanged }
       : {}),

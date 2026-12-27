@@ -117,12 +117,18 @@ export type TrajectoryAttemptHandle = { run: string; attempt: string }
  * recoveries) for the inspector's drilldown. Only typed summaries and attempt handles leave
  * the host: no project or host scope, no raw steps, no stored text beyond the contract's
  * bounded explanations. The host-module builds it only from an answer it just served.
+ * `subject`, `objective`, `generation` and `seq` are captured when the query starts: they
+ * prove this answer belongs to that session instance and objective window, and are never
+ * rewritten afterwards.
  */
 export type TrajectoryComparisonProjection =
   | {
       version: 1
       kind: 'compare'
       generation: string | null
+      objective: number | null
+      subject: string | null
+      seq: number
       capturedAt: number
       left: TrajectoryAttemptHandle
       right: TrajectoryAttemptHandle
@@ -148,6 +154,9 @@ export type TrajectoryComparisonProjection =
       kind: 'similar'
       mode: 'similar' | 'recoveries'
       generation: string | null
+      objective: number | null
+      subject: string | null
+      seq: number
       capturedAt: number
       searchedAttempts: number
       eligibleAttempts: number
@@ -456,21 +465,27 @@ export function publishTrajectoryLiveSummary(
 }
 
 /**
- * Publishes the stored comparison projection beside the summary, rebased onto the summary's
- * current generation, and returns what to keep holding. Without live data (off, revoked, no
- * snapshot) the projection is dropped and its key cleared with the summary, so a comparison
- * can never outlive the grant that produced it or carry into another session.
+ * Publishes the stored comparison projection beside the summary exactly as captured, and
+ * returns what to keep holding. It is shown only while the live summary is the same proved
+ * objective window it was captured in; without live data (off, revoked, no snapshot) or
+ * after the objective moved on it is dropped and its key cleared, so a stale answer can
+ * never acquire fresh authority by being republished later.
  */
 export function publishTrajectoryComparisonData(
   stored: TrajectoryComparisonProjection | null,
   data: { summary: TrajectoryLiveSummary; pages: TrajectoryLiveEvidencePages } | null,
   publish: (key: string, value: TrajectoryComparisonProjection | null) => void
 ): TrajectoryComparisonProjection | null {
-  if (!stored || !data) {
+  if (
+    !stored ||
+    !data ||
+    stored.objective === null ||
+    data.summary.objective !== stored.objective
+  ) {
     publish('trajectory:comparison', null)
     return null
   }
-  publish('trajectory:comparison', { ...stored, generation: data.summary.generation })
+  publish('trajectory:comparison', stored)
   return stored
 }
 
@@ -500,11 +515,14 @@ export function publishTrajectoryLiveDataWithComparison(
  * projection, published together so a comparison can never outlive its grant or session.
  */
 export function trajectoryLivePublisher(
+  subject: string,
   sourceOf: () => TrajectoryLiveSource | null,
   snapshotOf: () => TrajectoryLiveSnapshot | null,
   publish: (key: string, value: unknown) => void
 ) {
   let comparison: TrajectoryComparisonProjection | null = null
+  let seenSeq = -1
+  let invalidatedThrough = -1
   const publishAll = (): void => {
     comparison = publishTrajectoryLiveDataWithComparison(
       sourceOf(),
@@ -518,9 +536,21 @@ export function trajectoryLivePublisher(
     summary: (): TrajectoryLiveSummary | null =>
       liveTrajectorySummary(sourceOf(), snapshotOf(), Date.now()),
     publish: publishAll,
-    project: (next: TrajectoryComparisonProjection | null): void => {
+    project: (next: TrajectoryComparisonProjection | null, seq: number): void => {
+      if (invalidatedThrough >= seq || seenSeq >= seq) {
+        return
+      }
+      if (next !== null && next.subject !== subject) {
+        return
+      }
+      seenSeq = seq
       comparison = next
       publishAll()
+    },
+    invalidate: (): void => {
+      invalidatedThrough = seenSeq
+      comparison = null
+      publish('trajectory:comparison', null)
     }
   }
 }

@@ -399,6 +399,9 @@ describe('trajectory history host module', () => {
     expect(projected[0]).toMatchObject({
       kind: 'compare',
       generation: 'live-gen-1',
+      objective: 0,
+      subject: 'gen-1',
+      seq: 1,
       left: { run: 'run-1', attempt: 'attempt-failed-b' },
       right: { run: 'run-1', attempt: 'attempt-verified-b' }
     })

@@ -41,6 +41,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     spawnToken: string
   }) => Promise<PiRpcResolvedLaunch>
   readProcessStartTime?: (pid: number) => Promise<number | null>
+  /** Observe grant lifecycle; true when subscribed now, so projections invalidate even while idle. */
+  onTrajectoryGrantChange?: (listener: () => void) => boolean
   /** What extension modules read and write; absent, no extension is loaded. */
   harness?: {
     records: HarnessBridgeRecords
@@ -71,8 +73,24 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly retiring = new Set<Promise<void>>()
   private readonly stopFollowing: (() => void) | undefined
   private readonly stopProgressWatch: (() => void) | undefined
+  private grantWatching = false
+  private readonly watchTrajectoryGrants = (): void => {
+    if (this.grantWatching) {
+      return
+    }
+    if (
+      this.deps.onTrajectoryGrantChange?.(() => {
+        for (const session of this.sessions.values()) {
+          session.trajectoryPublisher.invalidate()
+        }
+      })
+    ) {
+      this.grantWatching = true
+    }
+  }
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     const { profile, harness } = deps
+    this.watchTrajectoryGrants()
     this.stopProgressWatch = deps.onProgressModeChanged?.(() => {
       for (const session of this.sessions.values()) {
         session.revokeTrajectoryObservation()
@@ -200,6 +218,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     lineage: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
     const { harness, logger } = this.deps
+    this.watchTrajectoryGrants()
     if (!lineage.harness || !harness) {
       return null
     }
@@ -224,8 +243,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
             live: (sessionId: string) =>
               this.sessions.get(sessionId)?.trajectoryPublisher.summary() ?? null,
             history: harness.trajectory.historyService,
-            project: (sessionId: string, projection) =>
-              this.sessions.get(sessionId)?.trajectoryPublisher.project(projection)
+            project: (sessionId: string, projection, seq: number) =>
+              this.sessions.get(sessionId)?.trajectoryPublisher.project(projection, seq)
           }
         : undefined,
       logger

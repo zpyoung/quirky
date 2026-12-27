@@ -14,7 +14,8 @@ export function removePastLimits(
   events: TraceEventStore,
   scopes: readonly TraceScopeRecord[],
   now: number
-): void {
+): boolean {
+  let removed = false
   for (const scope of scopes) {
     const collections = control.collections(scope.id).map(({ id }) => id)
     const limits = { receivedSince: receivedSince(scope, now), maxBytes: scope.limits.maxBytes }
@@ -23,10 +24,12 @@ export function removePastLimits(
       if (past.positions.length === 0) {
         break
       }
+      removed = true
       control.bury(scope.id, past.tags)
       events.remove(past.positions)
     }
   }
+  return removed
 }
 
 /** A closed collection that a store may still hold stays, so an erase can name it. */

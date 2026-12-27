@@ -42,6 +42,12 @@ import {
   type TrajectoryCollectResult,
   type TrajectoryHistoryCaller
 } from './trajectory-history-service'
+import { trajectoryHistory } from '../../../plugins/pi-bolt/src/extension/trajectory-history'
+import type { HarnessModuleBridge, HarnessTool } from '../../packages/plugin-sdk/harness-bridge'
+import { matchProgressEvents } from '../../packages/plugin-sdk/progress-matcher'
+import { trajectoryHistoryModule } from '../pi/harness-bridge/trajectory-history-module'
+import type { HostModuleCall } from '../pi/harness-bridge/host-module'
+import { trajectoryLivePublisher } from '../pi/rpc-progress-summary'
 
 const DAY_MS = 24 * 60 * 60_000
 const ENABLE_AT = Date.parse('2026-12-24T09:00:00.000Z')
@@ -432,5 +438,163 @@ describe('real SQLite Observe collector parity with the portable source', () => 
     if (result.status === 'unavailable') {
       expect(result.reason).toBe('history_disabled')
     }
+  })
+})
+
+describe('managed tools over the real SQLite Observe store', () => {
+  const liveSummary = {
+    version: 1 as const,
+    capturedAt: 1,
+    generation: '0:7',
+    objective: 0,
+    coverage: { complete: true, gaps: [], ending: 'running' },
+    totals: { calls: 1, failed: 0, recovered: 0, redundant: 0 },
+    attempts: [],
+    findings: [],
+    context: {
+      windowTokens: null,
+      usedTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null
+    },
+    spend: { usd: null, unpricedMessages: true }
+  }
+
+  function managedTools() {
+    const published: [string, unknown][] = []
+    const publisher = trajectoryLivePublisher(
+      'gen-1',
+      () => ({
+        isEnabled: () => true,
+        events: () => [],
+        result: () => matchProgressEvents([]),
+        objectiveIndex: () => 0,
+        generation: () => '0:7'
+      }),
+      () => ({
+        context: {
+          windowTokens: null,
+          usedTokens: null,
+          cacheReadTokens: null,
+          cacheWriteTokens: null
+        },
+        spend: { usd: null, unpricedMessages: true }
+      }),
+      (key, value) => {
+        published.push([key, value])
+      }
+    )
+    const history = new TrajectoryHistoryService({
+      collect: observeHistorySource(service, (sessionId) => records.get(sessionId) ?? null),
+      timeoutMs: 5000
+    })
+    const module = trajectoryHistoryModule({
+      live: () => liveSummary,
+      history: () => history,
+      project: (_sessionId, projection, seq) => publisher.project(projection, seq)
+    })
+    // SAFETY: only the fields the handlers read (scope, signal) are real.
+    const call = {
+      scope: { host: 'host-1', workspace: 'ws-1', session: 'session-b', generation: 'gen-1' },
+      signal: new AbortController().signal
+    } as unknown as HostModuleCall
+    const requests = module.requests as unknown as Record<
+      string,
+      (params: unknown, call: HostModuleCall) => Promise<unknown>
+    >
+    const tools: HarnessTool[] = []
+    const bridge = {
+      offerTool: (tool: HarnessTool) => tools.push(tool),
+      showStatus: () => {},
+      request: async (name: string, params: unknown) => {
+        const handler = requests[name]
+        if (!handler) {
+          throw new Error(`no host request ${name}`)
+        }
+        return handler(params, call)
+      }
+    } as unknown as HarnessModuleBridge<'trajectory-history'>
+    trajectoryHistory.start(bridge)
+    const toolOf = (name: string) => {
+      const tool = tools.find((entry) => entry.name === name)
+      if (!tool) {
+        throw new Error(`tool missing ${name}`)
+      }
+      return tool
+    }
+    const comparisons = () =>
+      published.filter(([key]) => key === 'trajectory:comparison').map(([, value]) => value)
+    return { publisher, toolOf, comparisons }
+  }
+
+  it('serves exact failed, verified and misleading controls through the managed tools', async () => {
+    const { toolOf, comparisons } = managedTools()
+    const recoveries = await toolOf('find_recoveries').execute({ failureTool: 'bash' }, {
+      signal: undefined
+    } as never)
+    expect(recoveries.isError).toBeFalsy()
+    const recovered = recoveries.details as {
+      matches: { ref: { attempt: string }; recovery: string | null }[]
+    }
+    expect(recovered.matches.map((match) => match.ref.attempt)).toEqual(['attempt-verified-a'])
+    expect(recovered.matches[0]?.recovery).toBe('verified')
+    const similar = await toolOf('find_similar_runs').execute({ failureTool: 'bash' }, {
+      signal: undefined
+    } as never)
+    const similarDetails = similar.details as {
+      matches: { ref: { attempt: string }; recovery: string | null }[]
+    }
+    const misleading = similarDetails.matches.find(
+      (match) => match.ref.attempt === 'attempt-misleading-a'
+    )
+    expect(misleading?.recovery).not.toBe('verified')
+    expect(misleading?.recovery).not.toBeNull()
+    const compared = await toolOf('compare_runs').execute(
+      {
+        leftRun: 'run-1',
+        leftAttempt: 'attempt-failed-a',
+        rightRun: 'run-1',
+        rightAttempt: 'attempt-verified-a'
+      },
+      { signal: undefined } as never
+    )
+    expect(compared.isError).toBeFalsy()
+    expect(compared.text).toContain('Compared by bounded alignment')
+    expect(compared.text).toContain('First divergence at left')
+    const projected = comparisons().at(-1) as {
+      kind: string
+      generation: string | null
+      objective: number | null
+      subject: string | null
+      left: { run: string; attempt: string }
+      right: { run: string; attempt: string }
+    }
+    expect(projected.kind).toBe('compare')
+    expect(projected.left).toEqual({ run: 'run-1', attempt: 'attempt-failed-a' })
+    expect(projected.right).toEqual({ run: 'run-1', attempt: 'attempt-verified-a' })
+    expect(projected.objective).toBe(0)
+    expect(projected.subject).toBe('gen-1')
+    expect(projected.generation).toBe('0:7')
+  })
+
+  it('invalidates the projection the moment collection stops, with no further tool call', async () => {
+    const { publisher, toolOf, comparisons } = managedTools()
+    service.onGrantChange(() => publisher.invalidate())
+    await toolOf('compare_runs').execute(
+      {
+        leftRun: 'run-1',
+        leftAttempt: 'attempt-failed-a',
+        rightRun: 'run-1',
+        rightAttempt: 'attempt-verified-a'
+      },
+      { signal: undefined } as never
+    )
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    await service.stopCollecting(ALPHA, 'pi')
+    expect(comparisons().at(-1)).toBeNull()
+    const after = await toolOf('find_recoveries').execute({ failureTool: 'bash' }, {
+      signal: undefined
+    } as never)
+    expect(after.text).toContain('unavailable')
   })
 })

@@ -11,6 +11,7 @@ import {
   publishTrajectoryLiveSummary,
   summarizeEvidencePages,
   summarizeProgress,
+  trajectoryLivePublisher,
   type TrajectoryComparisonProjection,
   type TrajectoryLiveSummary
 } from './rpc-progress-summary'
@@ -330,7 +331,10 @@ describe('publishTrajectoryComparisonData', () => {
   const stored: TrajectoryComparisonProjection = {
     version: 1,
     kind: 'compare',
-    generation: 'stale-generation',
+    generation: '0:3',
+    objective: 0,
+    subject: 'subject-1',
+    seq: 1,
     capturedAt: 5,
     left: { run: 'run-1', attempt: 'attempt-failed' },
     right: { run: 'run-1', attempt: 'attempt-passed' },
@@ -362,13 +366,27 @@ describe('publishTrajectoryComparisonData', () => {
     pages: { version: 1 as const, capturedAt: 100, generation: 'current-generation', pages: [] }
   }
 
-  it('rebases the stored projection onto the current summary generation', () => {
+  it('publishes the stored projection verbatim inside its proved objective window', () => {
     const seen: (TrajectoryComparisonProjection | null)[] = []
     const kept = publishTrajectoryComparisonData(stored, data, (_key, value) => {
       seen.push(value)
     })
     expect(kept).toBe(stored)
-    expect(seen).toEqual([{ ...stored, generation: 'current-generation' }])
+    expect(seen).toEqual([stored])
+  })
+
+  it('drops the projection once the objective window has moved on', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const moved = {
+      ...data,
+      summary: { ...data.summary, objective: 1, generation: '1:9' },
+      pages: { ...data.pages, generation: '1:9' }
+    }
+    const kept = publishTrajectoryComparisonData(stored, moved, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBeNull()
+    expect(seen).toEqual([null])
   })
 
   it('drops the projection and clears its key when live data is gone', () => {
@@ -387,5 +405,83 @@ describe('publishTrajectoryComparisonData', () => {
     })
     expect(kept).toBeNull()
     expect(seen).toEqual([null])
+  })
+})
+
+describe('trajectoryLivePublisher', () => {
+  function harness(objective: () => number) {
+    const published: [string, unknown][] = []
+    const result = matchProgressEvents([])
+    const publisher = trajectoryLivePublisher(
+      'subject-1',
+      () => ({
+        isEnabled: () => true,
+        events: () => [],
+        result: () => result,
+        objectiveIndex: objective,
+        generation: () => `${objective()}:7`
+      }),
+      () => idle,
+      (key, value) => {
+        published.push([key, value])
+      }
+    )
+    const comparisons = () =>
+      published
+        .filter(([key]) => key === 'trajectory:comparison')
+        .map(([, value]) => value as TrajectoryComparisonProjection | null)
+    return { publisher, comparisons }
+  }
+
+  const projection = (
+    overrides: { subject?: string; seq?: number } = {}
+  ): TrajectoryComparisonProjection => ({
+    version: 1,
+    kind: 'compare',
+    generation: '0:3',
+    objective: 0,
+    subject: overrides.subject ?? 'subject-1',
+    seq: overrides.seq ?? 1,
+    capturedAt: 5,
+    left: { run: 'run-1', attempt: 'attempt-failed' },
+    right: { run: 'run-1', attempt: 'attempt-passed' },
+    commonSteps: 1,
+    firstDivergence: { leftIndex: null, rightIndex: null, leftKey: null, rightKey: null },
+    leftOnly: { keys: [], total: 0 },
+    rightOnly: { keys: [], total: 0 },
+    spend: { sharedPrefixSteps: 0, combined: [], left: [], right: [] },
+    coverage: { gaps: [], leftGaps: [], rightGaps: [] }
+  })
+
+  it('publishes a proved answer verbatim and drops it when the objective moves', () => {
+    let objective = 0
+    const { publisher, comparisons } = harness(() => objective)
+    publisher.project(projection(), 1)
+    expect(comparisons().at(-1)).toMatchObject({ generation: '0:3', seq: 1 })
+    objective = 1
+    publisher.publish()
+    expect(comparisons().at(-1) ?? null).toBeNull()
+  })
+
+  it('refuses a foreign subject and an out-of-order answer', () => {
+    const { publisher, comparisons } = harness(() => 0)
+    publisher.project(projection({ subject: 'subject-other' }), 5)
+    expect(comparisons()).toEqual([])
+    publisher.project(projection({ seq: 2 }), 2)
+    publisher.project(projection({ seq: 1 }), 1)
+    expect(comparisons().at(-1)).toMatchObject({ seq: 2 })
+    publisher.project(null, 1)
+    expect(comparisons().at(-1)).toMatchObject({ seq: 2 })
+  })
+
+  it('invalidates immediately and refuses work started before the invalidation', () => {
+    const { publisher, comparisons } = harness(() => 0)
+    publisher.project(projection(), 1)
+    publisher.invalidate()
+    expect(comparisons().at(-1)).toBeNull()
+    publisher.project(projection(), 1)
+    expect(comparisons().at(-1)).toBeNull()
+    publisher.project(projection({ seq: 2 }), 2)
+    expect(comparisons().at(-1)).toMatchObject({ seq: 2 })
   })
 })

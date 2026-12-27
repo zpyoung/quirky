@@ -196,6 +196,7 @@ export class PiRpcSession {
         })
       : null
     this.trajectoryPublisher = trajectoryLivePublisher(
+      generation,
       () => this.progress,
       () => this.turns.context.snapshot(),
       (key, value) => this.data.hostJson(key, value)

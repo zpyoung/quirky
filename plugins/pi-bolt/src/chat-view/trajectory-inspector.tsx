@@ -6,7 +6,7 @@
 // therefore publishes this session's own sanitized evidence overflow on trajectory:evidence,
 // and paging, selected-call navigation and comparison here run over published evidence only.
 // A history answer the user already requested through the Pi tools is projected the same way
-// on trajectory:comparison (bounded handles and summaries, generation-bound to the summary)
+// on trajectory:comparison (bounded handles and summaries, bound to the summary's objective)
 // for local drilldown; opening it never starts a model turn.
 // With no summary (observation off, older host, paired client) it renders nothing and the
 // concise status strip and built-in chat remain the fallback.
@@ -58,6 +58,7 @@ type LiveEvidencePage = {
 
 type LiveSummary = {
   generation: string | null
+  objective: number | null
   totals: { calls: number; failed: number; recovered: number; redundant: number }
   coverage: { complete: boolean; gaps: string[]; ending: string }
   attempts: LiveAttempt[]
@@ -69,6 +70,7 @@ type LiveSummary = {
 import {
   boundedStrings,
   countOf,
+  indexOf,
   isRecord,
   MAX_ATTEMPTS,
   MAX_COVERAGE_GAPS,
@@ -147,6 +149,7 @@ function readSummary(value: unknown): LiveSummary | null {
         : typeof parsed.generation === 'string' && parsed.generation !== ''
           ? parsed.generation
           : null,
+    objective: indexOf(parsed.objective),
     totals: {
       calls: countOf(totals.calls),
       failed: countOf(totals.failed),
@@ -272,13 +275,17 @@ export function TrajectoryInspector() {
   // A truncated page payload is dropped whole; the summary alone still renders.
   const pageRow = rows.find((row) => row.key === 'trajectory:evidence')
   const pages = pageRow && !pageRow.truncated ? readEvidencePages(pageRow.value) : []
-  // The comparison projection binds to this summary only under the same generation; a
+  // The comparison projection binds to this summary only in the same proved objective window; a
   // revoked, superseded or foreign payload renders nothing and the panel stands alone.
   const comparisonRow = rows.find((row) => row.key === 'trajectory:comparison')
   const projection =
     comparisonRow && !comparisonRow.truncated ? readComparison(comparisonRow.value) : null
   const comparison =
-    projection !== null && projection.generation === summary.generation ? projection : null
+    projection !== null &&
+    projection.objective !== null &&
+    summary.objective === projection.objective
+      ? projection
+      : null
   const { totals, coverage } = summary
   const spend = summary.spend.usd === null ? 'spend unknown' : `$${summary.spend.usd.toFixed(4)}`
   // Stable identity from the finding's own bounded fields: pattern plus first evidence alone
