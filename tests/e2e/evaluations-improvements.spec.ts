@@ -151,7 +151,7 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
     )
     await press('Improvements')
 
-    const wasted = await showRegion('A review round judged the same work again')
+    const wasted = await showRegion('A review round judged the same work again, unchanged')
     await expect(wasted).toBeVisible()
     await expect(wasted).toContainText('Confirmed')
     await expect(wasted).toContainText('Seen in 12 of 52 issues')
@@ -172,6 +172,7 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
     await expect(answered).toContainText(
       'Issues that answered by gathering more context first instead'
     )
+    await expect(answered).not.toContainText('resetting the context instead')
 
     await captureThemes('improvements-hypotheses', wasted, ['Improvements', 'Next'])
   } finally {
