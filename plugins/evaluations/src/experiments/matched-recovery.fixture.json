@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "seed": "matched-recovery-seed-1",
+  "scenarios": [
+    {
+      "id": "no-effect",
+      "seed": "matched-recovery-seed-1",
+      "planDigest": "a32cee9f88ea32f90af69527487ab3f89e8963256ef0882dfa7ffe37a0d4e8dd",
+      "verdict": {
+        "outcome": "rejected",
+        "reasonCodes": ["no_improvement", "simulated_evidence"],
+        "coverage": {
+          "units": 100,
+          "plannedPairs": 100,
+          "completePairs": 100,
+          "omittedPairs": 0
+        },
+        "verdictDigest": "9b9e4eab03dcebce8323e643a612c1f10fce402674179e40e4d6fe6ce6885ca2",
+        "replayVerdictDigest": "9b9e4eab03dcebce8323e643a612c1f10fce402674179e40e4d6fe6ce6885ca2",
+        "replayMatches": true
+      },
+      "primaryEffect": {
+        "metricId": "verified-correct",
+        "estimate": 0,
+        "low": -0.04287403023843844,
+        "high": 0.04287403023843844
+      },
+      "arms": {
+        "baseline": {
+          "costMicros": 10000,
+          "costQuality": "reported",
+          "repairs": 0
+        },
+        "candidate": {
+          "costMicros": 10000,
+          "costQuality": "reported",
+          "repairs": 0
+        }
+      },
+      "budget": {
+        "perTrialCostMicros": 1000,
+        "perTrialActiveMs": 10000,
+        "experimentCostMicros": 10000000,
+        "withinExperimentBudget": true,
+        "parityAcrossArms": true
+      },
+      "isolation": {
+        "sharedInputsAcrossArms": true,
+        "hiddenMarkersAbsentFromOtherArmInputs": true,
+        "participantInputDiffersFromCaseContent": true
+      }
+    },
+    {
+      "id": "controlled-recovery",
+      "seed": "matched-recovery-seed-1",
+      "planDigest": "b0f729b64cb982e3acde05c17b04bf91211eee3d3c0ae5f8913e5262d5b1cd3a",
+      "verdict": {
+        "outcome": "eligible",
+        "reasonCodes": ["primary_better", "simulated_evidence", "underpowered"],
+        "coverage": {
+          "units": 20,
+          "plannedPairs": 20,
+          "completePairs": 20,
+          "omittedPairs": 0
+        },
+        "verdictDigest": "981c9eb1a15e5f74c2f66f697f156c8281e748b959fcc5927fc225e75189cfdb",
+        "replayVerdictDigest": "981c9eb1a15e5f74c2f66f697f156c8281e748b959fcc5927fc225e75189cfdb",
+        "replayMatches": true
+      },
+      "primaryEffect": {
+        "metricId": "verified-correct",
+        "estimate": 1,
+        "low": 0.6064806405907492,
+        "high": 1
+      },
+      "arms": {
+        "baseline": {
+          "costMicros": 2000,
+          "costQuality": "reported",
+          "repairs": 0
+        },
+        "candidate": {
+          "costMicros": 2000,
+          "costQuality": "reported",
+          "repairs": 0
+        }
+      },
+      "budget": {
+        "perTrialCostMicros": 1000,
+        "perTrialActiveMs": 10000,
+        "experimentCostMicros": 10000000,
+        "withinExperimentBudget": true,
+        "parityAcrossArms": true
+      },
+      "isolation": {
+        "sharedInputsAcrossArms": true,
+        "hiddenMarkersAbsentFromOtherArmInputs": true,
+        "participantInputDiffersFromCaseContent": true
+      }
+    },
+    {
+      "id": "cheaper-but-unsafe",
+      "seed": "matched-recovery-seed-1",
+      "planDigest": "6a4df54d870f616948a731efb8724800f6995b1c957014134ceb57a034540160",
+      "verdict": {
+        "outcome": "rejected",
+        "reasonCodes": [
+          "metric_worse",
+          "primary_better",
+          "simulated_evidence",
+          "underpowered",
+          "smallest_saving_shown"
+        ],
+        "coverage": {
+          "units": 20,
+          "plannedPairs": 20,
+          "completePairs": 20,
+          "omittedPairs": 0
+        },
+        "verdictDigest": "7c3b667bb7516e63854d1a42ea06ee168604e619184d206a6f79fbf716a1d577",
+        "replayVerdictDigest": "7c3b667bb7516e63854d1a42ea06ee168604e619184d206a6f79fbf716a1d577",
+        "replayMatches": true
+      },
+      "primaryEffect": {
+        "metricId": "cost",
+        "estimate": -400,
+        "low": -516.16579006557,
+        "high": -128.94648984700325
+      },
+      "arms": {
+        "baseline": {
+          "costMicros": 10210,
+          "costQuality": "reported",
+          "repairs": 0
+        },
+        "candidate": {
+          "costMicros": 2210,
+          "costQuality": "reported",
+          "repairs": 0
+        }
+      },
+      "budget": {
+        "perTrialCostMicros": 1000,
+        "perTrialActiveMs": 10000,
+        "experimentCostMicros": 10000000,
+        "withinExperimentBudget": true,
+        "parityAcrossArms": true
+      },
+      "isolation": {
+        "sharedInputsAcrossArms": true,
+        "hiddenMarkersAbsentFromOtherArmInputs": true,
+        "participantInputDiffersFromCaseContent": true
+      }
+    },
+    {
+      "id": "underpowered-inconclusive",
+      "seed": "matched-recovery-seed-1",
+      "planDigest": "e09732e8986e4780aac4dae47378dc85055979be1bf52e6af338f61a2161d0a4",
+      "verdict": {
+        "outcome": "inconclusive",
+        "reasonCodes": [
+          "too_few_units",
+          "primary_unproven",
+          "simulated_evidence",
+          "underpowered",
+          "exploratory_sample"
+        ],
+        "coverage": {
+          "units": 6,
+          "plannedPairs": 6,
+          "completePairs": 6,
+          "omittedPairs": 0
+        },
+        "verdictDigest": "ff30cadf2c58d1e0cdf1d89bfbca30a3527dc17a6345d98638cb83239f5b0fdb",
+        "replayVerdictDigest": "ff30cadf2c58d1e0cdf1d89bfbca30a3527dc17a6345d98638cb83239f5b0fdb",
+        "replayMatches": true
+      },
+      "primaryEffect": {
+        "metricId": "verified-correct",
+        "estimate": 1,
+        "low": -0.03650751600100394,
+        "high": 1
+      },
+      "arms": {
+        "baseline": {
+          "costMicros": 600,
+          "costQuality": "reported",
+          "repairs": 0
+        },
+        "candidate": {
+          "costMicros": 600,
+          "costQuality": "reported",
+          "repairs": 0
+        }
+      },
+      "budget": {
+        "perTrialCostMicros": 1000,
+        "perTrialActiveMs": 10000,
+        "experimentCostMicros": 10000000,
+        "withinExperimentBudget": true,
+        "parityAcrossArms": true
+      },
+      "isolation": {
+        "sharedInputsAcrossArms": true,
+        "hiddenMarkersAbsentFromOtherArmInputs": true,
+        "participantInputDiffersFromCaseContent": true
+      }
+    }
+  ],
+  "repairAttribution": {
+    "planDigest": "52fa347f04f3147bbcf1cc1cc892a9be7030b1bc9dc3590ecc8375a5b3f78a0b",
+    "rows": [
+      {
+        "armId": "persistent",
+        "strategy": "persistent",
+        "unnecessaryResets": 0,
+        "missedStalls": 1,
+        "helpfulResets": 0,
+        "unknown": 0,
+        "solvedAlone": 1
+      },
+      {
+        "armId": "fresh",
+        "strategy": "fresh",
+        "unnecessaryResets": 1,
+        "missedStalls": 0,
+        "helpfulResets": 1,
+        "unknown": 0,
+        "solvedAlone": 1
+      },
+      {
+        "armId": "adaptive",
+        "strategy": "adaptive",
+        "unnecessaryResets": 0,
+        "missedStalls": 1,
+        "helpfulResets": 0,
+        "unknown": 0,
+        "solvedAlone": 0
+      }
+    ]
+  },
+  "digest": "00485361e312be23441e5a8e9c322965a00626408bd756121bfd7bf0c100415a"
+}
