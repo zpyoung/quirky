@@ -66,4 +66,27 @@ describe('pinned-context manifest request', () => {
     mod.events.manifest?.stored({ status: 'denied' }, noted)
     expect(notes.at(-1)).toContain('unavailable')
   })
+
+  it('pluralizes the unresolved note for zero, one and many', () => {
+    const mod = pinnedContextModule(chatContext(), async () => available)
+    const notes: (string | null)[] = []
+    const noted = {
+      ...call,
+      note: (text: string | null) => notes.push(text)
+    } as unknown as HostModuleCall
+    const answer = (offered: number, unresolved: number) => ({
+      ...available,
+      items: Array.from({ length: offered }, () => available.items).flat(),
+      unresolved: Array.from({ length: unresolved }, () => ({
+        resourceId: 'res_x',
+        reason: 'missing' as const
+      }))
+    })
+    mod.events.manifest?.stored(answer(1, 1), noted)
+    expect(notes.at(-1)).toBe('Agent resources: 1 offered and 1 required input unresolved.')
+    mod.events.manifest?.stored(answer(0, 1), noted)
+    expect(notes.at(-1)).toBe('Agent resources: 0 offered and 1 required input unresolved.')
+    mod.events.manifest?.stored(answer(2, 3), noted)
+    expect(notes.at(-1)).toBe('Agent resources: 2 offered and 3 required inputs unresolved.')
+  })
 })
