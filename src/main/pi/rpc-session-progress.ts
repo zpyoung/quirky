@@ -4,6 +4,8 @@
  * Host-verified outcomes only; unknown stays unknown, and nothing here starts a turn.
  */
 import type { PiProgressGuardState, PiProgressMode } from './rpc-progress-recovery'
+import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
+import { sha256 } from '../../shared/sha256'
 
 /** One required check identity in a snapshot: host-judged outcome plus its evidence ref. */
 export type PiCheckOutcome = {
@@ -192,5 +194,45 @@ export function ingestCheckpointDelta(
   const installed = checkpoint.commit?.() ?? true
   if (installed && checkpoint.delta !== 'unknown') {
     observer.noteCheckpointDelta(checkpoint.delta, checkpoint.reference, at)
+  }
+}
+
+/** The slice of the timeline lane progress announcements are routed through. */
+export type ProgressObservationLane = {
+  readonly openTurnId: string | null
+  apply: (events: readonly ProviderTimelineEvent[]) => void
+}
+
+/**
+ * Observer announcements: a transient activity while a turn is open, and a journaled
+ * conversation status item after the turn ends, where activity events are dropped
+ * (`no-turn`). Boundary-time observations such as verified recoveries land after the
+ * turn closes, so without the status item they would never surface at all.
+ */
+export function progressObservationAnnounce(
+  lane: ProgressObservationLane,
+  mode: () => PiProgressMode
+): (text: string) => void {
+  return (text) => {
+    if (mode() === 'off') {
+      return
+    }
+    if (lane.openTurnId !== null) {
+      lane.apply([{ type: 'activity', text }])
+      return
+    }
+    const short = Array.from(sha256(new TextEncoder().encode(text)), (byte) =>
+      byte.toString(16).padStart(2, '0')
+    )
+      .join('')
+      .slice(0, 16)
+    lane.apply([
+      {
+        type: 'item.update',
+        item: `progress-observation:${short}`,
+        scope: 'conversation',
+        body: { kind: 'status', text }
+      }
+    ])
   }
 }

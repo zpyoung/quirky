@@ -35,6 +35,7 @@ import { PiRpcProgressObserver } from './rpc-progress-observer'
 import { PiRpcProgressRecovery, type PiProgressMode } from './rpc-progress-recovery'
 import {
   createCheckpointDeltaTracker,
+  progressObservationAnnounce,
   resolvePiProgressMode,
   type PiCheckpointSnapshot
 } from './rpc-session-progress'
@@ -193,11 +194,7 @@ export class PiRpcSession {
               ? deps.progressUnverifiedMs()
               : (deps.progressUnverifiedMs ?? null),
           enabled: () => resolveProgressMode() !== 'off',
-          announce: (text) => {
-            if (resolveProgressMode() !== 'off') {
-              this.lane.apply([{ type: 'activity', text }])
-            }
-          }
+          announce: progressObservationAnnounce(this.lane, resolveProgressMode)
         })
       : null
     this.trajectoryPublisher = trajectoryLivePublisher(

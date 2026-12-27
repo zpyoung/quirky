@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createCheckpointDeltaTracker, type PiCheckpointSnapshot } from './rpc-session-progress'
+import {
+  createCheckpointDeltaTracker,
+  progressObservationAnnounce,
+  type PiCheckpointSnapshot
+} from './rpc-session-progress'
 
 type Outcome = PiCheckpointSnapshot['outcomes'][number]
 
@@ -158,5 +162,48 @@ describe('createCheckpointDeltaTracker', () => {
     const first = await tracker.delta()
     first?.commit?.()
     expect(await tracker.delta()).toMatchObject({ delta: 'unchanged' })
+  })
+})
+
+describe('progressObservationAnnounce', () => {
+  it('uses activity while a turn is open and a journaled status item after it closes', () => {
+    const applied: unknown[] = []
+    let openTurnId: string | null = 'turn-1'
+    const lane = {
+      get openTurnId() {
+        return openTurnId
+      },
+      apply: (events: readonly unknown[]) => {
+        applied.push(...events)
+      }
+    }
+    const announce = progressObservationAnnounce(lane, () => 'observe')
+    announce('Observation: during turn. No action taken.')
+    openTurnId = null
+    announce('Observation: progress recovered (spend-without-gain). No action taken.')
+    expect(applied).toEqual([
+      { type: 'activity', text: 'Observation: during turn. No action taken.' },
+      expect.objectContaining({
+        type: 'item.update',
+        item: expect.stringMatching(/^progress-observation:[0-9a-f]{16}$/),
+        scope: 'conversation',
+        body: {
+          kind: 'status',
+          text: 'Observation: progress recovered (spend-without-gain). No action taken.'
+        }
+      })
+    ])
+    const offApplied: unknown[] = []
+    const off = progressObservationAnnounce(
+      {
+        openTurnId: null,
+        apply: (events: readonly unknown[]) => {
+          offApplied.push(...events)
+        }
+      },
+      () => 'off'
+    )
+    off('Observation: hidden. No action taken.')
+    expect(offApplied).toEqual([])
   })
 })
