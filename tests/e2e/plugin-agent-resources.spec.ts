@@ -31,7 +31,13 @@ import {
   send
 } from './helpers/plugin-agent-chat-steps'
 import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
-import { project, runResources, withRepository } from './helpers/project-resources-profile'
+import {
+  openResources,
+  project,
+  runResources,
+  settled,
+  withRepository
+} from './helpers/project-resources-profile'
 import { withPresetApp } from './helpers/preset-workspaces'
 import { expect, test } from './helpers/quirky-app'
 
@@ -481,6 +487,111 @@ test('managed Pi request carries only permitted resource text, across revocation
           expect(requestCount()).toBeGreaterThan(beforeFat)
           expect(latestRequest()).not.toContain('FAT-MARKER-7427')
           expect(latestRequest()).toContain(KNOWLEDGE)
+
+          // Owner review, rendered: a forged author name is recorded as the authenticated
+          // principal, acceptance binds to what was shown, and the copy action rechecks
+          // access and revisions at click time instead of trusting the rendered row.
+          const reviewId = await seed('Review note', 'REVIEW-MARKER-7428 ships Friday', 'reference')
+          const reviewListed = listedSchema.parse(
+            await runResources(page, 'resources.list', { projectKey: project, only: reviewId })
+          ).value.items[0]
+          if (!reviewListed) {
+            throw new Error('review source missing')
+          }
+          const listedSuggestionsSchema = z.object({
+            ok: z.literal(true),
+            value: z.object({
+              items: z.array(
+                z.looseObject({
+                  id: z.string(),
+                  state: z.string(),
+                  revision: z.number(),
+                  digest: z.string(),
+                  author: z.looseObject({ kind: z.string(), name: z.string() })
+                })
+              )
+            })
+          })
+          const reviewProposed = z
+            .object({
+              ok: z.literal(true),
+              value: z.looseObject({
+                suggestion: z.looseObject({
+                  id: z.string(),
+                  revision: z.number(),
+                  digest: z.string(),
+                  author: z.looseObject({ kind: z.string(), name: z.string() })
+                })
+              })
+            })
+            .parse(
+              await runResources(page, 'suggestions.propose', {
+                projectKey: project,
+                operationId: operation(),
+                payload: {
+                  sources: [
+                    {
+                      resourceId: reviewId,
+                      revision: reviewListed.revision,
+                      bindingRevision: reviewListed.binding.revision
+                    }
+                  ],
+                  purpose: 'Review ships Friday',
+                  suggestedCollectionId: null,
+                  rationale: 'Owner review marker',
+                  retain: 'guidance'
+                },
+                author: { kind: 'agent', name: 'Forged Agent' }
+              })
+            ).value.suggestion
+          expect(reviewProposed.author.name).not.toBe('Forged Agent')
+          expect(reviewProposed.author.name.length).toBeGreaterThan(0)
+          okSchema.parse(
+            await runResources(page, 'suggestions.accept', {
+              projectKey: project,
+              operationId: operation(),
+              id: reviewProposed.id,
+              expectedRevision: reviewProposed.revision,
+              digest: reviewProposed.digest
+            })
+          )
+          const acceptedReview = listedSuggestionsSchema
+            .parse(await runResources(page, 'suggestions.list', { projectKey: project }))
+            .value.items.find((one) => one.id === reviewProposed.id)
+          expect(acceptedReview?.state).toBe('accepted')
+          const reviewFrame = await openResources(page)
+          await reviewFrame.locator('#scope').selectOption(project)
+          await settled(reviewFrame)
+          await expect(reviewFrame.getByText('Review ships Friday')).toBeVisible({
+            timeout: 30_000
+          })
+          await expect(reviewFrame.getByText(/agent tools/)).toBeVisible({ timeout: 30_000 })
+          expect(await reviewFrame.getByText(/Forged Agent/).count()).toBe(0)
+          const copyButton = reviewFrame.locator('button[data-control="copy-knowledge-review"]')
+          await copyButton.dispatchEvent('click')
+          await expect(reviewFrame.locator('#feedback')).toContainText('Copied.', {
+            timeout: 30_000
+          })
+          const reviewNow = listedSchema.parse(
+            await runResources(page, 'resources.list', { projectKey: project, only: reviewId })
+          ).value.items[0]
+          if (!reviewNow) {
+            throw new Error('review source missing after accept')
+          }
+          okSchema.parse(
+            await runResources(page, 'resources.share', {
+              projectKey: project,
+              operationId: operation(),
+              id: reviewId,
+              expectedRevision: reviewNow.revision,
+              visibility: 'people'
+            })
+          )
+          await copyButton.dispatchEvent('click')
+          await expect(reviewFrame.locator('#feedback')).toContainText(
+            'changed after it was reviewed',
+            { timeout: 30_000 }
+          )
 
           // With the provider off the manifest is unavailable and ordinary chat carries on.
           await openPluginSettings(page)

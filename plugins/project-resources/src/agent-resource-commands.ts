@@ -45,6 +45,7 @@ import {
 import type { Stores } from './project-stores'
 import { RevisionConflict } from './store/revision-conflict'
 import type { Receipt } from './store/operation-receipts'
+import { knowledgeCopyText } from './suggestion-copy'
 import { descriptionSchema, purposeSchema, refuseCredentials } from './user-text'
 const overrideInput = z.strictObject({
   projectKey,
@@ -132,7 +133,12 @@ function reviewable(
   return suggestion
 }
 
-/** The proposing principal is the verified caller, never a free-text name a caller chose. */
+/**
+ * The proposing principal is the verified caller subject, never a name a caller chose. The
+ * kind stays the caller's classification (this command is desktop-only, and an agent kind
+ * only ever tightens review), but it can never assert a different source: the recorded
+ * identity is always the authenticated subject.
+ */
 function principalAuthor(subject: string, author: SuggestionAuthor): SuggestionAuthor {
   return { kind: author.kind, name: subject }
 }
@@ -478,6 +484,15 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
       return { subjectId: current.id, outcome: 'deleted_suggestion' as const }
     },
     describeSuggestion
+  ),
+  'suggestions.knowledgeCopy': writeCommand(
+    'suggestion-knowledge-copy',
+    z.strictObject({ ...decideInput.shape }),
+    (call) => {
+      knowledgeCopyText(call, call.input)
+      return { subjectId: call.input.id, outcome: 'copied' as const }
+    },
+    (call) => ({ text: knowledgeCopyText(call, call.input) })
   )
 }
 

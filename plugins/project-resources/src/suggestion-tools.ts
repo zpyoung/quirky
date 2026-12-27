@@ -63,14 +63,16 @@ const jsonSchemaOf = (
 }
 
 /**
- * The proposing principal, from the host-verified invocation only: a verified tool source
- * names the agent when the host could prove one, else the authenticated subject stands.
- * A payload can never assert an author.
+ * The proposing principal, from the host-verified invocation only: a desktop caller is the
+ * person. A tool caller is the verified source agent when the host proved one (toolSource),
+ * else the authenticated local-runtime subject, which names the runtime, not an agent.
+ * Ownership compares the principal name only, so a draft recorded under an earlier kind
+ * classification still replays to its owner.
  */
-const agentAuthorOf = (caller: Invocation): SuggestionAuthor => ({
-  kind: 'agent',
-  name: caller.source?.agent ?? caller.subject
-})
+const authorOf = (caller: Invocation): SuggestionAuthor =>
+  caller.kind === 'desktop'
+    ? { kind: 'desktop', name: caller.subject }
+    : { kind: 'agent', name: caller.source?.agent ?? caller.subject }
 
 /** One refusal shape for every source problem, so answers are no oracle for what exists. */
 const genericRefusal = () => ({
@@ -353,10 +355,10 @@ export function suggestionsToolsCommand(propose: ProposeSuggestion) {
               projectKey: request.projectKey,
               input: input.data
             }
-            const author = agentAuthorOf(caller)
+            const author = authorOf(caller)
             const ownDraft = (receipt: Receipt) => {
               const draft = call.agentSuggestions.require(receipt.subjectId)
-              if (draft.author.kind !== 'agent' || draft.author.name !== author.name) {
+              if (draft.author.name !== author.name) {
                 throw new ReferenceRefusal('invalid_argument')
               }
             }
@@ -369,10 +371,7 @@ export function suggestionsToolsCommand(propose: ProposeSuggestion) {
                 const existing = call.agentSuggestions.coalesced(
                   coalesceKeyOf(request.projectKey, input.data.payload)
                 )
-                if (
-                  existing &&
-                  (existing.author.kind !== 'agent' || existing.author.name !== author.name)
-                ) {
+                if (existing && existing.author.name !== author.name) {
                   throw new ReferenceRefusal('invalid_argument')
                 }
                 return propose(

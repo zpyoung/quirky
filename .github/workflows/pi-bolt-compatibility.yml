@@ -179,6 +179,12 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-fresh-start-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Cross real Pi compaction and fork with pinned context on, no billable model
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-resource-lifecycle-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Join real chats to verified work and delivery in Evaluations, and take their traces back
         if: ${{ !cancelled() }}
         run: |

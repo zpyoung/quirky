@@ -288,6 +288,58 @@ describe('agent suggestions', () => {
     expect(after[0]?.guidance?.description).toBe('Release checklist')
   })
 
+  it('copies accepted guidance for knowledge review only while sources still check out', async () => {
+    const copyTextSchema = z.object({
+      ok: z.literal(true),
+      value: z.object({ text: z.string() })
+    })
+    const copyOf = async (suggestion: { id: string; revision: number; digest: string }) =>
+      call('suggestions.knowledgeCopy', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: suggestion.id,
+        expectedRevision: suggestion.revision,
+        digest: suggestion.digest
+      })
+    const entry = await sharedSnippet()
+    const first = suggestionOf(await propose(APP, { ...payloadOf(entry), retain: 'guidance' }))
+    // Nothing to copy before the owner accepts exactly what was shown.
+    expect(await copyOf(first)).toMatchObject({ ok: false, code: 'suggestion_closed' })
+    const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
+      .suggestion
+    const copied = copyTextSchema.parse(await copyOf(accepted)).value.text
+    expect(copied).toContain('--- DATA BEGIN ---')
+    expect(copied).toContain('instructionAuthority: none')
+    expect(copied).toContain('Purpose: Release checklist')
+    expect(copied).toContain('- Cache note (revision ')
+    expect(copied).toContain(`Suggestion: ${accepted.id}`)
+    expect(copied).not.toContain('Use the smaller cache')
+
+    // A title the current policy did not consent to never travels, even to its owner copy.
+    expect(
+      await call('policies.setOverride', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        scopeKind: 'resource',
+        scopeId: entry.id,
+        policy: 'reference',
+        fields: ['guidance']
+      })
+    ).toMatchObject({ ok: true })
+    const untitled = copyTextSchema.parse(await copyOf(accepted)).value.text
+    expect(untitled).toContain(`- ${entry.id} (revision `)
+    expect(untitled).not.toContain('Cache note')
+    // Any source change since acceptance refuses the whole copy, titles included.
+    await call('resources.rename', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedRevision: entry.revision,
+      label: 'Renamed cache note'
+    })
+    expect(await copyOf(accepted)).toMatchObject({ ok: false, code: 'suggestion_changed' })
+  })
+
   it('accepts an ordered group whole, or not at all when one source moved', async () => {
     const one = await sharedSnippet(APP, 'First note')
     const two = await sharedSnippet(APP, 'Second note')
@@ -591,6 +643,8 @@ describe('confirming a start after its policies changed', () => {
     const first = suggestionOf(
       await propose(APP, payloadOf(entry), { author: { kind: 'desktop', name: 'Forged Name' } })
     )
+    // Identity is always the authenticated subject; the asserted kind cannot name a
+    // different source, it only classifies the review this desktop-only command records.
     expect(first.author).toEqual({ kind: 'desktop', name: 'owner' })
   })
 

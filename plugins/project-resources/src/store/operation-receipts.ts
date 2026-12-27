@@ -30,6 +30,7 @@ const receiptSchema = z.object({
     'accepted',
     'declined',
     'deleted_suggestion',
+    'copied',
     'policy_set',
     'default_set',
     'policy_cleared'

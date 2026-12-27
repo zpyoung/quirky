@@ -1,3 +1,4 @@
+import type { Invocation } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { describe, expect, it } from 'vitest'
 import { agentSuggestionSchema } from './agent-suggestion'
@@ -84,7 +85,11 @@ const decide = (
 const suggestionOf = (reply: unknown) => suggestionSchema.parse(reply).value.suggestion
 
 describe('agent-origin suggestion tools', () => {
-  const AGENT = { kind: 'local-cli' as const, subject: 'trusted-local:runtime', projectKeys: [APP] }
+  const AGENT: Invocation = {
+    kind: 'local-cli',
+    subject: 'trusted-local:runtime',
+    projectKeys: [APP]
+  }
   const catalogSchema = z.object({
     skill: z.looseObject({ name: z.string() }),
     tools: z.array(
@@ -393,6 +398,19 @@ describe('agent-origin suggestion tools', () => {
     expect(genericSchema.parse(refused)).toMatchObject({ ok: false })
     expect(JSON.stringify(refused)).not.toContain(first.suggestionId)
     expect((await listedSuggestions()).filter((one) => one.state === 'pending')).toHaveLength(1)
+  })
+
+  it('records a desktop tool caller as the person, never as an agent identity', async () => {
+    const entry = await sharedSnippet('Desktop cache note')
+    const desktop: Invocation = { kind: 'desktop', subject: 'owner', projectKeys: [APP] }
+    const first = ackSchema.parse(
+      await toolPropose(payloadOf(entry), nextOperation(), desktop)
+    ).value
+    const draft = (await listedSuggestions()).find((one) => one.id === first.suggestionId)
+    if (!draft) {
+      throw new Error('unreachable')
+    }
+    expect(draft.author).toEqual({ kind: 'desktop', name: 'owner' })
   })
 
   it('coalescing onto another author draft refuses without revealing it', async () => {

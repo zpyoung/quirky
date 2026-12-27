@@ -4,7 +4,7 @@
   "publisher": "quirky",
   "id": "project-resources",
   "name": "Project Resources",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Keeps links, tracker items and other references with a project or folder after its workspaces are gone.",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
@@ -32,7 +32,6 @@
     "sessions": 1,
     "sessions.directory": 1,
     "sessions.reviewedStart": 1,
-    "toolSource": 1,
     "sidebar": 1,
     "panels.menus": 1,
     "workspaceTabs": 1,
@@ -49,7 +48,6 @@
     { "kind": "requests:send" },
     { "kind": "requests:verify" },
     { "kind": "sourceSnapshots:read" },
-    { "kind": "toolSource:read" },
     { "kind": "liveResources:read" },
     { "kind": "projectActivity:read" },
     { "kind": "sessions:manage" },
@@ -345,6 +343,11 @@
       { "id": "suggestions.decline", "title": "Decline an agent suggestion", "internal": true },
       { "id": "suggestions.delete", "title": "Delete an agent suggestion", "internal": true },
       {
+        "id": "suggestions.knowledgeCopy",
+        "title": "Copy an accepted suggestion for knowledge review",
+        "internal": true
+      },
+      {
         "id": "suggestions.tools",
         "title": "Tools for agents to propose retaining resources",
         "internal": true
@@ -426,7 +429,8 @@
       { "id": "suggestions.edit", "access": "project" },
       { "id": "suggestions.accept", "access": "project" },
       { "id": "suggestions.decline", "access": "project" },
-      { "id": "suggestions.delete", "access": "project" }
+      { "id": "suggestions.delete", "access": "project" },
+      { "id": "suggestions.knowledgeCopy", "access": "project" }
     ]
   }
 }

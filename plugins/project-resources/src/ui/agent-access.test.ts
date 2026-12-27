@@ -94,6 +94,7 @@ beforeEach(async () => {
     'suggestions.list': () => ok({ items: [suggestion] }),
     'collections.list': () => ok({ items: [{ id: 'col_1', name: 'Release', revision: 5 }] }),
     'suggestions.accept': () => ok({ suggestion: { ...suggestion, state: 'accepted' } }),
+    'suggestions.knowledgeCopy': () => ok({ text: 'server-copy-text' }),
     'policies.setOverride': () => ok({ default: null, overrides: [] })
   }
   host.copyText.mockClear()
@@ -215,24 +216,51 @@ it('copies an accepted guidance suggestion for separate knowledge review, with i
         ? ok({ items: [item] })
         : command === 'manifest.read'
           ? ok({ manifest, agentManifest: [], default: null, overrides: [] })
-          : ok({ items: [] })
+          : command === 'suggestions.knowledgeCopy'
+            ? ok({ text: 'server-copy-text' })
+            : ok({ items: [] })
     )
     await createAgentAccess(panel, root).load('project:one')
   }
   await show(accepted)
   expect(root.textContent).toContain('accepted')
-  expect(root.textContent).toContain('From: Pi (agent)')
+  expect(root.textContent).toContain('From: Pi (agent tools)')
   const copy = root.querySelector('button[data-control="copy-knowledge-review"]')
   if (!copy) {
     throw new Error('unreachable')
   }
   copy.dispatchEvent(new MouseEvent('click'))
-  expect(host.copyText).toHaveBeenCalledTimes(1)
-  const copied = String(host.copyText.mock.calls[0]?.[0])
-  expect(copied).toContain('Purpose: Release checklist')
-  expect(copied).toContain('Proposed by: agent Pi')
-  expect(copied).toContain('revision 1')
+  await vi.waitFor(() => expect(host.copyText).toHaveBeenCalledTimes(1))
+  expect(host.copyText).toHaveBeenCalledWith('server-copy-text')
+  expect(calls('suggestions.knowledgeCopy')[0]).toMatchObject({
+    projectKey: 'project:one',
+    id: 'sug_1',
+    expectedRevision: 2,
+    digest
+  })
   expect(document.querySelector('#feedback')?.textContent).toBe('Copied.')
+
+  // A refusal at click time copies nothing and says why, then refreshes the row away.
+  host.copyText.mockClear()
+  host.invoke.mockImplementation(async (command: string) =>
+    command === 'suggestions.knowledgeCopy'
+      ? { ok: false, code: 'people_only', message: 'refused' }
+      : command === 'suggestions.list'
+        ? ok({ items: [accepted] })
+        : command === 'manifest.read'
+          ? ok({ manifest, agentManifest: [], default: null, overrides: [] })
+          : ok({ items: [] })
+  )
+  await createAgentAccess(panel, root).load('project:one')
+  const refused = root.querySelector('button[data-control="copy-knowledge-review"]')
+  if (!refused) {
+    throw new Error('unreachable')
+  }
+  refused.dispatchEvent(new MouseEvent('click'))
+  await vi.waitFor(() =>
+    expect(document.querySelector('#feedback')?.textContent).toContain('Only people')
+  )
+  expect(host.copyText).not.toHaveBeenCalled()
   // A retained reference is not guidance: no knowledge-review copy is offered for it.
   await show({ ...accepted, payload: { ...accepted.payload, retain: 'reference' } })
   expect(root.querySelector('button[data-control="copy-knowledge-review"]')).toBeNull()
