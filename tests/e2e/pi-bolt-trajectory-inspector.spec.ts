@@ -222,7 +222,7 @@ test.describe('pi-bolt trajectory inspector', () => {
   }, testInfo) => {
     test.setTimeout(300_000)
     const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
-    await send(page, chat, 'repeat the failing command many times')
+    await send(page, chat, 'hammer the failing command thirty times')
     await expect(chat.getByText('Repeated it many times.')).toBeVisible({ timeout: 30_000 })
     const region = chat.getByRole('region', { name: 'Trajectory' })
     await expect(region).toContainText('30 failed', { timeout: 30_000 })
@@ -237,7 +237,7 @@ test.describe('pi-bolt trajectory inspector', () => {
       timeout: 30_000
     })
     await expect(region).toContainText(
-      /Selected call pi-0-1: agent · command · failed · at \d+ · attempt 0:1 · revision unknown · input fingerprint [0-9a-f]{64}/
+      /Selected call pi-1-1: agent · command · failed · at \d+ · attempt 1:1 · revision unknown · input fingerprint [0-9a-f]{64}/
     )
     await region.getByRole('button', { name: 'Show more evidence' }).click()
     await region.getByRole('button', { name: 'Show more evidence' }).click()
@@ -246,18 +246,23 @@ test.describe('pi-bolt trajectory inspector', () => {
     for (let step = 0; step < 11; step += 1) {
       await next.click()
     }
-    await expect(region).toContainText(/Selected call pi-0-12: .*attempt 0:12 · revision unknown/)
+    await expect(region).toContainText(/Selected call pi-1-12: .*attempt 1:12 · revision unknown/)
     await expect(chat.getByText('draft during deep paging')).toBeVisible()
     await capture(page, testInfo, 'trajectory-inspector-deep')
     await composer.click()
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.press('Backspace')
-    await send(page, chat, 'repeat the failing command many times')
+    await send(page, chat, 'hammer the failing command thirty times')
+    await expect.poll(() => chat.getByText('Repeated it many times.').count()).toBe(2)
     await expect(chat.getByText('Repeated it many times.').last()).toBeVisible({
       timeout: 30_000
     })
     await expect(region).toContainText('60 failed', { timeout: 30_000 })
-    await finding.first().click()
+    const firstFinding = finding.first()
+    await expect(firstFinding).toBeVisible()
+    if ((await firstFinding.getAttribute('aria-expanded')) !== 'true') {
+      await firstFinding.click()
+    }
     await region.locator('select').selectOption({ index: 1 })
     await expect(region.getByText(/first divergence at step 1:/)).toBeVisible()
     await expect(region).toContainText('Common evidence: 0')
@@ -272,6 +277,10 @@ test.describe('pi-bolt trajectory inspector', () => {
       timeout: 30_000
     })
     await expect(chat.getByText('draft at revocation')).toBeVisible()
+    await composer.click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await expect(chat.locator('.cm-placeholder')).toBeVisible()
     await send(page, chat, 'run a command here')
     await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
   })

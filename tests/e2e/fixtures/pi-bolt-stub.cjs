@@ -118,7 +118,9 @@ const FILE_WORK = {
     reply: 'Repeated it.',
     calls: [running('exit 3'), running('exit 3'), running('exit 3')]
   },
-  'repeat the failing command many times': {
+  // Distinct from 'repeat the failing command' above: routing takes the first entry whose
+  // phrase the prompt includes, so a longer repeat phrase would never be reached.
+  'hammer the failing command thirty times': {
     reply: 'Repeated it many times.',
     calls: Array.from({ length: 30 }, () => running('exit 3'))
   },
