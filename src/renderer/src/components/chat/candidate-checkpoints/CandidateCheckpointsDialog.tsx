@@ -248,6 +248,8 @@ export function CandidateCheckpointsDialog({
       }
       setViewRevision(null)
       setPreview(null)
+      setSelected(new Set())
+      setIncludeNotOwned(false)
       setOutcome(
         translate(
           'components.chat.candidates.objectiveStarted',
@@ -261,6 +263,11 @@ export function CandidateCheckpointsDialog({
     ? buildRestoreSelection(preview, selected, includeNotOwned)
     : null
   const newestFirst = [...(list?.candidates ?? [])].toReversed()
+
+  const browsingEarlier =
+    objectiveState !== null &&
+    viewRevision !== null &&
+    viewRevision !== objectiveState.current.revision
 
   const candidateRow = (candidate: PiCandidateView): React.JSX.Element => {
     const seq = candidate.reference.candidate
@@ -302,7 +309,7 @@ export function CandidateCheckpointsDialog({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          {!viewOnly ? (
+          {!viewOnly && !browsingEarlier ? (
             <Button
               type="button"
               variant="outline"
@@ -316,7 +323,7 @@ export function CandidateCheckpointsDialog({
               {translate('components.chat.candidates.preview', 'Preview restore')}
             </Button>
           ) : null}
-          {!viewOnly ? (
+          {!viewOnly && !browsingEarlier ? (
             <Button
               type="button"
               variant="ghost"
@@ -391,6 +398,9 @@ export function CandidateCheckpointsDialog({
             onBackToCurrent={() => {
               setViewRevision(null)
               setPreview(null)
+              setOutcome(null)
+              setSelected(new Set())
+              setIncludeNotOwned(false)
             }}
             onBeginConfirm={() => setConfirmingObjective(true)}
             onCancelConfirm={() => setConfirmingObjective(false)}
@@ -398,6 +408,9 @@ export function CandidateCheckpointsDialog({
             onViewEarlier={(revision) => {
               setViewRevision(revision)
               setPreview(null)
+              setOutcome(null)
+              setSelected(new Set())
+              setIncludeNotOwned(false)
             }}
           />
         ) : null}
@@ -507,23 +520,19 @@ export function CandidateCheckpointsDialog({
           <Button type="button" variant="ghost" disabled={busy !== null} onClick={onClose}>
             {translate('components.chat.candidates.close', 'Close')}
           </Button>
-          <Button
-            type="button"
-            disabled={
-              loading ||
-              busy !== null ||
-              (viewRevision !== null &&
-                objectiveState !== null &&
-                viewRevision !== objectiveState.current.revision)
-            }
-            aria-busy={busy === 'record'}
-            onClick={record}
-          >
-            {busy === 'record' ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : null}
-            {translate('components.chat.candidates.record', 'Record candidate now')}
-          </Button>
+          {browsingEarlier ? null : (
+            <Button
+              type="button"
+              disabled={loading || busy !== null}
+              aria-busy={busy === 'record'}
+              onClick={record}
+            >
+              {busy === 'record' ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : null}
+              {translate('components.chat.candidates.record', 'Record candidate now')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -44,18 +44,44 @@ export function CandidateObjectiveSection({
   onConfirm,
   onViewEarlier
 }: SectionProps): React.JSX.Element {
+  const viewingEarlier = viewRevision !== null && viewRevision !== objectiveState.current.revision
+  const viewed =
+    objectiveState.objectives.find(
+      (objective) => objective.revision === (viewRevision ?? objectiveState.current.revision)
+    ) ?? objectiveState.current
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-xs text-muted-foreground">
-        {translate('components.chat.candidates.objective', 'Objective: {{name}}', {
-          name: objectiveNameOf(
-            objectiveState.objectives.find(
-              (objective) => objective.revision === objectiveState.current.revision
-            ) ?? objectiveState.current
-          )
-        })}
-      </p>
-      {viewRevision !== null && viewRevision !== objectiveState.current.revision ? (
+      {viewingEarlier ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'components.chat.candidates.viewingObjective',
+              'Viewing objective: {{name}}',
+              {
+                name: objectiveNameOf(viewed)
+              }
+            )}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'components.chat.candidates.currentObjective',
+              'Current objective: {{name}}',
+              {
+                name: objectiveNameOf(objectiveState.current)
+              }
+            )}
+          </p>
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'components.chat.candidates.objectiveCurrent',
+            'Objective: {{name}} (current)',
+            { name: objectiveNameOf(objectiveState.current) }
+          )}
+        </p>
+      )}
+      {viewingEarlier ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-muted-foreground">
             {translate(

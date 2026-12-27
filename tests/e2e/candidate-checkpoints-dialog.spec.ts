@@ -110,16 +110,24 @@ test('record, preview the loss, confirm, and clean up a copy from the dialog', a
     await expect(dialog.getByText(/No verification yet/)).toBeVisible()
     await capture(page, testInfo, 'candidates-objective-recorded')
 
-    // The earlier objective stays browsable; looking must not restore anything.
+    // The earlier objective stays browsable; looking must not restore anything, and the
+    // selected objective is named unmistakably against the current one.
     await dialog.getByRole('button', { name: 'Earlier: Initial objective' }).click()
+    await expect(dialog.getByText(/Viewing objective: Initial objective/)).toBeVisible()
+    await expect(dialog.getByText(/Current objective: Objective 1/)).toBeVisible()
     await expect(dialog.getByText(/Viewing an earlier objective/)).toBeVisible()
+    await expect(dialog.getByText(/Recorded as candidate/)).toBeHidden()
+    await expect(dialog.getByRole('button', { name: 'Record candidate now' })).toBeHidden()
+    await expect(dialog.getByRole('button', { name: 'Preview restore' })).toBeHidden()
+    await expect(dialog.getByRole('button', { name: 'Mark best verified' })).toBeHidden()
+    await expect(dialog.getByRole('button', { name: 'Copy out' })).toBeVisible()
     await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Back to current objective' })).toBeVisible()
     expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
     await capture(page, testInfo, 'candidates-objective-prior')
 
     await dialog.getByRole('button', { name: 'Back to current objective' }).click()
-    await expect(dialog.getByText(/Objective: Objective 1/)).toBeVisible()
+    await expect(dialog.getByText(/Objective: Objective 1 \(current\)/)).toBeVisible()
     await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
     await capture(page, testInfo, 'candidates-objective-back')
   } finally {

@@ -49,6 +49,7 @@ export type MobileCandidates = {
   candidateExports: boolean
   objectiveState: PiCandidateObjectiveState | null
   viewRevision: string | null
+  browsingEarlier: boolean
   viewObjective: (revision: string | null) => void
   advanceObjective: () => void
   reload: () => Promise<void>
@@ -131,6 +132,9 @@ export function useMobileCandidateCheckpoints(
   const viewObjective = useCallback((revision: string | null) => {
     setViewRevision(revision)
     setPreview(null)
+    setOutcome(null)
+    setSelected(new Set())
+    setIncludeNotOwned(false)
   }, [])
 
   const advanceObjective = useCallback(() => {
@@ -145,6 +149,8 @@ export function useMobileCandidateCheckpoints(
       }
       setViewRevision(null)
       setPreview(null)
+      setSelected(new Set())
+      setIncludeNotOwned(false)
       setOutcome({ kind: 'objective' })
       await reload()
     })
@@ -281,6 +287,10 @@ export function useMobileCandidateCheckpoints(
     candidateExports: source.candidateExports,
     objectiveState,
     viewRevision,
+    browsingEarlier:
+      objectiveState !== null &&
+      viewRevision !== null &&
+      viewRevision !== objectiveState.current.revision,
     viewObjective,
     advanceObjective,
     reload,

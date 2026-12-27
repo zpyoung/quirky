@@ -234,7 +234,7 @@ describe('candidate list', () => {
         return undefined
       }
     })
-    expect(await screen.findByText('Objective: Initial objective')).toBeVisible()
+    expect(await screen.findByText('Objective: Initial objective (current)')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Start a new objective' }))
     expect(await screen.findByText(/starts empty/)).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Start new objective' }))

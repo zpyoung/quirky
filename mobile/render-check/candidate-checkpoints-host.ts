@@ -54,6 +54,7 @@ const EXPORT_COPY = {
 function client(): RpcClient {
   let advanced = false
   let recordedNew = false
+  let cleaned = false
   const answer = (method: string, params: Record<string, unknown> = {}): RpcResponse => {
     const ok = (result: unknown): RpcResponse => ({ id: method, ok: true, result })
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD) {
@@ -122,9 +123,13 @@ function client(): RpcClient {
       return ok({ ok: true, export: EXPORT_COPY })
     }
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD) {
-      return ok({ exports: [EXPORT_COPY] })
+      if (params.objectiveRevision === 'host-obj-1') {
+        return ok({ exports: [] })
+      }
+      return ok({ exports: [cleaned ? { ...EXPORT_COPY, cleanedAt: AT + 99 } : EXPORT_COPY] })
     }
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD) {
+      cleaned = true
       return ok({ ok: true })
     }
     if (method === 'agentSession.history') {

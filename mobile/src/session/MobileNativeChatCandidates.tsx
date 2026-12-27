@@ -84,16 +84,20 @@ function CandidateRow({
       ) : null}
       {!viewOnly ? (
         <View style={styles.actions}>
-          <ActionRow
-            label={translate('components.chat.candidates.preview', 'Preview restore')}
-            disabled={working}
-            onPress={() => candidates.showPreview(seq)}
-          />
-          <ActionRow
-            label={translate('components.chat.candidates.promote', 'Mark best verified')}
-            disabled={working}
-            onPress={() => candidates.promote(seq)}
-          />
+          {candidates.browsingEarlier ? null : (
+            <>
+              <ActionRow
+                label={translate('components.chat.candidates.preview', 'Preview restore')}
+                disabled={working}
+                onPress={() => candidates.showPreview(seq)}
+              />
+              <ActionRow
+                label={translate('components.chat.candidates.promote', 'Mark best verified')}
+                disabled={working}
+                onPress={() => candidates.promote(seq)}
+              />
+            </>
+          )}
           {candidates.candidateExports ? (
             <ActionRow
               label={translate('components.chat.candidates.export', 'Copy out')}
@@ -163,6 +167,19 @@ export function MobileNativeChatCandidates({
     candidates.objectiveState !== null &&
     candidates.viewRevision !== null &&
     candidates.viewRevision !== candidates.objectiveState.current.revision
+  const objectiveWords = {
+    initial: translate('components.chat.candidates.initialObjective', 'Initial objective'),
+    numbered: (seq: number) =>
+      translate('components.chat.candidates.objectiveNumber', 'Objective {{seq}}', { seq })
+  }
+  const viewedObjective =
+    candidates.objectiveState === null
+      ? null
+      : (candidates.objectiveState.objectives.find(
+          (objective) =>
+            objective.revision ===
+            (candidates.viewRevision ?? candidates.objectiveState?.current.revision)
+        ) ?? candidates.objectiveState.current)
   const sheetScroll = useRef<ScrollView>(null)
   const { list, exports: copies, loading, busy: running, outcome, preview } = candidates
   const working = running !== null
@@ -206,22 +223,38 @@ export function MobileNativeChatCandidates({
               {mobileCandidateOutcomeWords(translate, outcome)}
             </Text>
           ) : null}
-          {candidates.objectiveState ? (
+          {candidates.objectiveState && viewedObjective ? (
             <>
-              <Text style={styles.muted}>
-                {translate('components.chat.candidates.objective', 'Objective: {{name}}', {
-                  name: mobileObjectiveName(candidates.objectiveState.current, {
-                    initial: translate(
-                      'components.chat.candidates.initialObjective',
-                      'Initial objective'
-                    ),
-                    numbered: (seq) =>
-                      translate('components.chat.candidates.objectiveNumber', 'Objective {{seq}}', {
-                        seq
-                      })
-                  })
-                })}
-              </Text>
+              {viewingEarlier ? (
+                <>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.viewingObjective',
+                      'Viewing objective: {{name}}',
+                      { name: mobileObjectiveName(viewedObjective, objectiveWords) }
+                    )}
+                  </Text>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.currentObjective',
+                      'Current objective: {{name}}',
+                      {
+                        name: mobileObjectiveName(candidates.objectiveState.current, objectiveWords)
+                      }
+                    )}
+                  </Text>
+                </>
+              ) : (
+                <Text style={styles.muted}>
+                  {translate(
+                    'components.chat.candidates.objectiveCurrent',
+                    'Objective: {{name}} (current)',
+                    {
+                      name: mobileObjectiveName(candidates.objectiveState.current, objectiveWords)
+                    }
+                  )}
+                </Text>
+              )}
               {viewingEarlier ? (
                 <>
                   <Text style={styles.muted}>
@@ -308,11 +341,13 @@ export function MobileNativeChatCandidates({
               )}
             </>
           ) : null}
-          <ActionRow
-            label={translate('components.chat.candidates.record', 'Record candidate now')}
-            disabled={working || loading || viewingEarlier}
-            onPress={candidates.record}
-          />
+          {viewingEarlier ? null : (
+            <ActionRow
+              label={translate('components.chat.candidates.record', 'Record candidate now')}
+              disabled={working || loading}
+              onPress={candidates.record}
+            />
+          )}
           {loading ? (
             <Text style={styles.muted}>
               {translate('components.chat.candidates.loading', 'Loading candidates')}
