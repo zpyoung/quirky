@@ -100,6 +100,7 @@ export function journalSubmissionRowBuilder(
     handoverRecorded?: true
     queuedMessageId?: string
     origin?: 'client' | 'host'
+    continuationOf?: string
     options?: AgentSessionExecutionOptions
   },
   /** Present when the append hands off a queued draft: the row names that draft, stamped here
@@ -303,6 +304,7 @@ export function buildJournalSubmissionRow(input: {
   handoverRecorded?: true
   queuedMessageId?: string
   origin?: 'client' | 'host'
+  continuationOf?: string
   source?: AgentJournalSubmission['source']
   options?: AgentSessionExecutionOptions
 }): JournalSubmissionRow {
@@ -318,6 +320,7 @@ export function buildJournalSubmissionRow(input: {
     ...(input.origin !== undefined ? { origin: input.origin } : {}),
     // The kind only; who the senders are is on the message body.
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
+    ...(input.continuationOf !== undefined ? { continuationOf: input.continuationOf } : {}),
     ...(input.options ? { options: input.options } : {})
   }
 }

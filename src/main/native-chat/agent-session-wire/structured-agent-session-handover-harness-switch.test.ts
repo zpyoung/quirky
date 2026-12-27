@@ -255,7 +255,15 @@ async function switchedChat(
   }
   let sends = 0
   /** Journals `text` as a submission still waiting to be handed over. */
-  async function queue(text: string, pickedSkill = false) {
+  async function queue(
+    text: string,
+    pickedSkill = false,
+    attribution?: {
+      origin?: 'client' | 'host'
+      source?: { kind: 'user' | 'agent' }
+      continuationOf?: string
+    }
+  ) {
     sends += 1
     const clientMessageId = `send-${sends}`
     await journal.appendSubmission({
@@ -264,7 +272,10 @@ async function switchedChat(
       body: pickedSkill
         ? { ...message(text), skills: [{ name: 'review', path: REVIEW_PATH }] }
         : message(text),
-      fence: 1
+      fence: 1,
+      ...(attribution?.origin ? { origin: attribution.origin } : {}),
+      ...(attribution?.source ? { source: attribution.source } : {}),
+      ...(attribution?.continuationOf ? { continuationOf: attribution.continuationOf } : {})
     })
     return clientMessageId
   }
@@ -580,5 +591,57 @@ describe('the handoff and a picked skill', () => {
 
     expect(sent.dispatched).toBe('/review the diff')
     expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
+  })
+
+  it('marks objective continuation only for the latest originating submission', async () => {
+    const cases = [
+      {
+        label: 'continuation of the latest request',
+        attribution: (_first: string, second: string) => ({ continuationOf: second }),
+        expected: true
+      },
+      {
+        label: 'continuation of a superseded request',
+        attribution: (first: string) => ({ continuationOf: first }),
+        expected: undefined
+      },
+      {
+        label: 'agent mention is a separate instruction',
+        attribution: () => ({ origin: 'host', source: { kind: 'agent' } }),
+        expected: undefined
+      },
+      {
+        label: 'queued person card',
+        attribution: () => ({ origin: 'host', source: { kind: 'user' } }),
+        expected: undefined
+      },
+      {
+        label: 'continuation of itself',
+        attribution: () => ({ continuationOf: 'send-3' }),
+        expected: undefined
+      },
+      {
+        label: 'continuation of a missing submission',
+        attribution: () => ({ continuationOf: 'missing' }),
+        expected: undefined
+      },
+      {
+        label: 'host source-less correction',
+        attribution: () => ({ origin: 'host' }),
+        expected: undefined
+      },
+      { label: 'legacy absent fields', attribution: () => ({}), expected: undefined }
+    ] as const
+    for (const testCase of cases) {
+      const h = await switchedChat()
+      const first = await h.queue(WORDS)
+      await h.deliver(first)
+      const second = await h.queue(WORDS)
+      await h.deliver(second)
+      const clientMessageId = await h.queue(WORDS, false, testCase.attribution(first, second))
+      await h.deliver(clientMessageId)
+      const input = h.dispatch.mock.calls.at(-1)?.[0]
+      expect(input?.objectiveContinuation, testCase.label).toBe(testCase.expected)
+    }
   })
 })

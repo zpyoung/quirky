@@ -222,6 +222,7 @@ export class PiRpcSession {
         })
       },
       objectiveChanged: () => this.recovery?.newObjective(),
+      turnGuidance: () => this.recovery,
       dropped: diagnose,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
@@ -272,7 +273,8 @@ export class PiRpcSession {
               stopped: this.turns.stopSignal.aborted,
               mode: resolveProgressMode(),
               scope: this.progress?.objectiveScope() ?? '',
-              verificationPending
+              verificationPending,
+              ...this.turns.liveState()
             }
           },
           priorEvidence: priorGuidanceTexts

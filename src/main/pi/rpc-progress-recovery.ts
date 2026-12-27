@@ -3,6 +3,7 @@ import {
   type ProgressFinding
 } from '../../packages/plugin-sdk/progress-matcher'
 import { sha256 } from '../../shared/sha256'
+import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
 
 /**
@@ -10,17 +11,31 @@ import type { PiRpcProgressObserver } from './rpc-progress-observer'
  * only announces stalls, `advise` shows one reversible guidance note per evidence revision at
  * a turn boundary, and `recover` climbs a bounded ladder past advice. No mode starts a turn,
  * spends on a model call, or restores anything by itself: every rung is shown on the existing
- * activity surface for the person in the chat to act on, dismiss, or switch off.
+ * activity surface for the person in the chat to act on, dismiss, or switch off. Guidance
+ * shown at a boundary is also held as the single pending reservation `prepareGuidance`
+ * may reserve for the next established continuation send; recovery never sends on its own.
  */
 export type PiProgressMode = 'off' | 'observe' | 'advise' | 'recover'
 
 export type PiProgressDecision = {
-  kind: 'displayed' | 'offered' | 'preview' | 'fallback' | 'suppressed'
+  kind: 'displayed' | 'offered' | 'preview' | 'fallback' | 'suppressed' | 'consumed'
   step: string
   reason: string
   pattern: string | null
   key: string | null
   at: number
+}
+export type PreparedProgressGuidance = {
+  /** The guidance text to prepend to the continuation frame. */
+  text: string
+  /** Reservation identity: commit and release only apply to the current reservation. */
+  token: string
+}
+
+export type PiProgressGuidanceControl = {
+  prepareGuidance: PiRpcProgressRecovery['prepareGuidance']
+  commitGuidance: PiRpcProgressRecovery['commitGuidance']
+  releaseGuidance: PiRpcProgressRecovery['releaseGuidance']
 }
 
 export type PiProgressBoundaryContext = {
@@ -37,6 +52,10 @@ export type PiProgressGuardState = {
   scope: string
   /** Null when verification state is unavailable or transiently unreadable: suppress. */
   verificationPending: boolean | null
+  /** Live turn state at the guard read; absent on older hosts, read as not so. */
+  ended?: boolean
+  working?: boolean
+  compacting?: boolean
 }
 
 export type PiRpcProgressRecoveryOptions = {
@@ -135,6 +154,17 @@ export class PiRpcProgressRecovery {
   private readonly lastActedByFinding = new Map<string, string>()
   private readonly stepByFinding = new Map<string, number>()
   private readonly decisionsList: PiProgressDecision[] = []
+  /** The one guidance reservation a later already-authorized send may consume. */
+  private pending: {
+    text: string
+    step: string
+    key: string
+    scope: string
+    generation: number
+    finding: ProgressFinding
+    reservedToken: string | null
+  } | null = null
+  private reservationCounter = 0
   private trackedScope: string | null = null
   private guidanceThisObjective = 0
   private lastActionAt: number | null = null
@@ -147,6 +177,7 @@ export class PiRpcProgressRecovery {
   /** A new user request ends the old window: its guidance allowance and cooldown start over. */
   newObjective(): void {
     this.generation += 1
+    this.pending = null
     this.trackedScope = null
     this.guidanceThisObjective = 0
     this.lastActionAt = null
@@ -275,6 +306,145 @@ export class PiRpcProgressRecovery {
       this.busy = false
     }
   }
+  /**
+   * Reserves the pending guidance for a caller-established same-objective continuation
+   * send, or null. Never starts a turn: the caller already holds an authorized send and
+   * proved continuation; without it this stays display-only. Preparing claims the single
+   * reservation so a raced second send cannot take it; delivery commits only when it
+   * actually attaches the text and releases otherwise. Fails closed: off/observe modes,
+   * a changed scope or generation, and a stop drop the reservation; unknown or pending
+   * verification keeps it unreserved while a live check or correction owns the turn.
+   * The budget was charged at display; committing spends no more.
+   */
+  async prepareGuidance(frame: JsonlRpcRecord, continuation: boolean, guidanceByteBudget: number) {
+    if (!continuation || frame.type !== 'prompt') {
+      return null
+    }
+    const pending = this.pending
+    if (pending === null) {
+      return null
+    }
+    if (pending.reservedToken !== null) {
+      this.record('suppressed', pending.step, 'already_reserved', pending.finding, pending.key)
+      return null
+    }
+    if (this.busy) {
+      this.record('suppressed', pending.step, 'boundary_in_progress', pending.finding, pending.key)
+      return null
+    }
+    const mode = this.mode()
+    if (mode === 'off' || mode === 'observe') {
+      this.pending = null
+      this.record(
+        'suppressed',
+        pending.step,
+        mode === 'off' ? 'mode_off' : 'observe_mode',
+        pending.finding,
+        pending.key
+      )
+      return null
+    }
+    if (
+      this.generation !== pending.generation ||
+      this.options.observer.objectiveScope() !== pending.scope
+    ) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
+      return null
+    }
+    if (this.options.guard === undefined) {
+      this.pending = null
+      this.record(
+        'suppressed',
+        pending.step,
+        'verification_unavailable',
+        pending.finding,
+        pending.key
+      )
+      return null
+    }
+    const guard = await this.readGuard()
+    if (guard === null) {
+      return null
+    }
+    if (this.pending !== pending) {
+      return null
+    }
+    if (guard.stopped) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stop_requested', pending.finding, pending.key)
+      return null
+    }
+    if (guard.mode !== mode) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_after_lookup', pending.finding, pending.key)
+      return null
+    }
+    if (guard.scope !== pending.scope) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
+      return null
+    }
+    if (this.trackedScope !== pending.scope) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
+      return null
+    }
+    if (guard.ended === true) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'session_ended', pending.finding, pending.key)
+      return null
+    }
+    if (guard.working === true) {
+      this.record('suppressed', pending.step, 'pending_work', pending.finding, pending.key)
+      return null
+    }
+    if (guard.compacting === true) {
+      this.record('suppressed', pending.step, 'already_compacting', pending.finding, pending.key)
+      return null
+    }
+    if (guard.verificationPending === true) {
+      this.record('suppressed', pending.step, 'verification_pending', pending.finding, pending.key)
+      return null
+    }
+    if (guard.verificationPending === null) {
+      this.record(
+        'suppressed',
+        pending.step,
+        'verification_unavailable',
+        pending.finding,
+        pending.key
+      )
+      return null
+    }
+    // Byte budget from delivery's remaining cap: oversize text declines without
+    // consuming, so a smaller later frame may still carry it. The factor covers JSON
+    // escaping of the prepended text; delivery rechecks the exact guided size.
+    if (Buffer.byteLength(pending.text) * 2 + 16 > guidanceByteBudget) {
+      this.record('suppressed', pending.step, 'guidance_too_large', pending.finding, pending.key)
+      return null
+    }
+    this.reservationCounter += 1
+    pending.reservedToken = `${pending.key}:${this.reservationCounter}`
+    return { text: pending.text, token: pending.reservedToken }
+  }
+
+  /** Commits a prepared reservation delivery actually attached; stale tokens no-op. */
+  commitGuidance(prepared: PreparedProgressGuidance): void {
+    if (this.pending === null || this.pending.reservedToken !== prepared.token) {
+      return
+    }
+    const pending = this.pending
+    this.pending = null
+    this.record('consumed', pending.step, 'consumed_for_next_turn', pending.finding, pending.key)
+  }
+
+  /** Releases a prepared reservation delivery did not attach; it stays available. */
+  releaseGuidance(prepared: PreparedProgressGuidance): void {
+    if (this.pending?.reservedToken === prepared.token) {
+      this.pending.reservedToken = null
+    }
+  }
 
   private async decide(context: PiProgressBoundaryContext): Promise<PiProgressDecision> {
     const generation = this.generation
@@ -386,7 +556,19 @@ export class PiRpcProgressRecovery {
     this.lastActionAt = this.now()
 
     if (GUIDANCE_STEPS[step] === true) {
-      this.options.announce(this.guidanceText(step, finding, short))
+      const text = this.guidanceText(step, finding, short)
+      this.options.announce(text)
+      // The one reservation: a later already-authorized send may carry this text once.
+      // Newer displayed guidance supersedes it; offers and previews never reserve.
+      this.pending = {
+        text,
+        step,
+        key,
+        scope,
+        generation,
+        finding: { ...finding },
+        reservedToken: null
+      }
       this.guidanceThisObjective += 1
       return this.record('displayed', step, 'shown', finding, key)
     }

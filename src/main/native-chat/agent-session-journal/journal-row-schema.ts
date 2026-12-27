@@ -181,6 +181,9 @@ export type JournalSubmissionRow = JournalRowBase & {
   /** Who it is from: its `AgentSessionMessageSource`'s kind only (`AgentJournalSubmission`).
    *  Absent on rows from before it was recorded. Older readers keep the key and ignore it. */
   source?: { kind: string }
+  /** Host-controller assertion: clientMessageId of the request this send continues.
+   *  Absent on rows that claim no continuation. Older readers keep and ignore it. */
+  continuationOf?: string
   /** The choices it was accepted with, applied when the agent is handed it. A row from an older
    *  build may carry other keys, which a read ignores. Older readers keep the key and ignore it. */
   options?: AgentSessionExecutionOptions
