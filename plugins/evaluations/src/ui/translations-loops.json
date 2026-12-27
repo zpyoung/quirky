@@ -217,7 +217,12 @@
     "loops.pairedAbandon": "Abandon folder",
     "reason.loop_arm_setup_unavailable": "the approved setup for an arm is unavailable or changed",
     "reason.loop_run_already_open": "a paired run for this candidate is already open",
-    "loops.pairedAbandonRun": "Abandon this run"
+    "loops.pairedAbandonRun": "Abandon this run",
+    "reason.loop_start_refused": "starting this paired run was refused",
+    "reason.loop_candidate_scoring_changed": "the success rule for this candidate changed",
+    "reason.attempt_missing": "no attempt was taken for this pair",
+    "reason.snapshot_changed": "the snapshot no longer matches its pinned case",
+    "reason.not_scored": "this attempt was not scored"
   },
   "es": {
     "loops": "Bucles",
@@ -437,7 +442,12 @@
     "loops.pairedAbandon": "Abandonar carpeta",
     "reason.loop_arm_setup_unavailable": "la configuración aprobada de un brazo no está disponible o cambió",
     "reason.loop_run_already_open": "ya hay una ejecución emparejada abierta para este candidato",
-    "loops.pairedAbandonRun": "Abandonar esta ejecución"
+    "loops.pairedAbandonRun": "Abandonar esta ejecución",
+    "reason.loop_start_refused": "se rechazó el inicio de esta ejecución emparejada",
+    "reason.loop_candidate_scoring_changed": "la regla de éxito de este candidato cambió",
+    "reason.attempt_missing": "no se tomó ningún intento para este par",
+    "reason.snapshot_changed": "la instantánea ya no coincide con su caso fijado",
+    "reason.not_scored": "este intento no fue puntuado"
   },
   "fr": {
     "loops": "Boucles",
@@ -657,7 +667,12 @@
     "loops.pairedAbandon": "Abandonner le dossier",
     "reason.loop_arm_setup_unavailable": "le réglage approuvé d’un bras est indisponible ou a changé",
     "reason.loop_run_already_open": "une comparaison appariée est déjà ouverte pour ce candidat",
-    "loops.pairedAbandonRun": "Abandonner cette comparaison"
+    "loops.pairedAbandonRun": "Abandonner cette comparaison",
+    "reason.loop_start_refused": "le démarrage de cette comparaison appariée a été refusé",
+    "reason.loop_candidate_scoring_changed": "la règle de réussite de ce candidat a changé",
+    "reason.attempt_missing": "aucun essai n’a été pris pour cette paire",
+    "reason.snapshot_changed": "l’instantané ne correspond plus à son cas épinglé",
+    "reason.not_scored": "cet essai n’a pas été noté"
   },
   "ja": {
     "loops": "ループ",
@@ -877,7 +892,12 @@
     "loops.pairedAbandon": "フォルダーを破棄",
     "reason.loop_arm_setup_unavailable": "アームの承認済み設定を利用できないか、変更されています",
     "reason.loop_run_already_open": "この候補にはすでに開いているペア実行があります",
-    "loops.pairedAbandonRun": "この実行を破棄"
+    "loops.pairedAbandonRun": "この実行を破棄",
+    "reason.loop_start_refused": "このペア実行の開始が拒否されました",
+    "reason.loop_candidate_scoring_changed": "この候補の成功ルールが変わりました",
+    "reason.attempt_missing": "このペアには試行が取得されませんでした",
+    "reason.snapshot_changed": "スナップショットが固定されたケースと一致しなくなりました",
+    "reason.not_scored": "この試行は採点されていません"
   },
   "ko": {
     "loops": "루프",
@@ -1097,7 +1117,12 @@
     "loops.pairedAbandon": "폴더 버리기",
     "reason.loop_arm_setup_unavailable": "암의 승인된 설정을 사용할 수 없거나 변경되었습니다",
     "reason.loop_run_already_open": "이 후보에 대한 쌍 실행이 이미 열려 있습니다",
-    "loops.pairedAbandonRun": "이 실행 버리기"
+    "loops.pairedAbandonRun": "이 실행 버리기",
+    "reason.loop_start_refused": "이 쌍 실행 시작이 거부되었습니다",
+    "reason.loop_candidate_scoring_changed": "이 후보의 성공 규칙이 변경되었습니다",
+    "reason.attempt_missing": "이 쌍에 대한 시도가 없습니다",
+    "reason.snapshot_changed": "스냅샷이 고정된 케이스와 더 이상 일치하지 않습니다",
+    "reason.not_scored": "이 시도는 채점되지 않았습니다"
   },
   "zh": {
     "loops": "循环",
@@ -1317,6 +1342,11 @@
     "loops.pairedAbandon": "放弃文件夹",
     "reason.loop_arm_setup_unavailable": "某个臂的已批准设置不可用或已更改",
     "reason.loop_run_already_open": "此候选已有打开的配对运行",
-    "loops.pairedAbandonRun": "放弃此运行"
+    "loops.pairedAbandonRun": "放弃此运行",
+    "reason.loop_start_refused": "此配对运行的启动被拒绝",
+    "reason.loop_candidate_scoring_changed": "此候选的成功规则已更改",
+    "reason.attempt_missing": "此配对没有尝试记录",
+    "reason.snapshot_changed": "快照与固定的案例不再匹配",
+    "reason.not_scored": "此尝试尚未评分"
   }
 }

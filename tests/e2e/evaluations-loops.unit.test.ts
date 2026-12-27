@@ -17,6 +17,7 @@ import {
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
 } from '../../plugins/evaluations/src/loops/loop-policy-candidate'
+import { policyOf } from '../../plugins/evaluations/src/loops/loop-cohorts'
 import { loopArmPolicySchema } from '../../plugins/evaluations/src/loops/loop-paired-run'
 import {
   createLoopPairedRun,
@@ -566,15 +567,19 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
   }
   const candidate = built.candidate
   storedCandidates = [candidate]
+  const baselineSummary = cohort.find(
+    (loop) => loop.summary?.policy.sessionPolicy === 'continue'
+  )?.summary
+  if (!baselineSummary) {
+    throw new Error('expected a continue-policy baseline loop')
+  }
   const run = createLoopPairedRun({
     runId: 'looprun-render-1',
     candidate,
     candidateDigest: loopPolicyCandidateDigest(candidate),
     datasetExperimentId: 'experiment-render-1',
     cases: candidate.cases.map((pinnedCase, index) => ({ ...pinnedCase, taskId: `task-${index}` })),
-    baselinePolicy: loopArmPolicySchema.parse(
-      cohort.find((loop) => loop.summary?.policy.sessionPolicy === 'continue')?.summary?.policy
-    ),
+    baselinePolicy: loopArmPolicySchema.parse(policyOf(baselineSummary)),
     candidatePolicy: loopArmPolicySchema.parse(candidate.policy),
     now: LOOP_START
   })
