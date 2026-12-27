@@ -36,6 +36,32 @@ function sessionEvents(sessionId: string, attemptId: string, usages: number): Tr
   return events
 }
 
+/** Bash fails, then a check passes with no intervention in between: a later success, not a recovery. */
+function misleadingAttempt(sessionId: string, attemptId: string): TrajectoryEvent[] {
+  const at: FixtureScope = { run: 'run-1', attempt: attemptId, session: sessionId }
+  return [
+    launchEvent(`launch-${attemptId}`, 1, at),
+    usageEvent(`usage-${attemptId}`, 2, at),
+    ...toolPair(`bash-${attemptId}`, 3, at, `call-${attemptId}`, 'bash', 'failure'),
+    checkEvent(`check-${attemptId}`, 5, at, 'passed'),
+    settlementEvent(`settled-${attemptId}`, 6, at, 'success')
+  ]
+}
+
+function failedInterventionAttempt(sessionId: string, attemptId: string): TrajectoryEvent[] {
+  const at: FixtureScope = { run: 'run-1', attempt: attemptId, session: sessionId }
+  // Two usages first, so its dedupe signature differs from the verified attempt's.
+  return [
+    launchEvent(`launch-${attemptId}`, 1, at),
+    usageEvent(`usage-${attemptId}-a`, 2, at),
+    usageEvent(`usage-${attemptId}-b`, 3, at),
+    ...toolPair(`bash-${attemptId}`, 4, at, `call-${attemptId}`, 'bash', 'failure'),
+    editEvent(`edit-${attemptId}`, 6, at, 'component-a'),
+    checkEvent(`check-${attemptId}`, 7, at, 'failed'),
+    settlementEvent(`settled-${attemptId}`, 8, at, 'failure')
+  ]
+}
+
 function callFor(sessionId: string, signal?: AbortSignal): HostModuleCall {
   // SAFETY: only the fields the handlers read (scope, signal) are real; the rest is inert.
   return {
@@ -148,5 +174,185 @@ describe('trajectory history host module', () => {
       last = await module.requests.timeline({}, callFor('session-a'))
     }
     expect(last).toEqual({ kind: 'unavailable', reason: 'rate_limited' })
+  })
+
+  it('bounds each calling chat separately', async () => {
+    const module = moduleWith(bySession({}))
+    for (let index = 0; index !== 21; index += 1) {
+      await module.requests.timeline({}, callFor('session-a'))
+    }
+    expect(await module.requests.timeline({}, callFor('session-a'))).toEqual({
+      kind: 'unavailable',
+      reason: 'rate_limited'
+    })
+    expect(await module.requests.timeline({}, callFor('session-b'))).toMatchObject({ kind: 'ok' })
+  })
+
+  type SimilarView =
+    | {
+        kind: 'ok'
+        matches: { ref: { attempt: string }; recovery: string | null; explanations: string[] }[]
+      }
+    | { kind: 'unavailable'; reason: string }
+  type CompareView =
+    | {
+        kind: 'ok'
+        commonSteps: number
+        firstDivergence: { leftKey: string | null; rightKey: string | null }
+        spend: { sharedPrefixSteps: number }
+        coverage: { gaps: string[] }
+      }
+    | { kind: 'unavailable'; reason: string }
+
+  // The production tool path for FAB-73/74: session-a calls, the corpus is session-b history
+  // in the same project plus a foreign project verified attempt that must never surface.
+  function corpusModule(): ReturnType<typeof trajectoryHistoryModule> {
+    const foreignAt: FixtureScope = {
+      run: 'run-1',
+      attempt: 'attempt-foreign',
+      session: 'session-b',
+      project: 'other-project'
+    }
+    const events: TrajectoryEvent[] = [
+      ...sessionEvents('session-b', 'attempt-verified-b', 1),
+      ...misleadingAttempt('session-b', 'attempt-misleading-b'),
+      ...failedInterventionAttempt('session-b', 'attempt-failed-b'),
+      ...sessionEvents('session-a', 'attempt-own-a', 1),
+      launchEvent('foreign-launch', 1, foreignAt),
+      usageEvent('foreign-usage', 2, foreignAt),
+      ...toolPair('foreign-bash', 3, foreignAt, 'foreign-call', 'bash', 'failure'),
+      editEvent('foreign-edit', 5, foreignAt, 'component-a'),
+      checkEvent('foreign-check', 6, foreignAt, 'passed'),
+      settlementEvent('foreign-settled', 7, foreignAt, 'success')
+    ]
+    const source: TrajectoryHistorySource = async () => ({
+      status: 'ok',
+      events,
+      project: 'project-1',
+      host: 'host-1',
+      sessionHandle: 'session-a'
+    })
+    return moduleWith(source)
+  }
+
+  it('returns only the verified recovery to the caller, rejecting the misleading later success', async () => {
+    const module = corpusModule()
+    const recoveries = await module.requests.recoveries(
+      { failureTool: 'bash' },
+      callFor('session-a')
+    )
+    expect(recoveries).toMatchObject({ kind: 'ok' })
+    const text = JSON.stringify(recoveries)
+    expect(text).toContain('attempt-verified-b')
+    expect(text).toContain('independently verified recovery')
+    expect(text).not.toContain('attempt-misleading-b')
+    expect(text).not.toContain('attempt-failed-b')
+    expect(text).not.toContain('attempt-own-a')
+    expect(text).not.toContain('attempt-foreign')
+  })
+
+  it('ranks the verified recovery above the misleading later success in similar results', async () => {
+    const module = corpusModule()
+    // SAFETY: host-module request results arrive untyped; SimilarView is the contract shape.
+    const similar = (await module.requests.similar(
+      { failureTool: 'bash' },
+      callFor('session-a')
+    )) as SimilarView
+    expect(similar).toMatchObject({ kind: 'ok' })
+    if (similar.kind !== 'ok') {
+      throw new Error('expected similar ok')
+    }
+    const attempts = similar.matches.map((match) => match.ref.attempt)
+    expect(attempts[0]).toBe('attempt-verified-b')
+    const misleading = similar.matches.find((match) => match.ref.attempt === 'attempt-misleading-b')
+    expect(misleading?.recovery).not.toBe('verified')
+    expect(attempts.indexOf('attempt-verified-b')).toBeLessThan(
+      attempts.indexOf('attempt-misleading-b')
+    )
+    const failed = similar.matches.find((match) => match.ref.attempt === 'attempt-failed-b')
+    expect(failed?.explanations.join(' ')).toContain('same approach failed')
+  })
+
+  it('compares the failed and passing attempts for the caller and refuses a foreign side', async () => {
+    const module = corpusModule()
+    // SAFETY: host-module request results arrive untyped; CompareView is the contract shape.
+    const compared = (await module.requests.compare(
+      {
+        left: { run: 'run-1', attempt: 'attempt-failed-b' },
+        right: { run: 'run-1', attempt: 'attempt-verified-b' }
+      },
+      callFor('session-a')
+    )) as CompareView
+    expect(compared).toMatchObject({ kind: 'ok' })
+    if (compared.kind !== 'ok') {
+      throw new Error('expected compare ok')
+    }
+    expect(compared.commonSteps).toBeGreaterThan(0)
+    expect(compared.firstDivergence.leftKey).not.toBeNull()
+    expect(compared.firstDivergence.rightKey).not.toBeNull()
+    expect(compared.spend.sharedPrefixSteps).toBeGreaterThanOrEqual(0)
+    expect(compared.coverage).toMatchObject({ gaps: expect.any(Array) })
+    const foreign = (await module.requests.compare(
+      {
+        left: { run: 'run-foreign', attempt: 'attempt-foreign' },
+        right: { run: 'run-1', attempt: 'attempt-verified-b' }
+      },
+      callFor('session-a')
+    )) as CompareView
+    expect(foreign.kind).toBe('unavailable')
+    expect(JSON.stringify(foreign)).not.toContain('tool:bash')
+  })
+
+  it('answers revoked after the grant ends while live progress still answers', async () => {
+    let revoked = false
+    const source: TrajectoryHistorySource = async () =>
+      revoked
+        ? { status: 'unavailable', reason: 'revoked', detail: 'Grant ended.' }
+        : {
+            status: 'ok',
+            events: sessionEvents('session-b', 'attempt-verified-b', 1),
+            project: 'project-1',
+            host: 'host-1',
+            sessionHandle: 'session-a'
+          }
+    const live = {
+      version: 1 as const,
+      capturedAt: 1,
+      objective: 0,
+      coverage: { complete: true, gaps: [], ending: 'running' },
+      totals: { calls: 1, failed: 0, recovered: 0, redundant: 0 },
+      attempts: [],
+      findings: [],
+      context: {
+        windowTokens: null,
+        usedTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null
+      },
+      spend: { usd: null, unpricedMessages: true }
+    }
+    const module = moduleWith(source, () => live)
+    expect(
+      await module.requests.recoveries({ failureTool: 'bash' }, callFor('session-a'))
+    ).toMatchObject({ kind: 'ok' })
+    revoked = true
+    expect(await module.requests.recoveries({ failureTool: 'bash' }, callFor('session-a'))).toEqual(
+      {
+        kind: 'unavailable',
+        reason: 'revoked'
+      }
+    )
+    expect(await module.requests.progress({}, callFor('session-a'))).toMatchObject({
+      kind: 'summary'
+    })
+  })
+
+  it('reports insufficient evidence instead of a stale recovery when history is gone', async () => {
+    const module = moduleWith(bySession({ 'session-a': [] }))
+    const recoveries = await module.requests.recoveries(
+      { failureTool: 'bash' },
+      callFor('session-a')
+    )
+    expect(recoveries).toMatchObject({ kind: 'ok', matches: [], insufficientEvidence: true })
   })
 })

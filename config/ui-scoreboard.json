@@ -1458,6 +1458,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-trajectory-history-acceptance",
+      "sourceSha": "c024bbf4dc021c4c00030820102a2fd100cbf390",
+      "runId": 52022452123,
+      "specs": [
+        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "one-question-one-next-person",
       "sourceSha": "10c35f36e3d14dc5eb97fbe843db5494554308a7",
       "runId": 51783216381,
