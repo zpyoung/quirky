@@ -5,6 +5,8 @@ import { findConfounders } from './confounders'
 import { analyzePattern, type PatternGroup } from './pattern-cohorts'
 import { assessPatternSupport } from './pattern-support'
 import { SUPPORT_POLICY } from './proposal-fixtures'
+import { TRACE_SETTINGS } from './pattern-analysis'
+import { snapshotDigest } from './run-observation'
 import type { AnalysisSnapshot, GroupDimension, PatternRef } from './run-observation'
 import {
   traceObservationsFromRecords,
@@ -392,5 +394,32 @@ describe('FAB-78 trace strata and hypotheses', () => {
       present: { succeeded: 12, failed: 0 },
       absent: { succeeded: 0, failed: 12 }
     })
+  })
+
+  it('groups production trace analysis by model', () => {
+    expect(TRACE_SETTINGS.groupBy).toContain('model')
+  })
+
+  it('goes stale when the trace source is withheld after a finding was stored', () => {
+    const records = Array.from({ length: 2 }, (_, index) =>
+      recordOf(`kept-${index}`, [
+        launch(`kept-${index}-launch`, 0, `kept-${index}`, 'model-a'),
+        check(`kept-${index}-c1`, 10, `kept-${index}`, 'passed')
+      ])
+    )
+    const before = snapshotOf(records)
+    const after = traceObservationsFromRecords(records, {
+      projectKey: PROJECT,
+      asOf: AS_OF,
+      cohortOf: (sessionId) => ({
+        cohort: COHORT,
+        familyId: `family-${(sessionId ?? '').replace('session-', '')}`
+      }),
+      withheldCollections: new Set(records.map(({ id }) => id))
+    })
+    expect(before.observations).toHaveLength(2)
+    expect(after.gaps.withheldAttempts).toBe(2)
+    expect(after.snapshot.observations).toHaveLength(0)
+    expect(snapshotDigest(after.snapshot)).not.toBe(snapshotDigest(before))
   })
 })
