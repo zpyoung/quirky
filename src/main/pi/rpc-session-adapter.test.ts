@@ -143,66 +143,93 @@ describe('Pi RPC session ownership and delivery', () => {
     await vi.waitFor(() => expect(h.connection.requests).toContain('get_commands'))
   })
 
-  it('reports unverified time during one active interval and fabricates no gain from reread evidence', async () => {
-    const activities: (string | null)[] = []
-    const snap = {
-      objective: 'obj-1',
-      reference: 'rev-1',
-      outcomes: [{ id: 'check:a', status: 'failed' as const, evidence: 'failed:r1' }]
-    }
-    const checkpointSnapshot = vi.fn(async () => snap)
-    const h = await setup(
-      {},
-      (sink) => ({
-        ...sink,
-        setActivity: (activity) => {
-          activities.push(activity?.text ?? null)
-          sink.setActivity?.(activity)
+  it('reports unverified time and recovers it on a verified gain in the same objective', async () => {
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      const activities: (string | null)[] = []
+      const snapshots = [
+        {
+          objective: 'obj-1',
+          reference: 'rev-1',
+          outcomes: [{ id: 'check:a', status: 'failed' as const, evidence: 'failed:r1' }]
+        },
+        {
+          objective: 'obj-1',
+          reference: 'rev-2',
+          outcomes: [{ id: 'check:a', status: 'passed' as const, evidence: 'passed:2000' }]
         }
-      }),
-      {
-        progressMode: 'observe',
-        progressUnverifiedMs: 5,
-        verificationPending: async () => false,
-        checkpointSnapshot
-      }
-    )
-    const fail = (id: string, command: string) => {
-      h.connection.receive({
-        type: 'tool_execution_start',
-        toolCallId: id,
-        toolName: 'bash',
-        args: { command }
+      ]
+      let snapIndex = 0
+      const checkpointSnapshot = vi.fn(async () => {
+        const snap = snapshots[Math.min(snapIndex, snapshots.length - 1)]
+        snapIndex += 1
+        return snap
       })
-      h.connection.receive({
-        type: 'tool_execution_end',
-        toolCallId: id,
-        toolName: 'bash',
-        isError: true,
-        result: { content: [{ type: 'text', text: '2 failing tests' }] }
-      })
-    }
-    await h.adapter.dispatch({
-      sessionId,
-      fence: 7,
-      clientMessageId: 'send-1',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
-    })
-    h.connection.receive({ type: 'agent_start' })
-    h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'hello' } })
-    fail('c1', 'make a')
-    await new Promise((resolve) => setTimeout(resolve, 25))
-    fail('c2', 'make b')
-    h.connection.receive({ type: 'agent_settled' })
-    await vi.waitFor(() => expect(checkpointSnapshot).toHaveBeenCalled())
-    await vi.waitFor(() =>
-      expect(activities).toContain(
-        'Observation: time or spend is growing without a verified gain. No action taken.'
+      const h = await setup(
+        {},
+        (sink) => ({
+          ...sink,
+          setActivity: (activity) => {
+            activities.push(activity?.text ?? null)
+            sink.setActivity?.(activity)
+          }
+        }),
+        {
+          progressMode: 'observe',
+          progressUnverifiedMs: 60_000,
+          verificationPending: async () => false,
+          checkpointSnapshot
+        }
       )
-    )
-    expect(activities).not.toContain(
-      'Observation: progress recovered (spend-without-gain). No action taken.'
-    )
+      const fail = (id: string, command: string) => {
+        h.connection.receive({
+          type: 'tool_execution_start',
+          toolCallId: id,
+          toolName: 'bash',
+          args: { command }
+        })
+        h.connection.receive({
+          type: 'tool_execution_end',
+          toolCallId: id,
+          toolName: 'bash',
+          isError: true,
+          result: { content: [{ type: 'text', text: '2 failing tests' }] }
+        })
+      }
+      await h.adapter.dispatch({
+        sessionId,
+        fence: 7,
+        clientMessageId: 'send-1',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+      })
+      h.connection.receive({ type: 'agent_start' })
+      h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'hello' } })
+      fail('c1', 'make a')
+      now += 61_000
+      fail('c2', 'make b')
+      h.connection.receive({ type: 'agent_settled' })
+      await vi.waitFor(() => expect(checkpointSnapshot).toHaveBeenCalled())
+      await vi.waitFor(() =>
+        expect(activities).toContain(
+          'Observation: time or spend is growing without a verified gain. No action taken.'
+        )
+      )
+      expect(activities).not.toContain(
+        'Observation: progress recovered (spend-without-gain). No action taken.'
+      )
+      now += 1_000
+      h.connection.receive({ type: 'agent_start' })
+      h.connection.receive({ type: 'agent_settled' })
+      await vi.waitFor(() =>
+        expect(activities).toContain(
+          'Observation: progress recovered (spend-without-gain). No action taken.'
+        )
+      )
+      expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2)
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   it('admits a send before Pi confirms it and settles only after journal acceptance', async () => {
