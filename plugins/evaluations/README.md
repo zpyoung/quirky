@@ -1458,8 +1458,10 @@ recorded lane does not advance the experiment and no attempt folder opens for it
 
 For each trial the production adapter (`measured-launcher.ts`, `measured-step.ts`) materializes
 only the participant inputs in a fresh disposable host folder, registers the trial before dispatch,
-and starts one isolated chat there (`isolation: 'no-personal-settings'`, never read-only: a
-participant must write) with the plan's cost and time limits. The setup of its arm and the
+and starts one isolated chat there (`access: 'restricted'`, which the host always starts isolated
+and refuses before dispatch on a remote host, outside a disposable plugin folder, without a cost
+limit, or with Git data held outside that folder; never read-only: a participant must write) with
+the plan's cost and time limits. The setup of its arm and the
 participant's task are the prompt, as a person in its folder sees them. Every start re-verifies the
 binding against a fresh `accessSupport` probe and the send's digest, spend and timeout at
 dispatch — after materializing, when the send and the approval can both have expired — and
@@ -1490,5 +1492,33 @@ under that binding (matching digest, a session, no problem); recorded or manual 
 the frozen plan's `recorded` origin and can never qualify a deployment — only a launched verdict
 can. `disable-measured` fences new dispatch and drains in-flight trials first;
 the recorded lane resumes only once nothing is opening or running.
+
+#### Repeatable controlled integration (nonbillable)
+
+`measured-controlled-integration.test.ts` runs the production measured path — plan approval,
+binding, materializing participant-only workspaces, dispatch-time re-verification, sealing,
+hidden tests, the trial ledger and the verdict — over a controlled fake sessions host. The fake
+host starts no agent and spends nothing; it applies a scripted edit inside each disposable
+workspace. The suite covers a defective case and a clean control at pipeline scope and a
+stage-scoped plan through the same launcher, with identical per-trial allowances for every arm,
+disjoint workspaces and prompts, and no hidden-test material in anything a participant sees. It
+also covers a lost start reply found by receipt, a restart that drops the in-memory passes,
+cancellation mid-pair, a timeout, a chat the host closed for its tools (scored
+infrastructure-failed, its change never tested, its spend kept), a late usage correction charged
+exactly once, and refusals before any session starts for an old host missing the restricted
+contract, a host that cannot prove containment, a binding whose spend cap changed, and a
+workspace the host did not create. The fake host mirrors the host's restricted refusal codes;
+the host side of that contract is proved in `plugin-chat-restricted.test.ts`. Run it with the
+plugin's normal test command in CI; it needs no provider, no signed-in agent and no spend.
+
+These results are synthetic fixtures. They prove the adapter wiring end to end, never provider
+performance, and no verdict a test stores qualifies anything. Enabling a real provider still
+needs the signed-in qualification above, and its redacted evidence stays with the approval: date,
+Quirky and agent versions, provider and model, the disposable folder worked in, and each check's
+result — file tools and shell confined, sibling folders unexposed, personal settings excluded, no
+delivery route reachable, and spend and time stopping the chat at the cap and the deadline. Until
+a host answers `workspaceWrites: 'confined'`, `filesOutsideWorkspace: 'denied'` and
+`hardCostCap: true` on that evidence, measured mode stays disabled and approval records the
+missing guarantee instead.
 
 A paired device still sees only summary counts of an experiment, as for recorded ones.
