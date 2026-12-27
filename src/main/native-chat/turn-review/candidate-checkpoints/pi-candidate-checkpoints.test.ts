@@ -20,6 +20,8 @@ import {
 import { sha256OfBackup } from '../revert/backed-up-changes'
 import { PiCandidateCheckpointRecords } from './pi-candidate-checkpoint-records'
 import { PiCandidateCheckpoints } from './pi-candidate-checkpoints'
+import { piCheckpointSnapshot } from '../../../pi/rpc-runtime-registration'
+import type { CheckEvidenceNow } from '../../check-plan/host-check-plan'
 
 let folder: string
 let state: string
@@ -876,6 +878,41 @@ it('advances exactly once when the same ask is repeated after a lost answer', as
   expect(state?.objectives.map((objective) => objective.revision)).toEqual(['host-obj-1'])
 })
 
+it('stores explicit allowed paths on the objective the owner sets, normalized and durable', async () => {
+  const { candidates } = start()
+  const set = await candidates.setObjective('chat', {
+    expectedCurrent: null,
+    allowedPaths: ['src/', 'docs/guide.md', 'src']
+  })
+  expect(set).toMatchObject({
+    ok: true,
+    objective: { revision: 'host-obj-1', allowedPaths: ['src', 'docs/guide.md'] }
+  })
+  const state = await candidates.objectiveState('chat')
+  expect(state?.current.allowedPaths).toEqual(['src', 'docs/guide.md'])
+  // paths that escape the workspace cannot be set at all
+  expect(
+    await candidates.setObjective('chat', {
+      expectedCurrent: 'host-obj-1',
+      allowedPaths: ['../escape']
+    })
+  ).toEqual({ ok: false, reason: 'unavailable' })
+  // a './'-prefixed path is ambiguous under the shared contract (a '.' segment is refused,
+  // never rewritten), so it cannot be set either
+  expect(
+    await candidates.setObjective('chat', {
+      expectedCurrent: 'host-obj-1',
+      allowedPaths: ['./public/file.txt']
+    })
+  ).toEqual({ ok: false, reason: 'unavailable' })
+  // the legacy objective carries no allowed_paths field, and the stored scope survives
+  // closing and reopening the very same host over the same journal file
+  expect(state?.objectives.find((objective) => objective.seq === 0)?.allowedPaths).toBeUndefined()
+  closeTestJournalHostDatabases()
+  const restarted = await candidates.objectiveState('chat')
+  expect(restarted?.current.allowedPaths).toEqual(['src', 'docs/guide.md'])
+})
+
 it('bounds the listed objective history to the newest revisions', async () => {
   const { candidates } = start()
   let expected: string | null = null
@@ -953,5 +990,107 @@ it('reports unavailable, never a manufactured revision, when the objective store
   expect(await sealed.setObjective('chat', { expectedCurrent: null })).toEqual({
     ok: false,
     reason: 'unavailable'
+  })
+})
+
+/** Real host evidence for snapshot scope: objective, list and preview come from the real
+ *  candidate service over this real git workspace and journal; only the check-plan surface
+ *  is stubbed, with a fresh pass bound after the objective began. Synthetic fixture. */
+async function realHostSnapshot(candidates: PiCandidateCheckpoints) {
+  const evidenceNow = async (): Promise<CheckEvidenceNow> =>
+    ({
+      items: [{ id: 'check:a', title: 'Unit A', status: 'passed' }],
+      passedAt: { 'check:a': Date.now() },
+      failures: {},
+      input: 'tree-live',
+      claimed: []
+    }) as unknown as CheckEvidenceNow
+  return piCheckpointSnapshot(
+    {
+      checkPlan: { evidenceNow },
+      candidateCheckpoints: {
+        objective: async () => {
+          const state = await candidates.objectiveState('chat')
+          if (!state) {
+            throw new Error('objective unavailable')
+          }
+          return state
+        },
+        list: (params: { sessionId: string; objectiveRevision: string }) =>
+          candidates.list(params.sessionId, params.objectiveRevision),
+        preview: (params: { sessionId: string; objectiveRevision: string; candidate: number }) =>
+          candidates.preview(params.sessionId, {
+            objectiveRevision: params.objectiveRevision,
+            candidate: params.candidate
+          })
+      }
+    },
+    'chat'
+  )
+}
+
+it('confirms in-scope from real host preview evidence for a proven edit inside allowed paths', async () => {
+  const { candidates, versions } = start()
+  const set = await candidates.setObjective('chat', {
+    expectedCurrent: null,
+    allowedPaths: ['a.txt']
+  })
+  if (!set.ok) {
+    throw new Error('unreachable')
+  }
+  expect(
+    await candidates.record('chat', { objectiveRevision: set.objective.revision })
+  ).toMatchObject({ ok: true })
+  await piEdit(versions, 'a.txt', 'a start\n', 'a changed\n')
+  const snap = await realHostSnapshot(candidates)
+  expect(snap?.scope).toEqual({
+    verdict: 'in-scope',
+    reason: 'within-allowed-paths',
+    changedCount: 1,
+    outsideCount: 0,
+    required: true
+  })
+})
+
+it('confirms out-of-scope from real host preview evidence for a proven edit outside allowed paths', async () => {
+  const { candidates, versions } = start()
+  const set = await candidates.setObjective('chat', {
+    expectedCurrent: null,
+    allowedPaths: ['a.txt']
+  })
+  if (!set.ok) {
+    throw new Error('unreachable')
+  }
+  expect(
+    await candidates.record('chat', { objectiveRevision: set.objective.revision })
+  ).toMatchObject({ ok: true })
+  await piEdit(versions, 'b.txt', 'b start\n', 'b changed\n')
+  const snap = await realHostSnapshot(candidates)
+  expect(snap?.scope).toMatchObject({
+    verdict: 'out-of-scope',
+    reason: 'outside-allowed-paths',
+    outsideCount: 1,
+    required: true
+  })
+})
+
+it('stays unknown from real host preview evidence when an unproven actor changed the file', async () => {
+  const { candidates } = start()
+  const set = await candidates.setObjective('chat', {
+    expectedCurrent: null,
+    allowedPaths: ['a.txt']
+  })
+  if (!set.ok) {
+    throw new Error('unreachable')
+  }
+  expect(
+    await candidates.record('chat', { objectiveRevision: set.objective.revision })
+  ).toMatchObject({ ok: true })
+  await write('a.txt', 'changed by hand\n')
+  const snap = await realHostSnapshot(candidates)
+  expect(snap?.scope).toMatchObject({
+    verdict: 'unknown',
+    reason: 'changed-by-unknown-owner',
+    required: true
   })
 })

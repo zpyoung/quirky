@@ -27,7 +27,14 @@ import {
 } from '../../shared/pi-candidate-checkpoint'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
 import { sharedPiSessionHistory } from './pi-session-history'
-import type { PiCheckpointSnapshot, PiCheckOutcome } from './rpc-session-progress'
+import {
+  judgeCheckpointScope,
+  unknownScopeEvidence,
+  type PiCheckpointSnapshot,
+  type PiCheckOutcome,
+  type PiScopeEvidence,
+  type PiScopeFile
+} from './rpc-session-progress'
 import type { CheckEvidenceNow } from '../native-chat/check-plan/host-check-plan'
 import { sha256 } from '../../shared/sha256'
 
@@ -46,6 +53,12 @@ export type PiCheckpointSnapshotHost = {
   }
   candidateCheckpoints: {
     objective(params: { sessionId: string }): Promise<PiCandidateObjectiveState>
+    list?: (params: { sessionId: string; objectiveRevision: string }) => Promise<PiCandidateList>
+    preview?: (params: {
+      sessionId: string
+      objectiveRevision: string
+      candidate: number
+    }) => Promise<PiCandidatePreview>
   }
 }
 
@@ -129,13 +142,79 @@ export async function piCheckpointSnapshot(
     return null
   }
   const sorted = [...outcomes].sort((a, b) => a.id.localeCompare(b.id))
+  // Host-observed scope, only when the owner actually set allowed paths for this exact
+  // objective. Nobody set a scope: no repository preview is read at all, no scope is
+  // claimed, and the independently verified improvement above counts exactly as it did
+  // before scope evidence existed. The preview's files are restore-plan entries (the
+  // reverse diff), but their paths and owner/state attribution are since-candidate,
+  // which is what the judge consumes; change kinds are inverted, so create+remove is
+  // still read as a possible rename either way round.
+  const allowedPaths = first.current.allowedPaths
+  const scopeRequired = allowedPaths !== undefined && allowedPaths.length > 0
+  let scope: PiScopeEvidence = scopeRequired
+    ? unknownScopeEvidence('scope-unavailable', true)
+    : unknownScopeEvidence('scope-unset')
+  const scopeFiles: PiScopeFile[] = []
+  if (
+    scopeRequired &&
+    typeof checkpoints.list === 'function' &&
+    typeof checkpoints.preview === 'function'
+  ) {
+    try {
+      const listed = await checkpoints.list({
+        sessionId,
+        objectiveRevision: first.current.revision
+      })
+      // Only the candidate the host roles current under this revision may ground a scope
+      // claim; an earlier noncurrent candidate is a different workspace state.
+      const current = listed.candidates.find((candidate) => candidate.roles.includes('current'))
+      if (current) {
+        const previewed = await checkpoints.preview({
+          sessionId,
+          objectiveRevision: first.current.revision,
+          candidate: current.reference.candidate
+        })
+        if (
+          previewed.ok &&
+          previewed.reference.sessionId === sessionId &&
+          previewed.reference.candidate === current.reference.candidate &&
+          previewed.reference.objectiveRevision === first.current.revision &&
+          previewed.reference.epoch === listed.epoch
+        ) {
+          // The objective and the judged tree must both still hold after the awaits: a
+          // moved objective or an unrelated edit landing meanwhile voids the claim.
+          let third
+          try {
+            third = await checkpoints.objective({ sessionId })
+          } catch {
+            return null
+          }
+          if (!third || third.current.revision !== first.current.revision) {
+            return null
+          }
+          const rechecked = await host.checkPlan.evidenceNow(sessionId).catch(() => null)
+          if (rechecked && rechecked.input === evidence.input) {
+            scopeFiles.push(...previewed.files)
+            scope = judgeCheckpointScope(allowedPaths, previewed.files)
+          }
+        }
+      }
+    } catch {
+      scope = unknownScopeEvidence('scope-unavailable', true)
+    }
+  }
+  const scopeBasis = scopeFiles
+    .map((file) => [file.path, file.change, file.owner, file.state].join(':'))
+    .sort()
   const reference = Array.from(
     sha256(
-      new TextEncoder().encode(JSON.stringify([first.current.revision, evidence.input, sorted]))
+      new TextEncoder().encode(
+        JSON.stringify([first.current.revision, evidence.input, sorted, scope, scopeBasis])
+      )
     ),
     (byte) => byte.toString(16).padStart(2, '0')
   ).join('')
-  return { objective: first.current.revision, reference, outcomes: sorted }
+  return { objective: first.current.revision, reference, outcomes: sorted, scope }
 }
 /** The slice of the structured host surface the checkpoint preview reads. `objective` is
  *  optional only so an older host surface without the read keeps the legacy fallback. */
@@ -180,9 +259,7 @@ export async function piCheckpointPreviewText(
   if (!listed || listed.candidates.length === 0) {
     return null
   }
-  const current =
-    listed.candidates.find((candidate) => candidate.roles.includes('current')) ??
-    listed.candidates.at(-1)
+  const current = listed.candidates.find((candidate) => candidate.roles.includes('current'))
   if (!current) {
     return null
   }

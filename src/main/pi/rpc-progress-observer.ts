@@ -271,6 +271,14 @@ export class PiRpcProgressObserver {
     return true
   }
 
+  /** Says one observation in plain words on the existing surface; silent while off. Text only. */
+  announceText(text: string): void {
+    if (!this.syncEnabled()) {
+      return
+    }
+    this.announce?.(text)
+  }
+
   /** The current objective window's scope; findings from earlier windows stay listed but stale. */
   objectiveScope(): string {
     return this.scope()

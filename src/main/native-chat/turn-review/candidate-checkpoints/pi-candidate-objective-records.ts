@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS journal_pi_candidate_objectives (
   seq INTEGER NOT NULL,
   objective_revision TEXT NOT NULL,
   label TEXT,
+  allowed_paths TEXT,
   at INTEGER NOT NULL,
   UNIQUE (session_id, workspace_id, seq),
   UNIQUE (session_id, workspace_id, objective_revision)
@@ -29,8 +30,11 @@ export type StoredObjective = {
   seq: number
   objectiveRevision: string
   label: string | null
+  allowedPaths: string[]
   at: number
 }
+
+const AllowedPathsSchema = z.array(z.string())
 
 const ObjectiveRowSchema = z.object({
   session_id: z.string(),
@@ -38,17 +42,23 @@ const ObjectiveRowSchema = z.object({
   seq: z.number(),
   objective_revision: z.string(),
   label: z.string().nullable(),
+  allowed_paths: z.string().nullable().optional(),
   at: z.number()
 })
 
 function storedObjective(value: unknown): StoredObjective {
   const row = ObjectiveRowSchema.parse(value)
+  const allowedPaths =
+    row.allowed_paths === null || row.allowed_paths === undefined
+      ? []
+      : AllowedPathsSchema.parse(JSON.parse(row.allowed_paths))
   return {
     sessionId: row.session_id,
     workspaceId: row.workspace_id,
     seq: row.seq,
     objectiveRevision: row.objective_revision,
     label: row.label,
+    allowedPaths,
     at: row.at
   }
 }
@@ -68,6 +78,15 @@ export class PiCandidateCheckpointObjectives {
     }
     if (this.prepared !== database.db) {
       database.db.exec(SCHEMA)
+      const columnNames = database.db
+        .prepare(`PRAGMA table_info(journal_pi_candidate_objectives)`)
+        .all()
+        .map((row) => z.object({ name: z.string() }).parse(row).name)
+      if (!columnNames.includes('allowed_paths')) {
+        database.db.exec(
+          `ALTER TABLE journal_pi_candidate_objectives ADD COLUMN allowed_paths TEXT`
+        )
+      }
       this.prepared = database.db
     }
     return database
@@ -116,7 +135,8 @@ export class PiCandidateCheckpointObjectives {
   addObjectiveIfCurrent(
     key: { sessionId: string; workspaceId: string },
     expectedRevision: string,
-    label: string | null
+    label: string | null,
+    allowedPaths: readonly string[] = []
   ): StoredObjective | null {
     const database = this.open()
     if (!database) {
@@ -179,15 +199,24 @@ export class PiCandidateCheckpointObjectives {
       const at = this.now()
       db.prepare(
         `INSERT INTO journal_pi_candidate_objectives
-         (session_id, workspace_id, seq, objective_revision, label, at)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(key.sessionId, key.workspaceId, seq, revision, label, at)
+         (session_id, workspace_id, seq, objective_revision, label, allowed_paths, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        key.sessionId,
+        key.workspaceId,
+        seq,
+        revision,
+        label,
+        allowedPaths.length > 0 ? JSON.stringify(allowedPaths) : null,
+        at
+      )
       return {
         sessionId: key.sessionId,
         workspaceId: key.workspaceId,
         seq,
         objectiveRevision: revision,
         label,
+        allowedPaths: [...allowedPaths],
         at
       }
     })

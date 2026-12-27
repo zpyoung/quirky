@@ -80,6 +80,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-objective-scope-evidence",
+      "sourceSha": "c286299a5e5bc06d94f6597ba9fa1fc29b2e7f32",
+      "runId": 52140684699,
+      "specs": [
+        "tests/e2e/candidate-checkpoints-dialog.spec.ts",
+        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "chat-early-workflow-command",
       "sourceSha": "301f2ca46a243bb479498dc99151850d13242275",
       "runId": 51878238616,

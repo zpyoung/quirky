@@ -136,3 +136,69 @@ test('record, preview the loss, confirm, and clean up a copy from the dialog', a
     await rm(repo, { recursive: true, force: true })
   }
 })
+
+test('objective allowed paths: valid scope shows, escaping path refused, cancel clears, empty start opts out', async ({
+  claudeStub
+}, testInfo) => {
+  test.setTimeout(300_000)
+  const repo = await mkdtemp(join(tmpdir(), 'quirky-e2e-candidates-dialog-paths-'))
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.name', 'Test')
+  git('config', 'user.email', 'test@example.com')
+  await writeFile(join(repo, 'a.txt'), 'a start\n')
+  git('add', '-A')
+  git('commit', '-q', '-m', 'start')
+  const standIn = createPiBoltStandIn()
+  let quirky: Quirky | undefined
+  try {
+    quirky = await startQuirky(testInfo, standIn, claudeStub.command, repo)
+    const { page } = quirky
+    const chat = await openNewChat(page)
+    await send(page, chat, 'hello')
+    await expectIdle(chat)
+    const dialog = await openCandidates(chat)
+    await expect(dialog.getByText(/Objective: Initial objective/)).toBeVisible()
+
+    // valid: the field is labelled as an observation filter, not write enforcement, and a
+    // stored scope is shown on the objective it was set on
+    await dialog.getByRole('button', { name: 'Start a new objective' }).click()
+    await expect(dialog.getByText(/starts empty/)).toBeVisible()
+    const field = dialog.getByLabel(/Allowed paths for progress observation/)
+    await expect(field).toBeVisible()
+    await expect(dialog.getByText(/does not restrict what the agent can edit/)).toBeVisible()
+    await field.fill('a.txt')
+    await dialog.getByRole('button', { name: 'Start new objective' }).click()
+    await expect(dialog.getByText(/New objective started/)).toBeVisible({ timeout: 30_000 })
+    await expect(dialog.getByText(/Allowed paths: a.txt/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-objective-paths-valid')
+
+    // invalid: an escaping path is refused in the dialog, and cancel clears the entry
+    await dialog.getByRole('button', { name: 'Start a new objective' }).click()
+    await expect(field).toBeVisible()
+    await field.fill('../escape')
+    await dialog.getByRole('button', { name: 'Start new objective' }).click()
+    await expect(dialog.getByText(/workspace-relative paths/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-objective-paths-invalid')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await dialog.getByRole('button', { name: 'Start a new objective' }).click()
+    await expect(field).toBeVisible()
+    await expect(field).toHaveValue('')
+
+    // opt-out: starting with the field empty carries no narrower scope, and reopening the
+    // dialog still shows none
+    await dialog.getByRole('button', { name: 'Start new objective' }).click()
+    await expect(dialog.getByText(/New objective started/)).toBeVisible({ timeout: 30_000 })
+    await expect(dialog.getByText(/Allowed paths:/)).toHaveCount(0)
+    await capture(page, testInfo, 'candidates-objective-paths-optout')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden({ timeout: 30_000 })
+    const reopened = await openCandidates(chat)
+    await expect(reopened.getByText(/Objective:/)).toBeVisible()
+    await expect(reopened.getByText(/Allowed paths:/)).toHaveCount(0)
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+    await rm(repo, { recursive: true, force: true })
+  }
+})

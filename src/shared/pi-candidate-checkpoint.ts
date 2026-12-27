@@ -241,14 +241,73 @@ export const PiCandidateRecordResultSchema: z.ZodType<PiCandidateRecordResult> =
     z.object({ ok: z.literal(false), reason: Refusal }).strict()
   ])
 
+/** One explicit workspace-relative path an owner allowed an objective to work in. A path names
+ *  itself or the directory prefix it stands for; never absolute, never escaping the workspace. */
+export const ObjectiveAllowedPathSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine(
+    (value) => normalizeObjectiveAllowedPath(value) !== null,
+    'Allowed paths must be workspace-relative'
+  )
+
+export const ObjectiveAllowedPathsSchema = z.array(ObjectiveAllowedPathSchema).max(64)
+
+/** The normalized form of one owner-set allowed path, or null when it cannot name a
+ *  workspace-relative path or directory prefix. */
+export function normalizeObjectiveAllowedPath(value: string): string | null {
+  // No conversion: a backslash or edge whitespace is part of a host filename, and rewriting
+  // it would authorize a different path than the owner named. Only trailing-slash directory
+  // notation is folded, because 'src/' and 'src' name the same prefix here.
+  if (value !== value.trim() || value.includes('\\')) {
+    return null
+  }
+  const path = value.length > 1 ? value.replace(/\/+$/, '') : value
+  if (
+    path === '' ||
+    path.startsWith('/') ||
+    path.includes(':') ||
+    path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
+  ) {
+    return null
+  }
+  return path
+}
+
+/** Owner-set allowed paths, deduped in order, or null when any entry is not a usable
+ *  workspace-relative path. An empty result means the owner set no narrower scope. */
+export function normalizeObjectiveAllowedPaths(
+  values: readonly string[]
+): readonly string[] | null {
+  if (values.length > 64) {
+    return null
+  }
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const value of values) {
+    const path = normalizeObjectiveAllowedPath(value)
+    if (path === null) {
+      return null
+    }
+    if (!seen.has(path)) {
+      seen.add(path)
+      out.push(path)
+    }
+  }
+  return out
+}
+
 /** One objective revision a chat's candidates are kept under. Host-set objectives count from 1;
- *  the legacy initial objective candidates recorded before any explicit choice carry is seq 0. */
+ *  the legacy initial objective candidates recorded before any explicit choice carry is seq 0.
+ *  `allowedPaths` is present only when the owner set a narrower scope than the workspace. */
 export const PiCandidateObjectiveViewSchema = z
   .object({
     revision: z.string().min(1),
     label: z.string().nullable(),
     seq: z.number().int().nonnegative(),
-    at: z.number().int().nonnegative().nullable()
+    at: z.number().int().nonnegative().nullable(),
+    allowedPaths: ObjectiveAllowedPathsSchema.optional()
   })
   .strict()
 export type PiCandidateObjectiveView = z.infer<typeof PiCandidateObjectiveViewSchema>

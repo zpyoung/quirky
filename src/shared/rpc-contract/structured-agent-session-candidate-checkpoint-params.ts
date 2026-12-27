@@ -5,6 +5,7 @@
 
 import { z } from 'zod'
 import {
+  ObjectiveAllowedPathsSchema,
   PiCandidateExportCleanupResultSchema,
   PiCandidateExportResultSchema,
   PiCandidateExportsSchema,
@@ -177,7 +178,9 @@ export const AgentSessionCandidateCheckpointObjectiveSetParams = z
     sessionId: Identifier('Invalid session id'),
     /** The objective revision the owner believes is current; null names the legacy initial one. */
     expectedCurrent: ObjectiveRevision.nullable(),
-    label: z.string().trim().min(1).max(120).optional()
+    label: z.string().trim().min(1).max(120).optional(),
+    /** Explicit workspace-relative paths this objective may work in; absent keeps the whole workspace. */
+    allowedPaths: ObjectiveAllowedPathsSchema.optional()
   })
   .strict()
 export type AgentSessionCandidateCheckpointObjectiveSetParams = z.infer<

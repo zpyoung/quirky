@@ -3,6 +3,7 @@
 
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
 import type {
   PiCandidateObjectiveState,
@@ -14,6 +15,8 @@ type SectionProps = {
   viewRevision: string | null
   confirmingObjective: boolean
   busyKey: string | null
+  allowedPathsText: string
+  onAllowedPathsChange: (text: string) => void
   onBackToCurrent: () => void
   onBeginConfirm: () => void
   onCancelConfirm: () => void
@@ -38,6 +41,8 @@ export function CandidateObjectiveSection({
   viewRevision,
   confirmingObjective,
   busyKey,
+  allowedPathsText,
+  onAllowedPathsChange,
   onBackToCurrent,
   onBeginConfirm,
   onCancelConfirm,
@@ -49,6 +54,8 @@ export function CandidateObjectiveSection({
     objectiveState.objectives.find(
       (objective) => objective.revision === (viewRevision ?? objectiveState.current.revision)
     ) ?? objectiveState.current
+  const allowedPathsLine =
+    viewed.allowedPaths && viewed.allowedPaths.length > 0 ? viewed.allowedPaths.join(', ') : null
   return (
     <div className="flex flex-col gap-1">
       {viewingEarlier ? (
@@ -81,6 +88,13 @@ export function CandidateObjectiveSection({
           )}
         </p>
       )}
+      {allowedPathsLine !== null ? (
+        <p className="text-xs text-muted-foreground">
+          {translate('components.chat.candidates.allowedPaths', 'Allowed paths: {{paths}}', {
+            paths: allowedPathsLine
+          })}
+        </p>
+      ) : null}
       {viewingEarlier ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-muted-foreground">
@@ -105,6 +119,31 @@ export function CandidateObjectiveSection({
             {translate(
               'components.chat.candidates.confirmObjective',
               'Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty.'
+            )}
+          </p>
+          <label
+            htmlFor="candidate-objective-allowed-paths"
+            className="text-xs text-muted-foreground"
+          >
+            {translate(
+              'components.chat.candidates.allowedPathsLabel',
+              'Allowed paths for progress observation (optional)'
+            )}
+          </label>
+          <Input
+            id="candidate-objective-allowed-paths"
+            aria-describedby="candidate-objective-allowed-paths-note"
+            value={allowedPathsText}
+            onChange={(event) => onAllowedPathsChange(event.target.value)}
+            placeholder={translate(
+              'components.chat.candidates.allowedPathsPlaceholder',
+              'Allowed paths (optional, comma-separated)'
+            )}
+          />
+          <p id="candidate-objective-allowed-paths-note" className="text-xs text-muted-foreground">
+            {translate(
+              'components.chat.candidates.allowedPathsNote',
+              'Observation filter only: progress counts as a gain only for changes inside these paths. This does not restrict what the agent can edit.'
             )}
           </p>
           <div className="flex flex-wrap gap-2">

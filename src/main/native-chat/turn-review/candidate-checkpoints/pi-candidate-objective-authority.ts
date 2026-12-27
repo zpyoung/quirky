@@ -5,6 +5,7 @@
 
 import { realpath } from 'node:fs/promises'
 import {
+  normalizeObjectiveAllowedPaths,
   piCandidateObjectiveRevision,
   type PiCandidateObjectiveSetResult,
   type PiCandidateObjectiveState,
@@ -26,7 +27,13 @@ const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRe
 })
 
 function objectiveViewOf(row: StoredObjective): PiCandidateObjectiveView {
-  return { revision: row.objectiveRevision, label: row.label, seq: row.seq, at: row.at }
+  return {
+    revision: row.objectiveRevision,
+    label: row.label,
+    seq: row.seq,
+    at: row.at,
+    ...(row.allowedPaths.length > 0 ? { allowedPaths: [...row.allowedPaths] } : {})
+  }
 }
 
 /** The legacy initial objective as a view: seq 0, unlabeled, no set time. */
@@ -95,9 +102,20 @@ export function setCandidateObjective(
   records: PiCandidateCheckpointRecords,
   sessionId: string,
   workspaceId: string,
-  args: { expectedCurrent: string | null; label?: string | null }
+  args: {
+    expectedCurrent: string | null
+    label?: string | null
+    allowedPaths?: readonly string[] | null
+  }
 ): PiCandidateObjectiveSetResult {
   if (!records.canWrite()) {
+    return refused('unavailable')
+  }
+  const allowedPaths =
+    args.allowedPaths === undefined || args.allowedPaths === null
+      ? []
+      : normalizeObjectiveAllowedPaths(args.allowedPaths)
+  if (allowedPaths === null) {
     return refused('unavailable')
   }
   const expected = args.expectedCurrent ?? piCandidateObjectiveRevision()
@@ -105,7 +123,8 @@ export function setCandidateObjective(
   const stored = records.candidateObjectives.addObjectiveIfCurrent(
     { sessionId, workspaceId },
     expected,
-    label
+    label,
+    allowedPaths
   )
   if (!stored) {
     return refused('stale-objective')
