@@ -2,8 +2,8 @@
 // scoped loop attempt, its independent check and the referee through loopProgressInput.
 // Among a shrinking failure set, a noisy performance objective, a healthy maintenance
 // wait and an alternating no-gain approach, only the last qualifies as a stall.
-import { describe, expect, it } from 'vitest'
-import { assessProgress, type RefereeRecord } from '../../packages/plugin-sdk/referee'
+import { afterEach, describe, expect, it } from 'vitest'
+import { assessProgress } from '../../packages/plugin-sdk/referee'
 import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
@@ -12,7 +12,10 @@ import {
   maintainObjective,
   makeExplanation
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
-import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import {
+  ObjectiveRevisionSchema,
+  type AdaptiveLoopConfig
+} from '../../shared/fork-loops/adaptive-objective'
 import type { LoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import {
   createLoopAttempt,
@@ -20,14 +23,20 @@ import {
   type LoopAttemptMeasurement,
   type LoopAttemptObservation
 } from '../../shared/fork-loops/loop-attempt'
-import type { IterationRecord } from '../../shared/fork-loops/loop-types'
+import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
+import {
+  HoldSignalsSchema,
+  IterationRecordSchema,
+  LoopRuntimeStateSchema,
+  type IterationRecord
+} from '../../shared/fork-loops/loop-types'
 import type { CollectedTrace } from '../trace-observation/collected-trace-events'
 import type { TraceProjectCatalog } from '../trace-observation/trace-session-scope'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import type { StoredLoop } from './loop-database'
+import { closeHarnessDatabases, createHarness, FAIL } from './loop-driver.test-support'
 import { loopProgressInput } from './loop-progress-input'
 import { LoopReferee } from './loop-referee'
-import type { LoopRefereeAdvice } from './loop-referee-records'
 import {
   createLoopTrajectoryFindings,
   type LoopTrajectorySourceDeps
@@ -208,28 +217,23 @@ function readings(n: number, values: number[], scope: string): LoopObservation[]
 }
 
 function iteration(n: number, scope: string): IterationRecord {
-  // SAFETY: only the fields evidence collection and progress attempts read are carried.
-  return {
+  return IterationRecordSchema.parse({
     n,
     attempt: 1,
+    startedAt: T0 + (n - 1) * 60_000,
+    endedAt: T0 + (n - 1) * 60_000 + 30_000,
     endReason: 'settled',
-    queueClaim: scope === SCOPE ? null : scope,
+    check: FAIL,
+    evaluator: null,
+    diff: null,
     treeBefore: null,
     treeAfter: `tree-${n}`,
-    diff: null
-  } as unknown as IterationRecord
-}
-
-function loopFixture(adaptive: AdaptiveLoopConfig, completed: number): StoredLoop {
-  // SAFETY: only the fields the progress input and provider read are carried.
-  return {
-    id: 'loop-1',
-    worktreeId: 'folder:folder-1',
-    objective: { revision: 1 },
-    config: { adaptive, referee: { version: 1, mode: 'advise' } },
-    activeMs: 60_000,
-    iterationsCompleted: completed
-  } as unknown as StoredLoop
+    costUsd: null,
+    markers: [],
+    protectedPathHits: [],
+    checkpointCommit: null,
+    queueClaim: scope === SCOPE ? null : scope
+  })
 }
 
 function decidedFor(over: {
@@ -245,22 +249,54 @@ function decidedFor(over: {
     evidenceScope: over.scope === SCOPE ? 'loop' : 'queue-item',
     objective: over.objective
   }
+  const harness = createHarness({
+    paid: true,
+    workspace: 'folder',
+    loop: { worktreeId: 'folder:folder-1', workspaceKind: 'folder' },
+    config: { adaptive, referee: { version: 1, mode: 'advise' } }
+  })
+  const loop = harness.row()
   const context = {
-    objective: { revision: 1, since: { metric: 1 } },
+    objective: ObjectiveRevisionSchema.parse({ revision: 1, since: { metric: 1 } }),
     observations: ns.flatMap((n, index) => readings(n, over.counts[index] ?? [], over.scope)),
     currentInput: `tree-${ns.at(-1)}`,
     attemptsSince: 0,
     reviewedHitsThrough: 0
   }
-  const input = {
-    now: T0 + 10 * 60_000,
+  const input: DecideNextInput & Required<Pick<DecideNextInput, 'adaptive'>> = {
+    loop: loop.config,
+    state: LoopRuntimeStateSchema.parse({
+      state: 'running',
+      iterationsCompleted: ns.length,
+      activeMs: loop.activeMs,
+      costUsd: null,
+      consecutiveCrashesThisIteration: 0,
+      maxIterationsGranted: null,
+      lastIterationEndedAt: T0,
+      nextWallClockTickAt: null
+    }),
     history: ns.map((n) => iteration(n, over.scope)),
+    latest: null,
+    now: T0 + 10 * 60_000,
+    hold: HoldSignalsSchema.parse({
+      userPaused: false,
+      stopRequested: null,
+      awaitingApproval: false,
+      connection: 'live',
+      userTyping: false
+    }),
     adaptive: context
   }
+  const action: LoopAction = {
+    kind: 'start-iteration',
+    freshSession: false,
+    promptSource: 'repeat'
+  }
   return {
-    loop: loopFixture(adaptive, ns.length),
+    harness,
+    loop,
     input,
-    action: { kind: 'start-iteration', freshSession: false, promptSource: 'repeat' },
+    action,
     explanation: makeExplanation({ scope: over.scope }),
     mayChangeCourse: true
   }
@@ -345,27 +381,26 @@ function trajectoryHarness(over: {
   return { provider: createLoopTrajectoryFindings(deps), calls }
 }
 
-function recorderFor(attempts: LoopAttempt[]) {
-  return {
-    recent: () => attempts,
-    recentWithOmitted: () => ({ attempts, omitted: 0 })
-  }
-}
-
 async function assess(
   decided: ReturnType<typeof decidedFor>,
-  attempts: LoopAttempt[],
   provider: ReturnType<typeof createLoopTrajectoryFindings> | undefined
 ) {
-  // SAFETY: decided carries only the fields loopProgressInput reads.
-  const input = await loopProgressInput(decided as never, [], {
-    attempts: recorderFor(attempts) as never,
-    trajectoryFindings: provider
-  })
+  const input = await loopProgressInput(
+    {
+      loop: decided.loop,
+      input: decided.input,
+      action: decided.action,
+      explanation: decided.explanation,
+      mayChangeCourse: decided.mayChangeCourse
+    },
+    [],
+    { attempts: decided.harness.deps.attempts, trajectoryFindings: provider }
+  )
   return { input, recommendation: input ? assessProgress(input) : null }
 }
 
 describe('trajectory evidence at the loop boundary', () => {
+  afterEach(() => closeHarnessDatabases())
   it('does not stall a shrinking failure set', async () => {
     const attempts = [
       loopAttempt(1, { disposition: 'unchanged', value: 12, observations: [measureObs('failed')] }),
@@ -404,7 +439,7 @@ describe('trajectory evidence at the loop boundary', () => {
       checkFail(`c${attempt.n}`, index * 60_000 + 7_000, index * 3 + 3)
     ])
     const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
-    const { input, recommendation } = await assess(decided, attempts, provider)
+    const { input, recommendation } = await assess(decided, provider)
     expect(input?.signals ?? []).toEqual([])
     expect(recommendation?.action).toBe('continue')
     expect(recommendation?.reason).toBe('making_gains')
@@ -434,7 +469,7 @@ describe('trajectory evidence at the loop boundary', () => {
       checkFail('c4', 186_000, 7)
     ]
     const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
-    const { input, recommendation } = await assess(decided, attempts, provider)
+    const { input, recommendation } = await assess(decided, provider)
     expect(recommendation?.action).toBe('continue')
     expect(recommendation?.reason).toBe('insufficient_data')
     expect((input?.signals ?? []).every((signal) => 0.6 > signal.confidence)).toBe(true)
@@ -462,7 +497,7 @@ describe('trajectory evidence at the loop boundary', () => {
       editFile('e3', FILE_A, 126_000, 6)
     ]
     const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
-    const { input, recommendation } = await assess(decided, attempts, provider)
+    const { input, recommendation } = await assess(decided, provider)
     expect(input?.signals ?? []).toEqual([])
     expect(recommendation?.action).toBe('continue')
     expect(recommendation?.reason).toBe('insufficient_data')
@@ -493,7 +528,7 @@ describe('trajectory evidence at the loop boundary', () => {
     ]
     const events = [...base, ...base].toReversed()
     const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
-    const { input, recommendation } = await assess(decided, attempts, provider)
+    const { input, recommendation } = await assess(decided, provider)
     const signal = (input?.signals ?? []).find((entry) => entry.pattern === 'alternation')
     expect(signal?.attempts).toEqual(['2.1', '3.1', '4.1'])
     expect(signal?.evidence).toHaveLength(3)
@@ -525,7 +560,7 @@ describe('trajectory evidence at the loop boundary', () => {
       editFile('e4', FILE_A, 185_000, 6)
     ]
     const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
-    const { input, recommendation } = await assess(decided, attempts, provider)
+    const { input, recommendation } = await assess(decided, provider)
     const signal = (input?.signals ?? []).find((entry) => entry.pattern === 'alternation')
     expect(signal?.confidence).toBeLessThan(0.6)
     expect(recommendation?.action).toBe('continue')
@@ -556,7 +591,7 @@ describe('trajectory evidence at the loop boundary', () => {
       editFile('e3', FILE_A, 125_000, 3)
     ]
     const { provider, calls } = trajectoryHarness({ events, attempts, loop: decided.loop })
-    const { input, recommendation } = await assess(decided, attempts, provider)
+    const { input, recommendation } = await assess(decided, provider)
     expect(calls).toEqual([])
     expect(input?.signals ?? []).toEqual([])
     expect(recommendation?.action).toBe('continue')
@@ -586,17 +621,28 @@ describe('trajectory evidence at the loop boundary', () => {
       editFile('e4', FILE_A, 185_000, 6)
     ]
     const disabled = trajectoryHarness({ events, attempts, loop: decided.loop, enabled: false })
-    const off = await assess(decided, attempts, disabled.provider)
-    const plain = await assess(decided, attempts, undefined)
+    const off = await assess(decided, disabled.provider)
+    const plain = await assess(decided, undefined)
     expect(disabled.calls).toEqual([])
     expect(off.input?.signals ?? []).toEqual([])
     expect(off.input).toEqual(plain.input)
     expect(off.recommendation).toEqual(plain.recommendation)
     expect(off.recommendation?.action).toBe('continue')
+    const standardHarness = createHarness({
+      paid: true,
+      workspace: 'folder',
+      loop: { worktreeId: 'folder:folder-1', workspaceKind: 'folder' }
+    })
     const standard = await loopProgressInput(
-      { ...decided, loop: { ...decided.loop, config: {} } } as never,
+      {
+        loop: standardHarness.row(),
+        input: decided.input,
+        action: decided.action,
+        explanation: decided.explanation,
+        mayChangeCourse: false
+      },
       [],
-      {}
+      { attempts: standardHarness.deps.attempts }
     )
     expect(standard).toBeNull()
   })
@@ -625,44 +671,32 @@ describe('trajectory evidence at the loop boundary', () => {
       editFile('e4', FILE_A, 185_000, 6)
     ]
     const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
-    const stored: LoopRefereeAdvice[] = []
-    let seq = 0
-    const records = {
-      list: () => [...stored],
-      add: (_loopId: string, settled: { n: number; attempt: number }, record: RefereeRecord) => {
-        seq += 1
-        stored.push({
-          seq,
-          n: settled.n,
-          attempt: settled.attempt,
-          record
-        } as unknown as LoopRefereeAdvice)
-      },
-      update: (_loopId: string, at: number, record: RefereeRecord) => {
-        const found = stored.find((entry) => entry.seq === at)
-        if (found) {
-          found.record = record
-        }
-      }
+    const sources = decided.harness.deps.referee
+    if (!sources) {
+      throw new Error('harness referee sources missing')
     }
-    // SAFETY: only referee sources, attempts, findings and changed are read on this path.
-    const deps = {
-      referee: { records },
-      attempts: recorderFor(attempts),
-      trajectoryFindings: provider,
-      changed: () => undefined
-    } as never
-    const args = { ...decided, stands: () => true, halt: new AbortController().signal } as never
+    const deps = { ...decided.harness.deps, referee: sources, trajectoryFindings: provider }
+    const args = {
+      loop: decided.loop,
+      input: decided.input,
+      action: decided.action,
+      explanation: decided.explanation,
+      stands: () => true,
+      halt: new AbortController().signal,
+      mayChangeCourse: decided.mayChangeCourse
+    }
     const now = () => T0 + 600_000
     const accrue = () => undefined
     await new LoopReferee('loop-1', deps, now, accrue).afterDecision(args)
-    expect(stored).toHaveLength(1)
-    expect(stored[0]?.record.recommendation?.action).toBe('reset')
+    const filed = sources.records.list('loop-1')
+    expect(filed).toHaveLength(1)
+    expect(filed[0]?.record.recommendation?.action).toBe('reset')
     const outcome = await new LoopReferee('loop-1', deps, now, accrue).afterDecision(args)
     expect(outcome).toEqual({ kind: 'proceed' })
-    expect(stored).toHaveLength(1)
-    expect(stored.filter((entry) => entry.record.recommendation?.action === 'reset')).toHaveLength(
-      1
-    )
+    const afterRestart = sources.records.list('loop-1')
+    expect(afterRestart).toHaveLength(1)
+    expect(
+      afterRestart.filter((entry) => entry.record.recommendation?.action === 'reset')
+    ).toHaveLength(1)
   })
 })
