@@ -303,7 +303,7 @@ it('lets the person record retention pins and denials that the cost report then 
     id,
     revision: 1,
     source: { id: 'log-1', epoch: 'epoch-1', sequence },
-    observedAt: new Date(base + sequence * 1000).toISOString(),
+    observedAt: new Date(base + (sequence - 1) * 1000).toISOString(),
     scope: {
       project: scope.project,
       host: scope.host,

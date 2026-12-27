@@ -359,6 +359,7 @@ it('lists one bounded page per call and continues with --cursor', async () => {
   const firstPrinted = first.output.mock.calls.join('\n')
   expect(firstPrinted).toContain(HANDLES.output)
   expect(firstPrinted).toContain('More: --cursor c1')
+  first.output.mockClear()
 
   const second = await run(
     ['observe', 'retention-list', '--project', 'project:alpha', '--cursor', 'c1'],

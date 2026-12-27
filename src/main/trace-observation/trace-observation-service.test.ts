@@ -952,13 +952,6 @@ describe('retention control', () => {
     expect(pinnedAdvice.suggestion).toBe('defer_eviction')
     expect(pinnedAdvice.reasons).toContain('pinned_evicted')
 
-    await service.stopCollecting(ALPHA, 'pi')
-    const revokedTrace = await service.collectedAsPerson(ALPHA, 'pi')
-    expect(revokedTrace.revoked).toBe(true)
-    const revokedAdvice = await adviceFor(revokedTrace)
-    expect(revokedAdvice.suggestion).toBe('none')
-    expect(revokedAdvice.missing).toContain('grant_revoked')
-
     expect(
       await service.clearRetentionControl({ project: ALPHA, agent: 'pi', expectedRevision: 2 })
     ).toEqual({ status: 'conflict', currentRevision: 3 })
@@ -972,6 +965,17 @@ describe('retention control', () => {
     expect(await setControl(3)).toEqual({ status: 'conflict', currentRevision: 4 })
     expect(await setControl(4)).toMatchObject({ status: 'set', control: { revision: 5 } })
     expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).not.toBeNull()
+
+    await service.stopCollecting(ALPHA, 'pi')
+    const revokedTrace = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(revokedTrace.revoked).toBe(true)
+    const revokedAdvice = await adviceFor(revokedTrace)
+    expect(revokedAdvice.suggestion).toBe('none')
+    expect(revokedAdvice.missing).toContain('grant_revoked')
+    expect(
+      await service.clearRetentionControl({ project: ALPHA, agent: 'pi', expectedRevision: 5 })
+    ).toMatchObject({ status: 'cleared', control: { revision: 6, active: false } })
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).toBeNull()
   })
 
   it('gains the retention table on reopen without losing grants or events', async () => {
