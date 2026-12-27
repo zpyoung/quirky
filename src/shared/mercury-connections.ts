@@ -59,6 +59,8 @@ export const MercuryIdentifier = z
   .max(512)
   .regex(/^[^\p{Cc}]+$/u)
 
+const LOOPBACK_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]']
+
 /** Only loopback may use cleartext. A URL never supplies the provider credential. */
 export function mercuryEndpointUrl(raw: string): URL | null {
   const url = raw.length <= 2048 ? URL.parse(raw) : null
@@ -68,10 +70,15 @@ export function mercuryEndpointUrl(raw: string): URL | null {
   if (url.protocol === 'https:') {
     return url
   }
-  return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    ? url
-    : null
+  return url.protocol === 'http:' && LOOPBACK_HOSTNAMES.includes(url.hostname) ? url : null
 }
+
+/** Whether a validated endpoint names this computer itself, under the loopback transport policy above. */
+export function mercuryEndpointIsLocal(raw: string): boolean {
+  const url = mercuryEndpointUrl(raw)
+  return url !== null && LOOPBACK_HOSTNAMES.includes(url.hostname)
+}
+
 const Endpoint = z
   .string()
   .trim()

@@ -10,6 +10,7 @@ import {
 import { isStructuredAgentId } from '../../../shared/agent-session-provider-handle-encoding'
 import { MERCURY_PRICE_BOOK, mercuryModelPrice } from '../../mercury/mercury-spend-prices'
 import { DelegationLedger } from './delegation-ledger'
+import { AGENT_MODEL_CATALOG_FRESH_MS } from '../agent-model-catalog/agent-model-catalog-store'
 import { observeStructuredSession } from '../../runtime/structured-worker-authority'
 import { resolveStructuredSessionRecovery } from '../agent-session-wire/structured-agent-session-recovery-resolution'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
@@ -35,6 +36,21 @@ function costOf({
 /** Only a safe positive integer from a trusted listing counts; anything else stays unknown. */
 function safeContextWindow(value: number | null): number | null {
   return value !== null && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+/** A model listed twice with disagreeing locality evidence is ambiguous, so every row reads unknown. */
+function resolveLocalityConflicts(
+  rows: { id: string; contextWindowTokens: number | null; endpointLocality: 'local' | null }[]
+): { id: string; contextWindowTokens: number | null; endpointLocality: 'local' | null }[] {
+  const votes = new Map()
+  for (const row of rows) {
+    const seen = votes.get(row.id) ?? new Set()
+    seen.add(row.endpointLocality)
+    votes.set(row.id, seen)
+  }
+  return rows.map((row) =>
+    votes.get(row.id)?.size === 1 ? row : { ...row, endpointLocality: null }
+  )
 }
 
 export function delegationHostPorts(
@@ -83,9 +99,8 @@ export function delegationHostPorts(
         namedRefs.push(...(preferences.roles[role] ?? []))
       }
       const agents = [leadAgent, ...new Set(namedRefs.map(({ agent }) => agent))]
-      // Locality is not observable from any trusted host-owned listing today: no producer states
-      // endpoint locality, and inferring it from a name or URL would be fabrication. Privacy
-      // therefore stays null, which fails closed for local-only tasks downstream.
+      // Privacy is only ever the listing's own stated locality evidence: inferring it here from a
+      // name or URL would be fabrication, and no evidence fails closed downstream.
       const candidates: DelegationModelCandidate[] = []
       let catalogKnown = false
       for (const agent of agents) {
@@ -102,7 +117,7 @@ export function delegationHostPorts(
             available: proven,
             ...(proven ? {} : { problem: 'availability-not-proven' }),
             contextWindowTokens: safeContextWindow(model.contextWindowTokens),
-            privacy: null,
+            privacy: model.endpointLocality,
             price: priceOf(model.id),
             flat: false
           })
@@ -158,12 +173,15 @@ async function modelIdsOf(
   leadSessionId: string,
   agent: string,
   leadAgent: string
-): Promise<{ id: string; contextWindowTokens: number | null }[]> {
+): Promise<{ id: string; contextWindowTokens: number | null; endpointLocality: 'local' | null }[]> {
   if (agent === leadAgent) {
-    return (await host.readOptions(leadSessionId)).models.map(({ id, contextWindowTokens }) => ({
-      id,
-      contextWindowTokens: contextWindowTokens ?? null
-    }))
+    return resolveLocalityConflicts(
+      (await host.readOptions(leadSessionId)).models.map((model) => ({
+        id: model.id,
+        contextWindowTokens: model.contextWindowTokens ?? null,
+        endpointLocality: model.endpointLocality === 'local' ? 'local' : null
+      }))
+    )
   }
   const catalog = host.deps.modelCatalog
   if (!catalog) {
@@ -172,12 +190,20 @@ async function modelIdsOf(
   const listed = await catalog
     .read({ agent, sessionId: leadSessionId, savedOnly: true })
     .catch(() => null)
-  return listed === null || listed.origin === 'unknown'
-    ? []
-    : listed.models.map(({ id, contextWindowTokens }) => ({
-        id,
-        contextWindowTokens: contextWindowTokens ?? null
-      }))
+  if (listed === null || listed.origin === 'unknown') {
+    return []
+  }
+  // Locality evidence ages with its listing: past the catalog fresh window it is unknown.
+  const ageMs = Date.now() - listed.fetchedAt
+  const fresh =
+    Number.isFinite(listed.fetchedAt) && ageMs >= 0 && AGENT_MODEL_CATALOG_FRESH_MS > ageMs
+  return resolveLocalityConflicts(
+    listed.models.map((model) => ({
+      id: model.id,
+      contextWindowTokens: model.contextWindowTokens ?? null,
+      endpointLocality: fresh && model.endpointLocality === 'local' ? 'local' : null
+    }))
+  )
 }
 
 function priceOf(model: string): DelegationModelCandidate['price'] {

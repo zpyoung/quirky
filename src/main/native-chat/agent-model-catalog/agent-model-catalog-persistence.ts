@@ -73,6 +73,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     row.contextWindowTokens > 0
       ? row.contextWindowTokens
       : undefined
+  const endpointLocality = row.endpointLocality === 'local' ? ('local' as const) : undefined
   return {
     id,
     label,
@@ -88,6 +89,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),
     ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
+    ...(endpointLocality ? { endpointLocality } : {}),
     ...(serviceTiers ? { serviceTiers } : {})
   }
 }
