@@ -80,10 +80,9 @@ function rangeText(context, { loops }, policy) {
       })
 }
 
-function comparedGroup(group, minimum, context) {
-  const { t, values } = context
-  const { conditions, policies, policyCount, state, ahead } = group
-  const name = [
+function conditionsName(conditions, context) {
+  const { t } = context
+  return [
     named(context, `loops.goal.${conditions.objective}`, conditions.objective),
     conditions.agent,
     conditions.model,
@@ -93,6 +92,12 @@ function comparedGroup(group, minimum, context) {
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+function comparedGroup(group, minimum, context) {
+  const { t, values } = context
+  const { conditions, policies, policyCount, state, ahead } = group
+  const name = conditionsName(conditions, context)
   const typical = (text, { missing }) =>
     missing > 0 ? t('loops.withUnknown', { value: text, count: missing }) : text
   const verdict = {
@@ -100,11 +105,25 @@ function comparedGroup(group, minimum, context) {
     'no-clear-difference': () => t('loops.noDifference'),
     'too-few': () => (policyCount === 1 ? t('loops.oneWay') : null)
   }[state]()
+  const actions = [
+    state === 'ahead' && context.recommend
+      ? button(`recommend:${group.scopeDigest ?? name}`, t('loops.recommend'), () =>
+          context.recommend(conditions)
+        )
+      : null,
+    group.choiceDigest && context.clearPolicy
+      ? button(`clear-choice:${group.scopeDigest ?? name}`, t('loops.recClearChoice'), () =>
+          context.clearPolicy(conditions)
+        )
+      : null
+  ].filter(Boolean)
   return el(
     'section',
     { 'aria-label': name },
     el('h3', {}, name),
     verdict ? el('p', {}, verdict) : null,
+    group.choiceDigest ? el('p', { class: 'muted' }, t('loops.choiceKept')) : null,
+    actions.length > 0 ? el('div', { class: 'actions' }, actions) : null,
     table(
       name,
       [
@@ -175,6 +194,87 @@ export function loopCounts({ counts, history }, context) {
     countFacts(counts, context),
     el('p', { class: 'muted' }, t('loops.onDesktop'))
   ]
+}
+
+function recommendationsSection(recommendations, context) {
+  const { t, reasonText } = context
+  if (!recommendations || recommendations.length === 0) {
+    return null
+  }
+  return el(
+    'section',
+    { 'aria-label': t('loops.recommendations') },
+    el('h2', {}, t('loops.recommendations')),
+    recommendations.map((rec) => {
+      const { evidence } = rec
+      const scopeId = rec.scopeDigest ?? rec.policyDigest
+      const clearChoice =
+        rec.choiceDigest && context.clearPolicy
+          ? button(`clear-choice:${scopeId}`, t('loops.recClearChoice'), () =>
+              context.clearPolicy(rec.conditions)
+            )
+          : null
+      const choiceLine = rec.choiceDigest
+        ? el(
+            'p',
+            { class: 'muted' },
+            rec.choiceDigest === rec.policyDigest ? t('loops.recKept') : t('loops.choiceKept')
+          )
+        : null
+      return el(
+        'section',
+        {
+          'aria-label': `${conditionsName(rec.conditions, context)} · ${policyText(context, rec.policy)}`
+        },
+        el('h3', {}, policyText(context, rec.policy)),
+        el('p', { class: 'muted' }, conditionsName(rec.conditions, context)),
+        el('p', {}, t('loops.recInactive')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.recEvidence', {
+            confirmed: evidence.confirmed,
+            failed: evidence.failed,
+            unknown: evidence.unknown,
+            uncounted: evidence.uncounted,
+            loops: evidence.loops
+          })
+        ),
+        el('p', { class: 'muted' }, t('loops.recBinding')),
+        choiceLine,
+        rec.isIntact
+          ? el(
+              'div',
+              { class: 'actions' },
+              context.keepPolicy
+                ? button(`keep:${scopeId}`, t('loops.recKeep'), () =>
+                    context.keepPolicy(rec.policyDigest, rec.conditions)
+                  )
+                : null,
+              context.withdrawPolicy
+                ? button(`withdraw:${scopeId}`, t('loops.recWithdraw'), () =>
+                    context.withdrawPolicy(rec.policyDigest, rec.conditions)
+                  )
+                : null,
+              clearChoice
+            )
+          : el(
+              'div',
+              {},
+              el(
+                'p',
+                {},
+                t('loops.recInvalid', {
+                  reasons: (rec.invalidReasons ?? [])
+                    .map(({ code }) => reasonText({ code }))
+                    .join(', ')
+                })
+              ),
+              clearChoice ? el('div', { class: 'actions' }, clearChoice) : null
+            )
+      )
+    })
+  )
 }
 
 export function loopList(data, context) {
@@ -248,7 +348,10 @@ export function loopList(data, context) {
         { t, turnPage }
       )
     ),
-    comparison(data.comparison, context)
+    comparison(data.comparison, context),
+    ...(data.recommendations && data.recommendations.length > 0
+      ? [recommendationsSection(data.recommendations, context)]
+      : [])
   ]
 }
 

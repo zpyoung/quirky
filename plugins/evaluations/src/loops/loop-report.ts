@@ -1,9 +1,45 @@
 import { median } from '../overview/run-overview'
 import { compareLoops } from './loop-cohorts'
 import type { JudgedLoop } from './loop-outcomes'
+import {
+  duplicateLoopIdOf,
+  loopChoiceScope,
+  loopConditionsKey,
+  loopConditionsOf,
+  loopRecommendationScope,
+  revalidateLoopRecommendation,
+  type LoopRecommendation
+} from './loop-recommendation'
 import type { LoopSyncState } from './loop-store'
 
+/** How long a finished read stays current: the job lists loops every five minutes. */
+export const LOOP_HISTORY_FRESH_MS = 10 * 60_000
+
+/**
+ * The cohort claims completeness only on a finished, unbroken, recent read with
+ * nothing unread. A refusal or withdrawal after that read ends the claim.
+ */
+export function isLoopHistoryComplete(
+  judged: readonly JudgedLoop[],
+  sync: LoopSyncState | null,
+  isObserving: boolean,
+  now: number = Date.now()
+): boolean {
+  return (
+    isObserving &&
+    sync !== null &&
+    sync.completeAt !== null &&
+    !sync.isPartial &&
+    sync.problem === null &&
+    sync.waiting === 0 &&
+    sync.checkedAt <= now &&
+    now - sync.checkedAt <= LOOP_HISTORY_FRESH_MS &&
+    !judged.some(({ isUnreadable }) => isUnreadable)
+  )
+}
+
 const LOOP_PAGE = 25
+const RECOMMENDATIONS_SHOWN = 6
 const GROUPS_SHOWN = 6
 const POLICIES_SHOWN = 6
 const GAPS_SHOWN = 3
@@ -54,20 +90,96 @@ export function describeLoops(
   {
     sync,
     isObserving,
-    hasRule
-  }: { sync: LoopSyncState | null; isObserving: boolean; hasRule: boolean },
+    hasRule,
+    recommendations = [],
+    withdrawnScopes = [],
+    policyChoices = new Map(),
+    familyOf = new Map(),
+    familyDigest = null,
+    ruleDigest = null,
+    now = Date.now()
+  }: {
+    sync: LoopSyncState | null
+    isObserving: boolean
+    hasRule: boolean
+    recommendations?: readonly LoopRecommendation[]
+    /** Scopes (conditions + policy) the owner withdrew. */
+    withdrawnScopes?: readonly string[]
+    /** The owner's stored choices, keyed by cohort choice scope. */
+    policyChoices?: ReadonlyMap<string, string>
+    familyOf?: ReadonlyMap<string, string>
+    familyDigest?: string | null
+    ruleDigest?: string | null
+    now?: number
+  },
   offset: number
 ) {
   const { groups, ...comparison } = compareLoops(judged)
+  const complete = isLoopHistoryComplete(judged, sync, isObserving, now)
+  // Group the history once, so each stored hypothesis revalidates against its own
+  // cohort instead of rescanning every loop.
+  const cohorts = new Map<string, JudgedLoop[]>()
+  for (const loop of judged) {
+    const conditions = loopConditionsOf(loop)
+    if (conditions === null) {
+      continue
+    }
+    const key = loopConditionsKey(conditions)
+    const cohort = cohorts.get(key) ?? []
+    cohort.push(loop)
+    cohorts.set(key, cohort)
+  }
+  const duplicatedLoopId = duplicateLoopIdOf(judged)
+  const standing = recommendations
+    // A withdrawn scope's record is erased at withdrawal; this filter keeps any
+    // stale copy a reader still holds from being shown or used again.
+    .filter(
+      ({ conditions, policyDigest }) =>
+        !withdrawnScopes.includes(loopRecommendationScope(conditions, policyDigest))
+    )
+    .toSorted((a, b) => b.decidedAt - a.decidedAt)
+    .map((recommendation) => {
+      const { conditions } = recommendation
+      const choiceDigest = policyChoices.get(loopChoiceScope(conditions)) ?? null
+      const verdict = revalidateLoopRecommendation(recommendation, {
+        loops: judged,
+        isHistoryComplete: complete,
+        familyOf,
+        familyDigest,
+        ruleDigest,
+        withdrawnScopes,
+        selectedPolicyDigest: choiceDigest,
+        cohortLoops: cohorts.get(loopConditionsKey(conditions)) ?? [],
+        duplicatedLoopId
+      })
+      const identity = {
+        scopeDigest: loopRecommendationScope(conditions, recommendation.policyDigest),
+        choiceDigest
+      }
+      return verdict.ok
+        ? { ...recommendation, ...identity, isIntact: true, invalidReasons: [] }
+        : {
+            ...recommendation,
+            ...identity,
+            isIntact: false,
+            fallbackDigest: verdict.fallbackDigest,
+            invalidReasons: verdict.reasons
+          }
+    })
   return {
     ...countLoops(judged, sync),
     isObserving,
     hasRule,
+    recommendations: standing.slice(0, RECOMMENDATIONS_SHOWN),
+    recommendationCount: standing.length,
+    withdrawnScopes: [...withdrawnScopes],
     comparison: {
       ...comparison,
       groupCount: groups.length,
       groups: groups.slice(0, GROUPS_SHOWN).map(({ policies, ...group }) => ({
         ...group,
+        scopeDigest: loopConditionsKey(group.conditions),
+        choiceDigest: policyChoices.get(loopChoiceScope(group.conditions)) ?? null,
         policyCount: policies.length,
         policies: policies.slice(0, POLICIES_SHOWN)
       }))

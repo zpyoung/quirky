@@ -242,7 +242,7 @@ test.describe('with enough loops', () => {
         'More loops held up with: Until done · As soon as the agent is idle · New session each iteration'
       )
       await expect(compared).toContainText('That doesn’t prove that it is the reason.')
-      await expect(compared.locator('tbody tr')).toHaveCount(2)
+      await expect(compared.locator('tbody tr')).toHaveCount(4)
       await panel.captureThemes('loops-compared', compared, LOOPS)
       // the loop other agents also worked on opens with its critic, race and waits
       const attributedRow = rows.filter({ hasText: 'codex' })
@@ -256,6 +256,76 @@ test.describe('with enough loops', () => {
       await expect(detail).toContainText('Waits for usage limits')
       await expect(detail).toContainText('without a known answer time')
       await panel.captureThemes('loop-attributed', detail, [...LOOPS, attributedStarted])
+    } finally {
+      await panel.close()
+    }
+  })
+
+  test('offers no recommendation while the evidence is unqualified', async ({
+    quirkyPage: page,
+    electronApp,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    const base = await mkdtemp(join(tmpdir(), 'evaluations-loops-unqualified-'))
+    registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+    const panel = await openEvaluationsPanel(page, electronApp, base)
+    try {
+      const rows = await showLoops(panel)
+      await expect(rows).toHaveCount(0)
+      const compared = panel.region('Comparison')
+      await expect(compared).toContainText('Not enough loops to compare (0 of 20)')
+      await expect(compared.locator('[data-focus^="recommend"]')).toHaveCount(0)
+    } finally {
+      await panel.close()
+    }
+  })
+
+  test('requests an inactive recommendation per cohort, then withdraws only that cohort', async ({
+    quirkyPage: page,
+    electronApp,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    const base = await mkdtemp(join(tmpdir(), 'evaluations-loops-recommendation-'))
+    registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+    const panel = await openEvaluationsPanel(page, electronApp, base)
+    try {
+      storeComparedLoops(await evaluationsDirectory(electronApp))
+      const rows = await showLoops(panel)
+      await expect(rows).toHaveCount(25)
+      const compared = panel.region('Comparison')
+      await expect(compared).toContainText('More loops held up with:')
+      const bugFixGroup = compared.locator('section').filter({ hasText: 'Bug fix' })
+      const featureGroup = compared.locator('section').filter({ hasText: 'Feature' })
+      await bugFixGroup.getByRole('button', { name: 'Request a recommendation' }).click()
+      const recommendation = panel.region('Setup recommendation')
+      await expect(recommendation).toContainText(
+        'Inactive. Nothing was changed or started, and your current setup stays as it is.'
+      )
+      await expect(recommendation).toContainText(
+        '20 held up, 0 failed, 0 unknown and 0 left out, of 20 loops.'
+      )
+      await expect(recommendation).toContainText('isn’t a pipeline configuration')
+      await expect(recommendation.locator('section')).toHaveCount(1)
+      await featureGroup.getByRole('button', { name: 'Request a recommendation' }).click()
+      await expect(recommendation.locator('section')).toHaveCount(2)
+      await expect(recommendation).toContainText('Bug fix')
+      await expect(recommendation).toContainText('Feature')
+      const withdrawButtons = recommendation.locator('[data-focus^="withdraw:"]')
+      await expect(withdrawButtons).toHaveCount(2)
+      const firstId = await withdrawButtons.first().getAttribute('data-focus')
+      const secondId = await withdrawButtons.nth(1).getAttribute('data-focus')
+      expect(firstId).not.toBe(secondId)
+      const firstLabel = await recommendation.locator('section').first().getAttribute('aria-label')
+      const secondLabel = await recommendation.locator('section').nth(1).getAttribute('aria-label')
+      expect(firstLabel).not.toBe(secondLabel)
+      await panel.captureThemes('loops-recommendation', recommendation, LOOPS)
+      const bugFixCard = recommendation.locator('section').filter({ hasText: 'Bug fix' })
+      await bugFixCard.getByRole('button', { name: 'Withdraw this setup' }).click()
+      await expect(recommendation.locator('section')).toHaveCount(1)
+      await expect(recommendation).toContainText('Feature')
+      await expect(recommendation).not.toContainText('Bug fix')
     } finally {
       await panel.close()
     }

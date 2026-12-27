@@ -12,7 +12,7 @@ export const LOOP_MINIMUM = { loops: 20, knownShare: 0.8 }
 const RANGE_TAIL = 0.025
 
 /** What a person chose for the loop. While a handoff policy is set, the session policy does nothing. */
-function policyOf({ policy }: LoopSummary) {
+export function policyOf({ policy }: LoopSummary) {
   const { sessionPolicy, limits, edited: _edited, ...rest } = policy
   return {
     ...rest,
@@ -22,7 +22,7 @@ function policyOf({ policy }: LoopSummary) {
 }
 
 /** Loops that differ in any of these can't show what a policy does. */
-function conditionsOf({ objective, roles }: LoopSummary) {
+export function conditionsOf({ objective, roles }: LoopSummary) {
   return { objective: objective.class, ...roles.worker, judge: roles.judge }
 }
 

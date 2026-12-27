@@ -51,6 +51,10 @@ export function loopsPanel({ back, openIssue, ...parts }) {
       refuse(result)
       return
     }
+    if (Array.isArray(result.reasons) && result.reasons.length > 0) {
+      say(result.reasons.map(({ code }) => reasonText({ code })).join(', '), true)
+      return
+    }
     await show(focus)
     say(t('done'))
   }
@@ -74,7 +78,22 @@ export function loopsPanel({ back, openIssue, ...parts }) {
           open: (wanted) => navigate({ loopId: wanted }, 'heading'),
           turnPage: (step) =>
             navigate({ offset: Math.max(0, offset + step * data.pageSize) }, 'heading'),
-          readNow: () => void act({ action: 'read-now' }, 'read-now').catch(explain)
+          readNow: () => void act({ action: 'read-now' }, 'read-now').catch(explain),
+          recommend: (conditions) =>
+            void act({ action: 'recommend-policy', conditions }, 'heading').catch(explain),
+          withdrawPolicy: (policyDigest, conditions) =>
+            void act({ action: 'withdraw-policy', policyDigest, conditions }, 'heading').catch(
+              explain
+            ),
+          keepPolicy: (policyDigest, conditions) =>
+            void act({ action: 'set-policy-choice', policyDigest, conditions }, 'heading').catch(
+              explain
+            ),
+          clearPolicy: (conditions) =>
+            void act(
+              { action: 'set-policy-choice', policyDigest: null, conditions },
+              'heading'
+            ).catch(explain)
         })
       : loopCounts(data, leaving)
   }

@@ -6,13 +6,15 @@ import { LOOP_MINIMUM } from '../../../plugins/evaluations/src/loops/loop-cohort
 import { loopRecordSchema } from '../../../plugins/evaluations/src/loops/loop-record'
 import { hostLoop, LOOP_START } from '../../../plugins/evaluations/src/loops/loop-scenario.fixture'
 import { StoredLoops } from '../../../plugins/evaluations/src/loops/loop-store'
+import { recordTaskFamily } from '../../../plugins/evaluations/src/proposals/task-families'
 
 /** The project that `DeliveryOutcomeFixture` stores. */
 export const SHOP = 'project:shop'
 
 /**
- * Stores enough loops of two setups to compare them, in the database of the installed plugin. The
- * work of those with new sessions held up, and that of the others was mostly reverted.
+ * Stores enough loops of two setups to compare them, in two cohorts, in the database of the
+ * installed plugin. The work of those with new sessions held up, and that of the others was
+ * mostly reverted.
  */
 export function storeComparedLoops(directory: string): void {
   const delivery = new DeliveryOutcomeFixture(directory, {
@@ -59,28 +61,44 @@ export function storeComparedLoops(directory: string): void {
       }
     })
     loops.saveRead('attributed', attributedSummary.revision, attributedSummary, Date.now())
-    for (const sessionPolicy of ['fresh', 'continue']) {
-      for (let index = 0; index < LOOP_MINIMUM.loops; index += 1) {
-        const id = `${sessionPolicy}-${index}`
-        const record = hostLoop(id)
-        const summary = loopRecordSchema.parse({
-          ...record,
-          policy: { ...record.policy, sessionPolicy }
-        })
-        loops.saveRead(id, summary.revision, summary, Date.now())
-        const issueKey = ledger.write(() =>
-          ledger.addIssue({ namespace: 'linear', id, uid: null }, deliveredAt)
-        )
-        loops.link(id, { issueKey, by: 'owner', at: deliveredAt, note: 'This loop did it.' })
-        delivery.clock = deliveredAt
-        delivery.say(id, 'task-class', 'bug-fix')
-        delivery.say(id, 'risk', 'low')
-        delivery.say(id, 'delivered')
-        if (sessionPolicy === 'continue' && index % 4 > 0) {
-          delivery.say(id, 'reverted')
+    for (const cohort of [
+      { taskClass: 'bug-fix', prefix: '' },
+      { taskClass: 'feature', prefix: 'feat-' }
+    ]) {
+      for (const sessionPolicy of ['fresh', 'continue']) {
+        for (let index = 0; index < LOOP_MINIMUM.loops; index += 1) {
+          const id = `${cohort.prefix}${sessionPolicy}-${index}`
+          const record = hostLoop(id)
+          const summary = loopRecordSchema.parse({
+            ...record,
+            policy: { ...record.policy, sessionPolicy }
+          })
+          loops.saveRead(id, summary.revision, summary, Date.now())
+          const issueKey = ledger.write(() =>
+            ledger.addIssue({ namespace: 'linear', id, uid: null }, deliveredAt)
+          )
+          loops.link(id, { issueKey, by: 'owner', at: deliveredAt, note: 'This loop did it.' })
+          // Each issue is its own recorded family, so no two loops share one.
+          const recorded = recordTaskFamily(
+            db,
+            SHOP,
+            [issueKey],
+            { kind: 'user', id: 'owner' },
+            deliveredAt
+          )
+          if (!recorded.ok) {
+            throw new Error(`could not record a family for ${issueKey}`)
+          }
+          delivery.clock = deliveredAt
+          delivery.say(id, 'task-class', cohort.taskClass)
+          delivery.say(id, 'risk', 'low')
+          delivery.say(id, 'delivered')
+          if (sessionPolicy === 'continue' && index % 4 > 0) {
+            delivery.say(id, 'reverted')
+          }
+          delivery.passDays(OUTCOME_RULE.windowDays + 1)
+          delivery.say(id, 'follow-up-clear')
         }
-        delivery.passDays(OUTCOME_RULE.windowDays + 1)
-        delivery.say(id, 'follow-up-clear')
       }
     }
     const now = Date.now()
