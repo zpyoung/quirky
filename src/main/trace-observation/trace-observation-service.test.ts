@@ -845,3 +845,27 @@ describe('retention advice over a collected trace', () => {
     expect(revokedAdvice.comparison).toBeNull()
   })
 })
+
+describe('grant change notices', () => {
+  it('does not notify for a brand-new grant, then notifies once on rotation', async () => {
+    const changes: string[] = []
+    service.onGrantChange((change) => changes.push(change.project))
+    await enable()
+    expect(changes).toEqual([])
+    await enable()
+    expect(changes).toHaveLength(1)
+    expect(changes[0]).toMatch(/^fp:/)
+  })
+
+  it('fails closed to the all-scopes sentinel when a stopped grant is re-enabled', async () => {
+    const changes: string[] = []
+    service.onGrantChange((change) => changes.push(change.project))
+    await enable()
+    await service.stopCollecting(ALPHA, 'pi')
+    expect(changes).toHaveLength(1)
+    expect(changes[0]).toMatch(/^fp:/)
+    await enable()
+    expect(changes).toHaveLength(2)
+    expect(changes[1]).toBe('')
+  })
+})

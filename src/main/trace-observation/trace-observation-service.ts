@@ -134,12 +134,10 @@ export class TraceObservationService {
   }
 
   private notifyGrantChange(project: string): void {
-    for (const listener of this.grantListeners) {
-      listener({ project })
-    }
+    this.grantListeners.forEach((listener) => listener({ project }))
   }
 
-  private scopeHandleOf(project: string, agent: string): string {
+  private scopeHandleOf(project: string, agent: string): string | null {
     return traceScopeHandle(this.control, this.storedName.bind(this), project, agent)
   }
 
@@ -183,7 +181,9 @@ export class TraceObservationService {
     }
     const handle = this.scopeHandleOf(project, agent)
     control.enable(project, agent, named, this.now())
-    this.notifyGrantChange(handle)
+    if (handle !== null) {
+      this.notifyGrantChange(handle)
+    }
     // The new grant may leave out a store that a delivery is still on its way to.
     this.dispatch.abortCalls()
     this.applyLimits()
@@ -195,7 +195,7 @@ export class TraceObservationService {
     const { control, grant } = await this.requireGrant(project, agent)
     const handle = this.scopeHandleOf(project, agent)
     control.stop(grant.id, this.now())
-    this.notifyGrantChange(handle)
+    this.notifyGrantChange(handle ?? '')
     this.dispatch.abortCalls()
     return this.describe(control, project, agent)
   }
@@ -206,7 +206,7 @@ export class TraceObservationService {
     const { control, grant } = await this.requireGrant(project, agent)
     const handle = this.scopeHandleOf(project, agent)
     control.erase(grant, this.now())
-    this.notifyGrantChange(handle)
+    this.notifyGrantChange(handle ?? '')
     const purged = this.hostPurge.run()
     this.dispatch.wakeForErase()
     await (waitMs > 0
@@ -493,9 +493,9 @@ export class TraceObservationService {
     try {
       if (await this.openControl()) {
         await this.hostPurge.run()
-        for (const change of this.applyLimits()) {
-          this.notifyGrantChange(this.scopeHandleOf(change.project, change.agent))
-        }
+        this.applyLimits().forEach((change) =>
+          this.notifyGrantChange(this.scopeHandleOf(change.project, change.agent) ?? '')
+        )
         if (this.control && this.events) {
           forgetEmptyCollections(this.control, this.events)
         }

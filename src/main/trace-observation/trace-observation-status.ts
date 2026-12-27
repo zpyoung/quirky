@@ -19,22 +19,25 @@ export function isObserving(
   return grant.collection !== null && grant.policyVersion === TRACE_POLICY_VERSION
 }
 
-/** The stored project handle a grant's events are collected under, for scope matching. */
+/**
+ * The stored project handle a grant's events are collected under, for scope matching.
+ * Null when no such grant exists; empty when it exists but its key is unresolvable, so
+ * callers fail closed (invalidate all) instead of trusting a raw project name.
+ */
 export function traceScopeHandle(
   control: TraceControlStore | null,
   storedName: (collection: string, given: string) => string,
   project: string,
   agent: string
-): string {
-  const grant = control?.scope(project, agent)
-  if (!grant?.collection) {
-    // No live collection key: identity is unavailable, so callers fail closed (all scopes).
-    return ''
-  }
+): string | null {
   try {
-    return storedName(grant.collection, grant.project)
+    const grant = control?.scope(project, agent)
+    if (!grant) {
+      return null
+    }
+    return grant.collection ? storedName(grant.collection, grant.project) : ''
   } catch {
-    return grant.project
+    return ''
   }
 }
 
