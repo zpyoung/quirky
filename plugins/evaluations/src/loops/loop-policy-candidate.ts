@@ -75,7 +75,6 @@ export const loopPolicyCandidateSchema = z.strictObject({
   /** One limits object for both arms: the control is budget-matched by construction. */
   limits: trialLimitsSchema,
   minimumUnits: positive,
-  criticalConstraints: z.array(tokenSchema).min(1).max(32),
   author: actorSchema,
   reviewer: z.strictObject({
     actor: actorSchema,
@@ -115,7 +114,6 @@ export type LoopCandidateBuildInput = LoopCandidateRevalidation & {
   scoring: RevisionRef | null
   limits: LoopPolicyCandidate['limits']
   minimumUnits: number
-  criticalConstraints: readonly string[]
   author: Actor
   reviewer: { actor: Actor; decisionId: string; decidedAt: number; expiresAt: number }
   now: number
@@ -160,7 +158,6 @@ export function buildLoopPolicyCandidate(input: LoopCandidateBuildInput): LoopCa
     scoring,
     limits,
     minimumUnits,
-    criticalConstraints,
     author,
     reviewer,
     now
@@ -221,9 +218,6 @@ export function buildLoopPolicyCandidate(input: LoopCandidateBuildInput): LoopCa
   if (partition === 'holdout' && hasShortfall) {
     block('loop_candidate_partition_exploratory', partition)
   }
-  if (criticalConstraints.length === 0) {
-    block('loop_candidate_no_constraints', recommendation.policyDigest)
-  }
   if (!Number.isInteger(minimumUnits) || !(minimumUnits > 0)) {
     block('loop_candidate_minimum_invalid', String(minimumUnits))
   }
@@ -272,7 +266,6 @@ export function buildLoopPolicyCandidate(input: LoopCandidateBuildInput): LoopCa
     scoring,
     limits,
     minimumUnits,
-    criticalConstraints: [...criticalConstraints],
     author,
     reviewer,
     preparedAt: now,

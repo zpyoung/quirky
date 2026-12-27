@@ -271,11 +271,17 @@ export async function changeLoops(
             reasons: [{ code: 'loop_dataset_unavailable', subject: input.policyDigest }]
           }
         }
-        // Only same-cohort approved tasks may be pinned: the candidate's cases are
-        // the newest freeze's validation members for this task class and risk.
+        // Validation partition first, before any case body is touched: only
+        // same-cohort validation cases can be pinned (facts are the public
+        // scoping metadata). Every pinned case must then carry its own recorded
+        // answer checks with an exact digest match or the whole pin refuses;
+        // check names stay evaluator-private and are never stored or returned.
         const freeze = {
           ...latestFreeze,
           members: latestFreeze.members.filter((member) => {
+            if (member.partition !== 'validation') {
+              return false
+            }
             try {
               const facts = datasets.cases.get(member.caseKey, member.revision).facts
               return (
@@ -287,24 +293,24 @@ export async function changeLoops(
             }
           })
         }
-        // Required checks are derived here from the pinned cases' own recorded
-        // answer checks (check:<name>), never from caller-supplied strings: a
-        // constraint the cases cannot judge would only ever fake a pass.
-        const criticalConstraints = [
-          ...new Set(
-            freeze.members.flatMap((member) => {
-              try {
-                return (
-                  datasets.cases.get(member.caseKey, member.revision).body?.answers.checks ?? []
-                )
-              } catch {
-                return []
-              }
-            })
-          )
-        ]
-          .map((check) => `check:${check}`)
-          .sort()
+        for (const member of freeze.members) {
+          let usable = false
+          try {
+            const stored = datasets.cases.get(member.caseKey, member.revision)
+            usable =
+              stored.digest === member.digest &&
+              stored.body !== null &&
+              stored.body.answers.checks.length > 0
+          } catch {
+            usable = false
+          }
+          if (!usable) {
+            return {
+              ok: false,
+              reasons: [{ code: 'loop_candidate_no_constraints', subject: member.caseKey }]
+            }
+          }
+        }
         // Sharing consent is re-asked after the dataset await, before building.
         const grantedNow = await isGrantedNow(context, input.projectKey)
         const judged = judgeLoops(db, input.projectKey, loops, Date.now())
@@ -322,7 +328,6 @@ export async function changeLoops(
               : null,
           limits: input.limits,
           minimumUnits: input.minimumUnits,
-          criticalConstraints,
           author: person,
           reviewer: {
             actor: person,

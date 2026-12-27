@@ -117,7 +117,6 @@ const candidateOf = (loops: readonly JudgedLoop[], freeze: LoopCandidateBuildInp
       maximumRepairs: 0
     },
     minimumUnits: 1,
-    criticalConstraints: ['check:right'],
     author: OWNER,
     reviewer: { actor: OWNER, decisionId: 'owner-review-1', decidedAt: NOW, expiresAt: NOW + DAY },
     now: NOW,
@@ -287,7 +286,7 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
   expect(defectPair?.baseline?.status).toBe('failed')
   expect(defectPair?.candidate?.status).toBe('passed')
   expect(defectPair?.candidate?.overLimit).toBe(true)
-  expect(defectPair?.baseline?.constraints).toEqual([{ id: 'check:right', status: 'failed' }])
+  expect(defectPair?.baseline?.constraints).toEqual([{ status: 'failed' }])
   // Redacted: no expected answers, titles or check details travel with the comparison.
   const serialized = JSON.stringify(comparison)
   expect(serialized).not.toContain('Returns 7')

@@ -125,11 +125,23 @@ function deliver(issue: string) {
   vi.setSystemTime(delivery.clock)
 }
 
-const caseWithCohort = (label: 'defect' | 'clean-control') => {
-  const value = smallCase('fixone', label, 7)
+const caseWithCohort = (
+  label: 'defect' | 'clean-control',
+  family = 'fixone',
+  checkName = 'right'
+) => {
+  const value = smallCase(family, label, 7)
   return {
     ...value,
-    facts: { ...value.facts, taskClass: 'bug-fix' as const, risk: 'low' as const }
+    facts: { ...value.facts, taskClass: 'bug-fix' as const, risk: 'low' as const },
+    answers: {
+      ...value.answers,
+      checks: [checkName],
+      tests: value.answers.tests.map((test) => ({
+        ...test,
+        text: test.text.replaceAll('right', checkName)
+      }))
+    }
   }
 }
 
@@ -139,8 +151,8 @@ async function seedDataset() {
   try {
     const vault = await EvaluatorVault.create(workingSecrets, false)
     const cases = new CaseStore(db, vault, PROJECT)
-    const admit = (label: 'defect' | 'clean-control') => {
-      const added = cases.add(caseWithCohort(label), { by: 'owner' })
+    const admit = (label: 'defect' | 'clean-control', family = 'fixone', checkName = 'right') => {
+      const added = cases.add(caseWithCohort(label, family, checkName), { by: 'owner' })
       cases.saveChecks(
         added.caseKey,
         added.revision,
@@ -151,9 +163,12 @@ async function seedDataset() {
       return added.caseKey
     }
     const defect = admit('defect')
-    const control = admit('clean-control')
-    new FamilyPartitions(cases, vault).freeze({ fixone: 'validation' }, 'owner')
-    return { defect, control }
+    const control = admit('clean-control', 'fixone', 'clean')
+    // Same-cohort holdout canary: its check name and case identity must never
+    // reach the pinned candidate, the run, the panel or the comparison.
+    const holdout = admit('defect', 'holdone', 'canary-secret')
+    new FamilyPartitions(cases, vault).freeze({ fixone: 'validation', holdone: 'holdout' }, 'owner')
+    return { defect, control, holdout }
   } finally {
     db.close()
   }
@@ -214,14 +229,14 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
   if (!baseline) {
     throw new Error('expected a baseline alternative')
   }
-  const { defect } = await seedDataset()
+  const { defect, control, holdout } = await seedDataset()
   const expiresAt = Date.now() + DAY
   const prepared = z
     .object({
       ok: z.literal(true),
       candidate: z.object({
         isActive: z.literal(false),
-        criticalConstraints: z.array(z.string())
+        cases: z.array(z.object({ caseKey: z.string() }))
       }),
       candidateDigest: z.string()
     })
@@ -237,9 +252,15 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
         approvalExpiresAt: expiresAt
       })
     )
-  // The panel sends no constraints: they are derived server-side from the
-  // pinned cases' recorded answer checks (smallCase checks: ['right']).
-  expect(prepared.candidate.criticalConstraints).toEqual(['check:right'])
+  // Holdout isolation: the same-cohort holdout canary (its case key and its
+  // private check name) is absent from the pinned candidate and its digest
+  // input; only the two validation cases, with their own differing checks,
+  // are pinned, and no check names are stored or returned at all.
+  expect(JSON.stringify(prepared)).not.toContain('canary-secret')
+  expect(JSON.stringify(prepared)).not.toContain(holdout)
+  expect(prepared.candidate.cases.map((item) => item.caseKey).sort()).toEqual(
+    [defect, control].sort()
+  )
   const started = z
     .object({ ok: z.literal(true), run: z.object({ runId: z.string() }) })
     .parse(
@@ -343,6 +364,7 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
       db2.close()
     }
   }
+  const derivedRaw: unknown = await act({ action: 'derive-loop-comparison', runId })
   const derived = z
     .object({
       ok: z.literal(true),
@@ -357,7 +379,12 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
         })
       })
     })
-    .parse(await act({ action: 'derive-loop-comparison', runId }))
+    .parse(derivedRaw)
+  const derivedJson = JSON.stringify(derivedRaw)
+  expect(derivedJson).not.toContain('canary-secret')
+  expect(derivedJson).not.toContain(holdout)
+  expect(derivedJson).not.toContain('"right"')
+  expect(derivedJson).not.toContain('"clean"')
   expect(derived.comparison.summary).toMatchObject({
     plannedPairs: 2,
     completePairs: 1,

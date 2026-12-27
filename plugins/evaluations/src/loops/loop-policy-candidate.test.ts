@@ -120,7 +120,6 @@ const inputOf = (
     scoring: { id: 'outcome-rule', revision: 1, digest: RULE_DIGEST },
     limits: LIMITS,
     minimumUnits: 2,
-    criticalConstraints: ['hidden-tests'],
     author: OWNER,
     reviewer: { actor: OWNER, decisionId: 'owner-review-1', decidedAt: NOW, expiresAt: NOW + DAY },
     now: NOW,

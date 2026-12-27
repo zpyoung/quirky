@@ -545,7 +545,6 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       maximumRepairs: 0
     },
     minimumUnits: 1,
-    criticalConstraints: ['check:right'],
     author: { kind: 'user', id: 'owner' },
     reviewer: {
       actor: { kind: 'user', id: 'owner' },
@@ -596,7 +595,7 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
           baseline: {
             status: 'failed',
             hiddenTestsPassed: false,
-            constraints: [{ id: 'check:right', status: 'failed' }],
+            constraints: [{ status: 'failed' }],
             costMicros: 100,
             durationMs: 10,
             overLimit: false
@@ -604,7 +603,7 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
           candidate: {
             status: 'passed',
             hiddenTestsPassed: true,
-            constraints: [{ id: 'check:right', status: 'passed' }],
+            constraints: [{ status: 'passed' }],
             costMicros: 100,
             durationMs: 10,
             overLimit: false

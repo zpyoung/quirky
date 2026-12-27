@@ -152,7 +152,6 @@ export const loopPairedRunSchema = z.strictObject({
     maximumRepairs: z.number().int().nonnegative()
   }),
   minimumUnits: positive,
-  criticalConstraints: z.array(tokenSchema).min(1).max(32),
   approvalExpiresAt: epochMsSchema,
   createdAt: epochMsSchema
 })
@@ -217,7 +216,6 @@ export function createLoopPairedRun(input: {
     cases: input.cases,
     limits: candidate.limits,
     minimumUnits: candidate.minimumUnits,
-    criticalConstraints: [...candidate.criticalConstraints],
     approvalExpiresAt: candidate.reviewer.expiresAt,
     createdAt: input.now
   })
@@ -311,9 +309,7 @@ export async function scoreLoopPairedRun(
 const armEvidenceSchema = z.strictObject({
   status: z.enum(['passed', 'failed', 'timeout', 'unavailable']),
   hiddenTestsPassed: z.boolean().nullable(),
-  constraints: z.array(
-    z.strictObject({ id: tokenSchema, status: z.enum(['passed', 'failed', 'unknown']) })
-  ),
+  constraints: z.array(z.strictObject({ status: z.enum(['passed', 'failed', 'unknown']) })),
   costMicros: z.number().int().nonnegative().nullable(),
   durationMs: z.number().int().nonnegative().nullable(),
   overLimit: z.boolean()
@@ -392,9 +388,10 @@ const evidenceOf = (
   return armEvidenceSchema.parse({
     status,
     hiddenTestsPassed: judged ? result.outcome === 'passed' : null,
-    constraints: run.criticalConstraints.map((id) => ({
-      id,
-      status: judged ? conditionStatus(id, about, result.failedChecks) : 'unknown'
+    // Per-case checks stay evaluator-private: only statuses leave this module,
+    // in that case's own recorded check order, never the check names.
+    constraints: (about.checks ?? []).map((check) => ({
+      status: judged ? conditionStatus(`check:${check}`, about, result.failedChecks) : 'unknown'
     })),
     costMicros: spent,
     durationMs: recording.durationMs,
