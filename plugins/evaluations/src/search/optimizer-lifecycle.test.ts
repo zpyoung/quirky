@@ -725,7 +725,8 @@ it('counts a delayed final bill once under the shared allowance of two simultane
   search.score(first, BETTER)
   search.draft(second, artifact('lane two'))
   search.startScoring(second)
-  search.score(second, GOOD)
+  // Strictly dominated by lane one on recall and cost, so it cannot shortlist.
+  search.score(second, { recall: 0.9, cost: 1200 })
   // Lane one's draft cost is unknown: its bound stays held against the one allowance.
   expect(spendOf(search.state)).toEqual([160, 100])
   expect(planDispatch(objective, search.state, 5)).toEqual([])
@@ -757,13 +758,13 @@ it('resumes two in-flight lanes after the durable store is closed and reopened, 
   const artifacts = [laneOne, laneTwo]
   const run = openRun({
     specs: [
-      { artifact: laneOne, mode: 'working' },
+      { artifact: laneOne, mode: 'working', costMicros: null },
       { artifact: laneTwo, mode: 'working' }
     ],
     artifacts,
     results: new Map([
       ['lane one', BETTER],
-      ['lane two', GOOD]
+      ['lane two', { recall: 0.9, cost: 1200 }]
     ]),
     objective: objectiveWith({ limits: { ...LIMITS, attempts: 2, costMicros: 310 } }),
     policy: { workers: 2, justification: { bottleneck: 'drafting', evidenceIds: ['verdict-1'] } },
@@ -798,7 +799,6 @@ it('resumes two in-flight lanes after the durable store is closed and reopened, 
   await run.until(() => run.attemptsOf()[1]?.state === 'scored', ports)
   expect(run.attemptsOf()[0]).toMatchObject({ state: 'drafting' })
   // Lane one ends with its cost still unknown; its bound stays held under the shared allowance.
-  firstChat.costMicros = null
   firstChat.state = 'ended'
   firstChat.endedAtMs = firstChat.startedAtMs + 50
   await run.until(() => run.attemptsOf()[0]?.state === 'scored', ports)
