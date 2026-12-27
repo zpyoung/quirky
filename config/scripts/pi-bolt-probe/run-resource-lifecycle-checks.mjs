@@ -117,9 +117,11 @@ const EVIDENCE_MARKER = 'EVIDENCE-MARKER-8817 frozen copy missing'
 const REQUIRED_TWO_MARKER = 'REQUIRED2-MARKER-8818 after swap'
 const REQUIRED_THREE_MARKER = 'REQUIRED3-MARKER-8819 after fork'
 const FAT_MARKER_PREFIX = 'FAT-MARKER-8820-'
+const REFERENCE_TWO_MARKER = 'REFERENCE2-MARKER-8821 second source'
 const FORBIDDEN_MARKERS = [
   ONDEMAND_MARKER,
   REFERENCE_MARKER,
+  REFERENCE_TWO_MARKER,
   HUMANONLY_MARKER,
   'People only diary',
   HIDDEN_MARKER,
@@ -469,6 +471,36 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
         undefined,
         'retaining guidance does not promote the reference'
       )
+      const secondReference = await seed('Reference second note', REFERENCE_TWO_MARKER, 'reference')
+      const secondListed = await listOne(secondReference.id)
+      const secondPayload = {
+        sources: [
+          {
+            resourceId: secondReference.id,
+            revision: secondListed.revision,
+            bindingRevision: secondListed.binding.revision
+          }
+        ],
+        purpose: 'Second review purpose',
+        suggestedCollectionId: null,
+        rationale: 'Second probe review',
+        retain: 'reference'
+      }
+      const secondProposeOp = operation()
+      const secondProposed = await tool('propose_resource', {
+        operationId: secondProposeOp,
+        payload: secondPayload
+      })
+      assert.ok(secondProposed.suggestionId, 'second pending proposal records its draft')
+      const secondDraftBeforeRestart = (await listSuggestions()).find(
+        ({ id }) => id === secondProposed.suggestionId
+      )
+      assert.equal(secondDraftBeforeRestart?.state, 'pending', 'second draft stays pending')
+      assert.equal(
+        (await listOne(secondReference.id)).revision,
+        secondListed.revision,
+        'a pending proposal does not edit its source'
+      )
       await setPolicy(onDemand.id, 'human-only')
       const revokedManifest = await invoke('manifest.read', {
         projectKey,
@@ -621,12 +653,66 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
       assert.equal(retained?.state, 'accepted', 'accepted suggestion survives restart')
       assert.deepEqual(retained.author, acceptedAuthor, 'provenance is unchanged by restart')
       assert.equal(retained.digest, acceptedDigest, 'stored payload digest is unchanged by restart')
-      const replayedProposal = await tool('propose_resource', { operationId: proposeOp, payload })
-      assert.equal(
-        replayedProposal.suggestionId,
-        proposed.suggestionId,
-        'proposal receipt replays from stored data after restart'
+      const referenceBeforeReplay = await listOne(reference.id)
+      const staleReplay = await chat.rpc(
+        'plugins.invokeCommand',
+        {
+          pluginKey: RESOURCES,
+          commandId: 'suggestions.tools',
+          args: {
+            method: 'call',
+            projectKey,
+            name: 'propose_resource',
+            input: { operationId: proposeOp, payload }
+          }
+        },
+        CALLERS.desktop
       )
+      assert.equal(staleReplay.result?.ok, false, 'stale proposal replay is refused after restart')
+      assert.equal(staleReplay.result?.code, 'invalid_argument')
+      assert.equal(
+        staleReplay.result?.message,
+        'The request could not be completed.',
+        'the refusal carries no details beyond the generic shape'
+      )
+      const afterStale = await listSuggestions()
+      assert.equal(
+        afterStale.filter(({ id }) => id === proposed.suggestionId).length,
+        1,
+        'stale replay duplicates nothing'
+      )
+      const staleRetained = afterStale.find(({ id }) => id === proposed.suggestionId)
+      assert.equal(staleRetained?.state, 'accepted')
+      assert.equal(staleRetained?.revision, retained.revision, 'stale replay revises nothing')
+      assert.equal(staleRetained?.digest, acceptedDigest)
+      assert.deepEqual(staleRetained?.author, acceptedAuthor)
+      const referenceAfterStale = await listOne(reference.id)
+      assert.equal(
+        referenceAfterStale.revision,
+        referenceBeforeReplay.revision,
+        'stale replay mutates no source'
+      )
+      assert.equal(referenceAfterStale.guidance?.description, 'Combined review purpose')
+      const secondReplayed = await tool('propose_resource', {
+        operationId: secondProposeOp,
+        payload: secondPayload
+      })
+      assert.equal(
+        secondReplayed.suggestionId,
+        secondProposed.suggestionId,
+        'unchanged-source proposal receipt replays from stored data after restart'
+      )
+      assert.equal(
+        (await listOne(secondReference.id)).revision,
+        secondListed.revision,
+        'the unchanged source is still unchanged after restart'
+      )
+      const secondDraftAfterRestart = (await listSuggestions()).find(
+        ({ id }) => id === secondProposed.suggestionId
+      )
+      assert.equal(secondDraftAfterRestart?.state, 'pending')
+      assert.equal(secondDraftAfterRestart?.revision, secondDraftBeforeRestart?.revision)
+      assert.equal(secondDraftAfterRestart?.digest, secondDraftBeforeRestart?.digest)
       await invoke('suggestions.accept', acceptArgs)
       const finalSuggestions = await listSuggestions()
       const finalDraft = finalSuggestions.find(({ id }) => id === proposed.suggestionId)
@@ -636,9 +722,20 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
         'duplicate accept after restart replays without re-deciding'
       )
       assert.equal(finalDraft?.digest, acceptedDigest)
+      assert.equal(finalDraft?.revision, retained.revision, 'accept replay revises nothing')
       assert.deepEqual(finalDraft?.author, acceptedAuthor)
+      assert.equal(
+        finalSuggestions.filter(({ id }) => id === proposed.suggestionId).length,
+        1,
+        'exactly one retained suggestion for the accepted draft'
+      )
       const finalGuidance = await listOne(reference.id)
       assert.equal(finalGuidance.guidance?.description, 'Combined review purpose')
+      assert.equal(
+        finalGuidance.revision,
+        referenceBeforeReplay.revision,
+        'accept replay retains exactly the one guidance and mutates nothing'
+      )
       const finalTexts = await post(forked.sessionId, 'combined after restart')
       const finalItems = manifestItemsOf(finalTexts)
       assertDelivered(finalItems, requiredThree.id, REQUIRED_THREE_MARKER)
