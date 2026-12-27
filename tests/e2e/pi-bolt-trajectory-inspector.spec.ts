@@ -340,9 +340,42 @@ test.describe('pi-bolt trajectory inspector', () => {
     await expect(guidance).toBeVisible({ timeout: 30_000 })
     await expect(guidance).toContainText('Try a different approach instead of repeating this one.')
     await capture(page, testInfo, 'pi-progress-boundary-guidance')
-    await page.evaluate(async () => {
-      await window.__store?.getState().updateSettings({ piBoltProgressObservation: false })
-      await window.api.plugins.refresh()
+    // Opt out through the real Settings switch: turning observation off there clears
+    // advice and recovery together, exactly as a person opting out would. Setting the
+    // observation flag alone would leave advice enabled by priority.
+    await page.evaluate(() => {
+      const store = window.__store?.getState()
+      store?.openSettingsTarget({
+        pane: 'chat',
+        repoId: null,
+        sectionId: 'chat-progress-observation'
+      })
+      store?.openSettingsPage()
+    })
+    const observeSwitch = page.getByRole('switch', {
+      name: 'Toggle Pi-Bolt progress observation'
+    })
+    await expect(observeSwitch).toBeVisible({ timeout: 10_000 })
+    await expect(observeSwitch).toBeChecked()
+    await observeSwitch.click()
+    await expect(observeSwitch).not.toBeChecked()
+    await expect(
+      page.getByRole('switch', { name: 'Toggle Pi-Bolt progress advice' })
+    ).not.toBeChecked()
+    await expect
+      .poll(async () => {
+        const settings = await page.evaluate(async () => window.api.settings.get())
+        return [
+          settings.piBoltProgressObservation,
+          settings.piBoltProgressAdvice,
+          settings.piBoltProgressRecovery
+        ]
+      })
+      .toEqual([false, false, false])
+    await closeSettings(page)
+    // The inspector must be gone before the next send, not merely absent afterwards.
+    await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0, {
+      timeout: 30_000
     })
     await send(page, chat, 'repeat the failing command')
     await expect.poll(() => chat.getByText('Repeated it.').count()).toBe(2)
