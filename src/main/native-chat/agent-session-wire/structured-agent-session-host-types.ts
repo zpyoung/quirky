@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import type { ReadChatTurnTrace } from '../../trace-observation/chat-turn-trace'
+import type { ObserveJournalCommit } from '../../trace-observation/observed-journal-traces'
 import type { ChatContextResources } from '../chat-context/chat-context'
 import type {
   KnowledgeSources,
@@ -159,6 +160,8 @@ export type StructuredAgentSessionHostDeps = {
   contextResources?: ChatContextResources
   /** What Observe holds of a chat's turn; absent, nothing is collected. */
   chatTurnTrace?: ReadChatTurnTrace
+  /** Each journal commit offered to Observe under its grant; absent, ordinary chats collect nothing. */
+  journalTraceObserver?: ObserveJournalCommit
   /** Loops on this host that pay for a chat; absent, no chat has one. */
   chatPayer?: ChatPayer
   /** Which project's knowledge a workspace shares; absent, its chats have none. */

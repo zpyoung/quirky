@@ -136,6 +136,7 @@ export function claimedWork(
     // Of these two the send comes first, and an earlier time only finds events of other turns too.
     turn: {
       turnId: last.turn.turnId,
+      journalItemId: last.itemId,
       since: last.turn.requestedAt ?? last.turn.startedAt ?? 0
     },
     reported: reportedChecks(own),

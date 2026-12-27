@@ -28,6 +28,7 @@ import type {
   PluginOwnerApprovalBroker
 } from '../plugins/plugin-owner-approvals'
 import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
+import { observedJournalTraces } from '../trace-observation/observed-journal-traces'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
@@ -473,6 +474,11 @@ async function installOnJournal(
           chatTurnTrace: chatTurnTraces({
             service: deps.traceObservation,
             record: (sessionId) => store.getRecord(sessionId) ?? null
+          }),
+          journalTraceObserver: observedJournalTraces({
+            service: deps.traceObservation,
+            record: (sessionId) => store.getRecord(sessionId) ?? null,
+            log: (message, error) => deps.logger.warn(message, { scope: 'journal-trace', error })
           })
         }
       : {}),

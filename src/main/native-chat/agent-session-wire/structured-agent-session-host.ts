@@ -169,6 +169,7 @@ export class StructuredAgentSessionHost {
       this.planObserver.observe(sessionId, journal)
       this.checkPlan.observe(sessionId, journal)
       this.views.observe(sessionId, journal)
+      this.deps.journalTraceObserver?.(sessionId, journal)
     },
     deliverSettleEdge: (id, journal) => this.conversationDelivery.afterSettleEdge(id, journal),
     logger: sessionLogger.deferredStructuredAgentSessionLogger(() => this.deps.logger),
