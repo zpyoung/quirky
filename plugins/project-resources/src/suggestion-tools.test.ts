@@ -151,6 +151,20 @@ describe('agent-origin suggestion tools', () => {
       state: 'pending',
       author: { kind: 'agent', name: 'trusted-local:runtime' }
     })
+    // An unknown tool name decides nothing: the typed generic refusal, draft untouched.
+    const unknownTool = genericSchema.parse(
+      await callTools(
+        { method: 'call', projectKey: APP, name: 'accept_suggestion', input: {} },
+        AGENT
+      )
+    )
+    expect(unknownTool).toEqual({
+      ok: false,
+      code: 'invalid_argument',
+      message: 'The request could not be completed.'
+    })
+    const stillPending = (await listedSuggestions()).find((one) => one.id === draft.id)
+    expect(stillPending).toMatchObject({ state: 'pending', revision: draft.revision })
     // The same operation again (the store reopened between calls) answers from the record:
     // one draft, with provenance, that the owner review read can see.
     const retry = ackSchema.parse(await toolPropose(payloadOf(entry), operation)).value
