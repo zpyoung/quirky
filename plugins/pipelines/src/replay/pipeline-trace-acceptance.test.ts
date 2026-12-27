@@ -284,8 +284,9 @@ describe('two-repository pipeline trace at the public handoff and replay boundar
       }))
     ).toEqual([{ outcome: 'passed', standing: 'current', testedDigest: webHead }])
 
-    // Web was carried into the reset round without a relaunch: an output-only trace of the
-    // same head, partial because no session started for it in attempt 2.
+    // Web was carried into the reset round without a relaunch. The gate rechecked its
+    // unchanged head at the final advance, so attempt 2 holds that recheck but no verdict:
+    // partial because no session started for it there.
     const webCarried = correlation.attempts.find(
       ({ stageId, memberKey, attempt }) =>
         stageId === 'review' && memberKey === 'web' && attempt === 2
@@ -294,7 +295,13 @@ describe('two-repository pipeline trace at the public handoff and replay boundar
     expect(webCarried?.parentAttemptKey).toBeNull()
     expect(webCarried?.resetReason).toBeNull()
     expect(webCarried?.testedDigest).toBe(webHead)
-    expect(webCarried?.checks).toEqual([])
+    expect(
+      webCarried?.checks.map(({ outcome, standing, testedDigest }) => ({
+        outcome,
+        standing,
+        testedDigest
+      }))
+    ).toEqual([{ outcome: 'passed', standing: 'current', testedDigest: webHead }])
     expect(webCarried?.reviews).toEqual([])
     expect(webCarried?.findingIds).toEqual([])
 
