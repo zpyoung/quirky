@@ -34,6 +34,7 @@ import {
   send
 } from './helpers/plugin-agent-chat-steps'
 import { chatComposer } from './helpers/native-chat-view'
+import { waitForActiveWorktree } from './helpers/store'
 import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
 import {
   openResources,
@@ -514,19 +515,15 @@ test('managed Pi request carries only permitted resource text, across revocation
           await expectReply(second, 'Stand-in reply to: fat lifted imports limit settings now')
           // Save the fork chat's tab identity while it is actually active: opening the
           // resources panel switches the active tab, so capturing any later names the panel.
-          const forkTab = await page.evaluate(() => {
-            const state = window.__store?.getState()
-            const activeTabId = state?.activeTabId
-            for (const [worktreeId, tabs] of Object.entries(state?.unifiedTabsByWorktree ?? {})) {
-              const tab = tabs.find(
-                (one) => one.id === activeTabId && one.contentType === 'agent-session'
-              )
-              if (tab) {
-                return { tabId: tab.id, worktreeId, entityId: tab.entityId }
-              }
-            }
-            return null
-          })
+          // The unified active tab comes from getActiveTab for the active worktree;
+          // state.activeTabId is the legacy terminal tab, not this chat.
+          const forkWorktreeId = await waitForActiveWorktree(page)
+          const forkTab = await page.evaluate((worktreeId) => {
+            const tab = window.__store?.getState().getActiveTab(worktreeId)
+            return tab && tab.contentType === 'agent-session'
+              ? { tabId: tab.id, entityId: tab.entityId }
+              : null
+          }, forkWorktreeId)
           if (!forkTab) {
             throw new Error('active fork chat tab missing before owner review')
           }
@@ -661,22 +658,15 @@ test('managed Pi request carries only permitted resource text, across revocation
           await closeSettings(page)
           await page.locator(`[data-testid="sortable-tab"][data-tab-id="${forkTab.tabId}"]`).click()
           await expect
-            .poll(async () => page.evaluate(() => window.__store?.getState().activeTabId))
-            .toBe(forkTab.tabId)
-          await expect
             .poll(async () =>
-              page.evaluate((tabId) => {
-                const state = window.__store?.getState()
-                for (const tabs of Object.values(state?.unifiedTabsByWorktree ?? {})) {
-                  const tab = tabs.find((one) => one.id === tabId)
-                  if (tab) {
-                    return tab.entityId
-                  }
-                }
-                return null
-              }, forkTab.tabId)
+              page.evaluate((worktreeId) => {
+                const tab = window.__store?.getState().getActiveTab(worktreeId)
+                return tab && tab.contentType === 'agent-session'
+                  ? { tabId: tab.id, entityId: tab.entityId }
+                  : null
+              }, forkWorktreeId)
             )
-            .toBe(forkTab.entityId)
+            .toEqual({ tabId: forkTab.tabId, entityId: forkTab.entityId })
           await expect(chatComposer(second)).toBeVisible({ timeout: 30_000 })
           await send(page, second, 'hello from quirky')
           await expectReply(second, 'Stand-in reply to: hello from quirky')
