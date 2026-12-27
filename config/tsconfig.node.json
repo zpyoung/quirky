@@ -15,7 +15,7 @@
     "./scripts/vitest-node-runtime-pool.ts",
     "./scripts/pi-bolt-probe/results/*-*.json",
     "../plugins/pi-bolt/src/extension/**/*",
-    "../plugins/project-resources/src/agent-policy.ts",
+    "../plugins/project-resources/src/**/*",
     "../src/main/**/*",
     "../src/renderer/src/lib/skill-freshness-display-status.ts",
     "../src/renderer/src/store/slices/worktrees/create/worktree-create-payload.ts",
