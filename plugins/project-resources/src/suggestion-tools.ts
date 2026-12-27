@@ -229,7 +229,19 @@ function readResource(
   if (!item.handle || item.handle !== handle || expected !== handle) {
     throw new ReferenceRefusal('invalid_argument')
   }
+  const fields = item.fields
   const title = fields === undefined || fields.includes('title') ? titleFor(entry, false) : null
+  const guidance = fields?.includes('guidance') ? (entry.guidance?.description ?? null) : null
+  if (
+    guidance !== null &&
+    (holdsCredential(guidance) || Buffer.byteLength(guidance, 'utf8') > MAX_READ_BYTES)
+  ) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
+  const shown = [title, guidance].filter((part): part is string => typeof part === 'string')
+  if (shown.length === 0) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
   return {
     id: item.resourceId,
     policy: item.policy,

@@ -368,7 +368,6 @@ describe('agent-origin suggestion tools', () => {
       searchSchema.parse(await toolCall('search_resources', { query: 'zebra' })).value.hits
     ).toEqual([])
     const read = readSchema.parse(
-      await toolCall('read_resource', { id: entry.id, revision: entry.revision })
       await toolCall('read_resource', {
         id: entry.id,
         revision: fresh.revision,
@@ -381,9 +380,18 @@ describe('agent-origin suggestion tools', () => {
       title: 'Cache note',
       guidance: 'Zebra guidance ships Tuesday'
     })
-    expect(read.readCostBytes).toBe(Buffer.byteLength('Cache zebra trek ships Tuesday', 'utf8'))
-    const stale = genericSchema.parse(
-      await toolCall('read_resource', { id: entry.id, revision: entry.revision + 1 })
+    expect(read).not.toHaveProperty('text')
+
+    // Changing the consented fields after the offer invalidates the offered handle.
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'on-demand',
+      fields: ['title']
+    })
+    const staleHandle = genericSchema.parse(
       await toolCall('read_resource', {
         id: entry.id,
         revision: fresh.revision,
