@@ -306,19 +306,24 @@ export function createAgentAccess(panel, root) {
                   t('Validated knowledge is reviewed in Pi-Bolt chats.')
                 ),
                 button(t('Copy for knowledge review'), 'copy-knowledge-review', async () => {
+                  const key = state.key
                   const answer = await ask('suggestions.knowledgeCopy', {
-                    projectKey: state.key,
+                    projectKey: key,
                     operationId: operationId(),
                     id: one.id,
                     expectedRevision: one.revision,
                     digest: one.digest
                   })
-                  if (!answer) {
+                  // A result for a scope the person has since left is never shown or
+                  // copied: the click belongs to the project it was made in.
+                  if (!answer || state.key !== key) {
                     return
                   }
                   if (!answer.ok) {
-                    say(t(refusalMessage(answer.code)), true)
                     await refresh()
+                    if (state.key === key) {
+                      say(t(refusalMessage(answer.code)), true)
+                    }
                     return
                   }
                   if (copyText(answer.value.text)) {

@@ -307,9 +307,12 @@ describe('agent suggestions', () => {
     expect(await copyOf(first)).toMatchObject({ ok: false, code: 'suggestion_closed' })
     const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
       .suggestion
+    expect(accepted.acceptedSources).toEqual([
+      { resourceId: entry.id, revision: 2, bindingRevision: 1 }
+    ])
+    expect(accepted.payload.sources[0]?.revision).toBe(1)
     const copied = copyTextSchema.parse(await copyOf(accepted)).value.text
-    expect(copied).toContain('--- DATA BEGIN ---')
-    expect(copied).toContain('instructionAuthority: none')
+    expect(copied).toMatch(/DATA BEGIN[\s\S]*instructionAuthority: none/)
     expect(copied).toContain('Purpose: Release checklist')
     expect(copied).toContain('- Cache note (revision ')
     expect(copied).toContain(`Suggestion: ${accepted.id}`)
@@ -327,8 +330,9 @@ describe('agent suggestions', () => {
       })
     ).toMatchObject({ ok: true })
     const untitled = copyTextSchema.parse(await copyOf(accepted)).value.text
-    expect(untitled).toContain(`- ${entry.id} (revision `)
+    expect(untitled).toContain(`- ${entry.id} (revision 2, binding 1)`)
     expect(untitled).not.toContain('Cache note')
+
     // Any source change since acceptance refuses the whole copy, titles included.
     await call('resources.rename', {
       projectKey: APP,

@@ -1,10 +1,25 @@
 import { holdsCredential } from './address-credentials'
-import { ALL_AGENT_FIELDS } from './agent-suggestion'
+import { ALL_AGENT_FIELDS, type AcceptedSource, type SuggestionSource } from './agent-suggestion'
 import { resolveAgentPolicy } from './agent-policy'
 import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import { titleFor } from './start-prompt'
 import { RevisionConflict } from './store/revision-conflict'
+
+/** The revisions acceptance left behind, re-read after its own retention edit. */
+export function acceptedSourcesOf(
+  call: Stores,
+  sources: readonly SuggestionSource[]
+): AcceptedSource[] {
+  return sources.map((source) => {
+    const entry = call.resources.require(source.resourceId)
+    return {
+      resourceId: entry.id,
+      revision: entry.revision,
+      bindingRevision: entry.binding.revision
+    }
+  })
+}
 
 /** One line, so quoted text can never forge the DATA delimiters or escape the block. */
 const singleLine = (text: string): string => text.replace(/\s+/gu, ' ').trim()
@@ -60,7 +75,13 @@ export function knowledgeCopyText(
   const sourceLines: string[] = []
   for (const source of payload.sources) {
     const entry = call.resources.require(source.resourceId)
-    if (entry.revision !== source.revision || entry.binding.revision !== source.bindingRevision) {
+    // The decision recorded the revisions its own retention edit produced; any later
+    // movement refuses. Drafts accepted before that recording keep the original
+    // comparison and refuse rather than widening to a guessed edit.
+    const recorded = suggestion.acceptedSources?.find((one) => one.resourceId === source.resourceId)
+    const expectedRevision = recorded?.revision ?? source.revision
+    const expectedBinding = recorded?.bindingRevision ?? source.bindingRevision
+    if (entry.revision !== expectedRevision || entry.binding.revision !== expectedBinding) {
       throw new ReferenceRefusal('suggestion_changed')
     }
     if (entry.visibility !== 'agents') {
@@ -92,7 +113,7 @@ export function knowledgeCopyText(
         : null
     const rawShown = titled !== null && !holdsCredential(titled) ? titled : entry.id
     const shown = singleLine(rawShown)
-    sourceLines.push(`- ${shown} (revision ${source.revision}, binding ${source.bindingRevision})`)
+    sourceLines.push(`- ${shown} (revision ${expectedRevision}, binding ${expectedBinding})`)
   }
   return [
     'Knowledge proposal for owner review in a Pi-Bolt chat.',

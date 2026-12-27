@@ -21,6 +21,14 @@ export const suggestionSourceSchema = z.strictObject({
 })
 export type SuggestionSource = z.infer<typeof suggestionSourceSchema>
 
+/** One source's revisions as they stood immediately after acceptance retained it. */
+export const acceptedSourceSchema = z.strictObject({
+  resourceId: id,
+  revision: z.int().positive(),
+  bindingRevision: z.int().positive()
+})
+export type AcceptedSource = { resourceId: string; revision: number; bindingRevision: number }
+
 /** What accepting retains. Guidance goes through the validated-knowledge workflow instead. */
 export const suggestionRetainSchema = z.enum(['reference', 'guidance'])
 export type SuggestionRetain = z.infer<typeof suggestionRetainSchema>
@@ -73,9 +81,17 @@ export const agentSuggestionSchema = z.strictObject({
   decidedAt: z.int().nonnegative().nullable(),
   decidedBy: z.string().min(1).nullable(),
   /** Resource IDs retained by accepting. Empty until then, and never agent access. */
-  resultResourceIds: z.array(z.string()).max(20)
+  resultResourceIds: z.array(z.string()).max(20),
+  /**
+   * Post-acceptance source revisions, captured in the decision itself: accepting
+   * guidance edits each source, and this record proves exactly that one edit while
+   * the payload keeps the revisions the reviewer was originally shown. Absent until
+   * acceptance, and on drafts accepted before this was recorded.
+   */
+  acceptedSources: z.array(acceptedSourceSchema).max(8).optional()
 })
-export type AgentSuggestion = z.infer<typeof agentSuggestionSchema>
+type SuggestionParse = typeof agentSuggestionSchema.parse
+export type AgentSuggestion = SuggestionParse extends (input: never) => infer T ? T : never
 
 export const digestOfSuggestionPayload = (payload: SuggestionPayload): string =>
   createHash('sha256')

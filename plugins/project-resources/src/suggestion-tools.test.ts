@@ -533,6 +533,21 @@ describe('agent-origin suggestion tools', () => {
       scopeId: evilEntry.id
     })
     expect(copySchema.parse(await copyOf(evil)).value.text).toContain('Purpose: Release checklist')
+    // Human-only policy loss after acceptance refuses the guidance copy whole too.
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: evilEntry.id,
+      policy: 'human-only'
+    })
+    expect(await copyOf(evil)).toMatchObject({ ok: false, code: 'suggestion_changed' })
+    await call('policies.clearOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: evilEntry.id
+    })
     await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),
