@@ -92,7 +92,8 @@ async function openPiBoltView(
   page: Page,
   standIn: PiBoltStandIn,
   claudeCommand: string,
-  progressObservation: boolean
+  progressObservation: boolean,
+  options?: { activityTrace?: boolean }
 ): Promise<Locator> {
   await packPlugin(standIn)
   await configure(page, claudeCommand, progressObservation)
@@ -110,6 +111,9 @@ async function openPiBoltView(
   await expect(consent).toBeHidden()
   if (progressObservation) {
     await turnModuleOn(page, /^Trajectory history/)
+  }
+  if (options?.activityTrace) {
+    await turnModuleOn(page, /^Activity trace/)
   }
   await closeSettings(page)
   const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
@@ -360,8 +364,13 @@ test.describe('pi-bolt trajectory inspector', () => {
     test.use({ standInPlatform: 'linux-x64' })
 
     async function openSeedChat(page: Page): Promise<Locator> {
-      const chat = await openNewChat(page)
-      await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
+      const chat = await openNewChat(page, async (launcher) => {
+        const engines = launcher.getByRole('radiogroup', { name: 'Chat engine' })
+        await engines.getByRole('radio', { name: /^Pi-Bolt/ }).click()
+      })
+      await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible({
+        timeout: 30_000
+      })
       await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
       await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
       return chat
@@ -373,8 +382,9 @@ test.describe('pi-bolt trajectory inspector', () => {
       quirkyPage: page
     }, testInfo) => {
       test.setTimeout(300_000)
-      const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
-      await turnModuleOn(page, /^Activity trace/)
+      const chat = await openPiBoltView(page, standIn, claudeStub.command, true, {
+        activityTrace: true
+      })
       const worktreeId = await page.evaluate(
         () => window.__store?.getState().activeWorktreeId ?? ''
       )
@@ -444,9 +454,11 @@ test.describe('pi-bolt trajectory inspector', () => {
       await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
       await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
       await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
+      await region.getByRole('button').first().click()
       await expect(region.getByRole('button', { name: /Historical comparison/ })).toBeVisible({
         timeout: 30_000
       })
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 1)
       const scope = await observingScope()
       if (!scope || scope.project === '' || scope.agent === '') {
         throw new Error('observing scope missing')

@@ -666,8 +666,12 @@ function serve() {
       await answer(current, 'Controls missing.')
       return
     }
+    const simKeys = new Set(simMatches.map((match) => keyOf(match.ref)))
     const unrelated = attempts.find(
-      (attempt) => attempt.outcome === 'success' && !controlKeys.has(keyOf(attempt.ref))
+      (attempt) =>
+        attempt.outcome === 'success' &&
+        !controlKeys.has(keyOf(attempt.ref)) &&
+        !simKeys.has(keyOf(attempt.ref))
     )
     if (!unrelated) {
       await answer(current, 'Controls missing.')
