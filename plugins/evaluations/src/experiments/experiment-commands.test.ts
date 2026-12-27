@@ -446,7 +446,13 @@ function spentSearchBudget(searchId: string, micros: number) {
     isLate: false,
     reasons: []
   }
-  const opened = openSearchBudget(searchId, objectiveWith(), SEARCH_POLICY)
+  const opened = openSearchBudget(
+    searchId,
+    objectiveWith({
+      limits: { costMicros: 100_000_000, activeMs: 100_000, attempts: 20, deadlineAt: 1_000_000 }
+    }),
+    SEARCH_POLICY
+  )
   if (!opened.ok) {
     throw new Error(opened.refusal)
   }

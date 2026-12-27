@@ -331,16 +331,16 @@ describe('search spend', () => {
     }
     const search = spentMany([
       { attemptId: 'attempt-1', micros: 5 },
-      { attemptId: 'attempt-2', micros: big - 9 }
+      { attemptId: 'attempt-2', micros: big - 1005 }
     ])
     const trial = spentMany([
       { attemptId: 'attempt-1', micros: 5 },
-      { attemptId: 'attempt-3', micros: 4 }
+      { attemptId: 'attempt-3', micros: 1000 }
     ])
     expect(finalOneTimeTotal([{ searchId: 'search-1', budget: search }], trial)).toBe(big)
     const over = spentMany([
       { attemptId: 'attempt-1', micros: 5 },
-      { attemptId: 'attempt-3', micros: 10 }
+      { attemptId: 'attempt-3', micros: 1010 }
     ])
     expect(finalOneTimeTotal([{ searchId: 'search-1', budget: search }], over)).toBeNull()
   })

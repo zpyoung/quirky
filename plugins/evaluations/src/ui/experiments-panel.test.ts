@@ -685,7 +685,7 @@ it('shows only the blocking reason for an ineligible entry, with no projection',
       : answer
   }
   await openPanel()
-  await vi.waitFor(() => expect(text()).toContain('delivered cost of this change isn’t known yet'))
+  await vi.waitFor(() => expect(text()).toContain("delivered cost of this change isn't known yet"))
   expect(text()).not.toContain('pays back after')
   expect(text()).not.toContain('Realized in delivery')
 })
