@@ -11,7 +11,7 @@
 import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
 import { isTrajectoryUnknown, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
-import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import { CHECK_DELTA_BY_DISPOSITION, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import { loopMatcherScope } from '../../shared/fork-loops/loop-progress-matcher'
 import { trajectoryProgressFindings } from '../../shared/fork-loops/loop-trajectory-progress'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
@@ -143,6 +143,19 @@ function recordCallerOf(record: AgentSessionRecord): {
   location: AgentSessionRecord['location']
 } {
   return { sessionId: record.sessionId, provider: record.provider, location: record.location }
+}
+
+function joinedCheckOf(attempt: LoopAttempt): {
+  delta: 'improved' | 'unchanged' | 'worse' | 'unknown'
+  waiting: boolean
+} {
+  if (attempt.activity === 'waiting' || attempt.activity === 'healthy') {
+    return { delta: 'unknown', waiting: true }
+  }
+  if (attempt.activity === 'diagnosis') {
+    return { delta: 'unknown', waiting: false }
+  }
+  return { delta: CHECK_DELTA_BY_DISPOSITION[attempt.disposition] ?? 'unknown', waiting: false }
 }
 
 function insideWindow(attempt: LoopAttempt, at: number): boolean {
@@ -301,6 +314,7 @@ export function createLoopTrajectoryFindings(
       )
     }
     const kept: TrajectoryEvent[] = []
+    const attemptByTuple = new Map<string, LoopAttempt>()
     const nameByTrajectoryAttempt = new Map<string, string>()
     const ambiguous = new Set<string>()
     const scopes = new Set<string>()
@@ -381,9 +395,11 @@ export function createLoopTrajectoryFindings(
           // trajectory attempt, and no later event may relabel its earlier events.
           ambiguous.add(trajectoryKey)
           nameByTrajectoryAttempt.delete(trajectoryKey)
+          attemptByTuple.delete(trajectoryKey)
           continue
         }
         nameByTrajectoryAttempt.set(trajectoryKey, name)
+        attemptByTuple.set(trajectoryKey, inside[0])
         kept.push(event)
       }
     }
@@ -402,7 +418,11 @@ export function createLoopTrajectoryFindings(
       scope: loopMatcherScope(loopId, objectiveRevision, queueItemId),
       project,
       host,
-      attemptOf: (parts) => nameByTrajectoryAttempt.get(tupleKeyOf(parts)) ?? null
+      attemptOf: (parts) => nameByTrajectoryAttempt.get(tupleKeyOf(parts)) ?? null,
+      attemptCheckOf: (parts) => {
+        const attempt = attemptByTuple.get(tupleKeyOf(parts))
+        return attempt ? joinedCheckOf(attempt) : null
+      }
     }).findings
   }
 }

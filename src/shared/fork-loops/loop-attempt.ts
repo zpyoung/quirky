@@ -275,7 +275,8 @@ export function checkFailureSignature(check: CheckOutcome | null): string | null
     : digest(JSON.stringify([check.exitCode, check.timedOut, stdout, stderr]))
 }
 
-const CHECK_DELTA_BY_DISPOSITION: Partial<
+/** The host-verified delta a disposition proves; anything else stays unknown. */
+export const CHECK_DELTA_BY_DISPOSITION: Partial<
   Record<LoopAttempt['disposition'], AttemptAction['checkDelta']>
 > = { advanced: 'improved', unchanged: 'unchanged', regressed: 'worse' }
 

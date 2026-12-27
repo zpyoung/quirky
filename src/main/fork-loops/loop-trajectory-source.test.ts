@@ -58,7 +58,42 @@ function loopAttempt(
   })
 }
 
-function failedTool(
+function failedCheck(
+  id: string,
+  offsetMs: number,
+  sequence: number,
+  run = 'run-1'
+): TrajectoryEvent {
+  return {
+    version: 1,
+    id,
+    revision: 1,
+    source: { id: 'journal', epoch: 'epoch-1', sequence },
+    observedAt: new Date(T0 + offsetMs).toISOString(),
+    scope: {
+      project: 'project-1',
+      host: 'local',
+      objectiveRevision: { unknown: 'not_reported' },
+      session: 'handle-1',
+      run,
+      attempt: 'traj-attempt',
+      branch: null,
+      turn: 'turn-1'
+    },
+    actor: { kind: 'agent', id: 'main' },
+    span: `span-${id}`,
+    parentSpan: null,
+    provenance: { producer: 'peer', producerVersion: '1.0.0', basis: 'observed' },
+    snapshot: SNAPSHOT,
+    coverage: { status: 'complete', missing: [] },
+    type: 'check',
+    check: 'suite',
+    status: 'failed',
+    evidence: []
+  }
+}
+
+function failedBash(
   id: string,
   offsetMs: number,
   sequence: number,
@@ -128,9 +163,9 @@ function harness(
 ) {
   const calls: string[] = []
   const events = over.events ?? [
-    failedTool('f1', 1_000, 1),
-    failedTool('f2', 2_000, 2),
-    failedTool('f3', 3_000, 3)
+    failedCheck('f1', 1_000, 1),
+    failedCheck('f2', 2_000, 2),
+    failedCheck('f3', 3_000, 3)
   ]
   // SAFETY: fakes carry only the fields the provider reads; the real services type the rest.
   const record = makeRecord('sess-1', 'folder:folder-1')
@@ -235,6 +270,15 @@ describe('loop trajectoryFindings provider', () => {
     expect(findings?.[0].attempts).toEqual(['2.1'])
   })
 
+  it('never calls same-tool failures identical without command identity', async () => {
+    const events = [
+      failedBash('b1', 1_000, 1),
+      failedBash('b2', 2_000, 2),
+      failedBash('b3', 3_000, 3)
+    ]
+    expect(await harness({ events }).provider(input)).toEqual([])
+  })
+
   it('answers unavailable for a mismatched objective without touching the trace service', async () => {
     const { provider, calls } = harness()
     expect(await provider({ ...input, objectiveRevision: '99' })).toBeNull()
@@ -250,9 +294,9 @@ describe('loop trajectoryFindings provider', () => {
 
   it('leaves events outside every recorded attempt window unmapped', async () => {
     const early = [
-      failedTool('f1', -60_000, 1),
-      failedTool('f2', -59_000, 2),
-      failedTool('f3', -58_000, 3)
+      failedCheck('f1', -60_000, 1),
+      failedCheck('f2', -59_000, 2),
+      failedCheck('f3', -58_000, 3)
     ]
     expect(await harness({ events: early }).provider(input)).toEqual([])
   })
@@ -302,28 +346,28 @@ describe('loop trajectoryFindings provider integrity', () => {
 
   it('excludes later events from a reused session outside the recorded window', async () => {
     const late = [
-      failedTool('f1', 120_000, 1),
-      failedTool('f2', 121_000, 2),
-      failedTool('f3', 122_000, 3)
+      failedCheck('f1', 120_000, 1),
+      failedCheck('f2', 121_000, 2),
+      failedCheck('f3', 122_000, 3)
     ]
     expect(await harness({ events: late }).provider(input)).toEqual([])
   })
 
   it('excludes a collection mixing project scopes', async () => {
     const events = [
-      failedTool('f1', 1_000, 1),
+      failedCheck('f1', 1_000, 1),
       {
-        ...failedTool('f2', 2_000, 2),
-        scope: { ...failedTool('x', 0, 0).scope, project: 'project-other' }
+        ...failedCheck('f2', 2_000, 2),
+        scope: { ...failedCheck('x', 0, 0).scope, project: 'project-other' }
       },
-      failedTool('f3', 3_000, 3)
+      failedCheck('f3', 3_000, 3)
     ]
     expect(await harness({ events }).provider(input)).toEqual([])
   })
 
   it('refuses an uncapped scan instead of answering from a partial read', async () => {
     const events = Array.from({ length: 20_001 }, (_, index) =>
-      failedTool(`f${index}`, 1_000 + index, index + 1)
+      failedCheck(`f${index}`, 1_000 + index, index + 1)
     )
     expect(await harness({ events }).provider(input)).toBeNull()
   })
@@ -337,18 +381,18 @@ describe('loop trajectoryFindings provider revalidation', () => {
 
   it('keeps ambiguity sticky: A then B then B never relabels the A events', async () => {
     const events = [
-      failedTool('f1', 1_000, 1),
-      failedTool('f2', 21_000, 2),
-      failedTool('f3', 22_000, 3)
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 21_000, 2),
+      failedCheck('f3', 22_000, 3)
     ]
     expect(await harness({ events, attempts: twoAttempts() }).provider(input)).toEqual([])
   })
 
   it('keeps shared session and attempt ids apart by run', async () => {
     const events = [
-      failedTool('f1', 1_000, 1, 'run-1'),
-      failedTool('f2', 21_000, 2, 'run-2'),
-      failedTool('f3', 22_000, 3, 'run-2')
+      failedCheck('f1', 1_000, 1, 'run-1'),
+      failedCheck('f2', 21_000, 2, 'run-2'),
+      failedCheck('f3', 22_000, 3, 'run-2')
     ]
     const findings = await harness({ events, attempts: twoAttempts() }).provider(input)
     expect(findings?.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])

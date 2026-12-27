@@ -60,7 +60,33 @@ function event(
   } as TrajectoryEvent
 }
 
-function failedTool(id: string, over: Parameters<typeof event>[2] = {}): TrajectoryEvent {
+function failedCheck(id: string, over: Parameters<typeof event>[2] = {}): TrajectoryEvent {
+  return event(
+    id,
+    {
+      type: 'check',
+      check: 'suite',
+      status: 'failed',
+      evidence: []
+    },
+    over
+  )
+}
+
+function passedCheck(id: string, over: Parameters<typeof event>[2] = {}): TrajectoryEvent {
+  return event(
+    id,
+    {
+      type: 'check',
+      check: 'suite',
+      status: 'passed',
+      evidence: []
+    },
+    over
+  )
+}
+
+function failedBash(id: string, over = {}): TrajectoryEvent {
   return event(
     id,
     {
@@ -69,21 +95,6 @@ function failedTool(id: string, over: Parameters<typeof event>[2] = {}): Traject
       call: `call-${id}`,
       name: 'Bash',
       outcome: 'failure',
-      durationMs: 10
-    },
-    over
-  )
-}
-
-function passedTool(id: string, over: Parameters<typeof event>[2] = {}): TrajectoryEvent {
-  return event(
-    id,
-    {
-      type: 'tool',
-      phase: 'ended',
-      call: `call-${id}`,
-      name: 'Bash',
-      outcome: 'success',
       durationMs: 10
     },
     over
@@ -100,7 +111,7 @@ const patternsOf = (events: readonly TrajectoryEvent[]) =>
 
 describe('trajectory progress bridge', () => {
   it('flags three identical failures on one snapshot, in any delivery order', () => {
-    const failures = [failedTool('f1'), failedTool('f2'), failedTool('f3')]
+    const failures = [failedCheck('f1'), failedCheck('f2'), failedCheck('f3')]
     expect(patternsOf(failures)).toEqual(['identical-failure-retry'])
     const shuffled = [failures[2], failures[0], failures[1], failures[0]]
     const findings = trajectoryProgressFindings(shuffled, binding).findings
@@ -111,9 +122,9 @@ describe('trajectory progress bridge', () => {
   it('does not flag the same failures on changed snapshots', () => {
     const other = { id: 'tree-b', digest: 'b'.repeat(64) }
     const failures = [
-      failedTool('f1'),
-      failedTool('f2', { snapshot: other }),
-      failedTool('f3', { snapshot: { id: 'tree-c', digest: 'c'.repeat(64) } })
+      failedCheck('f1'),
+      failedCheck('f2', { snapshot: other }),
+      failedCheck('f3', { snapshot: { id: 'tree-c', digest: 'c'.repeat(64) } })
     ]
     expect(patternsOf(failures)).toEqual([])
   })
@@ -129,7 +140,7 @@ describe('trajectory progress bridge', () => {
         durationMs: { unknown: 'not_reported' }
       })
     expect(patternsOf([unknownTask('u1'), unknownTask('u2'), unknownTask('u3')])).toEqual([])
-    const noTree = (id: string) => failedTool(id, { snapshot: { unknown: 'not_reported' } })
+    const noTree = (id: string) => failedCheck(id, { snapshot: { unknown: 'not_reported' } })
     expect(patternsOf([noTree('n1'), noTree('n2'), noTree('n3')])).toEqual([])
   })
 
@@ -152,9 +163,9 @@ describe('trajectory progress bridge', () => {
 
   it('excludes another objective behind a gap and starts a fresh window for a new goal', () => {
     const foreign = [
-      failedTool('x1', { objectiveRevision: 'obj-2' }),
-      failedTool('x2', { objectiveRevision: 'obj-2' }),
-      failedTool('x3', { objectiveRevision: 'obj-2' })
+      failedCheck('x1', { objectiveRevision: 'obj-2' }),
+      failedCheck('x2', { objectiveRevision: 'obj-2' }),
+      failedCheck('x3', { objectiveRevision: 'obj-2' })
     ]
     expect(patternsOf(foreign)).toEqual([])
     expect(trajectoryProgressEvents(foreign, binding)[0].kind).toBe('gap')
@@ -163,28 +174,28 @@ describe('trajectory progress bridge', () => {
     expect(
       trajectoryProgressFindings(foreign, nextGoal).findings.map(({ pattern }) => pattern)
     ).toEqual(['identical-failure-retry'])
-    const mixed = [...foreign.slice(0, 2), failedTool('y1')]
+    const mixed = [...foreign.slice(0, 2), failedCheck('y1')]
     expect(patternsOf(mixed)).toEqual([])
   })
 
   it('does not span a steer or an incomplete stretch', () => {
-    const first = failedTool('f1')
-    const second = failedTool('f2')
+    const first = failedCheck('f1')
+    const second = failedCheck('f2')
     const steer = event('steer-1', { type: 'intervention', action: 'steer' })
-    const third = failedTool('f3')
+    const third = failedCheck('f3')
     expect(patternsOf([first, second, steer, third])).toEqual([])
     expect(patternsOf([third, steer, first, second])).toEqual([])
     expect(patternsOf([second, third, first, steer])).toEqual([])
     const incomplete = (id: string) =>
-      failedTool(id, { coverage: { status: 'partial', missing: ['tool_result'] } })
+      failedCheck(id, { coverage: { status: 'partial', missing: ['tool_result'] } })
     expect(
-      patternsOf([failedTool('f1'), failedTool('f2'), incomplete('f3'), failedTool('f4')])
+      patternsOf([failedCheck('f1'), failedCheck('f2'), incomplete('f3'), failedCheck('f4')])
     ).not.toContain('identical-failure-retry')
   })
 
   it('barriers a malformed middle event instead of joining across it', () => {
-    const first = failedTool('f1')
-    const second = failedTool('f2')
+    const first = failedCheck('f1')
+    const second = failedCheck('f2')
     const malformed = event('bad-1', {
       type: 'tool',
       phase: 'ended',
@@ -193,14 +204,14 @@ describe('trajectory progress bridge', () => {
       outcome: 'bogus',
       durationMs: 1
     })
-    const third = failedTool('f3')
+    const third = failedCheck('f3')
     expect(patternsOf([first, second, malformed, third])).toEqual([])
     expect(patternsOf([third, malformed, second, first])).toEqual([])
   })
 
   it('fails closed when a rejected middle event has no usable sequence', () => {
-    const first = failedTool('f1')
-    const second = failedTool('f2')
+    const first = failedCheck('f1')
+    const second = failedCheck('f2')
     const unsequenced = event(
       'bad-1',
       {
@@ -213,12 +224,12 @@ describe('trajectory progress bridge', () => {
       },
       { sequenceUnknown: true }
     )
-    const third = failedTool('f3')
+    const third = failedCheck('f3')
     expect(patternsOf([first, second, unsequenced, third])).toEqual([])
     expect(patternsOf([third, unsequenced, second, first])).toEqual([])
     expect(
       trajectoryProgressEvents([first, second, unsequenced, third], binding).some(
-        ({ kind }) => kind === 'command'
+        ({ kind }) => kind === 'check'
       )
     ).toBe(false)
     // Positive control: the same three failures with proved sequences still join.
@@ -228,7 +239,7 @@ describe('trajectory progress bridge', () => {
   it('recommends nothing when an input cannot be placed anywhere', () => {
     // SAFETY: deliberately unplaceable input; the bridge must refuse to order it.
     const garbage = { id: 'garbage-1' } as unknown as TrajectoryEvent
-    const events = [failedTool('f1'), failedTool('f2'), garbage, failedTool('f3')]
+    const events = [failedCheck('f1'), failedCheck('f2'), garbage, failedCheck('f3')]
     expect(patternsOf(events)).toEqual([])
     expect(trajectoryProgressEvents(events, binding)).toHaveLength(1)
     expect(trajectoryProgressEvents(events, binding)[0].kind).toBe('gap')
@@ -236,22 +247,22 @@ describe('trajectory progress bridge', () => {
 
   it('never lets incomplete evidence supply a positive run', () => {
     const incomplete = (id: string) =>
-      failedTool(id, { coverage: { status: 'partial', missing: ['tool_result'] } })
-    expect(patternsOf([incomplete('p1'), failedTool('f1'), failedTool('f2')])).toEqual([])
+      failedCheck(id, { coverage: { status: 'partial', missing: ['tool_result'] } })
+    expect(patternsOf([incomplete('p1'), failedCheck('f1'), failedCheck('f2')])).toEqual([])
     expect(
-      patternsOf([failedTool('f1'), incomplete('p1'), failedTool('f2'), failedTool('f3')])
+      patternsOf([failedCheck('f1'), incomplete('p1'), failedCheck('f2'), failedCheck('f3')])
     ).toEqual([])
   })
 
   it('never joins identical failures across source or epoch boundaries', () => {
-    const fromA = failedTool('a1', { sourceId: 'source-a', sequence: 1 })
-    const fromA2 = failedTool('a2', { sourceId: 'source-a', sequence: 2 })
-    const fromB = failedTool('b1', { sourceId: 'source-b', sequence: 1 })
+    const fromA = failedCheck('a1', { sourceId: 'source-a', sequence: 1 })
+    const fromA2 = failedCheck('a2', { sourceId: 'source-a', sequence: 2 })
+    const fromB = failedCheck('b1', { sourceId: 'source-b', sequence: 1 })
     expect(patternsOf([fromA, fromA2, fromB])).toEqual([])
-    const restarted = failedTool('a3', { sourceId: 'source-a', epoch: 'epoch-2', sequence: 1 })
+    const restarted = failedCheck('a3', { sourceId: 'source-a', epoch: 'epoch-2', sequence: 1 })
     expect(patternsOf([fromA, fromA2, restarted])).toEqual([])
     expect(
-      patternsOf([fromA, fromA2, failedTool('a3', { sourceId: 'source-a', sequence: 3 })])
+      patternsOf([fromA, fromA2, failedCheck('a3', { sourceId: 'source-a', sequence: 3 })])
     ).toEqual(['identical-failure-retry'])
   })
 
@@ -265,7 +276,7 @@ describe('trajectory progress bridge', () => {
   it('recovers a success on the same input and stays empty with analytics disabled', () => {
     expect(trajectoryProgressEvents([], binding)).toEqual([])
     expect(trajectoryProgressFindings([], binding).findings).toEqual([])
-    const events = [failedTool('f1'), failedTool('f2'), failedTool('f3'), passedTool('p1')]
+    const events = [failedCheck('f1'), failedCheck('f2'), failedCheck('f3'), passedCheck('p1')]
     const [finding] = trajectoryProgressFindings(events, binding).findings
     expect(finding.status).toBe('recovered')
     expect(finding.resolution?.kind).toBe('relevant-success')
@@ -297,7 +308,7 @@ describe('trajectory progress bridge', () => {
     const named = loopTrajectoryBinding('loop-1', 'obj-1', null, {
       attemptOf: () => '2.1'
     })
-    const events = [failedTool('f1'), failedTool('f2'), failedTool('f3')]
+    const events = [failedCheck('f1'), failedCheck('f2'), failedCheck('f3')]
     const findings = trajectoryProgressFindings(events, named).findings
     expect(findings[0].attempts).toEqual(['2.1'])
     const identity = { subject: 'loop:loop-1', objective: 'objective:obj-1' }
@@ -312,5 +323,67 @@ describe('trajectory progress bridge', () => {
         identity
       )
     ).toEqual([])
+  })
+
+  it('never calls same-tool calls identical: the tool name is not a command', () => {
+    const failures = [failedBash('b1'), failedBash('b2'), failedBash('b3')]
+    expect(patternsOf(failures)).toEqual([])
+    const derived = trajectoryProgressEvents(failures, binding)
+    expect(derived.every(({ command }) => command === null)).toBe(true)
+    expect(derived.every(({ checkDelta }) => checkDelta === 'unknown')).toBe(true)
+  })
+
+  it('lets an independently improved check clear a failure run', () => {
+    const deltas = { 'att-1': 'unchanged', 'att-2': 'improved', 'att-3': 'improved' } as const
+    const joined = loopTrajectoryBinding('loop-1', 'obj-1', null, {
+      attemptCheckOf: (parts) => {
+        const delta = deltas[parts.attempt as keyof typeof deltas]
+        return delta ? { delta, waiting: false } : null
+      }
+    })
+    const failures = [
+      failedCheck('f1', { attempt: 'att-1' }),
+      failedCheck('f2', { attempt: 'att-2' }),
+      failedCheck('f3', { attempt: 'att-3' })
+    ]
+    expect(trajectoryProgressFindings(failures, joined).findings).toEqual([])
+    const flat = loopTrajectoryBinding('loop-1', 'obj-1', null, {
+      attemptCheckOf: () => ({ delta: 'unchanged', waiting: false })
+    })
+    expect(
+      trajectoryProgressFindings(failures, flat).findings.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+  })
+
+  it('joins a known no-gain outcome to alternation instead of guessing', () => {
+    const fileA = 'a'.repeat(64)
+    const fileB = 'b'.repeat(64)
+    const events = [edit('e1', fileA), edit('e2', fileB), edit('e3', fileA)]
+    const [unjoined] = trajectoryProgressFindings(events, binding).findings
+    expect(unjoined.pattern).toBe('alternation')
+    expect(unjoined.confidence).toBe('low')
+    expect(unjoined.missingEvidence).toContain('check-delta')
+    const flat = loopTrajectoryBinding('loop-1', 'obj-1', null, {
+      attemptCheckOf: () => ({ delta: 'unchanged', waiting: false })
+    })
+    const [joined] = trajectoryProgressFindings(events, flat).findings
+    expect(joined.pattern).toBe('alternation')
+    expect(joined.confidence).toBe('medium')
+    expect(joined.missingEvidence).toEqual([])
+  })
+
+  it('reads events of a waiting attempt as waits, never as retries', () => {
+    const waiting = loopTrajectoryBinding('loop-1', 'obj-1', null, {
+      attemptCheckOf: (parts) =>
+        parts.attempt === 'att-wait' ? { delta: 'unknown', waiting: true } : null
+    })
+    const events = [
+      failedCheck('f1'),
+      failedCheck('f2'),
+      failedCheck('w1', { attempt: 'att-wait' }),
+      failedCheck('f3')
+    ]
+    expect(trajectoryProgressFindings(events, waiting).findings).toEqual([])
+    expect(trajectoryProgressEvents(events, waiting).some(({ kind }) => kind === 'wait')).toBe(true)
   })
 })
