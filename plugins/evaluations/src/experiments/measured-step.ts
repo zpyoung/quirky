@@ -465,12 +465,14 @@ function closeRecordedExperiment(store: RecordedStore, experimentId: string): vo
   })
 }
 
+export type MeasuredStepContext = { sessions: MeasuredHosts; contracts: Context['contracts'] }
+
 async function measuredPass(
   store: RecordedStore,
   experimentId: string,
   startTests: () => Promise<void>,
   clock: StepClock,
-  context: Pick<Context, 'sessions' | 'contracts'>
+  context: MeasuredStepContext
 ): Promise<void> {
   const binding = loadMeasuredBinding(store, experimentId)
   if (!binding) {
@@ -508,7 +510,7 @@ export function advanceMeasured(
   projectKey: string,
   experimentId: string,
   clock: StepClock,
-  context: Pick<Context, 'sessions' | 'contracts'>
+  context: MeasuredStepContext
 ): Promise<void> {
   const key = JSON.stringify([projectKey, experimentId])
   const known = advancingMeasured.get(key)

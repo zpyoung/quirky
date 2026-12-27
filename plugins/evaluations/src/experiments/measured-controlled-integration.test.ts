@@ -1,15 +1,9 @@
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, expect, it } from 'vitest'
-import { smallCase } from '../contracts/dataset-fixture'
-import { CaseStore } from '../dataset/case-store'
-import { DatasetExperiments } from '../dataset/dataset-experiments'
-import type { RepositoryBases } from '../dataset/participant-repository'
-import { EvaluationWorkspaces } from '../dataset/evaluation-workspaces'
-import { EvaluatorVault } from '../dataset/evaluator-vault'
-import { FamilyPartitions } from '../dataset/family-partitions'
+import { openDatasetFixture, smallCase } from '../contracts/dataset-fixture'
 import { decisionReason } from '../evidence/evidence-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
@@ -27,7 +21,9 @@ import { fixtureCases, fixtureDigest, fixturePlan, fixtureResult } from './exper
 import { storedVerdicts } from './experiment-results'
 import { forgetTestPasses, testResults, testedAs, type OpenStore } from './hidden-test-scorer'
 import {
+  bindingDigestOf,
   loadMeasuredBinding,
+  MEASURED_APPROVAL_MS,
   saveMeasuredBinding,
   type MeasuredBinding,
   type MeasuredTrial
@@ -35,7 +31,12 @@ import {
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from './measured-guarantees'
 import { measuredLauncher, type MeasuredHosts } from './measured-launcher'
 import { measuredScorer } from './measured-seal'
-import { advanceMeasured, approveMeasuredRun, forgetMeasuredPasses } from './measured-step'
+import {
+  advanceMeasured,
+  approveMeasuredRun,
+  forgetMeasuredPasses,
+  type MeasuredStepContext
+} from './measured-step'
 import { planFile, person } from './recorded-experiment.fixture'
 import { recordedPlanSchema } from './recorded-plan'
 import { trialOperationId } from './trial-budget'
@@ -43,6 +44,14 @@ import { trialLedgerSchema } from './trial-ledger-schema'
 import { experimentUsage, trialEvidence } from './trial-ledger'
 import type { PlannedTrial } from './trial-schedule'
 
+/**
+ * Disposable controlled integration for measured trials (FAB-311, FAB-26), private to this
+ * repository's tests: the production adapter, ledger, runner, sealing and hidden tests run
+ * for real over a controlled fake sessions host that starts no agent and spends nothing. One
+ * test closes the file-backed database mid-pair and reopens it with a reacquired vault and a
+ * receipt-backed rebuilt host, so only durable facts and the test clock survive. Nothing here
+ * is provider evidence or a live qualification claim.
+ */
 const CONTRACTS = Object.fromEntries(TRIAL_CONTRACTS.map((name) => [name, 1]))
 const QUALIFIED: TrialAccessSupport = {
   isolated: true,
@@ -110,10 +119,15 @@ async function participantFiles(root: string) {
 type StartInput = MeasuredHosts['startChat'] extends (input: infer I) => unknown ? I : never
 function controlledSessions(
   registry: { hostWorkspaceId: string; path: string }[],
-  scriptFor: ScriptFor
+  scriptFor: ScriptFor,
+  seeded: ControlledChat[] = []
 ) {
   const starts: StartedSpec[] = []
-  const chats: ControlledChat[] = []
+  const chats: ControlledChat[] = seeded.map((chat) => ({
+    ...chat,
+    spec: { ...chat.spec },
+    script: { ...chat.script }
+  }))
   const stops: string[] = []
   let loseNext = false
   const startedReply = (chat: ControlledChat) => ({
@@ -123,7 +137,7 @@ function controlledSessions(
     model: MODEL,
     startedAt: new Date(chat.startedAt).toISOString()
   })
-  const hosts = {
+  const hosts: MeasuredHosts = {
     accessSupport: async () => ({
       ...QUALIFIED,
       readOnlyTools: ['Read', 'Grep', 'Glob'],
@@ -271,7 +285,7 @@ function controlledSessions(
     }
   }
   return {
-    hosts: hosts as unknown as MeasuredHosts,
+    hosts,
     starts,
     chats,
     stops,
@@ -280,7 +294,7 @@ function controlledSessions(
     }
   }
 }
-const cleanups: { folders: string[]; db: EvaluationsDb }[] = []
+const cleanups: { root?: string; folders: string[]; db: EvaluationsDb }[] = []
 afterEach(async () => {
   forgetMeasuredPasses()
   forgetTestPasses()
@@ -289,16 +303,27 @@ afterEach(async () => {
     for (const folder of cleanup.folders) {
       await rm(folder, { recursive: true, force: true })
     }
+    if (cleanup.root) {
+      await rm(cleanup.root, { recursive: true, force: true })
+    }
   }
 })
-const noRepositories: RepositoryBases = {
-  export: async () => {
-    throw new Error('This case has no repository')
-  }
-}
 type PlanChange = typeof planFile extends (change: infer C) => unknown ? C : never
 async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders?: boolean }) {
-  const db = new EvaluationsDb(null)
+  const root = await mkdtemp(join(tmpdir(), 'measured-controlled-'))
+  const projectKey = 'project:shop'
+  const registry: { hostWorkspaceId: string; path: string }[] = []
+  const hostFolders =
+    options?.hostFolders === false
+      ? null
+      : {
+          create: async (name: string) => {
+            const path = join(root, `host-${name}`)
+            await mkdir(path, { recursive: true })
+            registry.push({ hostWorkspaceId: `host-${name}`, path })
+            return { path, hostWorkspaceId: `host-${name}` }
+          }
+        }
   const storedSecrets = new Map()
   const secrets: Context['secrets'] = {
     get: async (key) => ({ value: storedSecrets.get(key) ?? null }),
@@ -311,40 +336,16 @@ async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders
       return { ok: true }
     }
   }
-  const vault = await EvaluatorVault.create(secrets, false)
-  const projectKey = 'project:shop'
-  const cases = new CaseStore(db, vault, projectKey)
-  const partitions = new FamilyPartitions(cases, vault)
-  const registry: { hostWorkspaceId: string; path: string }[] = []
-  const folders: string[] = []
-  const hostFolders =
-    options?.hostFolders === false
-      ? null
-      : {
-          create: async (name: string) => {
-            const path = join(tmpdir(), `quirky-${name}`)
-            await mkdir(path, { recursive: true })
-            registry.push({ hostWorkspaceId: `host-${name}`, path })
-            folders.push(path)
-            return { path, hostWorkspaceId: `host-${name}` }
-          }
-        }
-  const workspaces = new EvaluationWorkspaces(db, projectKey, noRepositories, hostFolders)
-  const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, noRepositories)
-  const store = recordedStore({ cases, partitions, workspaces, experiments, vault })
-  cleanups.push({ folders, db })
-  for (const value of [smallCase('alpha', 'defect'), smallCase('alpha', 'clean-control')]) {
-    const added = cases.add(value, { by: 'owner' })
-    cases.saveChecks(
-      added.caseKey,
-      added.revision,
-      [{ part: 'base', passed: true, detail: 'rebuilt' }],
-      'owner'
-    )
-    cases.review(added.caseKey, added.revision, 'admitted', 'owner', 'Read it.')
-  }
-  partitions.freeze({ alpha: 'development' }, 'owner')
-  const sessions = controlledSessions(registry, scriptFor)
+  const dbDirectory = join(root, 'profile')
+  let db = new EvaluationsDb(dbDirectory)
+  let datasets = await openDatasetFixture(db, projectKey, hostFolders, secrets)
+  let store = recordedStore(datasets)
+  let sessions = controlledSessions(registry, scriptFor)
+  const cleanup = { root, folders: [] as string[], db }
+  cleanups.push(cleanup)
+  datasets.admit(smallCase('alpha', 'defect'))
+  datasets.admit(smallCase('alpha', 'clean-control'))
+  datasets.partitions.freeze({ alpha: 'development' }, 'owner')
   const clock = { time: Date.now() }
   let addedCount = 0
   const add = (change?: PlanChange) => {
@@ -369,10 +370,18 @@ async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders
       { agent: 'claude', model: MODEL, effort: 'high' },
       person
     )
-  const context = {
-    sessions: sessions.hosts as unknown as Context['sessions'],
-    contracts: CONTRACTS
+  async function restart() {
+    const durable = sessions.chats
+    db.close()
+    forgetMeasuredPasses()
+    forgetTestPasses()
+    db = new EvaluationsDb(dbDirectory)
+    cleanup.db = db
+    datasets = await openDatasetFixture(db, projectKey, hostFolders, secrets)
+    store = recordedStore(datasets)
+    sessions = controlledSessions(registry, scriptFor, durable)
   }
+  const context = (): MeasuredStepContext => ({ sessions: sessions.hosts, contracts: CONTRACTS })
   const openStore: OpenStore = async (work) => work(store)
   async function advance(id: string, passes = 1) {
     let pass = 0
@@ -384,7 +393,7 @@ async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders
         projectKey,
         id,
         { now: () => clock.time, deadline: clock.time + 60000 },
-        context
+        context()
       )
     }
   }
@@ -393,10 +402,6 @@ async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders
     while (pass !== maxPasses) {
       pass += 1
       await advance(id, 1)
-      if (pass === 3) {
-        forgetMeasuredPasses()
-        forgetTestPasses()
-      }
       if (!loadRecorded(store, id).isOpen) {
         return true
       }
@@ -405,16 +410,24 @@ async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders
   }
   const inputDigests = (id: string) => {
     const datasetExperimentId = loadRecorded(store, id).value.approval?.datasetExperimentId ?? ''
-    return experiments.evaluatorTasks(datasetExperimentId).map((task) => task.inputDigest)
+    return datasets.experiments.evaluatorTasks(datasetExperimentId).map((task) => task.inputDigest)
   }
   return {
-    store,
-    sessions,
+    get store() {
+      return store
+    },
+    get sessions() {
+      return sessions
+    },
+    get db() {
+      return db
+    },
     clock,
     approved,
     approveMeasured,
     advance,
     advanceUntilClosed,
+    restart,
     inputDigests,
     projectKey
   }
@@ -446,7 +459,30 @@ it('runs defect and clean cases through the measured adapter in disposable works
   const id = fixture.approved({ minimumEvidence: { units: 2, maximumOmittedShare: 0 } })
   const digestsBefore = fixture.inputDigests(id)
   expect(fixture.approveMeasured(id)).toEqual([])
+  const bindingBefore = loadMeasuredBinding(fixture.store, id)
   fixture.sessions.loseNextReply()
+  await fixture.advance(id, 1)
+  const lostReply = fixture.sessions.chats[0]
+  const startsBeforeRestart = fixture.sessions.starts.length
+  await fixture.restart()
+  const bindingAfter = loadMeasuredBinding(fixture.store, id)
+  expect(bindingAfter).toEqual(bindingBefore)
+  if (!bindingAfter) {
+    throw new Error('measured_binding_missing')
+  }
+  expect(bindingDigestOf(bindingAfter)).toBe(bindingBefore ? bindingDigestOf(bindingBefore) : '')
+  expect(bindingAfter.expiresAt - bindingAfter.at).toBeGreaterThanOrEqual(
+    MEASURED_APPROVAL_MS - 1000
+  )
+  expect(bindingAfter.expiresAt - bindingAfter.at).toBeLessThanOrEqual(MEASURED_APPROVAL_MS + 1000)
+  expect(bindingAfter.at).toBeLessThanOrEqual(fixture.clock.time)
+  expect(bindingAfter.expiresAt).toBeGreaterThan(fixture.clock.time)
+  const recovered = fixture.sessions.chats.find(
+    (chat) => chat.spec.operationId === lostReply?.spec.operationId
+  )
+  expect(recovered?.startedAt).toBe(lostReply?.startedAt)
+  expect(fixture.sessions.starts).toHaveLength(0)
+  expect(startsBeforeRestart).toBeGreaterThan(0)
   const closed = await fixture.advanceUntilClosed(id)
   expect(
     closed,
@@ -460,6 +496,7 @@ it('runs defect and clean cases through the measured adapter in disposable works
   expect(fixture.sessions.chats).toHaveLength(4)
   const chats = fixture.sessions.chats
   expect(new Set(chats.map((chat) => chat.spec.workspaceId)).size).toBe(4)
+  expect(new Set(chats.map((chat) => chat.spec.operationId)).size).toBe(4)
   for (const chat of chats) {
     expect(chat.promptSeen).not.toContain('hidden.js')
     expect(chat.promptSeen).not.toContain('QUIRKY_CHECK_REPORT')
@@ -638,8 +675,9 @@ it('runs a stage-scoped plan through the measured launcher with identical allowa
     ],
     minimumEvidence: { units: 2, unitsByKind: {}, maximumOmittedShare: 0 }
   })
-  const db = new EvaluationsDb(null)
-  cleanups.push({ folders: [], db })
+  const stageRoot = await mkdtemp(join(tmpdir(), 'measured-stage-'))
+  const db = new EvaluationsDb(join(stageRoot, 'profile'))
+  cleanups.push({ root: stageRoot, folders: [], db })
   const records = readableRecords(db)
   const opened = openExperiment(
     records,
@@ -656,18 +694,12 @@ it('runs a stage-scoped plan through the measured launcher with identical allowa
     throw new Error('experiment_not_opened')
   }
   const frozen = run.frozen
-  type StageRow = {
-    sendOperationId: string
-    trialOperationId: string
-    sessionId: string | null
-    phase: string
-  }
-  const rows: StageRow[] = []
+  const rows: MeasuredTrial[] = []
   const starts: StartedSpec[] = []
   const stageChats: { operationId: string; sessionId: string }[] = []
   const t0 = new Date(1000000).toISOString()
   const t1 = new Date(1005000).toISOString()
-  const stageHosts = {
+  const stageHosts: MeasuredHosts = {
     accessSupport: async () => ({
       ...QUALIFIED,
       readOnlyTools: ['Read', 'Grep', 'Glob'],
@@ -740,7 +772,7 @@ it('runs a stage-scoped plan through the measured launcher with identical allowa
           }
         : { state: 'missing' as const }
     }
-  } as unknown as MeasuredHosts
+  }
   const binding: MeasuredBinding = {
     version: 1,
     planDigest: frozen.digest,
@@ -773,10 +805,25 @@ it('runs a stage-scoped plan through the measured launcher with identical allowa
     materialize: async (trial, sendOperationId) => {
       if (!rows.some((entry) => entry.sendOperationId === sendOperationId)) {
         rows.push({
+          version: 1,
+          experimentId: frozen.plan.experimentId,
           sendOperationId,
           trialOperationId: trial.operationId,
+          ordinal: trial.ordinal,
+          caseId: trial.caseId,
+          armId: trial.armId,
+          repeat: trial.repeat,
+          workspaceId: `workspace-${trial.operationId}`,
+          bindingDigest: bindingDigestOf(binding),
+          hostWorkspaceId: `host-${trial.operationId}`,
           sessionId: null,
-          phase: 'opening'
+          model: null,
+          phase: 'opening',
+          problem: null,
+          spendMicros: null,
+          durationMs: null,
+          inputDigest: null,
+          at: 1000000
         })
       }
       return {
@@ -788,7 +835,11 @@ it('runs a stage-scoped plan through the measured launcher with identical allowa
       const row = rows.find((entry) => entry.sendOperationId === sendOperationId)
       if (row) {
         row.sessionId = note.sessionId
-        row.phase = 'running'
+        row.model = note.model ?? row.model
+        row.problem = note.problem ?? row.problem
+        if (row.phase === 'opening') {
+          row.phase = 'running'
+        }
       }
     },
     seal: async (reference) => {
@@ -822,8 +873,7 @@ it('runs a stage-scoped plan through the measured launcher with identical allowa
       row.phase = 'sealed'
       return 'sealed'
     },
-    rowFor: (_trial, reference) =>
-      (rowForReference(reference) ?? null) as unknown as MeasuredTrial | null,
+    rowFor: (_trial, reference) => rowForReference(reference) ?? null,
     base: async (trial) =>
       fixtureResult(frozen, trial, {
         measurements: { 'verified-correct': { value: valueOf(trial), quality: 'reported' } }

@@ -1502,7 +1502,8 @@ host starts no agent and spends nothing; it applies a scripted edit inside each 
 workspace. The suite covers a defective case and a clean control at pipeline scope and a
 stage-scoped plan through the same launcher, with identical per-trial allowances for every arm,
 disjoint workspaces and prompts, and no hidden-test material in anything a participant sees. It
-also covers a lost start reply found by receipt, a restart that drops the in-memory passes,
+also covers a lost start reply found by receipt, a true database close and reopen mid-pair
+with a reacquired vault and a receipt-backed rebuilt host,
 cancellation mid-pair, a timeout, a chat the host closed for its tools (scored
 infrastructure-failed, its change never tested, its spend kept), a late usage correction charged
 exactly once, and refusals before any session starts for an old host missing the restricted
