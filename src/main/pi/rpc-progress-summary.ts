@@ -341,6 +341,8 @@ export type TrajectoryLiveSource = {
   objectiveIndex(): number
   /** Immutable publication identity (objective and call ordinal); falls back to captured state. */
   generation?: () => string
+  /** Revoked evidence with nothing newly observed since; publishing would revive an empty shell. */
+  isRevokedEmpty?: () => boolean
 }
 
 export type TrajectoryLiveSnapshot = {
@@ -358,7 +360,7 @@ export function liveTrajectoryData(
   snapshot: TrajectoryLiveSnapshot | null | undefined,
   capturedAt: number
 ): { summary: TrajectoryLiveSummary; pages: TrajectoryLiveEvidencePages } | null {
-  if (!source || !snapshot || !source.isEnabled()) {
+  if (!source || !snapshot || !source.isEnabled() || source.isRevokedEmpty?.()) {
     return null
   }
   const events = source.events()

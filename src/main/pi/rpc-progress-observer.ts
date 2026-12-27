@@ -146,6 +146,8 @@ export class PiRpcProgressObserver {
   private readonly announce: ((text: string) => void) | undefined
   private readonly enabledFn: (() => boolean) | undefined
   private wasEnabled: boolean
+  /** Retained evidence was revoked and nothing new has been observed since. */
+  private revokedEmpty = false
   private ordinal = 0
   private objective = 0
 
@@ -164,6 +166,7 @@ export class PiRpcProgressObserver {
 
   /** Drops every digest, finding and announcement kept so far; the objective counter stays. */
   private clearRetained(): void {
+    this.revokedEmpty = true
     this.open.clear()
     this.recent.length = 0
     this.announced.clear()
@@ -235,6 +238,7 @@ export class PiRpcProgressObserver {
   }
 
   private emit(event: ProgressMatchEvent): void {
+    this.revokedEmpty = false
     this.recent.push(event)
     if (this.recent.length > EVENT_LIMIT) {
       this.recent.shift()
@@ -419,6 +423,11 @@ export class PiRpcProgressObserver {
       return
     }
     this.onEvent?.()
+  }
+
+  /** True after a revocation cleared retained evidence and nothing new was observed since. */
+  isRevokedEmpty(): boolean {
+    return this.revokedEmpty
   }
 
   objectiveIndex(): number {

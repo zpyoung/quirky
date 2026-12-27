@@ -261,6 +261,28 @@ describe('summarizeEvidencePages', () => {
     expect(seen).toEqual(['summary', 'pages', 'summary-null', 'pages-null'])
   })
 
+  it('publishes nothing while revoked-empty even when re-enabled with stale events present', () => {
+    const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
+    const result = matchProgressEvents(events)
+    const seen: string[] = []
+    publishTrajectoryLiveSummary(
+      {
+        isEnabled: () => true,
+        isRevokedEmpty: () => true,
+        events: () => events,
+        result: () => result,
+        objectiveIndex: () => 0
+      },
+      idle,
+      100,
+      ({ summary, pages }) => {
+        seen.push(summary === null ? 'summary-null' : 'summary')
+        seen.push(pages === null ? 'pages-null' : 'pages')
+      }
+    )
+    expect(seen).toEqual(['summary-null', 'pages-null'])
+  })
+
   it('clears pages with the summary when observation is off', () => {
     const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
     const result = matchProgressEvents(events)

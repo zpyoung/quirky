@@ -62,13 +62,16 @@ describe('PiRpcProgressObserver', () => {
     enabled = false
     observer.revoke()
     expect(observer.isEnabled()).toBe(false)
+    expect(observer.isRevokedEmpty()).toBe(true)
     expect(observer.events()).toEqual([])
     expect(observer.findings()).toEqual([])
     enabled = true
+    expect(observer.isRevokedEmpty()).toBe(true)
     expect(observer.events()).toEqual([])
     bash(observer, 'c4', 'pnpm test', true, 30)
     bash(observer, 'c5', 'pnpm test', true, 40)
     bash(observer, 'c6', 'pnpm test', true, 50)
+    expect(observer.isRevokedEmpty()).toBe(false)
     expect(observer.events()).toHaveLength(3)
     expect(observer.findings()).toHaveLength(1)
   })

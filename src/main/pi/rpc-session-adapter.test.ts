@@ -723,5 +723,6 @@ describe('Pi progress revocation over the settings subscription', () => {
     expect(g.listeners.size).toBe(0)
     g.setMode('off')
     expect(g.latestRow('trajectory:summary')).toBeNull()
+    expect(g.latestRow('trajectory:evidence')).toBeNull()
   })
 })
