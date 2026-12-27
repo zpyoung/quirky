@@ -497,6 +497,12 @@ const recommendationList = z.object({
 const FEATURE_CONDITIONS = { ...RECOMMEND_CONDITIONS, taskClass: 'feature' }
 
 it('recommends per cohort, spends nothing, and withdrawal or choice never cross cohorts', async () => {
+  // Listing pages are counted apart from per-loop detail reads: an unchanged
+  // revision still lists, but must not be fetched again.
+  let pagesListed = 0
+  host.onPage = () => {
+    pagesListed += 1
+  }
   const seeded: { name: string; issue: string; failed: boolean }[] = []
   for (const [name, policy, failed, taskClass] of [
     ...Array.from(
@@ -547,6 +553,7 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
   await act({ action: 'read-now' })
 
   const readsBefore = host.reads.length
+  const pagesBeforeRecommend = pagesListed
   const recommend = (conditions: typeof RECOMMEND_CONDITIONS, context = desktop()) =>
     invoke('loops.act', context, {
       projectKey: PROJECT,
@@ -581,8 +588,9 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
   // The same setup in two cohorts: one policy, two independent hypotheses.
   expect(bug.recommendation.policyDigest).toBe(feature.recommendation.policyDigest)
   expect(bug.recommendation.evidence).toMatchObject({ confirmed: 20, failed: 0 })
-  // Asking spent nothing: the host was not read again and no trial was started.
+  // Asking spent nothing: neither a listing nor a detail read, and no trial was started.
   expect(host.reads).toHaveLength(readsBefore)
+  expect(pagesListed).toBe(pagesBeforeRecommend)
 
   const listed = async () =>
     recommendationList.parse(
@@ -605,16 +613,21 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
     problem: null
   })
   const readsBeforeStale = host.reads.length
+  const pagesBeforeStale = pagesListed
   const stale = refusedWith.parse(await recommend(RECOMMEND_CONDITIONS))
   expect(stale.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
   // Even refusing spent nothing.
   expect(host.reads).toHaveLength(readsBeforeStale)
+  expect(pagesListed).toBe(pagesBeforeStale)
   expect((await listedRecs()).every(({ isIntact }) => !isIntact)).toBe(true)
-  // Recover by an actual completed read, not by rewriting the sync stamp. That read
-  // is a real host call, so every later comparison is against this new baseline.
+  // Recover by an actual completed read, not by rewriting the sync stamp. The
+  // recovery really advances listing, and needs no detail fetch because every
+  // revision is unchanged. Later comparisons start from this new baseline.
   await act({ action: 'read-now' })
-  expect(host.reads.length).toBeGreaterThan(readsBeforeStale)
+  expect(pagesListed).toBeGreaterThan(pagesBeforeStale)
+  expect(host.reads).toHaveLength(readsBeforeStale)
   const readsAfterRecovery = host.reads.length
+  const pagesAfterRecovery = pagesListed
   expect((await listedRecs()).every(({ isIntact }) => isIntact)).toBe(true)
 
   // With the project grant withdrawn, the worker denies the scope before the handler
@@ -623,6 +636,7 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
     'scope_denied'
   )
   expect(host.reads).toHaveLength(readsAfterRecovery)
+  expect(pagesListed).toBe(pagesAfterRecovery)
   expect(await listedRecs()).toHaveLength(2)
 
   // A choice must name a setup this cohort actually ran.
@@ -666,8 +680,9 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
   // The refusal stored nothing: the feature hypothesis is still the only card.
   expect(await listedRecs()).toHaveLength(1)
   expect(qualified.parse(await recommend(FEATURE_CONDITIONS)).ok).toBe(true)
-  // None of the choice, clear, withdraw or re-recommend operations read the host.
+  // None of the choice, clear, withdraw or re-recommend operations listed or read.
   expect(host.reads).toHaveLength(readsAfterRecovery)
+  expect(pagesListed).toBe(pagesAfterRecovery)
 })
 
 it('refuses a recommendation until the history was read to its end, and only the owner may ask', async () => {
