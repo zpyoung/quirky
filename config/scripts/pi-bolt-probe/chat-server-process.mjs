@@ -4,7 +4,7 @@
 
 import { createRequire } from 'node:module'
 
-const { bundle, state, plugin, killAt, settings } = JSON.parse(process.argv[2])
+const { bundle, state, plugin, plugins, killAt, settings } = JSON.parse(process.argv[2])
 process.env.QUIRKY_USER_DATA = state
 const host = createRequire(import.meta.url)(bundle)
 
@@ -27,7 +27,7 @@ const { store } = await host.createQuirkydProfileStateStartup(state)
 // Naming a chat would run whichever agent program this computer has.
 store.updateSettings({
   pluginSystemEnabled: true,
-  devPluginPaths: [plugin],
+  devPluginPaths: plugins?.length ? plugins : [plugin],
   nativeChatAutoName: false,
   ...settings
 })
