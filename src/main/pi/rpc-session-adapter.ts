@@ -221,8 +221,11 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       ownership: () => harness.changeOwnership(session),
       trajectory: harness.trajectory
         ? {
-            live: (sessionId: string) => this.sessions.get(sessionId)?.progressSummary() ?? null,
-            history: harness.trajectory.historyService
+            live: (sessionId: string) =>
+              this.sessions.get(sessionId)?.trajectoryPublisher.summary() ?? null,
+            history: harness.trajectory.historyService,
+            project: (sessionId: string, projection) =>
+              this.sessions.get(sessionId)?.trajectoryPublisher.project(projection)
           }
         : undefined,
       logger

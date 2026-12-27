@@ -5,6 +5,9 @@
 // bridge; sending a chat message to ask would be an unsolicited session request. The host
 // therefore publishes this session's own sanitized evidence overflow on trajectory:evidence,
 // and paging, selected-call navigation and comparison here run over published evidence only.
+// A history answer the user already requested through the Pi tools is projected the same way
+// on trajectory:comparison (bounded handles and summaries, generation-bound to the summary)
+// for local drilldown; opening it never starts a model turn.
 // With no summary (observation off, older host, paired client) it renders nothing and the
 // concise status strip and built-in chat remain the fallback.
 
@@ -63,44 +66,23 @@ type LiveSummary = {
   spend: { usd: number | null; unpricedMessages: boolean }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const numberOrNull = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isFinite(value) ? value : null
-
-const countOf = (value: unknown): number => {
-  const parsed = numberOrNull(value)
-  return parsed === null ? 0 : Math.max(0, Math.trunc(parsed))
-}
-
-// Mirrors the host summary bounds, so a stale or oversized payload renders bounded too.
-const MAX_ATTEMPTS = 16
-const MAX_FINDINGS = 16
-const MAX_EVIDENCE = 8
-const MAX_EVIDENCE_EVENTS = 6
-const MAX_COVERAGE_GAPS = 16
-const MAX_TEXT = 512
-const MAX_PAGES = 8
-const MAX_PAGE_EVENTS = 48
-const PAGE_SIZE = 6
-
-/** Deduped strings from the first `max` entries only: the rest of an oversized payload is never walked. */
-function boundedStrings(value: unknown, max: number): string[] {
-  if (!Array.isArray(value)) {
-    return []
-  }
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const item of value.slice(0, max)) {
-    if (typeof item !== 'string' || item.length > MAX_TEXT || seen.has(item)) {
-      continue
-    }
-    seen.add(item)
-    out.push(item)
-  }
-  return out
-}
+import {
+  boundedStrings,
+  countOf,
+  isRecord,
+  MAX_ATTEMPTS,
+  MAX_COVERAGE_GAPS,
+  MAX_EVIDENCE,
+  MAX_EVIDENCE_EVENTS,
+  MAX_FINDINGS,
+  MAX_PAGES,
+  MAX_PAGE_EVENTS,
+  MAX_TEXT,
+  numberOrNull,
+  PAGE_SIZE,
+  readComparison,
+  spendTextOf
+} from './trajectory-inspector-data'
 
 function readSummary(value: unknown): LiveSummary | null {
   let parsed: unknown = value
@@ -280,6 +262,7 @@ export function TrajectoryInspector() {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [compareKey, setCompareKey] = useState<string | null>(null)
+  const [comparisonOpen, setComparisonOpen] = useState(false)
   const rows = useAgentData('trajectory:')
   const summaryRow = rows.find((row) => row.key === 'trajectory:summary')
   const summary = summaryRow ? readSummary(summaryRow.value) : null
@@ -289,6 +272,13 @@ export function TrajectoryInspector() {
   // A truncated page payload is dropped whole; the summary alone still renders.
   const pageRow = rows.find((row) => row.key === 'trajectory:evidence')
   const pages = pageRow && !pageRow.truncated ? readEvidencePages(pageRow.value) : []
+  // The comparison projection binds to this summary only under the same generation; a
+  // revoked, superseded or foreign payload renders nothing and the panel stands alone.
+  const comparisonRow = rows.find((row) => row.key === 'trajectory:comparison')
+  const projection =
+    comparisonRow && !comparisonRow.truncated ? readComparison(comparisonRow.value) : null
+  const comparison =
+    projection !== null && projection.generation === summary.generation ? projection : null
   const { totals, coverage } = summary
   const spend = summary.spend.usd === null ? 'spend unknown' : `$${summary.spend.usd.toFixed(4)}`
   // Stable identity from the finding's own bounded fields: pattern plus first evidence alone
@@ -523,6 +513,72 @@ export function TrajectoryInspector() {
           ) : (
             <p className="pi-bolt-view-trajectory-meta">No open findings.</p>
           )}
+
+          {comparison ? (
+            <span className="pi-bolt-view-trajectory-history">
+              <button
+                type="button"
+                className="pi-bolt-view-trajectory-finding"
+                aria-expanded={comparisonOpen}
+                onClick={() => setComparisonOpen((value) => !value)}
+              >
+                Historical comparison (
+                {comparison.kind === 'compare'
+                  ? 'compare_runs'
+                  : comparison.mode === 'recoveries'
+                    ? 'find_recoveries'
+                    : 'find_similar_runs'}
+                )
+              </button>
+              {comparisonOpen ? (
+                comparison.kind === 'compare' ? (
+                  <span className="pi-bolt-view-trajectory-detail">
+                    From your last compare_runs request. Opening this view sends nothing. Run{' '}
+                    {comparison.left.run} attempt {comparison.left.attempt} vs run{' '}
+                    {comparison.right.run} attempt {comparison.right.attempt}:{' '}
+                    {comparison.commonSteps} common steps. First divergence at left{' '}
+                    {comparison.firstDivergence.leftIndex ?? 'end'} (
+                    {comparison.firstDivergence.leftKey ?? 'nothing'}) vs right{' '}
+                    {comparison.firstDivergence.rightIndex ?? 'end'} (
+                    {comparison.firstDivergence.rightKey ?? 'nothing'}). Shared prefix{' '}
+                    {comparison.spend.sharedPrefixSteps} steps counted once. Combined spend:{' '}
+                    {spendTextOf(comparison.spend.combined)}. Left only ({comparison.leftOnly.total}
+                    ): {comparison.leftOnly.keys.join(', ') || 'none'}. Right only (
+                    {comparison.rightOnly.total}): {comparison.rightOnly.keys.join(', ') || 'none'}.
+                    Coverage gaps: {comparison.coverage.gaps.join(', ') || 'none'}; left{' '}
+                    {comparison.coverage.leftGaps.join(', ') || 'none'}; right{' '}
+                    {comparison.coverage.rightGaps.join(', ') || 'none'}.
+                  </span>
+                ) : (
+                  <span className="pi-bolt-view-trajectory-detail">
+                    From your last{' '}
+                    {comparison.mode === 'recoveries' ? 'find_recoveries' : 'find_similar_runs'}{' '}
+                    request. Opening this view sends nothing. Searched {comparison.searchedAttempts}{' '}
+                    attempts ({comparison.eligibleAttempts} eligible, {comparison.dedupedAttempts}{' '}
+                    duplicates folded).
+                    {comparison.insufficientEvidence
+                      ? ' No independently verified recovery matches; this is insufficient evidence, not proof none exists.'
+                      : ''}
+                    {comparison.matches.length > 0 ? (
+                      <ul className="pi-bolt-view-trajectory-list">
+                        {comparison.matches.map((match) => (
+                          <li key={`${match.handle.run}:${match.handle.attempt}`}>
+                            Run {match.handle.run} attempt {match.handle.attempt} (score{' '}
+                            {match.score}, recovery: {match.recovery ?? 'none'}):{' '}
+                            {match.explanations.join('; ') || 'no shared signals'}
+                            {match.mismatches.length > 0
+                              ? `; differs: ${match.mismatches.join('; ')}`
+                              : ''}
+                            . Spend: {spendTextOf(match.spend)}.
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </span>
+                )
+              ) : null}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </section>

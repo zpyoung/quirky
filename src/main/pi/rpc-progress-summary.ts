@@ -108,6 +108,61 @@ export type TrajectoryLiveEvidencePages = {
   pages: TrajectoryLiveEvidencePage[]
 }
 
+export type TrajectorySpendGroupView = { currency: string; micros: string; requests: number }
+
+export type TrajectoryAttemptHandle = { run: string; attempt: string }
+
+/**
+ * The bounded projection of one already user-requested history answer (compare, similar or
+ * recoveries) for the inspector's drilldown. Only typed summaries and attempt handles leave
+ * the host: no project or host scope, no raw steps, no stored text beyond the contract's
+ * bounded explanations. The host-module builds it only from an answer it just served.
+ */
+export type TrajectoryComparisonProjection =
+  | {
+      version: 1
+      kind: 'compare'
+      generation: string | null
+      capturedAt: number
+      left: TrajectoryAttemptHandle
+      right: TrajectoryAttemptHandle
+      commonSteps: number
+      firstDivergence: {
+        leftIndex: number | null
+        rightIndex: number | null
+        leftKey: string | null
+        rightKey: string | null
+      }
+      leftOnly: { keys: string[]; total: number }
+      rightOnly: { keys: string[]; total: number }
+      spend: {
+        sharedPrefixSteps: number
+        combined: TrajectorySpendGroupView[]
+        left: TrajectorySpendGroupView[]
+        right: TrajectorySpendGroupView[]
+      }
+      coverage: { gaps: string[]; leftGaps: string[]; rightGaps: string[] }
+    }
+  | {
+      version: 1
+      kind: 'similar'
+      mode: 'similar' | 'recoveries'
+      generation: string | null
+      capturedAt: number
+      searchedAttempts: number
+      eligibleAttempts: number
+      dedupedAttempts: number
+      insufficientEvidence: boolean
+      matches: {
+        handle: TrajectoryAttemptHandle
+        score: number
+        recovery: string | null
+        explanations: string[]
+        mismatches: string[]
+        spend: TrajectorySpendGroupView[]
+      }[]
+    }
+
 export type TrajectoryLiveInput = {
   events: readonly ProgressMatchEvent[]
   result: ProgressMatchResult
@@ -399,6 +454,78 @@ export function publishTrajectoryLiveSummary(
   const data = liveTrajectoryData(source, snapshot, capturedAt)
   publish({ summary: data?.summary ?? null, pages: data?.pages ?? null })
 }
+
+/**
+ * Publishes the stored comparison projection beside the summary, rebased onto the summary's
+ * current generation, and returns what to keep holding. Without live data (off, revoked, no
+ * snapshot) the projection is dropped and its key cleared with the summary, so a comparison
+ * can never outlive the grant that produced it or carry into another session.
+ */
+export function publishTrajectoryComparisonData(
+  stored: TrajectoryComparisonProjection | null,
+  data: { summary: TrajectoryLiveSummary; pages: TrajectoryLiveEvidencePages } | null,
+  publish: (key: string, value: TrajectoryComparisonProjection | null) => void
+): TrajectoryComparisonProjection | null {
+  if (!stored || !data) {
+    publish('trajectory:comparison', null)
+    return null
+  }
+  publish('trajectory:comparison', { ...stored, generation: data.summary.generation })
+  return stored
+}
+
+/** All three keys from one derivation: summary, evidence pages and the stored comparison. */
+export function publishTrajectoryLiveDataWithComparison(
+  source: TrajectoryLiveSource | null | undefined,
+  snapshot: TrajectoryLiveSnapshot | null | undefined,
+  capturedAt: number,
+  stored: TrajectoryComparisonProjection | null,
+  publish: (
+    key: string,
+    value:
+      | TrajectoryLiveSummary
+      | TrajectoryLiveEvidencePages
+      | TrajectoryComparisonProjection
+      | null
+  ) => void
+): TrajectoryComparisonProjection | null {
+  const data = liveTrajectoryData(source, snapshot, capturedAt)
+  publish('trajectory:summary', data?.summary ?? null)
+  publish('trajectory:evidence', data?.pages ?? null)
+  return publishTrajectoryComparisonData(stored, data, (key, value) => publish(key, value))
+}
+
+/**
+ * One session's live publication state: the summary, pages and the stored comparison
+ * projection, published together so a comparison can never outlive its grant or session.
+ */
+export function trajectoryLivePublisher(
+  sourceOf: () => TrajectoryLiveSource | null,
+  snapshotOf: () => TrajectoryLiveSnapshot | null,
+  publish: (key: string, value: unknown) => void
+) {
+  let comparison: TrajectoryComparisonProjection | null = null
+  const publishAll = (): void => {
+    comparison = publishTrajectoryLiveDataWithComparison(
+      sourceOf(),
+      snapshotOf(),
+      Date.now(),
+      comparison,
+      publish
+    )
+  }
+  return {
+    summary: (): TrajectoryLiveSummary | null =>
+      liveTrajectorySummary(sourceOf(), snapshotOf(), Date.now()),
+    publish: publishAll,
+    project: (next: TrajectoryComparisonProjection | null): void => {
+      comparison = next
+      publishAll()
+    }
+  }
+}
+
+export type TrajectoryLivePublisher = ReturnType<typeof trajectoryLivePublisher>
 
 /** Publishes both agent-data keys for one session; a null clears its key (revocation/off). */
 export function publishTrajectoryLiveData(

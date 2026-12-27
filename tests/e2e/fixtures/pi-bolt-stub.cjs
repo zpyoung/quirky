@@ -608,6 +608,43 @@ function serve() {
     return { details, isError }
   }
 
+  /** Reads the timeline, recoveries and similar runs, then compares a failed attempt with a passing one. */
+  async function compareHistory(current) {
+    const timeline = await callTool(current, { name: 'inspect_timeline', args: { limit: 50 } })
+    await callTool(current, { name: 'find_recoveries', args: { failureTool: 'bash' } })
+    await callTool(current, { name: 'find_similar_runs', args: { failureTool: 'bash' } })
+    const attempts =
+      timeline && timeline.details && Array.isArray(timeline.details.attempts)
+        ? timeline.details.attempts
+        : []
+    const failed = attempts.find((attempt) => attempt.outcome === 'failure') ?? attempts[0]
+    const different = (attempt) =>
+      attempt.ref.run !== failed.ref.run || attempt.ref.attempt !== failed.ref.attempt
+    const passing = failed
+      ? (attempts.find((attempt) => attempt.outcome === 'success' && different(attempt)) ??
+        attempts.find(different))
+      : undefined
+    if (!failed || !passing) {
+      await answer(current, 'Not enough history yet.')
+      return
+    }
+    const compared = await callTool(current, {
+      name: 'compare_runs',
+      args: {
+        leftRun: failed.ref.run,
+        leftAttempt: failed.ref.attempt,
+        rightRun: passing.ref.run,
+        rightAttempt: passing.ref.attempt
+      }
+    })
+    await answer(
+      current,
+      compared && compared.details && compared.details.kind === 'ok'
+        ? 'Compared them.'
+        : 'Comparison unavailable.'
+    )
+  }
+
   async function askColor(current) {
     const id = randomUUID()
     const answered = new Promise((resolve) => {
@@ -685,6 +722,8 @@ function serve() {
     } else if (/edit on your own/.test(text)) {
       await answer(current, 'Started a background edit.')
       current.ownRun = finishedEdit
+    } else if (text.includes('compare the failed and passing runs')) {
+      await compareHistory(current)
     } else if (work) {
       let proseFallback = false
       for (const call of work.calls) {

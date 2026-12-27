@@ -16,6 +16,7 @@ import {
   chooseFromViewMenu,
   linkPlugin,
   lookForModels,
+  observeProject,
   openNewChat,
   openModelPicker,
   packPlugin,
@@ -351,6 +352,65 @@ test.describe('pi-bolt trajectory inspector', () => {
           /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.8\.0 on darwin-arm64\./
         )
       ).toBeVisible()
+    })
+  })
+
+  test.describe('managed comparison projection', () => {
+    // Observe traces run on a build with a committed report, as in the cost spec.
+    test.use({ standInPlatform: 'linux-x64' })
+
+    test('projects a user-requested comparison into the inspector without a model turn', async ({
+      claudeStub,
+      standIn,
+      quirkyPage: page
+    }, testInfo) => {
+      test.setTimeout(300_000)
+      const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
+      await turnModuleOn(page, /^Activity trace/)
+      const worktreeId = await page.evaluate(
+        () => window.__store?.getState().activeWorktreeId ?? ''
+      )
+      await observeProject(page, worktreeId)
+      await send(page, chat, 'repeat the failing command')
+      await expect(chat.getByText('Repeated it.')).toBeVisible({ timeout: 30_000 })
+      await send(page, chat, 'fail then recover')
+      await expect(chat.getByText('Recovered it.')).toBeVisible({ timeout: 30_000 })
+      await send(page, chat, 'run a command here')
+      await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+      // Observe ingestion lags the chat; ask again until the comparison can be served.
+      await expect(async () => {
+        await send(page, chat, 'compare the failed and passing runs')
+        await expect(chat.getByText('Compared them.').last()).toBeVisible({ timeout: 5_000 })
+      }).toPass({ timeout: 120_000 })
+      const region = chat.getByRole('region', { name: 'Trajectory' })
+      await expect(region).toContainText('failed', { timeout: 30_000 })
+      const composer = chatComposer(chat)
+      await composer.click()
+      await page.keyboard.type('draft during comparison')
+      const promptsBefore = standIn.prompts().length
+      await region.getByRole('button').first().click()
+      const historical = region.getByRole('button', { name: /Historical comparison/ })
+      await expect(historical).toBeVisible({ timeout: 30_000 })
+      await historical.click()
+      await expect(region).toContainText('From your last compare_runs request')
+      await expect(region).toContainText(/common steps/)
+      await expect(region).toContainText(/First divergence at left/)
+      expect(standIn.prompts()).toHaveLength(promptsBefore)
+      await expect(chat.getByText('draft during comparison')).toBeVisible()
+      await capture(page, testInfo, 'trajectory-comparison-projection')
+      await page.evaluate(async () => {
+        await window.__store?.getState().updateSettings({ piBoltProgressObservation: false })
+        await window.api.plugins.refresh()
+      })
+      await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0, {
+        timeout: 30_000
+      })
+      await expect(chat.getByText('draft during comparison')).toBeVisible()
+      await composer.click()
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('Backspace')
+      await send(page, chat, 'run a command here')
+      await expect(chat.getByText('Ran a command here.').last()).toBeVisible({ timeout: 30_000 })
     })
   })
 })

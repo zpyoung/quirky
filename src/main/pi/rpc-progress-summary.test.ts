@@ -7,9 +7,11 @@ import {
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
 import {
+  publishTrajectoryComparisonData,
   publishTrajectoryLiveSummary,
   summarizeEvidencePages,
   summarizeProgress,
+  type TrajectoryComparisonProjection,
   type TrajectoryLiveSummary
 } from './rpc-progress-summary'
 
@@ -321,5 +323,69 @@ describe('summarizeEvidencePages', () => {
     )
     expect(published).toEqual([null, null])
     expect(cleared).toEqual([true, true])
+  })
+})
+
+describe('publishTrajectoryComparisonData', () => {
+  const stored: TrajectoryComparisonProjection = {
+    version: 1,
+    kind: 'compare',
+    generation: 'stale-generation',
+    capturedAt: 5,
+    left: { run: 'run-1', attempt: 'attempt-failed' },
+    right: { run: 'run-1', attempt: 'attempt-passed' },
+    commonSteps: 3,
+    firstDivergence: { leftIndex: 2, rightIndex: 2, leftKey: 'tool:bash', rightKey: 'edit:file' },
+    leftOnly: { keys: ['tool:bash'], total: 1 },
+    rightOnly: { keys: [], total: 0 },
+    spend: { sharedPrefixSteps: 2, combined: [], left: [], right: [] },
+    coverage: { gaps: [], leftGaps: [], rightGaps: [] }
+  }
+  const data = {
+    summary: {
+      version: 1 as const,
+      capturedAt: 100,
+      generation: 'current-generation',
+      objective: 0,
+      coverage: { complete: true, gaps: [], ending: 'running' },
+      totals: { calls: 0, failed: 0, recovered: 0, redundant: 0 },
+      attempts: [],
+      findings: [],
+      context: {
+        windowTokens: null,
+        usedTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null
+      },
+      spend: { usd: null, unpricedMessages: true }
+    },
+    pages: { version: 1 as const, capturedAt: 100, generation: 'current-generation', pages: [] }
+  }
+
+  it('rebases the stored projection onto the current summary generation', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const kept = publishTrajectoryComparisonData(stored, data, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBe(stored)
+    expect(seen).toEqual([{ ...stored, generation: 'current-generation' }])
+  })
+
+  it('drops the projection and clears its key when live data is gone', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const kept = publishTrajectoryComparisonData(stored, null, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBeNull()
+    expect(seen).toEqual([null])
+  })
+
+  it('clears the key when nothing was ever projected', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const kept = publishTrajectoryComparisonData(null, data, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBeNull()
+    expect(seen).toEqual([null])
   })
 })
