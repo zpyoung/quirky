@@ -2,8 +2,10 @@ import {
   deriveTraceAttemptFacts,
   TRACE_ALTERNATING_FAILURES,
   TRACE_REPEATED_FAILURE,
+  TRACE_REPEATED_TOOL_FAILURE,
   type TraceAttemptFacts
 } from '../../packages/plugin-sdk/trace-patterns.js'
+import { retrievalEvidence } from './trace-retrieval-evidence'
 import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher.js'
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { isTrajectoryUnknown } from '../../packages/plugin-sdk/trajectory'
@@ -83,6 +85,8 @@ function shadowFindings(
     }
     if (signal.pattern.id === TRACE_REPEATED_FAILURE.id) {
       findings.push(findingOf('fixation', 'failure-signature', 2, facts, objectiveRevision))
+    } else if (signal.pattern.id === TRACE_REPEATED_TOOL_FAILURE.id) {
+      findings.push(findingOf('fixation', 'failure-signature', 2, facts, objectiveRevision))
     } else if (signal.pattern.id === TRACE_ALTERNATING_FAILURES.id) {
       findings.push(findingOf('alternation', 'check-outcome', 3, facts, objectiveRevision))
     }
@@ -120,11 +124,30 @@ function progressFindings(
     }
     if (signal.pattern.id === TRACE_REPEATED_FAILURE.id) {
       findings.push({ ...base, pattern: 'identical-failure-retry' })
+    } else if (signal.pattern.id === TRACE_REPEATED_TOOL_FAILURE.id) {
+      findings.push({ ...base, pattern: 'identical-failure-retry' })
     } else if (signal.pattern.id === TRACE_ALTERNATING_FAILURES.id) {
       findings.push({ ...base, pattern: 'alternation' })
     }
   }
   return findings
+}
+
+/** Tool calls this attempt started and never ended by the cut, counted from the prefix itself. */
+function openToolCalls(before: readonly TrajectoryEvent[], subject: ShadowSubject): number {
+  const phases = new Map()
+  for (const event of before) {
+    if (
+      event.type !== 'tool' ||
+      event.scope.session !== subject.session ||
+      event.scope.run !== subject.run ||
+      event.scope.attempt !== subject.attempt
+    ) {
+      continue
+    }
+    phases.set(event.call, event.phase)
+  }
+  return [...phases.values()].filter((phase) => phase === 'started').length
 }
 
 async function guidanceReplay(
@@ -154,7 +177,7 @@ async function guidanceReplay(
     // the replay supplies exactly those from the derived trace facts.
     const observer = {
       findings: () => findings,
-      openCalls: () => 0,
+      openCalls: () => openToolCalls(before, subject),
       objectiveScope: () => scope
     } as unknown as PiRpcProgressObserver
     const recovery = new PiRpcProgressRecovery({
@@ -223,23 +246,47 @@ function takenFrom(after: readonly TrajectoryEvent[], offset: number): unknown {
   return { unknown: 'not_reported' }
 }
 
+/** A completed compaction in this run is the only fresh-context capability the trace proves. */
+function freshContextCapability(before: readonly TrajectoryEvent[], subject: ShadowSubject) {
+  const proven = before.some(
+    (event) =>
+      event.type === 'compaction' &&
+      !isTrajectoryUnknown(event.outcome) &&
+      event.outcome === 'success' &&
+      event.scope.project === subject.project &&
+      event.scope.host === subject.host &&
+      event.scope.run === subject.run &&
+      event.scope.session === subject.session
+  )
+  return proven ? { supported: true, vetoes: [], estimate: { unknown: 'not_reported' } } : null
+}
+
 /**
  * Offline replay at the compaction cut, from events a granted read already bounded. The shadow
  * proposal sees only the prefix; what happened after is recorded separately and never feeds it.
- * Unknown budget and capabilities fail closed in the policy itself, so vetoes stay visible here.
+ * The trace producer records no waits, cooldowns or remaining budget, so those inputs stay
+ * unknown and interventions fail closed in the policy; the gaps are named in `missing`.
+ * `deniedOutputs` are stored output handles the caller knows are denied: any of them appearing
+ * in the snapshot refuses the replay instead of feeding the policy denied evidence.
  */
 export async function shadowReplay({
   before,
   after,
   recommendation,
-  coverageMissing
+  coverageMissing,
+  deniedOutputs
 }: {
   before: readonly TrajectoryEvent[]
   after: readonly TrajectoryEvent[]
   recommendation: RetentionRecommendation
   coverageMissing: number
+  deniedOutputs?: { forEach(callback: (value: string) => void): void } | null
 }): Promise<Replay> {
-  const missing: string[] = []
+  const missing: string[] = [
+    'waits_evidence_unavailable',
+    'cooldowns_evidence_unavailable',
+    'budget_evidence_unavailable'
+  ]
   const cut = before.at(-1)
   const at = cut !== undefined && !isTrajectoryUnknown(cut.observedAt) ? cut.observedAt : null
   if (cut === undefined || at === null) {
@@ -251,6 +298,7 @@ export async function shadowReplay({
       nextStatus: null,
       guidance: null,
       model: null,
+      retrieval: null,
       missing: ['compaction_time_unknown']
     }
   }
@@ -273,23 +321,27 @@ export async function shadowReplay({
       ? scope.objectiveRevision
       : null
   const position = before.length - 1
+  const capability = freshContextCapability(before, subject)
+  if (capability === null) {
+    missing.push('capabilities_evidence_unavailable')
+  }
+  const retrieval = retrievalEvidence(before, subject)
+  if (retrieval === null) {
+    missing.push('retrieval_evidence_unavailable')
+  }
+  if (deniedOutputs === undefined || deniedOutputs === null) {
+    missing.push('denial_evidence_unavailable')
+  }
   const inputs: ShadowRecording['inputs'][number][] = [
     { name: 'retention', position, value: retentionShadowValue(recommendation) },
-    { name: 'waits', position, value: [] },
-    { name: 'cooldowns', position, value: [] },
-    { name: 'losses', position, value: { count: coverageMissing } },
-    {
-      name: 'capabilities',
-      position,
-      value: {
-        fresh_context: {
-          supported: true,
-          vetoes: [],
-          estimate: { unknown: 'not_reported' }
-        }
-      }
-    }
+    { name: 'losses', position, value: { count: coverageMissing } }
   ]
+  if (capability !== null) {
+    inputs.push({ name: 'capabilities', position, value: { fresh_context: capability } })
+  }
+  if (retrieval !== null) {
+    inputs.push({ name: 'retrieval', position, value: retrieval.value })
+  }
   if (objectiveRevision !== null) {
     inputs.push({ name: 'objective', position, value: { revision: objectiveRevision } })
   }
@@ -323,9 +375,13 @@ export async function shadowReplay({
     deliveries: before.map((event, index) => ({ position: index, event })),
     inputs
   }
+  const deniedList: string[] = []
+  deniedOutputs?.forEach((value) => deniedList.push(value))
   const result = proposeShadowAction(freezeShadowSnapshot(recording, { position, at, subject }), {
-    withheld: new Set()
+    withheld: new Set(deniedList)
   })
+  const retrievalSummary =
+    retrieval === null ? null : { candidates: retrieval.candidates, verified: retrieval.verified }
   if (result.status === 'refused') {
     return {
       proposed: null,
@@ -335,6 +391,7 @@ export async function shadowReplay({
       nextStatus: null,
       guidance: null,
       model: facts?.model ?? null,
+      retrieval: retrievalSummary,
       missing: [...missing, 'shadow_refused']
     }
   }
@@ -354,6 +411,7 @@ export async function shadowReplay({
       recorded !== null && !isTrajectoryUnknown(recorded.next) ? recorded.next.status : null,
     guidance: facts === null ? null : await guidanceReplay(result, facts, subject, before),
     model: facts?.model ?? null,
+    retrieval: retrievalSummary,
     missing
   }
 }

@@ -198,7 +198,13 @@ export async function retentionAdvice({
     projectedTokens: pinEvidenceKnown ? recommendation.projected.tokens : 0,
     projectedMicros: pinEvidenceKnown && !isTrajectoryUnknown(money) ? money.micros : null,
     comparison,
-    shadowReplay: await shadowReplay({ before, after, recommendation, coverageMissing }),
+    shadowReplay: await shadowReplay({
+      before,
+      after,
+      recommendation,
+      coverageMissing,
+      deniedOutputs: pinEvidenceKnown ? pinEvidence.deniedOutputs : null
+    }),
     compactions,
     windowEvents: scoped.length
   }
