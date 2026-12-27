@@ -812,7 +812,11 @@ describe('retention advice over a collected trace', () => {
       pinEvidence: known,
       revoked: project.revoked
     })
-    expect(projectAdvice.shadowReplay?.retrieval).toEqual({ candidates: 1, verified: 1 })
+    expect(projectAdvice.shadowReplay?.retrieval).toEqual({
+      candidates: 1,
+      verified: 1,
+      applicable: 0
+    })
 
     const chat = await service.collectedOfChat(callerB.record)
     const chatAdvice = await retentionAdvice({
@@ -837,5 +841,7 @@ describe('retention advice over a collected trace', () => {
     })
     expect(revokedAdvice.suggestion).toBe('none')
     expect(revokedAdvice.missing).toContain('grant_revoked')
+    expect(revokedAdvice.shadowReplay).toBeNull()
+    expect(revokedAdvice.comparison).toBeNull()
   })
 })

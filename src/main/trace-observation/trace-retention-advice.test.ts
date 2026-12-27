@@ -347,6 +347,8 @@ describe('retentionAdvice', async () => {
     expect(advice.missing).toContain('grant_revoked')
     expect(advice.projectedTokens).toBe(0)
     expect(advice.evidenceIds).toEqual([])
+    expect(advice.shadowReplay).toBeNull()
+    expect(advice.comparison).toBeNull()
   })
 
   it('supplies a verified recovery from another session as retrieval evidence', async () => {
@@ -400,7 +402,7 @@ describe('retentionAdvice', async () => {
       pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
     })
-    expect(advice.shadowReplay?.retrieval).toEqual({ candidates: 1, verified: 1 })
+    expect(advice.shadowReplay?.retrieval).toEqual({ candidates: 1, verified: 1, applicable: 0 })
     expect(advice.shadowReplay?.missing).not.toContain('retrieval_evidence_unavailable')
   })
 
@@ -534,6 +536,174 @@ describe('retentionAdvice', async () => {
       events,
       session: null,
       pinEvidence: { pinnedOutputs: new Set(), deniedOutputs: new Set(['diag-out']) },
+      coverageMissing: 0
+    })
+    expect(advice.shadowReplay?.retrieval).toBeNull()
+  })
+
+  it('marks a shared check failure applicable and a tool name alone only partial', async () => {
+    const candidate = [
+      event(
+        'k1',
+        { type: 'check', check: 'unit', status: 'failed', evidence: [] },
+        { session: 'session-2', run: 'run-2' }
+      ),
+      event(
+        'k2',
+        { type: 'edit', file: 'diag-1', change: 'modified', addedLines: 1, removedLines: 1 },
+        { session: 'session-2', run: 'run-2' }
+      ),
+      event(
+        'k3',
+        { type: 'check', check: 'unit', status: 'passed', evidence: [] },
+        { session: 'session-2', run: 'run-2' }
+      )
+    ]
+    const subjectFailure = event('e6b', {
+      type: 'check',
+      check: 'unit',
+      status: 'failed',
+      evidence: []
+    })
+    const events = [
+      ...candidate,
+      ...history().slice(0, 7),
+      subjectFailure,
+      compactionEvent('e7b'),
+      resultEvent('e8')
+    ]
+    const advice = await retentionAdvice({
+      events,
+      session: null,
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
+    expect(advice.shadowReplay?.retrieval).toEqual({ candidates: 1, verified: 1, applicable: 1 })
+  })
+
+  it('excludes output-bearing candidates while denial authority is unknown', async () => {
+    const candidateResult = event(
+      'm0',
+      {
+        type: 'tool',
+        call: 'call:m0',
+        name: 'read',
+        phase: 'ended',
+        outcome: 'success',
+        durationMs: 1
+      },
+      {
+        session: 'session-2',
+        run: 'run-2',
+        context: {
+          version: 1,
+          result: {
+            kind: 'read',
+            output: 'diag-out',
+            source: 'diag-1',
+            revision: 'rev-1',
+            characters: 8000
+          }
+        }
+      }
+    )
+    const candidate = [
+      candidateResult,
+      event(
+        'm1',
+        {
+          type: 'tool',
+          call: 'call:m1',
+          name: 'bash',
+          phase: 'ended',
+          outcome: 'failure',
+          durationMs: 1
+        },
+        { session: 'session-2', run: 'run-2' }
+      ),
+      event(
+        'm2',
+        { type: 'edit', file: 'diag-1', change: 'modified', addedLines: 1, removedLines: 1 },
+        { session: 'session-2', run: 'run-2' }
+      ),
+      event(
+        'm3',
+        {
+          type: 'check',
+          check: 'unit',
+          status: 'passed',
+          evidence: [{ id: 'ev-1', digest: null }]
+        },
+        { session: 'session-2', run: 'run-2' }
+      )
+    ]
+    const subjectFailure = event('e6b', {
+      type: 'tool',
+      call: 'call:e6b',
+      name: 'bash',
+      phase: 'ended',
+      outcome: 'failure',
+      durationMs: 1
+    })
+    const events = [
+      ...candidate,
+      ...history().slice(0, 7),
+      subjectFailure,
+      compactionEvent('e7b'),
+      resultEvent('e8')
+    ]
+    const advice = await retentionAdvice({
+      events,
+      session: null,
+      pinEvidence: null,
+      coverageMissing: 0
+    })
+    expect(advice.shadowReplay?.retrieval).toBeNull()
+  })
+
+  it('never reads retrieval candidates from after the cut', async () => {
+    const candidate = [
+      event(
+        'n1',
+        {
+          type: 'tool',
+          call: 'call:n1',
+          name: 'bash',
+          phase: 'ended',
+          outcome: 'failure',
+          durationMs: 1
+        },
+        { session: 'session-2', run: 'run-2' }
+      ),
+      event(
+        'n2',
+        { type: 'edit', file: 'diag-1', change: 'modified', addedLines: 1, removedLines: 1 },
+        { session: 'session-2', run: 'run-2' }
+      ),
+      event(
+        'n3',
+        {
+          type: 'check',
+          check: 'unit',
+          status: 'passed',
+          evidence: [{ id: 'ev-1', digest: null }]
+        },
+        { session: 'session-2', run: 'run-2' }
+      )
+    ]
+    const subjectFailure = event('e6b', {
+      type: 'tool',
+      call: 'call:e6b',
+      name: 'bash',
+      phase: 'ended',
+      outcome: 'failure',
+      durationMs: 1
+    })
+    const events = [...history().slice(0, 7), subjectFailure, compactionEvent('e7b'), ...candidate]
+    const advice = await retentionAdvice({
+      events,
+      session: null,
+      pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay?.retrieval).toBeNull()
