@@ -4,7 +4,6 @@
 // disagree. Self-inspection calls never enter the matcher; their real cost still flows through
 // the ordinary usage accounting.
 
-import { randomUUID } from 'node:crypto'
 import type {
   ProgressFinding,
   ProgressMatchEvent,
@@ -501,40 +500,44 @@ export function publishTrajectoryLiveDataWithComparison(
       | TrajectoryComparisonProjection
       | null
   ) => void
-): TrajectoryComparisonProjection | null {
+): { comparison: TrajectoryComparisonProjection | null; live: boolean } {
   const data = liveTrajectoryData(source, snapshot, capturedAt)
   publish('trajectory:summary', data?.summary ?? null)
   publish('trajectory:evidence', data?.pages ?? null)
-  return publishTrajectoryComparisonData(stored, data, (key, value) => publish(key, value))
+  return {
+    comparison: publishTrajectoryComparisonData(stored, data, (key, value) => publish(key, value)),
+    live: data !== null
+  }
 }
 
-/** Host-side-only proof that a history answer belongs to this publisher's current epoch. */
-export type TrajectoryQueryToken = { instance: string; epoch: number; seq: number }
+/** Host-side-only query authority: the single pending token object, never serialized. */
+export type TrajectoryQueryToken = { seq: number }
 
 /**
  * One session's live publication state: the summary, pages and the stored comparison
  * projection, published together so a comparison can never outlive its grant or session.
- * Query authority is issued here at query start (beginQuery) and never leaves the host:
- * a token is accepted once, only while it is the latest issued in the current epoch.
+ * Query authority is issued here at query start (beginQuery): only the pending token
+ * object may answer, once, and a null-live publish or invalidation expires it.
  */
 export function trajectoryLivePublisher(
   sourceOf: () => TrajectoryLiveSource | null,
   snapshotOf: () => TrajectoryLiveSnapshot | null,
   publish: (key: string, value: unknown) => void
 ) {
-  const instance = randomUUID()
-  let epoch = 0
   let issuedSeq = -1
+  let pending: TrajectoryQueryToken | null = null
   let boundScope: string | null = null
   let comparison: TrajectoryComparisonProjection | null = null
   const publishAll = (): void => {
-    comparison = publishTrajectoryLiveDataWithComparison(
+    const outcome = publishTrajectoryLiveDataWithComparison(
       sourceOf(),
       snapshotOf(),
       Date.now(),
       comparison,
       publish
     )
+    comparison = outcome.comparison
+    pending = outcome.live ? pending : null
   }
   return {
     summary: (): TrajectoryLiveSummary | null =>
@@ -542,21 +545,18 @@ export function trajectoryLivePublisher(
     publish: publishAll,
     beginQuery: (): TrajectoryQueryToken => {
       issuedSeq += 1
-      return { instance, epoch, seq: issuedSeq }
+      pending = { seq: issuedSeq }
+      return pending
     },
     project: (
       next: TrajectoryComparisonProjection | null,
       token: TrajectoryQueryToken | null,
       scope?: string | null
     ): void => {
-      if (
-        token === null ||
-        token.instance !== instance ||
-        token.epoch !== epoch ||
-        token.seq !== issuedSeq
-      ) {
+      if (token === null || token !== pending) {
         return
       }
+      pending = null
       if (scope) {
         boundScope = scope
       }
@@ -567,10 +567,13 @@ export function trajectoryLivePublisher(
       if (boundScope !== null && boundScope !== scope) {
         return
       }
-      epoch += 1
+      pending = null
       boundScope = null
       comparison = null
       publish('trajectory:comparison', null)
+    },
+    expire: (): void => {
+      pending = null
     }
   }
 }

@@ -408,17 +408,20 @@ describe('publishTrajectoryComparisonData', () => {
 })
 
 describe('trajectoryLivePublisher', () => {
-  function harness(objective: () => number) {
+  function harness(state: { objective: number; enabled: boolean }) {
     const published: [string, unknown][] = []
     const result = matchProgressEvents([])
     const publisher = trajectoryLivePublisher(
-      () => ({
-        isEnabled: () => true,
-        events: () => [],
-        result: () => result,
-        objectiveIndex: objective,
-        generation: () => `${objective()}:7`
-      }),
+      () =>
+        state.enabled
+          ? {
+              isEnabled: () => true,
+              events: () => [],
+              result: () => result,
+              objectiveIndex: () => state.objective,
+              generation: () => `${state.objective}:7`
+            }
+          : null,
       () => idle,
       (key, value) => {
         published.push([key, value])
@@ -449,18 +452,47 @@ describe('trajectoryLivePublisher', () => {
   })
 
   it('publishes the latest begun query verbatim and drops it when the objective moves', () => {
-    let objective = 0
-    const { publisher, comparisons } = harness(() => objective)
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
     const token = publisher.beginQuery()
     publisher.project(projection(token.seq), token, 'scope-a')
     expect(comparisons().at(-1)).toMatchObject({ generation: '0:3', seq: 0 })
-    objective = 1
+    state.objective = 1
     publisher.publish()
     expect(comparisons().at(-1) ?? null).toBeNull()
   })
 
+  it('consumes the token on first answer so a duplicate can neither republish nor clear', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const token = publisher.beginQuery()
+    publisher.project(projection(token.seq), token, 'scope-a')
+    const afterFirst = comparisons().length
+    publisher.project(projection(token.seq), token, 'scope-a')
+    expect(comparisons()).toHaveLength(afterFirst)
+    publisher.project(null, token)
+    expect(comparisons()).toHaveLength(afterFirst)
+    publisher.publish()
+    expect(comparisons().at(-1)).toMatchObject({ seq: 0 })
+  })
+
+  it('expires an in-flight token on a null-live publish and accepts the next query after', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const stale = publisher.beginQuery()
+    state.enabled = false
+    publisher.publish()
+    state.enabled = true
+    publisher.project(projection(stale.seq), stale, 'scope-a')
+    expect(comparisons().at(-1) ?? null).toBeNull()
+    const fresh = publisher.beginQuery()
+    publisher.project(projection(fresh.seq), fresh, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+  })
+
   it('refuses an in-flight first query interrupted by invalidation, then accepts the next', () => {
-    const { publisher, comparisons } = harness(() => 0)
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
     const first = publisher.beginQuery()
     publisher.invalidateFor('scope-a')
     publisher.project(projection(first.seq), first, 'scope-a')
@@ -471,8 +503,9 @@ describe('trajectoryLivePublisher', () => {
   })
 
   it('refuses out-of-order, stale-null and foreign-instance answers', () => {
-    const { publisher, comparisons } = harness(() => 0)
-    const other = harness(() => 0).publisher
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const other = harness(state).publisher
     const first = publisher.beginQuery()
     const second = publisher.beginQuery()
     publisher.project(projection(second.seq), second, 'scope-a')
@@ -486,7 +519,8 @@ describe('trajectoryLivePublisher', () => {
   })
 
   it('retains an unrelated scope and clears only its own', () => {
-    const { publisher, comparisons } = harness(() => 0)
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
     const token = publisher.beginQuery()
     publisher.project(projection(token.seq), token, 'scope-a')
     publisher.invalidateFor('scope-b')

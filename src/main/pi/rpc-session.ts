@@ -442,6 +442,7 @@ export class PiRpcSession {
       this.releaseAfterExit = () => {
         this.releaseAfterExit = undefined
         void this.lane.drained().then(() => {
+          this.trajectoryPublisher.expire()
           this.data.dispose()
           this.lane.dispose()
           resolve()
