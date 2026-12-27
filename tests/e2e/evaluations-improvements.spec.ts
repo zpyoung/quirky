@@ -116,10 +116,14 @@ test('shows the new hypotheses and answer labels in Improvements', async ({
   /** Findings are paged eight at a time in analysis order; the new patterns come after the first page. */
   const showRegion = async (name: string) => {
     for (let pageIndex = 0; pageIndex < 4; pageIndex += 1) {
-      if ((await regionNamed(name).count()) > 0) {
+      const found = await regionNamed(name)
+        .waitFor({ state: 'attached', timeout: 8000 })
+        .then(() => true)
+        .catch(() => false)
+      if (found) {
         return regionNamed(name)
       }
-      await press('Next')
+      await press('Next', { timeout: 8000 }).catch(() => undefined)
     }
     return regionNamed(name)
   }
