@@ -659,7 +659,16 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
     expect(acts).toContainEqual(
       expect.objectContaining({
         action: 'prepare-loop-candidate',
-        projectKey: 'folder:/work/notes'
+        projectKey: 'folder:/work/notes',
+        minimumUnits: 1,
+        reviewerDecisionId: 'owner-review-render',
+        limits: expect.objectContaining({
+          currency: 'USD',
+          costMicros: 5_000_000,
+          activeMs: 3_600_000,
+          trialTimeoutMs: 3_600_000,
+          maximumRepairs: 0
+        })
       })
     )
   )

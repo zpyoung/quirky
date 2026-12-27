@@ -364,6 +364,11 @@ test.describe('with enough loops', () => {
         }
         store.datasets.partitions.freeze({ fixone: 'validation' }, 'owner')
       })
+      // The app itself reads the seeded freeze back: exact case identity and
+      // cohort are verified in-app before any pin is attempted.
+      await panel.press('Datasets')
+      await expect(panel.region('Partitions')).toContainText('Freeze 1', { timeout: 30000 })
+      await panel.press('Outcomes')
       const rows = await showLoops(panel)
       await expect(rows).toHaveCount(25)
       const compared = panel.region('Comparison')
@@ -382,6 +387,7 @@ test.describe('with enough loops', () => {
       await frame.getByLabel('Approval reference').fill('owner-review-e2e')
       await frame.getByLabel('Approval valid for, days').fill('30')
       await recommendation.getByRole('button', { name: 'Pin for shadow check' }).click()
+      await expect(frame.locator('#status-line')).toHaveText('Done.', { timeout: 30000 })
       const candidate = panel.region('Offline shadow check')
       await expect(candidate).toContainText('Inactive. This pins the setup')
       await candidate.getByRole('button', { name: 'Start paired run' }).click()
@@ -393,21 +399,23 @@ test.describe('with enough loops', () => {
       await expect(abandonButtons).toHaveCount(4, { timeout: 60000 })
       for (let index = 0; index < 4; index += 1) {
         const row = abandonButtons.nth(0).locator('xpath=ancestor::section[1]')
-        const rowText = await row.innerText()
-        const path = rowText.split('·').at(-1)?.trim()
-        if (!path) {
-          throw new Error(`no folder path in row: ${rowText}`)
+        const identity = (await row.getAttribute('aria-label')) ?? ''
+        const [arm, caseKey] = identity.split(' ')
+        const path = (await row.locator('[data-folder-path]').innerText()).trim()
+        if (!path || !arm || !caseKey) {
+          throw new Error(`no folder identity in row: ${identity}`)
         }
-        const right = rowText.startsWith('candidate') || !rowText.includes(defectKey)
+        const right = arm === 'candidate' || caseKey !== defectKey
         writeFileSync(join(path, 'answer.js'), `export const fixone = () => ${right ? 7 : 8}\n`)
         await row.getByLabel('How did it end?').selectOption('answered')
-        if (rowText.startsWith('candidate')) {
+        if (arm === 'candidate') {
           await row.getByLabel('It ran in a new session').check()
         }
         await row.getByRole('button', { name: 'Take attempt from folder' }).click()
         await expect(abandonButtons).toHaveCount(3 - index, { timeout: 60000 })
       }
       await paired.getByRole('button', { name: 'Run hidden checks' }).click()
+      await expect(frame.locator('#status-line')).toHaveText('Done.', { timeout: 120000 })
       await paired.getByRole('button', { name: 'Derive comparison' }).click()
       await expect(paired).toContainText('candidate passed 2, current setup passed 1, omitted 0', {
         timeout: 120000

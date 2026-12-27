@@ -247,10 +247,13 @@ function prepForm(rec, scopeId, context) {
             ? rec.choiceDigest
             : rec.alternatives[0].policyDigest,
         conditions: rec.conditions,
-        costMicros: Math.round(costUsd * 1_000_000),
-        activeMs: Math.round(minutes * 60_000),
-        trialTimeoutMs: Math.round(minutes * 60_000),
-        maximumRepairs,
+        limits: {
+          currency: 'USD',
+          costMicros: Math.round(costUsd * 1_000_000),
+          activeMs: Math.round(minutes * 60_000),
+          trialTimeoutMs: Math.round(minutes * 60_000),
+          maximumRepairs
+        },
         minimumUnits,
         reviewerDecisionId,
         approvalExpiresAt: Date.now() + days * 86_400_000
@@ -441,10 +444,11 @@ function folderRow(run, folder, context) {
   return el(
     'section',
     { 'aria-label': `${folder.arm} ${folder.caseKey ?? ''}` },
+    el('p', { class: 'muted' }, `${folder.arm} · ${folder.caseKey ?? t('unknown')}`),
     el(
       'p',
-      { class: 'muted' },
-      `${folder.arm} · ${folder.caseKey ?? t('unknown')} · ${folder.path ?? folder.workspaceId}`
+      { class: 'muted', 'data-folder-path': folder.workspaceId },
+      folder.path ?? folder.workspaceId
     ),
     el(
       'div',
