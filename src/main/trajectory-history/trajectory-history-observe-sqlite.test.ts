@@ -565,6 +565,9 @@ describe('managed tools over the real SQLite Observe store', () => {
       },
       { signal: undefined } as never
     )
+    expect(
+      similarDetails.matches.find((m) => m.ref.attempt === misleadingRef.attempt)?.recovery
+    ).toBe('unverified')
     expect(compared.isError).toBeFalsy()
     expect(compared.text).toContain('Compared by bounded alignment')
     expect(compared.text).toContain('First divergence at left')
