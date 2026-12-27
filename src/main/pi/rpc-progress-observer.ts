@@ -206,6 +206,35 @@ export class PiRpcProgressObserver {
   }
 
   /**
+   * Marks a known turn-boundary idle (the agent settled and is waiting): elapsed time and
+   * retry runs do not accumulate across ordinary user idle or known waits. Emits nothing
+   * while observation is off.
+   */
+  idle(at: number): void {
+    if (!this.syncEnabled()) {
+      return
+    }
+    this.emit({
+      id: `pi-wait-${++this.ordinal}`,
+      kind: 'wait',
+      scope: this.scope(),
+      actor: 'host',
+      at,
+      attempt: null,
+      input: null,
+      command: null,
+      approach: null,
+      outcome: 'unknown',
+      errorSignature: null,
+      materialChange: null,
+      checkDelta: 'unknown',
+      costUsd: null,
+      intent: null,
+      phase: null
+    })
+  }
+
+  /**
    * Ingests one host-verified checkpoint delta at a boundary, never per frame. Deduped by
    * verified reference within this objective; an empty reference or a disabled observer
    * emits nothing, so unknown evidence is preserved rather than fabricated into a gain.

@@ -5,13 +5,31 @@
  */
 import type { PiProgressGuardState, PiProgressMode } from './rpc-progress-recovery'
 
-/** One host-verified check-outcome snapshot for a session, read only at a boundary. */
-export type PiCheckpointSnapshot = { reference: string; passed: number; failed: number }
+/** One required check identity in a snapshot: host-judged outcome plus its evidence ref. */
+export type PiCheckOutcome = {
+  id: string
+  status: 'passed' | 'failed' | 'unknown'
+  evidence: string
+}
 
-/** Verified delta against the previous snapshot baseline; unknown fabricates no gain. */
+/**
+ * One host-verified snapshot for a session: like-for-like required identities judged on
+ * the current tree under the current objective. Drops or adds change the identity set.
+ */
+export type PiCheckpointSnapshot = {
+  reference: string
+  outcomes: readonly PiCheckOutcome[]
+}
+
+/**
+ * Verified delta against the baseline. `commit` advances the baseline and is called by
+ * ingestion only after live validation; it is a no-op if the tracker reset since the read.
+ */
 export type PiCheckpointDelta = {
   delta: 'improved' | 'unchanged' | 'worse' | 'unknown'
   reference: string
+  snapshot?: PiCheckpointSnapshot
+  commit?: () => void
 }
 
 export type PiCheckpointObserver = {
@@ -40,9 +58,42 @@ export function resolvePiProgressMode(deps: {
   return deps.progressObservation === true ? 'observe' : 'off'
 }
 
+function compareSnapshots(
+  prev: PiCheckpointSnapshot,
+  snap: PiCheckpointSnapshot
+): PiCheckpointDelta['delta'] {
+  const before = new Map(prev.outcomes.map((outcome) => [outcome.id, outcome]))
+  if (
+    before.size !== snap.outcomes.length ||
+    snap.outcomes.some((outcome) => !before.has(outcome.id))
+  ) {
+    return 'unknown'
+  }
+  let gain = false
+  let regression = false
+  let changed = false
+  for (const outcome of snap.outcomes) {
+    const prior = before.get(outcome.id)
+    if (prior === undefined) {
+      continue
+    }
+    if (prior.evidence !== outcome.evidence) {
+      changed = true
+    }
+    if (prior.status === 'passed' && outcome.status !== 'passed') {
+      regression = true
+    } else if (prior.status !== 'passed' && outcome.status === 'passed') {
+      gain = true
+    }
+  }
+  return regression ? 'worse' : gain ? 'improved' : changed ? 'unchanged' : 'unknown'
+}
+
 /**
- * The per-session baseline: a delta is computed against the previous snapshot this
- * session read at a boundary, never from agent claims.
+ * The per-session baseline. `delta()` only peeks: it never advances the baseline, so a
+ * stale or late read cannot consume evidence before the guard validates it. Baselines
+ * expire on a missing snapshot, a disabled read, an objective reset, and (via commit of
+ * the new snapshot after an unknown delta) on changed requirement identities.
  */
 export function createCheckpointDeltaTracker(
   deps: { checkpointSnapshot?: (sessionId: string) => Promise<PiCheckpointSnapshot | null> },
@@ -50,38 +101,50 @@ export function createCheckpointDeltaTracker(
 ) {
   const source = deps.checkpointSnapshot
   let baseline: PiCheckpointSnapshot | null = null
+  let generation = 0
+  const reset = (): void => {
+    baseline = null
+    generation += 1
+  }
   return {
-    reset(): void {
-      baseline = null
-    },
-    async delta(): Promise<PiCheckpointDelta | null> {
+    reset,
+    async delta(enabled = true): Promise<PiCheckpointDelta | null> {
+      if (!enabled) {
+        reset()
+        return null
+      }
       if (source === undefined) {
         return null
       }
       const snap = await source(sessionId).catch(() => null)
-      if (snap === null || snap.reference === '') {
+      if (snap === null || snap.reference === '' || snap.outcomes.length === 0) {
+        reset()
         return null
       }
-      const prev = baseline
-      baseline = snap
-      if (prev === null || prev.reference === snap.reference) {
-        return { delta: 'unknown', reference: snap.reference }
+      const seen = generation
+      const commit = (): void => {
+        if (generation === seen) {
+          baseline = snap
+        }
       }
-      const delta =
-        snap.failed > prev.failed || snap.passed < prev.passed
-          ? 'worse'
-          : snap.passed > prev.passed || snap.failed < prev.failed
-            ? 'improved'
-            : 'unchanged'
-      return { delta, reference: snap.reference }
+      if (baseline === null || baseline.reference === snap.reference) {
+        return { delta: 'unknown', reference: snap.reference, snapshot: snap, commit }
+      }
+      return {
+        delta: compareSnapshots(baseline, snap),
+        reference: snap.reference,
+        snapshot: snap,
+        commit
+      }
     }
   }
 }
 
 /**
  * Ingests one verified checkpoint delta after live validation: not stopped, mode and
- * scope still current. Anything else is stale and dropped; the observer dedupes by
- * reference, resets on objective change and emits nothing while disabled.
+ * scope still current. A validated read commits its snapshot as the new baseline even
+ * when the delta is unknown (adopting a changed requirement set); only known deltas are
+ * noted to the observer. Anything stale is dropped without mutating the baseline.
  */
 export function ingestCheckpointDelta(
   observer: PiCheckpointObserver,
@@ -95,7 +158,6 @@ export function ingestCheckpointDelta(
     guard === null ||
     checkpoint === undefined ||
     checkpoint === null ||
-    checkpoint.delta === 'unknown' ||
     checkpoint.reference === '' ||
     guard.stopped ||
     guard.mode !== mode ||
@@ -104,5 +166,8 @@ export function ingestCheckpointDelta(
   ) {
     return
   }
-  observer.noteCheckpointDelta(checkpoint.delta, checkpoint.reference, at)
+  checkpoint.commit?.()
+  if (checkpoint.delta !== 'unknown') {
+    observer.noteCheckpointDelta(checkpoint.delta, checkpoint.reference, at)
+  }
 }

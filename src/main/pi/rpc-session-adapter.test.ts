@@ -145,8 +145,24 @@ describe('Pi RPC session ownership and delivery', () => {
 
   it('reports unverified time and ingests verified checkpoint gains through the wired session path', async () => {
     const snapshots = [
-      { reference: 'rev-1', passed: 0, failed: 1 },
-      { reference: 'rev-2', passed: 1, failed: 0 }
+      {
+        reference: 'rev-1',
+        outcomes: [{ id: 'check:a', status: 'failed' as const, evidence: 'failed:r1' }]
+      },
+      {
+        reference: 'rev-2',
+        outcomes: [
+          { id: 'check:a', status: 'passed' as const, evidence: 'passed:100' },
+          { id: 'check:b', status: 'failed' as const, evidence: 'failed:r2' }
+        ]
+      },
+      {
+        reference: 'rev-3',
+        outcomes: [
+          { id: 'check:a', status: 'passed' as const, evidence: 'passed:100' },
+          { id: 'check:b', status: 'passed' as const, evidence: 'passed:200' }
+        ]
+      }
     ]
     const checkpointSnapshot = vi.fn(async () => snapshots.shift() ?? null)
     const h = await setup({}, undefined, {
@@ -192,6 +208,9 @@ describe('Pi RPC session ownership and delivery', () => {
     })
     h.connection.receive({ type: 'agent_start' })
     h.connection.receive({ type: 'agent_settled' })
+    await vi.waitFor(() => expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2))
+    h.connection.receive({ type: 'agent_start' })
+    h.connection.receive({ type: 'agent_settled' })
     await vi.waitFor(async () => {
       const rows = await h.rig.rows()
       expect(
@@ -200,7 +219,7 @@ describe('Pi RPC session ownership and delivery', () => {
         )
       ).toBe(true)
     })
-    expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(3)
   })
 
   it('admits a send before Pi confirms it and settles only after journal acceptance', async () => {

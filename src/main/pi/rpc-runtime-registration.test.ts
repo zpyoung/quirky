@@ -14,6 +14,7 @@ import {
   PI_PROGRESS_UNVERIFIED_MS,
   type CandidateCheckpointPreviewHost
 } from './rpc-runtime-registration'
+import type { CheckEvidenceNow } from '../native-chat/check-plan/host-check-plan'
 
 const SESSION = 'session-1'
 
@@ -133,36 +134,86 @@ describe('piCheckpointPreviewText', () => {
 })
 
 describe('piCheckpointSnapshot', () => {
-  it('counts verified outcomes under the checklist revision of the same read', async () => {
-    const host = {
-      checkPlan: {
-        of: () => ({
-          current: async () => ({
-            revision: 'rev-7',
-            items: [{ status: 'passed' }, { status: 'failed' }, { status: 'pending' }]
-          })
-        })
-      }
+  const item = (id: string, title: string, status: string) =>
+    ({ id, title, status }) as unknown as CheckEvidenceNow['items'][number]
+
+  function evidenceOf(partial: Partial<CheckEvidenceNow>): CheckEvidenceNow {
+    return {
+      items: [
+        item('check:a', 'Unit A', 'passed'),
+        item('check:b', 'Unit B', 'failed'),
+        item('check:c', 'Unit C', 'pending')
+      ],
+      passedAt: { 'check:a': 100 },
+      failures: { 'check:b': { recordId: 'rec-1', text: 'boom' } },
+      input: 'tree-1',
+      claimed: [],
+      ...partial
     }
-    expect(await piCheckpointSnapshot(host, SESSION)).toEqual({
-      reference: 'rev-7',
-      passed: 1,
-      failed: 1
-    })
+  }
+
+  const hostOf = (evidenceNow: () => Promise<CheckEvidenceNow>) => ({
+    checkPlan: { evidenceNow }
   })
 
-  it('is unknown when the host or the read is unavailable', async () => {
+  it('judges required identities from fresh execution evidence', async () => {
+    const host = hostOf(async () => evidenceOf({}))
+    const snap = await piCheckpointSnapshot(host, SESSION)
+    expect(snap?.outcomes).toEqual([
+      { id: 'check:a', status: 'passed', evidence: 'passed:100' },
+      { id: 'check:b', status: 'failed', evidence: 'failed:rec-1' },
+      { id: 'check:c', status: 'unknown', evidence: 'unknown:pending' }
+    ])
+    const reread = await piCheckpointSnapshot(host, SESSION)
+    expect(reread?.reference).toBe(snap?.reference)
+    const rerun = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ passedAt: { 'check:a': 200 } })),
+      SESSION
+    )
+    expect(rerun?.reference).not.toBe(snap?.reference)
+  })
+
+  it('never counts claimed or pre-objective passes', async () => {
+    const claimed = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ claimed: ['Unit A'] })),
+      SESSION
+    )
+    expect(claimed?.outcomes[0]).toMatchObject({ id: 'check:a', status: 'unknown' })
+    const objective = async () => ({
+      current: { revision: 'obj-2', label: null, seq: 1, at: 500 },
+      objectives: []
+    })
+    const stale = await piCheckpointSnapshot(
+      { ...hostOf(async () => evidenceOf({})), candidateCheckpoints: { objective } },
+      SESSION
+    )
+    expect(stale?.outcomes[0]).toMatchObject({ id: 'check:a', status: 'unknown' })
+    const fresh = await piCheckpointSnapshot(
+      {
+        ...hostOf(async () => evidenceOf({ passedAt: { 'check:a': 600 } })),
+        candidateCheckpoints: { objective }
+      },
+      SESSION
+    )
+    expect(fresh?.outcomes[0]).toMatchObject({ id: 'check:a', status: 'passed' })
+  })
+
+  it('is unknown when evidence is unavailable', async () => {
     expect(await piCheckpointSnapshot(null, SESSION)).toBeNull()
-    const broken = {
-      checkPlan: {
-        of: () => ({
-          current: async () => {
-            throw new Error('down')
-          }
-        })
-      }
-    }
+    const broken = hostOf(async () => {
+      throw new Error('down')
+    })
     expect(await piCheckpointSnapshot(broken, SESSION)).toBeNull()
+    const unjudged = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ input: null })),
+      SESSION
+    )
+    expect(unjudged).toBeNull()
+    const skippedOnly = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ items: [item('check:a', 'Unit A', 'skipped')] })),
+      SESSION
+    )
+    expect(skippedOnly).toBeNull()
   })
 
   it('names a positive observation-only elapsed-time threshold', () => {

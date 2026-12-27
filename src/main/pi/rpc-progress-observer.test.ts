@@ -293,6 +293,26 @@ describe('PiRpcProgressObserver', () => {
     expect(off.findings()).toEqual([])
   })
 
+  it('does not accumulate unverified time across a known turn idle', () => {
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    bash(observer, 'c1', 'make a', true, 0)
+    observer.idle(30_000)
+    bash(observer, 'c2', 'make b', true, 61_000)
+    expect(observer.findings().filter(({ pattern }) => pattern === 'spend-without-gain')).toEqual(
+      []
+    )
+    const control = new PiRpcProgressObserver('session-2', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    bash(control, 'c1', 'make a', true, 0)
+    bash(control, 'c2', 'make b', true, 61_000)
+    expect(control.findings().map(({ pattern }) => pattern)).toEqual(['spend-without-gain'])
+  })
+
   it('ingests verified checkpoint deltas once per reference and resets per objective', () => {
     const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
     expect(observer.noteCheckpointDelta('improved', 'rev-1', 10)).toBe(true)

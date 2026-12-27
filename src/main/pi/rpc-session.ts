@@ -281,7 +281,7 @@ export class PiRpcSession {
             const verificationPending = deps.verificationPending
               ? await deps.verificationPending(input.identity.sessionId).catch(() => null)
               : null
-            const checkpoint = await checkpointTracker.delta()
+            const checkpoint = await checkpointTracker.delta(resolveProgressMode() !== 'off')
             return {
               stopped: this.turns.stopSignal.aborted,
               mode: resolveProgressMode(),

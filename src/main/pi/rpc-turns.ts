@@ -432,6 +432,7 @@ export class PiRpcTurns {
     this.active = undefined
     this.settling = false
     this.messages.reset()
+    this.deps.progress?.idle(Date.now())
     this.deps.idle()
     if (idleBoundary) {
       this.deps.boundary?.()
