@@ -359,7 +359,7 @@ describe('seeded trace patterns', () => {
         ...Array.from({ length: 12 }, (_, index) => retryRun(`retry-${index}`))
       ]),
       TRACE_REPEATED_FAILURE,
-      { kind: 'intervention', taken: 'reset', instead: 'retry' }
+      { kind: 'intervention', taken: 'context-reset', instead: 'retry' }
     )
     expect(group.tasks).toEqual({ present: 12, absent: 12, unknown: 0 })
     expect(group.outcomes.present).toMatchObject({ succeeded: 12, failed: 0 })

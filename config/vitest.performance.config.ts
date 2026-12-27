@@ -23,7 +23,8 @@ const contracts = [
   'config/scripts/quadratic-buffer-concat-plugin.test.mjs',
   'config/scripts/sort-comparator-performance-plugin.test.mjs',
   'src/main/claude-usage/scanner-incremental-append.test.ts',
-  'src/main/claude-usage/store-checkpoint-persistence.test.ts'
+  'src/main/claude-usage/store-checkpoint-persistence.test.ts',
+  'src/main/pi/rpc-progress-replay.test.ts'
 ]
 
 for (const contract of contracts) {

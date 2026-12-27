@@ -22,6 +22,10 @@ async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools 
     cwd: process.cwd(),
     ui: { setStatus }
   }
+  let aborted = false
+  context.abort = function () {
+    aborted = true
+  }
   const pi = {
     on: (name, listener) => listeners.set(name, [...(listeners.get(name) ?? []), listener]),
     registerCommand: () => {},
@@ -36,6 +40,9 @@ async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools 
     }
   }
   const emit = async (name, event = {}) => {
+    if (name === 'agent_start') {
+      aborted = false
+    }
     for (const listener of listeners.get(name) ?? []) {
       await listener(event, context)
     }
@@ -47,6 +54,9 @@ async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools 
   }
   return {
     emit,
+    aborted() {
+      return aborted
+    },
     /** The messages of one model request, as the extension leaves them. */
     async messagesFor(sent) {
       let current = sent

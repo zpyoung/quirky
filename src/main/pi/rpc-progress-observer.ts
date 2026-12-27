@@ -114,6 +114,8 @@ export type PiRpcProgressObserverOptions = {
    * back on starts from an empty window instead of stale history. Absent means always on.
    */
   enabled?: () => boolean
+  /** Called on every revoke re-read, so guidance-mode changes invalidate reservations. */
+  onModeChanged?: () => void
 }
 
 const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
@@ -138,11 +140,14 @@ export class PiRpcProgressObserver {
   private readonly recent: ProgressMatchEvent[] = []
   private readonly announced = new Set<string>()
   private readonly onEvent: (() => void) | undefined
+  private readonly onModeChanged: (() => void) | undefined
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
   private readonly announce: ((text: string) => void) | undefined
   private readonly enabledFn: (() => boolean) | undefined
   private wasEnabled: boolean
+  /** Retained evidence was revoked and nothing new has been observed since. */
+  private revokedEmpty = false
   private ordinal = 0
   private objective = 0
 
@@ -151,6 +156,7 @@ export class PiRpcProgressObserver {
     options: PiRpcProgressObserverOptions = {}
   ) {
     this.onEvent = options.onEvent
+    this.onModeChanged = options.onModeChanged
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
@@ -160,6 +166,7 @@ export class PiRpcProgressObserver {
 
   /** Drops every digest, finding and announcement kept so far; the objective counter stays. */
   private clearRetained(): void {
+    this.revokedEmpty = true
     this.open.clear()
     this.recent.length = 0
     this.announced.clear()
@@ -231,6 +238,7 @@ export class PiRpcProgressObserver {
   }
 
   private emit(event: ProgressMatchEvent): void {
+    this.revokedEmpty = false
     this.recent.push(event)
     if (this.recent.length > EVENT_LIMIT) {
       this.recent.shift()
@@ -408,7 +416,26 @@ export class PiRpcProgressObserver {
     return this.matcher.result('running')
   }
 
+  /** Re-reads the gate now: mode changes invalidate advice; when off, evidence goes too. */
+  revoke(): void {
+    this.onModeChanged?.()
+    if (this.syncEnabled()) {
+      return
+    }
+    this.onEvent?.()
+  }
+
+  /** True after a revocation cleared retained evidence and nothing new was observed since. */
+  isRevokedEmpty(): boolean {
+    return this.revokedEmpty
+  }
+
   objectiveIndex(): number {
     return this.objective
+  }
+
+  /** Immutable publication identity for one derived summary and its evidence pages. */
+  generation(): string {
+    return `${this.objective}:${this.ordinal}`
   }
 }

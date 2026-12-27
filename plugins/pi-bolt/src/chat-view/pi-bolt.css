@@ -155,3 +155,63 @@
   gap: 2px;
   padding-top: 4px;
 }
+
+.pi-bolt-view-trajectory-event {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pi-bolt-view-trajectory-event[aria-current='true'] {
+  color: var(--card-foreground);
+  font-weight: 600;
+}
+
+.pi-bolt-view-trajectory-event:focus-visible,
+.pi-bolt-view-trajectory-pager button:focus-visible,
+.pi-bolt-view-trajectory-compare select:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.pi-bolt-view-trajectory-selected {
+  display: block;
+  padding-top: 2px;
+  color: var(--card-foreground);
+}
+
+.pi-bolt-view-trajectory-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-top: 2px;
+}
+
+.pi-bolt-view-trajectory-pager button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--card-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pi-bolt-view-trajectory-pager button:disabled {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+
+.pi-bolt-view-trajectory-compare {
+  display: block;
+  padding-top: 4px;
+}
+
+.pi-bolt-view-trajectory-compare select {
+  max-width: 100%;
+  font: inherit;
+}

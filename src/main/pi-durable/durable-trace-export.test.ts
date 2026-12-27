@@ -5,10 +5,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { projectTrajectory } from '../../packages/plugin-sdk/trajectory'
-import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
+import { projectTrajectory, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
+import type {
+  TraceCollectionGate,
+  TraceCollectionGrant
+} from '../trajectory-capture/trace-collection-gate'
 import { observedChatCollection } from '../trace-observation/observed-chat-collection'
 import type { TraceSessionCaller } from '../trace-observation/trace-observation-service'
+import { traceCostReport } from '../trace-observation/trace-cost-report'
 import { TraceObservationService } from '../trace-observation/trace-observation-service'
 import {
   ALPHA,
@@ -18,7 +22,7 @@ import {
   FakeExporter,
   TRACE_CATALOG
 } from '../trace-observation/trace-observation-test-fixture'
-import { DurableTraceExport } from './durable-trace-export'
+import { DurableTraceExport, type DurableTraceExportDeps } from './durable-trace-export'
 import type { PiDurableModelCallFact } from './durable-model-requests'
 import type { PiDurableChatEvent, PiDurableChatFrame } from './durable-worker-protocol'
 
@@ -77,11 +81,21 @@ function gate(): TraceCollectionGate {
   return observedChatCollection({ service: () => service, record: () => record })
 }
 
+function mappingGate(
+  transform: (grant: TraceCollectionGrant) => TraceCollectionGrant | null
+): TraceCollectionGate {
+  return async (scope) => {
+    const grant = await gate()(scope)
+    return grant === null ? null : transform(grant)
+  }
+}
+
 function exporter(
   gateToUse: TraceCollectionGate,
   retryDelayMs = 250,
   maxAttempts = 6,
-  callTimeoutMs = 5000
+  callTimeoutMs = 5000,
+  overrides: { directory?: string; scope?: DurableTraceExportDeps['scope'] } = {}
 ) {
   generation += 1
   return new DurableTraceExport({
@@ -96,7 +110,8 @@ function exporter(
     log: () => {},
     retryDelayMs,
     maxAttempts,
-    callTimeoutMs
+    callTimeoutMs,
+    ...overrides
   })
 }
 
@@ -133,6 +148,35 @@ async function stored() {
   return page.status === 'page' ? page.events : []
 }
 
+async function betaStored() {
+  const page = await service.readAsPerson(BETA, AGENT, { limit: 256 })
+  return page.status === 'page' ? page.events : []
+}
+
+async function flush(adapter: DurableTraceExport, cursor: number) {
+  adapter.observe(frame(cursor, []))
+  await adapter.settledThrough(cursor)
+}
+
+function betaExporter(betaDir: string) {
+  return exporter(
+    observedChatCollection({
+      service: () => service,
+      record: () => ({
+        ...record,
+        location: { ...record.location, workspaceId: BETA_WORKSPACE }
+      })
+    }),
+    250,
+    6,
+    5000,
+    {
+      directory: betaDir,
+      scope: { host: 'local', workspace: BETA_WORKSPACE, session: 'session-raw-id', agent: AGENT }
+    }
+  )
+}
+
 function turnCall(
   attempt: string,
   micros: number | null,
@@ -159,14 +203,8 @@ function turnCall(
 }
 
 function hangingGate() {
-  let releaseNow: () => void = () => {}
-  let enteredNow: () => void = () => {}
-  const hang = new Promise((resolve) => {
-    releaseNow = () => resolve(undefined)
-  })
-  const entered = new Promise((resolve) => {
-    enteredNow = () => resolve(undefined)
-  })
+  const hang = Promise.withResolvers()
+  const entered = Promise.withResolvers()
   const base = gate()
   const wrapped: TraceCollectionGate = async (scope) => {
     const grant = await base(scope)
@@ -176,13 +214,13 @@ function hangingGate() {
     return {
       ...grant,
       accept: async (events) => {
-        enteredNow()
-        await hang
+        entered.resolve(undefined)
+        await hang.promise
         return grant.accept(events)
       }
     }
   }
-  return { wrapped, entered, release: () => releaseNow() }
+  return { wrapped, entered: entered.promise, release: () => hang.resolve(undefined) }
 }
 
 it('exports committed runs, tools and settlements, and nothing sensitive', async () => {
@@ -435,22 +473,13 @@ it('settles a frame whose gate never answers, and a late completion keeps one co
 it('marks a durable gap when Observe refuses a batch', async () => {
   await enable()
   let refusing = true
-  const base = gate()
-  const gateToUse: TraceCollectionGate = async (scope) => {
-    const grant = await base(scope)
-    if (grant === null) {
-      return null
-    }
-    return {
-      ...grant,
-      accept: async (events) => {
-        if (refusing) {
-          return [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
-        }
-        return grant.accept(events)
-      }
-    }
-  }
+  const gateToUse = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) =>
+      refusing
+        ? [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
+        : grant.accept(events)
+  }))
   const adapter = exporter(gateToUse)
   adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
   await adapter.settledThrough(1)
@@ -579,38 +608,426 @@ it('erasing one project clears only its exported local records', async () => {
   alpha.close()
   const betaDir = join(root, 'beta-session')
   mkdirSync(betaDir, { recursive: true })
-  generation += 1
-  const beta = new DurableTraceExport({
-    gate: observedChatCollection({
-      service: () => service,
-      record: () => ({
-        ...record,
-        location: { ...record.location, workspaceId: BETA_WORKSPACE }
-      })
-    }),
-    scope: { host: 'local', workspace: BETA_WORKSPACE, session: 'session-raw-id', agent: AGENT },
-    directory: betaDir,
-    generation: `generation-${generation}`,
-    producer: 'pi-durable',
-    producerVersion: '0.1.2',
-    origin: 'new',
-    attempt: 'conversation-1',
-    log: () => {},
-    retryDelayMs: 250,
-    maxAttempts: 6,
-    callTimeoutMs: 5000
-  })
+  const beta = betaExporter(betaDir)
   beta.observe(frame(1, [...runEvents(7, 'req-7'), toolDone(21, 'read')]))
   await beta.settledThrough(1)
   beta.close()
-  const betaStored = async () => {
-    const page = await service.readAsPerson(BETA, AGENT, { limit: 256 })
-    return page.status === 'page' ? page.events : []
-  }
   expect(await stored()).not.toHaveLength(0)
   expect(await betaStored()).not.toHaveLength(0)
   await service.erase(ALPHA, AGENT)
   expect(await stored()).toEqual([])
   expect(await betaStored()).not.toHaveLength(0)
   expect(existsSync(join(sessionDir, 'trace-export-cursor.json'))).toBe(true)
+})
+
+it('settles a truly delayed cost revision once, despite repeated and stale receipts', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  let events = await stored()
+  let usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(1)
+  expect(usage[0]?.cost).toEqual({ unknown: 'cost_not_reported' })
+  expect(usage[0]?.tokens.output).toEqual({ unknown: 'tokens_not_reported' })
+  expect(usage[0]?.coverage.missing).toContain('cost_not_reported')
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  await flush(adapter, 3)
+  expect((await stored()).filter((event) => event.type === 'usage')).toHaveLength(1)
+  vi.setSystemTime(new Date(Date.UTC(2026, 11, 25, 0, 30)))
+  adapter.modelCall(turnCall('attempt-1', 700, false))
+  adapter.modelCall(turnCall('attempt-1', 700, false))
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  await flush(adapter, 4)
+  events = await stored()
+  usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  expect(usage[0]?.tokens.input).toBe(100)
+  expect(usage[0]?.tokens.output).toBe(10)
+  expect(usage[0]?.coverage.missing).toEqual([])
+  expect(JSON.stringify(events)).not.toContain(SECRET)
+  expect(events.map((event) => event.source.sequence)).toEqual([1, 2, 4, 6])
+  const page = await service.readAsPerson(ALPHA, AGENT, { limit: 256 })
+  expect(page.status).toBe('page')
+  if (page.status === 'page') {
+    expect(page.coverage.missing).toBe(0)
+  }
+  const report = traceCostReport(events)
+  expect(report.total.requests).toBe(1)
+  expect(report.total.prices[0]?.requests).toBe(1)
+  expect(report.total.tokens.output.tokens).toBe(10)
+  const graph = projectTrajectory(events)
+  expect(graph.attempts[0]?.nodes.filter((node) => node.type === 'usage')).toHaveLength(1)
+  adapter.close()
+})
+
+it('settles a delayed cost revision after an exporter restart, without counting twice', async () => {
+  await enable()
+  const first = exporter(gate())
+  first.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  first.modelCall(turnCall('attempt-1', null, true))
+  first.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await first.settledThrough(2)
+  first.close()
+  const savedCursor: { cursor?: unknown; usage?: unknown } = JSON.parse(
+    readFileSync(join(sessionDir, 'trace-export-cursor.json'), 'utf8')
+  )
+  expect(savedCursor.cursor).toBe(2)
+  expect(Object.keys(savedCursor).sort()).toEqual(['cursor', 'gap'])
+  expect(JSON.stringify(savedCursor)).not.toContain('attempt-1')
+  expect(JSON.stringify(savedCursor)).not.toContain('claude-opus')
+  const second = exporter(gate())
+  second.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  second.observe(frame(3, runEvents(5, 'req-1')))
+  second.modelCall(turnCall('attempt-1', null, true))
+  second.modelCall(turnCall('attempt-1', 700, false))
+  second.modelCall(turnCall('attempt-1', 700, false))
+  await flush(second, 4)
+  second.close()
+  let events = await stored()
+  let usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  expect(usage[0]?.coverage.missing).toEqual([])
+  const third = exporter(gate())
+  third.observe(frame(5, runEvents(5, 'req-1')))
+  third.modelCall(turnCall('attempt-1', 700, false))
+  await flush(third, 6)
+  third.close()
+  events = await stored()
+  usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  const report = traceCostReport(events)
+  expect(report.total.requests).toBe(1)
+  expect(report.total.prices[0]?.requests).toBe(1)
+  expect(
+    projectTrajectory(events).attempts[0]?.nodes.filter((node) => node.type === 'usage')
+  ).toHaveLength(1)
+})
+
+it('drops live-only updates and records the committed gap it cannot reconstruct', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [toolDone(12, 'read')]))
+  adapter.observe(
+    frame(2, [
+      { kind: 'answer', answer: 41, text: `live partial ${SECRET}`, done: false },
+      { kind: 'tool', tool: 99, name: 'read', input: null, state: 'running' },
+      { kind: 'retry', attempt: 2 }
+    ])
+  )
+  adapter.observe(
+    frame(3, [toolDone(13, 'bash', true), { kind: 'run-ended', run: 5, reason: null }])
+  )
+  await adapter.settledThrough(3)
+  const events = await stored()
+  expect(events.map((event) => event.type)).toEqual(['launch', 'tool', 'tool', 'settlement'])
+  expect(events.map((event) => event.source.sequence)).toEqual([1, 2, 3, 4])
+  expect(events[1]?.coverage.missing).toContain('turn_not_known')
+  expect(events[1]?.coverage.missing).toContain('tool_start')
+  expect(events[3]?.coverage.missing).toContain('capture_started_late')
+  const text = JSON.stringify(events)
+  expect(text).not.toContain(SECRET)
+  expect(text).not.toContain('live partial')
+  const graph = projectTrajectory(events)
+  expect(graph.attempts).toHaveLength(1)
+  expect(graph.attempts[0]?.outcome).toEqual({ unknown: 'missing_settlement' })
+  expect(graph.attempts[0]?.nodes.filter((node) => node.type === 'tool')).toHaveLength(2)
+  expect(graph.attempts[0]?.gaps.map((gap) => gap.reason)).toContain('turn_not_known')
+  expect(graph.attempts[0]?.gaps.map((gap) => gap.reason)).toContain('partial_coverage')
+  adapter.close()
+})
+
+it('keeps a delayed cost revision in the local trace while the exporter is down', async () => {
+  const store = new FakeExporter(join(root, 'exporter.json'))
+  service.connectStore(store)
+  await enable(['fake.exporter'])
+  store.offline = true
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  adapter.modelCall(turnCall('attempt-1', 700, false))
+  adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  const events = await stored()
+  const usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  expect(store.read().exported).toEqual([])
+  adapter.close()
+})
+
+it('does not restore an erased project from a late cost receipt, and leaves the other project settled', async () => {
+  await enable()
+  await service.enable({
+    project: BETA,
+    agent: AGENT,
+    workspaces: null,
+    branches: null,
+    holdouts: [],
+    exportTo: [],
+    limits: { maxAgeDays: 14, maxBytes: 1024 * 1024 }
+  })
+  const alpha = exporter(gate())
+  alpha.observe(frame(1, runEvents(5, 'req-1')))
+  alpha.modelCall(turnCall('attempt-1', null, true))
+  alpha.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await alpha.settledThrough(2)
+  alpha.close()
+  const betaDir = join(root, 'beta-session')
+  mkdirSync(betaDir, { recursive: true })
+  const beta = betaExporter(betaDir)
+  beta.observe(frame(1, runEvents(7, 'req-7')))
+  beta.modelCall({ ...turnCall('attempt-b', null, true), requests: ['req-7'] })
+  beta.modelCall({ ...turnCall('attempt-b', 700, false), requests: ['req-7'] })
+  beta.observe(frame(2, [{ kind: 'run-ended', run: 7, reason: null }]))
+  await beta.settledThrough(2)
+  beta.close()
+  const betaUsage = (await betaStored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(betaUsage).toHaveLength(1)
+  expect(betaUsage[0]?.revision).toBe(2)
+  expect(betaUsage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  await service.erase(ALPHA, AGENT)
+  expect(await stored()).toEqual([])
+  const lateAlpha = exporter(gate())
+  lateAlpha.observe(frame(3, runEvents(5, 'req-1')))
+  lateAlpha.modelCall(turnCall('attempt-1', 700, false))
+  await flush(lateAlpha, 4)
+  await tick()
+  expect(await stored()).toEqual([])
+  const betaAfter = (await betaStored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(betaAfter).toHaveLength(1)
+  expect(betaAfter[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  lateAlpha.close()
+})
+
+it('offers a receipt made while collection was off again as new once collection is on', async () => {
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  expect(existsSync(join(root, 'observe'))).toBe(false)
+  const offCursor = readFileSync(join(sessionDir, 'trace-export-cursor.json'), 'utf8')
+  expect(offCursor).not.toContain('attempt-1')
+  expect(offCursor).not.toContain('claude-opus')
+  await enable()
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  await flush(adapter, 3)
+  let usage = (await stored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(1)
+  expect(usage[0]?.cost).toEqual({ unknown: 'cost_not_reported' })
+  expect(usage[0]?.coverage.missing).toContain('cost_not_reported')
+  adapter.modelCall(turnCall('attempt-1', 700, false))
+  await flush(adapter, 4)
+  usage = (await stored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  adapter.close()
+})
+
+it('stores a receipt again after the store refused its first delivery', async () => {
+  await enable()
+  let refusing = true
+  const gateToUse = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) =>
+      refusing
+        ? [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
+        : grant.accept(events)
+  }))
+  const adapter = exporter(gateToUse)
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  await flush(adapter, 2)
+  expect(await stored()).toEqual([])
+  refusing = false
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  await flush(adapter, 3)
+  let events = await stored()
+  let usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(1)
+  expect(usage[0]?.cost).toEqual({ unknown: 'cost_not_reported' })
+  expect(events.some((event) => event.coverage.missing.includes('queue_dropped'))).toBe(true)
+  adapter.modelCall(turnCall('attempt-1', 700, false))
+  await flush(adapter, 4)
+  events = await stored()
+  usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  expect(usage[0]?.coverage.missing).toEqual([])
+  adapter.close()
+})
+
+it('keeps a late correction out of the call order that follows it', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, runEvents(5, 'req-1')))
+  adapter.modelCall({ ...turnCall('attempt-a', null, true), end: 'cut' })
+  await flush(adapter, 2)
+  adapter.modelCall({ ...turnCall('attempt-b', 700, false), end: 'cut' })
+  await flush(adapter, 3)
+  adapter.modelCall({ ...turnCall('attempt-a', 700, false), end: 'cut' })
+  await flush(adapter, 4)
+  adapter.modelCall(turnCall('attempt-c', 700, false))
+  await flush(adapter, 5)
+  const events = await stored()
+  const usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(3)
+  expect(usage.filter((event) => event.retryOf === null)).toHaveLength(1)
+  const nodes =
+    projectTrajectory(events).attempts[0]?.nodes.filter((node) => node.type === 'usage') ?? []
+  expect(nodes).toHaveLength(3)
+  const first = nodes.find((node) => typeof node.retryOf !== 'string')
+  expect(first).toBeDefined()
+  const second = nodes.find((node) => node.retryOf === first?.id)
+  expect(second).toBeDefined()
+  const third = nodes.find((node) => node.retryOf === second?.id)
+  expect(third).toBeDefined()
+  adapter.close()
+})
+
+it('does not commit call order for a permanently failed delivery, then offers it again as new', async () => {
+  await enable()
+  let failing = false
+  const gateToUse = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) => {
+      if (failing) {
+        throw new Error('storage down')
+      }
+      return grant.accept(events)
+    }
+  }))
+  const adapter = exporter(gateToUse, 1, 3)
+  adapter.observe(frame(1, runEvents(5, 'req-1')))
+  adapter.modelCall({ ...turnCall('attempt-p', null, true), end: 'cut' })
+  await flush(adapter, 2)
+  failing = true
+  adapter.modelCall(turnCall('attempt-a', null, true))
+  await flush(adapter, 3)
+  failing = false
+  adapter.modelCall(turnCall('attempt-b', 700, false))
+  await flush(adapter, 4)
+  let usage = (await stored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(2)
+  const predecessor = usage.find((event) => event.retryOf === null)
+  const linked = usage.find((event) => event.retryOf !== null)
+  expect(predecessor?.revision).toBe(1)
+  expect(linked?.revision).toBe(2)
+  expect(linked?.coverage.missing).toContain('queue_dropped')
+  adapter.modelCall(turnCall('attempt-a', 700, false))
+  await flush(adapter, 5)
+  usage = (await stored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(3)
+  expect(usage.filter((event) => event.retryOf === null)).toHaveLength(2)
+  expect(usage.filter((event) => 'micros' in event.cost)).toHaveLength(2)
+  adapter.close()
+})
+
+it('does not regress an older revision-1 settled row when an uncertain snapshot repeats', async () => {
+  await enable()
+  const olderGate = mappingGate((grant) => ({
+    ...grant,
+    accept: (events) => grant.accept(events.map((event) => ({ ...event, revision: 1 })))
+  }))
+  const older = exporter(olderGate)
+  older.observe(frame(1, runEvents(5, 'req-1')))
+  older.modelCall(turnCall('attempt-1', 700, false))
+  await flush(older, 2)
+  older.close()
+  let usage = (await stored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(1)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  const current = exporter(gate())
+  current.observe(frame(3, runEvents(5, 'req-1')))
+  current.modelCall(turnCall('attempt-1', null, true))
+  await flush(current, 4)
+  usage = (await stored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(1)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  current.modelCall(turnCall('attempt-1', 700, false))
+  await flush(current, 5)
+  usage = (await stored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '700', quality: 'estimated' })
+  current.close()
+})
+
+it('does not commit call order for a thrown call whose retry meets collection off', async () => {
+  await enable()
+  let gateCalls = 0
+  const gateToUse = mappingGate((grant) => {
+    gateCalls += 1
+    const callNo = gateCalls
+    if (callNo === 4) {
+      return null
+    }
+    return {
+      ...grant,
+      accept: async (events) => {
+        if (callNo === 3) {
+          throw new Error('storage down')
+        }
+        return grant.accept(events)
+      }
+    }
+  })
+  const adapter = exporter(gateToUse, 1, 6)
+  adapter.observe(frame(1, runEvents(5, 'req-1')))
+  adapter.modelCall({ ...turnCall('attempt-a', null, true), end: 'cut' })
+  await flush(adapter, 2)
+  adapter.modelCall(turnCall('attempt-b', 700, false))
+  await flush(adapter, 3)
+  adapter.modelCall(turnCall('attempt-c', 700, false))
+  await flush(adapter, 4)
+  const events = await stored()
+  const usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(2)
+  const nodes =
+    projectTrajectory(events).attempts[0]?.nodes.filter((node) => node.type === 'usage') ?? []
+  expect(nodes).toHaveLength(2)
+  const first = nodes.find((node) => typeof node.retryOf !== 'string')
+  expect(first).toBeDefined()
+  expect(nodes.find((node) => node.retryOf === first?.id)).toBeDefined()
+  adapter.close()
+})
+
+it('seals retryOf with the same token as the predecessor inference, preserving null', async () => {
+  await enable()
+  const captured: TrajectoryEvent[] = []
+  const capturing = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) => {
+      captured.push(...events)
+      return grant.accept(events)
+    }
+  }))
+  const adapter = exporter(capturing)
+  adapter.observe(frame(1, runEvents(5, 'req-1')))
+  adapter.modelCall({ ...turnCall('attempt-a', null, true), end: 'cut' })
+  await flush(adapter, 2)
+  adapter.modelCall(turnCall('attempt-b', 700, false))
+  await flush(adapter, 3)
+  const sealed = captured.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(sealed).toHaveLength(2)
+  expect(sealed[0]?.retryOf).toBeNull()
+  expect(sealed[1]?.retryOf).toBe(sealed[0]?.inference)
+  adapter.close()
 })

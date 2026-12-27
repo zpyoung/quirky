@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   matchProgressEvents,
+  type ProgressFinding,
   type ProgressMatchEvent
 } from '../../packages/plugin-sdk/progress-matcher'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
-import { summarizeProgress } from './rpc-progress-summary'
+import {
+  publishTrajectoryLiveSummary,
+  summarizeEvidencePages,
+  summarizeProgress,
+  type TrajectoryLiveSummary
+} from './rpc-progress-summary'
 
 const COMMAND = 'a'.repeat(64)
 const SIGNATURE = 'b'.repeat(64)
@@ -165,5 +171,155 @@ describe('self-inspection exclusion', () => {
     }
     expect(observer.events()).toEqual([])
     expect(observer.findings()).toEqual([])
+  })
+})
+
+describe('summarizeEvidencePages', () => {
+  it('pages truncated evidence with attempt and input fingerprint, never a revision', () => {
+    const events = Array.from({ length: 9 }, (_, index) =>
+      failedCall(`e${index + 1}`, (index + 1) * 10)
+    )
+    const result = matchProgressEvents(events)
+    const summary = summarizeProgress({ events, result, objective: 0, ...idle, capturedAt: 100 })
+    expect(summary.findings[0]?.evidenceEvents).toHaveLength(6)
+    expect(summary.findings[0]?.evidenceEvents[0]).toMatchObject({
+      attempt: 'attempt-1',
+      revision: null,
+      inputFingerprint: 'input-a'
+    })
+    const pages = summarizeEvidencePages({ events, result, capturedAt: 100 })
+    expect(pages.pages).toHaveLength(1)
+    expect(pages.pages[0]?.evidenceTotal).toBe(9)
+    expect(pages.pages[0]?.events.map((event) => event.id)).toEqual([
+      'e1',
+      'e2',
+      'e3',
+      'e4',
+      'e5',
+      'e6',
+      'e7',
+      'e8',
+      'e9'
+    ])
+    expect(pages.pages[0]?.events[8]).toMatchObject({
+      attempt: 'attempt-1',
+      revision: null,
+      inputFingerprint: 'input-a'
+    })
+    expect(pages.generation).toBe(summary.generation)
+  })
+
+  it('bounds pages and events for a deep history', () => {
+    const events = Array.from({ length: 60 }, (_, index) => failedCall(`e${index + 1}`, index + 1))
+    const result = matchProgressEvents(events)
+    const first = result.findings[0]
+    if (!first) {
+      throw new Error('finding missing')
+    }
+    const findings: ProgressFinding[] = []
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      findings.push({ ...first, evidence: events.map((event) => event.id), firstIndex: index })
+    }
+    const deep = { ...result, findings }
+    const pages = summarizeEvidencePages({ events, result: deep, capturedAt: 100 })
+    expect(pages.pages.length).toBeLessThanOrEqual(8)
+    let publishedEvents = 0
+    for (const page of pages.pages) {
+      expect(page.events.length).toBeLessThanOrEqual(48)
+      publishedEvents += page.events.length
+    }
+    // The whole payload must survive the agent-data value cap unsliced (16 KiB), even
+    // though ten findings x 60 events would serialise far beyond it without budgeting.
+    expect(Buffer.byteLength(JSON.stringify(pages), 'utf8')).toBeLessThanOrEqual(16 * 1024)
+    expect(publishedEvents).toBeGreaterThan(48)
+    expect(publishedEvents).toBeLessThan(10 * 48)
+  })
+
+  it('publishes nothing after observation turns off even with events still present', () => {
+    const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
+    const result = matchProgressEvents(events)
+    let enabled = true
+    const seen: string[] = []
+    const publish = () =>
+      publishTrajectoryLiveSummary(
+        {
+          isEnabled: () => enabled,
+          events: () => events,
+          result: () => result,
+          objectiveIndex: () => 0
+        },
+        idle,
+        100,
+        ({ summary, pages }) => {
+          seen.push(summary === null ? 'summary-null' : 'summary')
+          seen.push(pages === null ? 'pages-null' : 'pages')
+        }
+      )
+    publish()
+    enabled = false
+    publish()
+    expect(seen).toEqual(['summary', 'pages', 'summary-null', 'pages-null'])
+  })
+
+  it('publishes nothing while revoked-empty even when re-enabled with stale events present', () => {
+    const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
+    const result = matchProgressEvents(events)
+    const seen: string[] = []
+    publishTrajectoryLiveSummary(
+      {
+        isEnabled: () => true,
+        isRevokedEmpty: () => true,
+        events: () => events,
+        result: () => result,
+        objectiveIndex: () => 0
+      },
+      idle,
+      100,
+      ({ summary, pages }) => {
+        seen.push(summary === null ? 'summary-null' : 'summary')
+        seen.push(pages === null ? 'pages-null' : 'pages')
+      }
+    )
+    expect(seen).toEqual(['summary-null', 'pages-null'])
+  })
+
+  it('clears pages with the summary when observation is off', () => {
+    const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
+    const result = matchProgressEvents(events)
+    const published: (TrajectoryLiveSummary | null)[] = []
+    const cleared: boolean[] = []
+    publishTrajectoryLiveSummary(
+      {
+        isEnabled: () => false,
+        events: () => events,
+        result: () => result,
+        objectiveIndex: () => 0
+      },
+      idle,
+      100,
+      ({ summary, pages }) => {
+        published.push(summary)
+        cleared.push(pages === null)
+      }
+    )
+    expect(published).toEqual([null])
+    expect(cleared).toEqual([true])
+    // No snapshot (grant gone) clears the pages with the summary too, never a stale sibling.
+    publishTrajectoryLiveSummary(
+      {
+        isEnabled: () => true,
+        events: () => events,
+        result: () => result,
+        objectiveIndex: () => 0
+      },
+      null,
+      100,
+      ({ summary, pages }) => {
+        published.push(summary)
+        cleared.push(pages === null)
+      }
+    )
+    expect(published).toEqual([null, null])
+    expect(cleared).toEqual([true, true])
   })
 })

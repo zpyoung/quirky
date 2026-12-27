@@ -3,10 +3,7 @@
 // later drew from it, is never reconstructed here. Export is optional beside execution: a
 // frame that cannot be stored after bounded retries settles as an explicit gap, never a hang.
 
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { TRAJECTORY_BATCH_LIMIT, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
-import { durableWriteTempPath, writeFileDurable } from '../durable-file-write'
 import type {
   TraceCollectionGate,
   TraceCollectionGrant,
@@ -25,10 +22,11 @@ import {
   toolFact,
   withdrawnFact,
   type FactBody,
+  type LastCall,
   type TraceFactInput
 } from './durable-trace-facts'
+import { readCursorState, saveCursorState } from './durable-trace-export-cursor'
 
-const CURSOR_FILE = 'trace-export-cursor.json'
 const MAX_PENDING_JOBS = 4
 const REMEMBERED = 1024
 const DEFAULT_RETRY_DELAY_MS = 250
@@ -42,10 +40,14 @@ type TraceJob = {
   hasLaunch: boolean
   attempts: number
   gapOnly: boolean
+  modelCall?: PiDurableModelCallFact
+  callBuilt?: boolean
+  callTurnKey?: string | null
+  callPrevious?: LastCall | null
+  usageFact?: TraceFactInput
 }
 
 type OpenRun = { requests: string[] }
-type CursorState = { cursor: number; gap: number }
 
 export type DurableTraceExportDeps = {
   gate: TraceCollectionGate
@@ -61,21 +63,6 @@ export type DurableTraceExportDeps = {
   retryDelayMs?: number
   maxAttempts?: number
   callTimeoutMs?: number
-}
-
-function readCursorState(directory: string): CursorState {
-  const file = join(directory, CURSOR_FILE)
-  if (!existsSync(file)) {
-    return { cursor: 0, gap: 0 }
-  }
-  try {
-    const parsed: { cursor?: unknown; gap?: unknown } = JSON.parse(readFileSync(file, 'utf8'))
-    const whole = (value: unknown): number =>
-      typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
-    return { cursor: whole(parsed?.cursor), gap: whole(parsed?.gap) }
-  } catch {
-    return { cursor: 0, gap: 0 }
-  }
 }
 
 // oxlint-disable-next-line typescript/consistent-indexed-object-style
@@ -101,8 +88,10 @@ export class DurableTraceExport {
   private settledRuns: { [run: string]: boolean } = Object.create(null)
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
   private uncommittedRuns: { [run: string]: boolean } = Object.create(null)
+  // The call before each attempt's first admitted report. A later correction reuses that
+  // predecessor instead of linking to whatever call is latest when it happens to land.
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
-  private usageRevisions: { [attempt: string]: number } = Object.create(null)
+  private callPredecessors: { [attempt: string]: LastCall | null } = Object.create(null)
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
   private lastCallByTurn: { [turn: string]: { attempt: string; end: string } } = Object.create(null)
   private sequence = 0
@@ -165,21 +154,29 @@ export class DurableTraceExport {
     if (this.closed) {
       return
     }
-    const facts = this.factsForModelCall(fact)
-    if (facts.length === 0) {
+    // Counted from the fact's own shape; facts are built only when the job is admitted, so a
+    // dropped or refused receipt leaves no tracker state behind and can be offered again as new.
+    const known =
+      (fact.kind === 'delegate' ? 2 : 0) +
+      (fact.kind === 'compaction' ? 1 : 0) +
+      (fact.spent ? 1 : 0)
+    if (known === 0) {
       return
     }
     if (this.queue.length >= MAX_PENDING_JOBS) {
-      this.droppedFacts += facts.length
+      this.droppedFacts += known
       this.gapPending = true
-      this.deps.log(`Trace export dropped ${facts.length} model-call fact(s)`)
+      this.deps.log(`Trace export dropped ${known} model-call fact(s)`)
       return
     }
-    if (this.droppedFacts > 0 && facts[0]) {
-      facts[0].missing = [...facts[0].missing, 'queue_dropped']
-      this.droppedFacts = 0
-    }
-    this.queue.push({ cursor: null, facts, hasLaunch: false, attempts: 0, gapOnly: false })
+    this.queue.push({
+      cursor: null,
+      facts: [],
+      hasLaunch: false,
+      attempts: 0,
+      gapOnly: false,
+      modelCall: fact
+    })
     void this.pump()
   }
 
@@ -268,9 +265,7 @@ export class DurableTraceExport {
     boundRecord(this.settledRuns)
     const held = this.runs[String(run)]
     if (held) {
-      for (const request of held.requests) {
-        delete this.requestRun[request]
-      }
+      // requestRun stays: a cost can settle after its turn, and still belongs to that turn.
       delete this.runs[String(run)]
     }
     if (this.openRun === run) {
@@ -287,23 +282,50 @@ export class DurableTraceExport {
     return [settlementFact(run, reason, missing)]
   }
 
-  private factsForModelCall(fact: PiDurableModelCallFact): TraceFactInput[] {
+  private buildModelCallFacts(fact: PiDurableModelCallFact) {
     const run = fact.requests
       .map((request) => this.requestRun[request] ?? null)
       .find((value) => value !== null)
     const turnKey = run === null || run === undefined ? null : `run:${run}`
-    const previous = turnKey === null ? null : (this.lastCallByTurn[turnKey] ?? null)
-    let revision = 0
-    if (fact.spent) {
-      revision = (this.usageRevisions[fact.attempt] ?? 0) + 1
-      this.usageRevisions[fact.attempt] = revision
-      boundRecord(this.usageRevisions)
-      if (turnKey !== null) {
-        this.lastCallByTurn[turnKey] = { attempt: fact.attempt, end: fact.end }
-        boundRecord(this.lastCallByTurn)
-      }
+    const held = this.callPredecessors[fact.attempt]
+    const last = turnKey === null ? null : (this.lastCallByTurn[turnKey] ?? null)
+    const previous = held !== undefined ? held : last?.attempt === fact.attempt ? null : last
+    return { facts: modelCallFacts(fact, turnKey, previous), turnKey, previous }
+  }
+
+  // Builds a model-call job's facts once, at admission, without touching call order. The order
+  // is committed by applyCallOrder only after the usage record's own receipt succeeds.
+  private admitModelCall(job: TraceJob): TraceFactInput[] {
+    if (job.callBuilt || job.modelCall === undefined) {
+      return job.facts
     }
-    return modelCallFacts(fact, turnKey, previous, revision)
+    const fact = job.modelCall
+    const built = this.buildModelCallFacts(fact)
+    if (this.droppedFacts > 0 && built.facts[0]) {
+      built.facts[0].missing = [...built.facts[0].missing, 'queue_dropped']
+      this.droppedFacts = 0
+    }
+    job.facts = built.facts
+    job.callBuilt = true
+    job.callTurnKey = built.turnKey
+    job.callPrevious = built.previous
+    if (fact.spent) {
+      job.usageFact = built.facts.find((held) => held.name === `usage:${fact.attempt}`)
+    }
+    return job.facts
+  }
+
+  private applyCallOrder(job: TraceJob): void {
+    const fact = job.modelCall
+    if (fact === undefined || !fact.spent || this.callPredecessors[fact.attempt] !== undefined) {
+      return
+    }
+    this.callPredecessors[fact.attempt] = job.callPrevious ?? null
+    boundRecord(this.callPredecessors)
+    if (job.callTurnKey !== null && job.callTurnKey !== undefined) {
+      this.lastCallByTurn[job.callTurnKey] = { attempt: fact.attempt, end: fact.end }
+      boundRecord(this.lastCallByTurn)
+    }
   }
 
   private async pump(force = false) {
@@ -330,7 +352,7 @@ export class DurableTraceExport {
             await this.settleJob(job, true)
             continue
           }
-          if (job.facts.length > 0 || !this.launchKept) {
+          if (job.facts.length > 0 || job.modelCall !== undefined || !this.launchKept) {
             const grant = await boundedGate(this.deps.gate, this.deps.scope, this.callTimeoutMs)
             if (grant === null) {
               if (job.hasLaunch) {
@@ -375,7 +397,7 @@ export class DurableTraceExport {
   }
 
   private async deliver(grant: TraceCollectionGrant, job: TraceJob) {
-    const facts = job.facts
+    const facts = job.modelCall !== undefined ? this.admitModelCall(job) : job.facts
     if (!this.launchKept && !job.hasLaunch) {
       facts.unshift(launchFact(this.deps.generation, this.deps.origin, this.deps.producer))
       job.hasLaunch = true
@@ -386,10 +408,14 @@ export class DurableTraceExport {
       this.droppedThrough = 0
     }
     const events: TrajectoryEvent[] = []
+    let usageIndex = -1
     let unreadable = 0
     for (const fact of facts) {
       const event = this.seal(grant, fact)
       if (event !== null) {
+        if (fact === job.usageFact) {
+          usageIndex = events.length
+        }
         events.push(event)
       } else {
         unreadable += 1
@@ -399,6 +425,7 @@ export class DurableTraceExport {
       this.deps.log(`Trace export could not seal ${unreadable} fact(s)`)
     }
     let launchAccepted = false
+    let usageStatus: string | null = null
     for (let from = 0; events.length > from; from += TRAJECTORY_BATCH_LIMIT) {
       const receipts = await boundedAccept(
         grant,
@@ -407,6 +434,9 @@ export class DurableTraceExport {
       )
       if (receipts === null) {
         return 'ended'
+      }
+      if (usageIndex >= from && receipts.length > usageIndex - from) {
+        usageStatus = receipts[usageIndex - from]?.status ?? null
       }
       if (from === 0 && job.hasLaunch) {
         const first = receipts[0]
@@ -430,13 +460,17 @@ export class DurableTraceExport {
     if (job.hasLaunch) {
       this.launchKept = launchAccepted
     }
+    const admitted = ['accepted', 'revised', 'duplicate'].includes(usageStatus ?? '')
+    if (admitted) {
+      this.applyCallOrder(job)
+    }
     return 'delivered'
   }
 
   private seal(grant: TraceCollectionGrant, fact: TraceFactInput): TrajectoryEvent | null {
     const key = grant.fingerprintKey
     const body: FactBody = { ...fact.body }
-    for (const field of ['call', 'inference', 'task']) {
+    for (const field of ['call', 'inference', 'task', 'retryOf']) {
       const value = body[field]
       if (typeof value === 'string') {
         body[field] = traceToken(key, value)
@@ -489,13 +523,10 @@ export class DurableTraceExport {
       }
     }
     try {
-      const file = join(this.deps.directory, CURSOR_FILE)
-      await writeFileDurable(
-        durableWriteTempPath(file),
-        file,
-        JSON.stringify({ cursor: this.settledCursor, gap: this.droppedThrough }),
-        0o600
-      )
+      await saveCursorState(this.deps.directory, {
+        cursor: this.settledCursor,
+        gap: this.droppedThrough
+      })
     } catch (error) {
       this.deps.log(`Trace export cursor was not saved: ${failureName(error)}`)
     }

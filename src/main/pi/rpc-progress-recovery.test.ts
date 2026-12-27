@@ -153,6 +153,54 @@ describe('PiRpcProgressRecovery modes', () => {
     expect(said).toHaveLength(1)
   })
 
+  it('discards reserved guidance when observation is revoked', async () => {
+    const revoked = setup('advise')
+    failBash(revoked.observer, 'c1', 10)
+    failBash(revoked.observer, 'c2', 20)
+    failBash(revoked.observer, 'c3', 30)
+    expect(await revoked.recovery.atBoundary(idle)).toMatchObject({
+      kind: 'displayed',
+      step: 'advice'
+    })
+    revoked.recovery.clearPending()
+    expect(
+      await revoked.recovery.prepareGuidance(frame({ type: 'prompt' }), true, 100_000)
+    ).toBeNull()
+    const kept = setup('advise')
+    failBash(kept.observer, 'c1', 10)
+    failBash(kept.observer, 'c2', 20)
+    failBash(kept.observer, 'c3', 30)
+    await kept.recovery.atBoundary(idle)
+    expect(
+      await kept.recovery.prepareGuidance(frame({ type: 'prompt' }), true, 100_000)
+    ).not.toBeNull()
+  })
+
+  it('invalidates reserved guidance when the guidance mode is lost and regained', async () => {
+    let mode: PiProgressMode = 'advise'
+    const observed = setup(() => mode)
+    failBash(observed.observer, 'c1', 10)
+    failBash(observed.observer, 'c2', 20)
+    failBash(observed.observer, 'c3', 30)
+    await observed.recovery.atBoundary(idle)
+    observed.recovery.syncMode()
+    expect(
+      await observed.recovery.prepareGuidance(frame({ type: 'prompt' }), true, 100_000)
+    ).not.toBeNull()
+    const flipped = setup(() => mode)
+    failBash(flipped.observer, 'c1', 10)
+    failBash(flipped.observer, 'c2', 20)
+    failBash(flipped.observer, 'c3', 30)
+    await flipped.recovery.atBoundary(idle)
+    mode = 'observe'
+    flipped.recovery.syncMode()
+    mode = 'advise'
+    flipped.recovery.syncMode()
+    expect(
+      await flipped.recovery.prepareGuidance(frame({ type: 'prompt' }), true, 100_000)
+    ).toBeNull()
+  })
+
   it('does not let its own guidance reset the objective window or the ladder', async () => {
     const { observer, recovery, advance } = setup('advise')
     failBash(observer, 'c1', 10)

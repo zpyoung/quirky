@@ -56,6 +56,23 @@ function bump(file, name, ...numbers) {
 const writing = (file, content) => ({ name: 'write', args: { path: file, content } })
 const running = (command) => ({ name: 'bash', args: { command } })
 
+// The slow-CI improvements of FAB-83 as a plan: three steps a person can choose two of.
+const IMPROVEMENTS = {
+  template: 'plan.v1',
+  title: 'Speed up the slow CI run',
+  data: {
+    items: [
+      { id: 'cache-index', label: 'Cache the index (risk: stale reads; impact: 40% faster)' },
+      {
+        id: 'split-tests',
+        label: 'Split the test suite (risk: flaky shards; impact: 25% faster)'
+      },
+      { id: 'docs-refresh', label: 'Docs pass (risk: none; impact: shorter onboarding)' }
+    ],
+    excluded: ['Replacing the CI provider'],
+    risks: ['Cache keys could reuse stale results']
+  }
+}
 // What a chat started fresh is sent, after everything of the earlier one that it takes along.
 const FRESH_START = 'Start fresh on this request.'
 // Fails three times, then succeeds unchanged: the fourth identical run is the recovery.
@@ -78,6 +95,33 @@ const FILE_WORK = {
       }
     ])
   ),
+  'show the coding improvements': {
+    reply: 'The coding improvements are above.',
+    calls: [{ name: 'present', args: IMPROVEMENTS }]
+  },
+  'propose that imports take their limit': {
+    reply: 'Proposed.',
+    calls: [
+      {
+        name: 'project_knowledge',
+        args: {
+          action: 'propose',
+          kind: 'guidance',
+          text: 'Imports take their limit from the settings.',
+          confidence: 'high'
+        }
+      }
+    ]
+  },
+  'let me choose from the coding improvements': {
+    reply: 'Waiting for your choice from the improvements.',
+    calls: [{ name: 'present', args: { ...IMPROVEMENTS, ask: true } }]
+  },
+  'offer three improvements in ordinary text': {
+    reply:
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).',
+    calls: []
+  },
   'make a small change': {
     reply: 'Made a small change.',
     calls: [bump('src/retry.ts', 'retry', 3), bump('src/retry.test.ts', 'expected', 3)]
@@ -117,6 +161,12 @@ const FILE_WORK = {
   'repeat the failing command': {
     reply: 'Repeated it.',
     calls: [running('exit 3'), running('exit 3'), running('exit 3')]
+  },
+  // Distinct from 'repeat the failing command' above: routing takes the first entry whose
+  // phrase the prompt includes, so a longer repeat phrase would never be reached.
+  'hammer the failing command thirty times': {
+    reply: 'Repeated it many times.',
+    calls: Array.from({ length: 30 }, () => running('exit 3'))
   },
   'fail then recover': {
     reply: 'Recovered it.',
@@ -386,8 +436,20 @@ function serve() {
   async function askModel() {
     const extension = await extensionLoaded
     const messages = await extension.messagesFor(session.messages)
+    if (extension.aborted()) {
+      return false
+    }
     const payload = { system: 'You are a stand-in.', messages }
+    const lines = []
+    for (const entry of messages) {
+      lines.push(JSON.stringify(entry))
+    }
+    fs.appendFileSync(
+      path.join(agentDir, 'stand-in-requests.jsonl'),
+      `${JSON.stringify({ messages: lines })}\n`
+    )
     await extension.emit('before_provider_request', { payload })
+    return true
   }
   const userMessage = (text) =>
     message({ role: 'user', content: [{ type: 'text', text }], timestamp: Date.now() })
@@ -414,7 +476,9 @@ function serve() {
   /** An assistant message streamed word by word; `end` closes it with what was said. */
   async function openReply(current) {
     let text = ''
-    await askModel()
+    if (!(await askModel())) {
+      return null
+    }
     await tell('message_start', assistantShape([], 'pending'))
     const delta = (event) =>
       send({
@@ -443,6 +507,9 @@ function serve() {
 
   async function answer(current, text) {
     const open = await openReply(current)
+    if (!open) {
+      return
+    }
     for (const word of text.split(/(?<= )/)) {
       if (current.aborted) {
         break
@@ -456,6 +523,9 @@ function serve() {
   async function streamUntilStopped(current) {
     status('mcp', LONG_STATUS)
     let open = await openReply(current)
+    if (!open) {
+      return
+    }
     open.say('Working on it. ')
     // About two minutes, so a test that never stops it still ends.
     for (let tick = 0; tick < 600 && !current.aborted; tick++) {
@@ -473,6 +543,9 @@ function serve() {
       status('todo', '2 of 2 done')
       status('mcp', '')
       open = await openReply(current)
+      if (!open) {
+        return
+      }
       open.say(`Also noted: ${added}. `)
     }
     await open.end()
@@ -485,7 +558,9 @@ function serve() {
       [{ type: 'toolCall', id: toolCallId, name, arguments: args }],
       'toolUse'
     )
-    await askModel()
+    if (!(await askModel())) {
+      return
+    }
     await message(request)
     send({ type: 'tool_execution_start', toolCallId, toolName: name, args })
     const extension = await extensionLoaded
@@ -530,6 +605,7 @@ function serve() {
     current.last = request
     send({ type: 'turn_end', message: request, toolResults: [result] })
     send({ type: 'turn_start' })
+    return { details, isError }
   }
 
   async function askColor(current) {
@@ -553,28 +629,47 @@ function serve() {
 
   async function crash(current) {
     const open = await openReply(current)
+    if (!open) {
+      return
+    }
     open.say('Starting. ')
     process.stderr.write('stand-in crashed on request\n')
     exitAfterOutput(1)
     await new Promise(() => {})
   }
 
-  /** What the extension says about the choice in the newest message, or nothing for any other. */
+  /** What the extension says about the choice in the newest message: its rows and its guards. */
   async function chosenRows() {
     const extension = await extensionLoaded
     const last = (await extension.messagesFor(session.messages)).at(-1)
     const added = session.messages.includes(last) ? '' : last.content[0].text
-    return added.match(/^- (Chosen|Not chosen): .*$/gm) ?? []
+    const rows = added.match(/^- (Chosen|Not chosen): .*$/gm) ?? []
+    const guards =
+      added.match(/^(Do only what they chose.*|This choice passes no check.*)$/gm) ?? []
+    if (rows[0]) {
+      if (guards[0]) {
+        rows[rows.length - 1] += `. ${guards.join(' ')}`
+      }
+    }
+    return rows
   }
 
   async function respondTo(current, text) {
     await userMessage(text)
+    const extension = await extensionLoaded
+    if (extension.aborted()) {
+      return
+    }
     const chosen = await chosenRows()
     if (chosen.length > 0) {
       await answer(current, `${chosen.map((row) => row.slice(2)).join('. ')}.`)
       return
     }
     const work = Object.entries(FILE_WORK).find(([phrase]) => text.includes(phrase))?.[1]
+    if (text.includes('I choose cache-index and docs-refresh')) {
+      await answer(current, 'Chosen: cache-index, docs-refresh. Not chosen: split-tests.')
+      return
+    }
     const checkIn = /check in (\w+)/.exec(text)
     if (text.includes(FRESH_START)) {
       await answer(current, 'Took the request up again.')
@@ -591,10 +686,28 @@ function serve() {
       await answer(current, 'Started a background edit.')
       current.ownRun = finishedEdit
     } else if (work) {
+      let proseFallback = false
       for (const call of work.calls) {
-        await callTool(current, call)
+        const outcome = await callTool(current, call)
+        if (call.name === 'present') {
+          if (outcome) {
+            if (outcome.isError) {
+              proseFallback = text.includes('improvements')
+            } else if (outcome.details) {
+              proseFallback =
+                outcome.details.status === 'unavailable'
+                  ? text.includes('improvements')
+                  : proseFallback
+            }
+          }
+        }
       }
-      await answer(current, work.reply)
+      await answer(
+        current,
+        proseFallback
+          ? 'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+          : work.reply
+      )
     } else if (checkIn) {
       // Not an echo: the prompt may carry Quirky's note ahead of the words.
       await answer(current, `Checked in: ${checkIn[1]}`)
@@ -646,7 +759,10 @@ function serve() {
       send({ type: 'agent_end', messages: [], willRetry: false })
       await extension.emit('agent_settled')
       run = null
-      send({ type: 'agent_settled', aborted: current.aborted })
+      send({ type: 'agent_settled', aborted: current.aborted || extension.aborted() })
+      if (extension.aborted()) {
+        current.ownRun = null
+      }
       const next = current.queued.shift()
       if (next !== undefined && !current.aborted) {
         startRun((following) => respondTo(following, next))

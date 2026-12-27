@@ -49,6 +49,33 @@ describe('PiRpcProgressObserver', () => {
     expect(JSON.stringify(observer.findings())).not.toContain(SECRET)
   })
 
+  it('drops retained evidence the moment observation turns off and never revives it', () => {
+    let enabled = true
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      enabled: () => enabled
+    })
+    bash(observer, 'c1', 'pnpm test', true, 1)
+    bash(observer, 'c2', 'pnpm test', true, 10)
+    bash(observer, 'c3', 'pnpm test', true, 20)
+    expect(observer.findings()).toHaveLength(1)
+    enabled = false
+    observer.revoke()
+    expect(observer.isEnabled()).toBe(false)
+    expect(observer.isRevokedEmpty()).toBe(true)
+    expect(observer.events()).toEqual([])
+    expect(observer.findings()).toEqual([])
+    enabled = true
+    expect(observer.isRevokedEmpty()).toBe(true)
+    expect(observer.events()).toEqual([])
+    bash(observer, 'c4', 'pnpm test', true, 30)
+    bash(observer, 'c5', 'pnpm test', true, 40)
+    bash(observer, 'c6', 'pnpm test', true, 50)
+    expect(observer.isRevokedEmpty()).toBe(false)
+    expect(observer.events()).toHaveLength(3)
+    expect(observer.findings()).toHaveLength(1)
+  })
+
   it('does not flag a retry after an edit changed the source', () => {
     const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
     bash(observer, 'c1', 'pnpm test', true, 1)

@@ -4,7 +4,16 @@
  * packed; the program that loads it is a stand-in.
  */
 
+import { randomUUID } from 'node:crypto'
 import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
+import { z } from 'zod'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../src/shared/structured-agent-session-mutation'
+import { ViewReplyResultSchema } from '../../src/shared/view-spec/view-interaction-record'
+import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
 import { answerRows } from './helpers/decision-card-chat'
 import {
   allowAgent,
@@ -377,6 +386,253 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     const answers = standIn.prompts().filter((prompt) => prompt.includes('My answer to "'))
     expect(answers).toHaveLength(2 * CHOICES.length)
   } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})
+
+/**
+ * The slow-CI scenario of FAB-83 through the managed extension in the built-in view: two of
+ * three concrete follow-ups chosen once, the scope and permission guards the host adds beside
+ * a choice, a synchronous Pi question still working beside it, the same choice in prose with
+ * reports off, a real paired phone reading the persisted answer, and the answered card read
+ * again in Pi-Bolt's own view. The presentation comparison
+ * behind automatic staying a choice is docs/reference/cards-and-prose.md, with its results in
+ * config/scripts/pi-bolt-probe/card-comparison-results (a scripted agent; no paid run).
+ */
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('two of three slow-CI improvements are one scoped follow-up, in prose and in both views', async function ({}, testInfo) {
+  test.setTimeout(300_000)
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  let phone: PairedMobileClient | undefined
+  let otherPhone: PairedMobileClient | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    const { page, worktreeId } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnModuleOn(page, /^Reports/)
+    await closeSettings(page)
+
+    let chat = await openNewChat(page)
+    await send(page, chat, 'let me choose from the coding improvements')
+    await expectAnswered(chat, 'Waiting for your choice from the improvements.')
+    const card = chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    await expect(card.getByRole('checkbox')).toHaveCount(3)
+    await expect(card.getByRole('checkbox', { checked: true })).toHaveCount(0)
+    await card
+      .getByRole('checkbox', {
+        name: 'cache-index · Cache the index (risk: stale reads; impact: 40% faster)'
+      })
+      .click()
+    await card
+      .getByRole('checkbox', {
+        name: 'docs-refresh · Docs pass (risk: none; impact: shorter onboarding)'
+      })
+      .click()
+    const submit = card.getByRole('button', { name: 'Send this choice' })
+    await submit.scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'choice-improvements-open-built-in-view')
+    await submit.dblclick()
+    await expectAnswered(chat, 'Chosen: cache-index, docs-refresh. Not chosen: split-tests.')
+    await expect(
+      chat.getByText('Do only what they chose, as one piece of work.').first()
+    ).toBeVisible()
+    await expect(
+      chat.getByText('This choice passes no check and answers no permission request.').first()
+    ).toBeVisible()
+    const sent = answerRows(chat).filter({ hasText: 'My answer to "Speed up the slow CI run"' })
+    await expect(sent).toHaveCount(1)
+    expect(
+      standIn.prompts().filter(function (prompt) {
+        return prompt.includes('My answer to "')
+      })
+    ).toHaveLength(1)
+    await expect(card.locator('[data-view-answer="answered"]')).toBeVisible()
+    await expect(card).toContainText('split-tests')
+    await expect(card.locator('[data-view-control]')).toHaveCount(0)
+    await card.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'choice-improvements-answered-built-in-view')
+    // A real second paired session reads the same persisted answer and cannot answer again.
+    const sessionId = (await readChatTab(page, worktreeId))?.entityId
+    if (!sessionId) {
+      throw new Error('the improvements chat has no session id')
+    }
+    phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+    otherPhone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+    const historyOf = async function (client: PairedMobileClient) {
+      const raw = await client.call('agentSession.history', {
+        sessionId,
+        direction: 'tail',
+        limit: 50
+      })
+      const parsed = z
+        .object({
+          page: z.looseObject({
+            fence: z.number(),
+            items: z.array(z.looseObject({ body: z.unknown() }))
+          })
+        })
+        .parse(raw)
+      return parsed.page
+    }
+    const history = await historyOf(phone)
+    const visualBody = z.looseObject({
+      kind: z.literal('visual'),
+      viewId: z.string(),
+      version: z.number(),
+      spec: z.unknown(),
+      interaction: z
+        .looseObject({
+          reply: z
+            .looseObject({
+              fields: z.array(z.looseObject({ id: z.string(), value: z.unknown() }))
+            })
+            .optional()
+        })
+        .optional()
+    })
+    const visuals = history.items.flatMap(function (item) {
+      const visual = visualBody.safeParse(item.body)
+      return visual.success ? [visual.data] : []
+    })
+    const cardData = visuals.at(-1)
+    if (!cardData) {
+      throw new Error('no card in paired history')
+    }
+    const choiceField = cardData.interaction?.reply?.fields.find(function (field) {
+      return field.id === 'choice'
+    })
+    expect(choiceField?.value).toEqual(['cache-index', 'docs-refresh'])
+    expect(JSON.stringify(cardData.spec)).toContain('split-tests')
+    const messageBody = z.looseObject({
+      kind: z.literal('message'),
+      role: z.string(),
+      blocks: z.array(z.looseObject({ type: z.string(), text: z.string().optional() }))
+    })
+    const answerTexts = history.items.flatMap(function (item) {
+      const message = messageBody.safeParse(item.body)
+      if (!message.success) {
+        return []
+      }
+      if (message.data.role !== 'user') {
+        return []
+      }
+      const text = message.data.blocks
+        .map(function (block) {
+          return block.text ?? ''
+        })
+        .join('')
+      return text.includes('My answer to') ? [text] : []
+    })
+    expect(answerTexts).toHaveLength(1)
+    expect(answerTexts[0]).toContain('Speed up the slow CI run')
+    expect(answerTexts[0]).toContain('Cache the index')
+    expect(answerTexts[0]).toContain('Docs pass')
+    expect(answerTexts[0]).not.toContain('Split the test suite')
+    const replyFields = {
+      viewId: cardData.viewId,
+      expectedVersion: cardData.version,
+      actionId: 'submit',
+      values: { choice: ['split-tests'] }
+    }
+    const reply = ViewReplyResultSchema.parse(
+      await otherPhone.call('agentSession.view.reply', {
+        ...replyFields,
+        envelope: {
+          sessionId,
+          clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+          expectedRuntimeFence: history.fence,
+          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+            method: 'agentSession.view.reply',
+            sessionId,
+            fields: replyFields
+          })
+        }
+      })
+    )
+    expect(reply).toMatchObject({ ok: false, reason: 'answered' })
+    if (!reply.ok) {
+      if (reply.reason === 'answered') {
+        if (reply.reply) {
+          const answeredChoice = reply.reply.fields.find(function (field) {
+            return field.id === 'choice'
+          })
+          expect(answeredChoice?.value).toEqual(['cache-index', 'docs-refresh'])
+        }
+      }
+    }
+
+    await send(page, chat, 'ask me which color')
+    const question = chat.getByRole('group', { name: 'Which color should the button be?' })
+    await question.getByRole('button', { name: /Green/ }).click({ timeout: 30_000 })
+    await expectReply(chat, 'You chose Green.')
+
+    await chooseTextOnly(page, testInfo)
+    // Reports are off, not merely styled as prose: present is not offered, so the same
+    // request is answered in text and no new card appears.
+    await send(page, chat, 'show the coding improvements')
+    await expectReply(
+      chat,
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+    )
+    await expect(
+      chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    ).toHaveCount(1)
+    await send(page, chat, 'offer three improvements in ordinary text, no card')
+    await expectReply(
+      chat,
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+    )
+    await send(page, chat, 'I choose cache-index and docs-refresh. Skip split-tests.')
+    await expectReply(chat, 'Chosen: cache-index, docs-refresh. Not chosen: split-tests.')
+    await expect(
+      chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    ).toHaveCount(1)
+    await expect(sent).toHaveCount(1)
+
+    await openPluginSettings(page)
+    await allowView(page)
+    await closeSettings(page)
+    const slot = page.locator('[data-chat-view-surface="tab"]:visible')
+    await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
+    chat = visibleChat(page)
+    const ownCard = chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    await expect(ownCard).toHaveCount(1, { timeout: 30_000 })
+    await expect(ownCard.locator('[data-view-answer="answered"]')).toBeVisible()
+    await expect(ownCard).toContainText('split-tests')
+    await expect(ownCard.locator('[data-view-control]')).toHaveCount(0)
+    await ownCard.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'choice-improvements-pi-bolt-view')
+    // Reports themselves off, distinct from Text only above: with the module off the
+    // present tool is not registered at all, and the same request still falls back to
+    // prose in this view with no new card.
+    await openPluginSettings(page)
+    const modulesDialog = await reviewModules(page)
+    await modulesDialog.getByRole('button', { name: 'Turn all off' }).click()
+    await expect(modulesDialog).toBeHidden()
+    await expect(modulesRow(page)).not.toContainText('Allowed')
+    await closeSettings(page)
+    const proseText =
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+    const proseBefore = await chat.getByText(proseText).count()
+    await send(page, chat, 'show the coding improvements')
+    await expect(chat.getByText(proseText).nth(proseBefore)).toBeVisible({ timeout: 30_000 })
+    await expect(composerStop(chat)).toBeHidden({ timeout: 30_000 })
+    await expect(
+      chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    ).toHaveCount(1)
+    await capture(page, testInfo, 'choice-improvements-prose-reports-off')
+    expect(
+      standIn.prompts().filter(function (prompt) {
+        return prompt.includes('My answer to "')
+      })
+    ).toHaveLength(1)
+  } finally {
+    phone?.dispose()
+    otherPhone?.dispose()
     await quirky?.dispose()
     standIn.dispose()
   }
