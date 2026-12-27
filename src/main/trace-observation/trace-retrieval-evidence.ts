@@ -1,8 +1,11 @@
 // Verified recoveries from other sessions in the same prefix (FAB-73), as shadow retrieval
 // cards. The current session never supplies its own examples, and only an attempt whose failure
 // tool matches this attempt's failures counts as applicable. Candidates must also share the
-// cut's conversation branch and cite no denied output. Granted collections refuse holdout
-// workspaces at admission, so collected attempts are live, never validation partitions.
+// cut's conversation branch, have ended by the cut, and cite no denied output; when denial
+// authority is unknown, candidates carrying any output record are excluded instead. A shared
+// check name is a strong signature; a shared tool name alone is only partial evidence and
+// never supports an action. Granted collections refuse holdout workspaces at admission, so
+// collected attempts are live, never validation partitions.
 
 import { isTrajectoryUnknown, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { fingerprintToken } from '../../shared/agent-trajectory/trajectory-token'
@@ -32,17 +35,20 @@ export type RetrievalEvidence = {
   value: { status: 'cards'; cards: ShadowRetrievalCard[] }
   candidates: number
   verified: number
+  applicable: number
 }
 
 export function retrievalEvidence(
   before: readonly TrajectoryEvent[],
   subject: ShadowSubject,
   cutScope: TrajectoryScope,
-  deniedOutputs: DeniedOutputs
+  deniedOutputs: DeniedOutputs,
+  cutAt: string
 ): RetrievalEvidence | null {
   if (before.length > TRAJECTORY_HISTORY_LIMITS.maxEventsScanned) {
     return null
   }
+  const deniedKnown = deniedOutputs !== null && deniedOutputs !== undefined
   const subjectBranch = typeof cutScope.branch === 'string' ? cutScope.branch : null
   const deniedList: string[] = []
   deniedOutputs?.forEach((value) => deniedList.push(value))
@@ -52,23 +58,45 @@ export function retrievalEvidence(
     host: subject.host
   })
   const subjectTools = new Set()
+  const subjectChecks = new Set()
   for (const event of before) {
+    if (
+      event.scope.session !== subject.session ||
+      event.scope.run !== subject.run ||
+      event.scope.attempt !== subject.attempt
+    ) {
+      continue
+    }
     if (
       event.type === 'tool' &&
       event.phase === 'ended' &&
       !isTrajectoryUnknown(event.outcome) &&
-      event.outcome === 'failure' &&
-      event.scope.session === subject.session &&
-      event.scope.run === subject.run &&
-      event.scope.attempt === subject.attempt
+      event.outcome === 'failure'
     ) {
       const name = publicName(event.name)
       if (typeof name === 'string') {
         subjectTools.add(name)
       }
     }
+    if (event.type === 'check' && event.status === 'failed') {
+      const name = publicName(event.check)
+      if (typeof name === 'string') {
+        subjectChecks.add(name)
+      }
+    }
   }
   const others = summaries.filter((summary) => !summary.sessions.includes(subject.session))
+  const citesAnyOutput = (summary: (typeof summaries)[number]) =>
+    summary.steps
+      .flatMap((step) => step.events)
+      .some((id) => {
+        const event = eventsById.get(id)
+        return (
+          event?.context !== undefined &&
+          !isTrajectoryUnknown(event.context) &&
+          event.context.result !== undefined
+        )
+      })
   const citesDenied = (summary: (typeof summaries)[number]) =>
     summary.steps
       .flatMap((step) => step.events)
@@ -85,18 +113,36 @@ export function retrievalEvidence(
       subjectBranch !== null &&
       typeof summary.branch === 'string' &&
       summary.branch === subjectBranch &&
-      !citesDenied(summary)
+      typeof summary.endedAt === 'string' &&
+      Date.parse(cutAt) >= Date.parse(summary.endedAt) &&
+      (deniedKnown ? !citesDenied(summary) : !citesAnyOutput(summary))
   )
-  const analyses = eligible.map((summary) => ({
-    summary,
-    analysis: analyzeAttemptRecovery(summary, eventsById)
-  }))
+  const analyses = eligible.map((summary) => {
+    const analysis = analyzeAttemptRecovery(summary, eventsById)
+    const tier = analysis.failures.some(
+      (failure) =>
+        failure.kind === 'check' &&
+        typeof failure.name === 'string' &&
+        subjectChecks.has(failure.name)
+    )
+      ? ('applicable' as const)
+      : analysis.failures.some(
+            (failure) =>
+              failure.kind === 'tool' &&
+              typeof failure.name === 'string' &&
+              subjectTools.has(failure.name)
+          )
+        ? ('partial' as const)
+        : null
+    return { summary, analysis, tier }
+  })
   const contradictingFor = (action: ShadowAction) =>
     [
       ...new Set(
         analyses
           .filter(
-            ({ analysis }) =>
+            ({ analysis, tier }) =>
+              tier !== null &&
               analysis.verdict === 'failed-intervention' &&
               recoveryAction(eventsById.get(analysis.interventions[0])) === action
           )
@@ -107,14 +153,14 @@ export function retrievalEvidence(
       )
     ].slice(0, 16)
   const cards: ShadowRetrievalCard[] = []
-  for (const { summary, analysis } of analyses) {
+  for (const { summary, analysis, tier } of analyses) {
     if (cards.length >= 8) {
       break
     }
     if (analysis.verdict !== 'verified') {
       continue
     }
-    if (!analysis.failureTools.some((tool) => subjectTools.has(tool))) {
+    if (tier === null) {
       continue
     }
     const session = summary.sessions[0]
@@ -144,7 +190,7 @@ export function retrievalEvidence(
       },
       partition: 'live',
       action,
-      applicability: 'applicable',
+      applicability: tier,
       coverage: summary.gaps.length === 0 && !summary.stepsTruncated ? 'complete' : 'partial',
       successes: 1,
       trials: 1,
@@ -154,5 +200,10 @@ export function retrievalEvidence(
   if (cards.length === 0) {
     return null
   }
-  return { value: { status: 'cards', cards }, candidates: eligible.length, verified: cards.length }
+  return {
+    value: { status: 'cards', cards },
+    candidates: eligible.length,
+    verified: cards.length,
+    applicable: cards.filter((card) => card.applicability === 'applicable').length
+  }
 }

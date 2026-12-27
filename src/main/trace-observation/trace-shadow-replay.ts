@@ -309,7 +309,7 @@ export async function shadowReplay({
       ? scope.objectiveRevision
       : null
   const position = before.length - 1
-  const retrieval = retrievalEvidence(before, subject, scope, deniedOutputs)
+  const retrieval = retrievalEvidence(before, subject, scope, deniedOutputs, at)
   if (retrieval === null) {
     missing.push('retrieval_evidence_unavailable')
   }
@@ -362,7 +362,13 @@ export async function shadowReplay({
     withheld: new Set(deniedList)
   })
   const retrievalSummary =
-    retrieval === null ? null : { candidates: retrieval.candidates, verified: retrieval.verified }
+    retrieval === null
+      ? null
+      : {
+          candidates: retrieval.candidates,
+          verified: retrieval.verified,
+          applicable: retrieval.applicable
+        }
   if (result.status === 'refused') {
     return {
       proposed: null,

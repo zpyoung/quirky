@@ -196,7 +196,7 @@ export type TraceRetentionAdvice = {
     } | null
     model: string | null
     /** FAB-73 verified-recovery cards considered from the prefix; null when none were eligible. */
-    retrieval: { candidates: number; verified: number } | null
+    retrieval: { candidates: number; verified: number; applicable: number } | null
     missing: string[]
   } | null
   compactions: number
