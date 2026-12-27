@@ -3,12 +3,12 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
 import { answer, isEvaluator, uploads, type WithProjectDb } from '../dataset/dataset-commands'
-import { decisionReason } from '../evidence/evidence-records'
+import { COST_UNIT, decisionReason } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { shortlistFreezeDigest } from '../evidence/search-objective'
 import { frontierIdOf } from '../search/frontier-publishing'
 import { searchStateSchema } from '../search/search-state'
-import { searchSpend } from '../search/search-spend'
+import { combinedSearchSpend } from '../search/search-spend'
 import type { StateKey } from '../records/evaluation-records'
 import { addSampleExperiment } from '../seeds/recorded-attempts-sample'
 import {
@@ -189,36 +189,31 @@ function resultsOf(store: RecordedStore, wanted: string) {
 }
 
 /**
- * Search spend whose frozen shortlist this plan compares, or null while any part is unknown.
- * A retried search of the same shortlist settles to the same total and is counted once; two
- * searches of it disagreeing, or one with an unknown operation, leave the cost unknown.
+ * Search spend whose frozen shortlist this plan compares, joined by receipt identity, or
+ * null while any part is unknown or in another currency. Equal totals never fold distinct
+ * searches together: each search's operations are summed unless the same receipt repeats.
  */
-function searchOneTimeMicros(store: RecordedStore, shortlistDigest: string | null): number | null {
-  if (shortlistDigest === null) {
+function searchOneTimeMicros(
+  store: RecordedStore,
+  shortlistDigest: string | null,
+  currency: string
+): number | null {
+  if (shortlistDigest === null || `${currency.toLowerCase()}-micros` !== COST_UNIT) {
     return null
   }
   const keys = [
     ...store.records.openStates(store.projectKey, 'search'),
     ...store.records.closedStates(store.projectKey, 'search')
   ]
-  let found: number | null = null
-  let seen = false
-  for (const key of keys) {
+  const matching = keys.flatMap((key) => {
     const parsed = searchStateSchema.safeParse(store.records.state(key)?.state)
-    if (
-      parsed.success &&
+    return parsed.success &&
       parsed.data.shortlist !== null &&
       shortlistFreezeDigest(parsed.data.shortlist) === shortlistDigest
-    ) {
-      const total = searchSpend(parsed.data).totalMicros
-      if (total === null || (seen && total !== found)) {
-        return null
-      }
-      found = total
-      seen = true
-    }
-  }
-  return seen ? found : null
+      ? [parsed.data]
+      : []
+  })
+  return matching.length === 0 ? null : combinedSearchSpend(matching).totalMicros
 }
 
 /** One read's delivery outcomes, under the rule in force. Late corrections land in the next read. */
@@ -258,7 +253,7 @@ function paybackOf(
     frozen,
     trialEvidence(frozen, plan.ledger),
     verdicts,
-    searchOneTimeMicros(store, frozen.plan.shortlistDigest),
+    searchOneTimeMicros(store, frozen.plan.shortlistDigest, frozen.plan.limits.currency),
     volume,
     horizonMonths,
     (arm) =>

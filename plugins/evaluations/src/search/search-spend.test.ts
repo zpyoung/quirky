@@ -12,7 +12,7 @@ import {
 } from './search-budget'
 import type { SearchPolicy } from './search-policy'
 import { objectiveWith } from './search-scenario.fixture'
-import { searchSpend } from './search-spend'
+import { combinedSearchSpend, searchSpend } from './search-spend'
 import type { SearchAttempt } from './search-state'
 
 const digest = 'a'.repeat(64)
@@ -182,5 +182,57 @@ describe('search spend', () => {
         spentMicros
       ])
     ).toContainEqual([draftOperationId(unsent), 'released', null])
+  })
+
+  const spentBudget = (searchId: string, attemptId: string, micros: number, isFinal = true) => {
+    const opened = unwrap(openSearchBudget(searchId, objectiveWith(), policy))
+    const item = attempt(attemptId)
+    let budget = unwrap(reserveDraft(opened, policy, item, searchId, 0))
+    budget = unwrap(
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(item), now: 1 }])
+    )
+    return unwrap(
+      finishOperation(budget, draftOperationId(item), {
+        costMicros: micros,
+        quality: 'reported',
+        activeMs: 1_000,
+        isFinal
+      })
+    )
+  }
+
+  it('sums distinct searches at equal totals and counts a repeated receipt once', () => {
+    const first = spentBudget('search-1', 'attempt-1', 40)
+    const second = spentBudget('search-2', 'attempt-1', 40)
+    expect(
+      combinedSearchSpend([
+        { searchId: 'search-1', budget: first },
+        { searchId: 'search-2', budget: second }
+      ]).totalMicros
+    ).toBe(80)
+    expect(
+      combinedSearchSpend([
+        { searchId: 'search-1', budget: first },
+        { searchId: 'search-1', budget: first }
+      ]).totalMicros
+    ).toBe(40)
+  })
+
+  it('lets a final correction replace an earlier reading, and leaves conflicting finals unknown', () => {
+    const early = spentBudget('search-1', 'attempt-1', 10, false)
+    const corrected = spentBudget('search-1', 'attempt-1', 40)
+    expect(
+      combinedSearchSpend([
+        { searchId: 'search-1', budget: early },
+        { searchId: 'search-1', budget: corrected }
+      ]).totalMicros
+    ).toBe(40)
+    const conflicting = spentBudget('search-1', 'attempt-1', 50)
+    expect(
+      combinedSearchSpend([
+        { searchId: 'search-1', budget: corrected },
+        { searchId: 'search-1', budget: conflicting }
+      ]).totalMicros
+    ).toBeNull()
   })
 })

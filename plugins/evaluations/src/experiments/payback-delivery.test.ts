@@ -108,6 +108,21 @@ describe('delivery join', () => {
     expect(armOf(fixture, BASELINE, { taskClass: 'feature', risk: 'low' }).state).toBe('absent')
   })
 
+  it('credits neither side when both revisions share one definition key', async () => {
+    const fixture = start()
+    await delivered(fixture, 'SHOP-1', 'run-base', usd('3200000'), BASELINE, 1)
+    const join = deliveryJoinOf(snapshotOf(fixture), {
+      projectKey: fixture.project,
+      cohortProjectKey: fixture.project,
+      ...COHORT,
+      baselineKey: revisionKey(BASELINE),
+      candidateKey: revisionKey(BASELINE),
+      currency: 'USD'
+    })
+    expect(join.baseline.state).toBe('ambiguous')
+    expect(join.candidate.state).toBe('ambiguous')
+    expect(join.baseline.perSuccessMicros).toBeNull()
+  })
   it('counts a late duplicate charge once and lets a correction replace it', async () => {
     const fixture = start()
     await delivered(fixture, 'SHOP-2', 'run-cand', usd('2400000'), CANDIDATE, 2)

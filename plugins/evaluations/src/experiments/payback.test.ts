@@ -182,6 +182,56 @@ describe('authoritative delivery', () => {
     expect(codes(drifted)).toContain('runtime_drift')
   })
 
+  it('ranks by the conservative figure when offline and realized orders oppose', () => {
+    const offlineWinner = computePayback({
+      ...base,
+      experimentId: 'exp-a',
+      delivery: completeDelivery(3_200_000, 3_100_000)
+    })
+    const realizedWinner = computePayback({
+      ...base,
+      experimentId: 'exp-b',
+      candidate: arm(3_000_000),
+      oneTimeMicros: 1_000_000,
+      delivery: completeDelivery(3_200_000, 2_400_000)
+    })
+    expect(offlineWinner.projectedNetMicros).toBeGreaterThan(realizedWinner.projectedNetMicros ?? 0)
+    expect(offlineWinner.conservativeProjectedNetMicros).toBe(60_000_000)
+    expect(offlineWinner.conservativePaybackCompletions).toBe(400)
+    expect(realizedWinner.conservativeProjectedNetMicros).toBe(199_000_000)
+    expect(
+      rankPayback([offlineWinner, realizedWinner]).map(({ experimentId }) => experimentId)
+    ).toEqual(['exp-b', 'exp-a'])
+  })
+
+  it('settles in a non-USD currency when both bases use it', () => {
+    const entry = computePayback({
+      ...base,
+      currency: 'EUR',
+      delivery: {
+        ...completeDelivery(),
+        baseline: deliveryArm('complete', 3_200_000, 'EUR'),
+        candidate: deliveryArm('complete', 2_400_000, 'EUR')
+      }
+    })
+    expect(entry.isEligible).toBe(true)
+    expect(entry.realizedUnitSavingsMicros).toBe(800_000)
+  })
+
+  it('claims nothing when the projected product leaves the safe integer range', () => {
+    const entry = computePayback({
+      ...base,
+      volume: 1_000_000,
+      baseline: arm(9_000_000_000_000),
+      candidate: arm(1_000),
+      delivery: completeDelivery(9_000_000_000_000, 1_000)
+    })
+    expect(entry.isEligible).toBe(false)
+    expect(codes(entry)).toContain('effect_uncertain')
+    expect(entry.projectedNetMicros).toBeNull()
+    expect(entry.conservativeProjectedNetMicros).toBeNull()
+    expect(entry.realizedGrossSavingsMicros).toBeNull()
+  })
   it('still requires the offline range to save when delivery saves', () => {
     const entry = computePayback({
       ...base,

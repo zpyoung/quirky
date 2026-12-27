@@ -578,3 +578,53 @@ it('gives a paired device a way to the number of trade-offs', async () => {
   press('Trade-offs')
   await vi.waitFor(() => expect(text()).toContain('Trade-offs7'))
 })
+
+it('shows the conservative net it ranks by, with realized delivery savings apart', async () => {
+  const entry = {
+    experimentId: 'one',
+    verdictId: 'v1',
+    candidateDigest: 'c'.repeat(64),
+    armId: 'b',
+    oneTimeMicros: 40_000_000,
+    baseline: { perSuccessMicros: 3_200_000, successes: 3, trials: 3 },
+    candidate: { perSuccessMicros: 2_400_000, successes: 3, trials: 3 },
+    blockers: [],
+    currency: 'USD',
+    volume: 1_000,
+    horizonMonths: 12,
+    unitSavingsMicros: 800_000,
+    unitSavingsLowMicros: 800_000,
+    unitSavingsHighMicros: 800_000,
+    paybackCompletions: 50,
+    projectedNetMicros: 999_000_000,
+    conservativeProjectedNetMicros: 760_000_000,
+    conservativePaybackCompletions: 50,
+    savingsBasis: 'offline-estimate',
+    delivery: {
+      baseline: { state: 'complete', successes: 3 },
+      candidate: { state: 'complete', successes: 3 },
+      windowDays: 7
+    },
+    realizedUnitSavingsMicros: 800_000,
+    realizedGrossSavingsMicros: 800_000_000,
+    realizedPaybackCompletions: 50,
+    realizedProjectedNetMicros: 123_000_000,
+    isEligible: true,
+    reasons: []
+  }
+  const { invoke } = host
+  host.invoke = async (command, input) => {
+    const answer = await invoke(command, input)
+    return input.view === 'list' && answer !== null && typeof answer === 'object'
+      ? { ...answer, paybackRanking: [entry] }
+      : answer
+  }
+  await openPanel()
+  await vi.waitFor(() => expect(text()).toContain('pays back after 50 verified completions'))
+  expect(text()).toContain('$760.00')
+  expect(text()).toContain(
+    'Realized in delivery: saves $0.80 per verified completion over a 7-day window, from 3 confirmed issues.'
+  )
+  expect(text()).not.toContain('$999.00')
+  expect(text()).not.toContain('$123.00')
+})

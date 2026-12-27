@@ -174,6 +174,17 @@ export function deliveryJoinOf(
   }
 ): DeliveryJoin {
   const cohort: DeliveryCohort = { taskClass: input.taskClass, risk: input.risk }
+  if (input.baselineKey === input.candidateKey) {
+    const arm = { ...absentArm(input.baselineKey), state: 'ambiguous' as const }
+    return {
+      baseline: arm,
+      candidate: arm,
+      windowDays: snapshot.windowDays,
+      projectKey: input.cohortProjectKey,
+      taskClass: input.taskClass,
+      risk: input.risk
+    }
+  }
   const joins =
     snapshot.available &&
     input.cohortProjectKey === input.projectKey &&

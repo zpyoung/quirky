@@ -70,6 +70,20 @@ export function experimentList({ experiments, folders, paybackRanking }, reasons
   ]
 }
 
+/** Realized delivery savings, apart from the conservative projection it sits beside. */
+function realizedLine(entry, context) {
+  return entry.isEligible && entry.realizedUnitSavingsMicros !== null && entry.delivery
+    ? el(
+        'p',
+        {},
+        context.t('experiments.payback.realized', {
+          amount: amountText(context, 'usd-micros', entry.realizedUnitSavingsMicros),
+          windowDays: String(entry.delivery.windowDays ?? '?'),
+          successes: String(entry.delivery.candidate.successes)
+        })
+      )
+    : null
+}
 /**
  * The payback ranking over settled experiments. Only eligible entries recommend anything:
  * the rest show their blocking reasons, never a positive projection. Opening an entry leads
@@ -85,12 +99,12 @@ function paybackRankingSection(ranking, experiments, context, open, setAssumptio
     const head = entry.isEligible
       ? t('experiments.payback.paysBack', {
           candidate,
-          completions: String(entry.realizedPaybackCompletions ?? entry.paybackCompletions),
+          completions: String(entry.conservativePaybackCompletions ?? entry.paybackCompletions),
           volume: String(entry.volume),
           net: amountText(
             context,
             'usd-micros',
-            entry.realizedProjectedNetMicros ?? entry.projectedNetMicros
+            entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
           )
         })
       : candidate
@@ -98,6 +112,7 @@ function paybackRankingSection(ranking, experiments, context, open, setAssumptio
       'div',
       {},
       el('p', {}, head),
+      realizedLine(entry, context),
       entry.reasons.length > 0
         ? reasonList('experiments.payback.rankingTitle', entry.reasons, context)
         : null,
@@ -636,12 +651,12 @@ function paybackSection(data, context) {
     const head = entry.isEligible
       ? t('experiments.payback.paysBack', {
           candidate,
-          completions: String(entry.realizedPaybackCompletions ?? entry.paybackCompletions),
+          completions: String(entry.conservativePaybackCompletions ?? entry.paybackCompletions),
           volume: String(entry.volume),
           net: amountText(
             context,
             'usd-micros',
-            entry.realizedProjectedNetMicros ?? entry.projectedNetMicros
+            entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
           )
         })
       : candidate
@@ -664,6 +679,7 @@ function paybackSection(data, context) {
       {},
       el('p', {}, head),
       range,
+      realizedLine(entry, context),
       entry.reasons.length > 0
         ? reasonList('experiments.payback.title', entry.reasons, context)
         : null
