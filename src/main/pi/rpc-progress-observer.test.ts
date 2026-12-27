@@ -273,6 +273,26 @@ describe('PiRpcProgressObserver', () => {
       replayed.findings.map(({ pattern, status, evidence }) => ({ pattern, status, evidence }))
     ).toEqual(live.map(({ pattern, status, evidence }) => ({ pattern, status, evidence })))
   })
+  it('reports elapsed time without a verified gain only when a threshold is supplied', () => {
+    const on = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    bash(on, 'c1', 'make a', true, 0)
+    bash(on, 'c2', 'make b', true, 61_000)
+    expect(on.findings()).toEqual([
+      expect.objectContaining({
+        pattern: 'spend-without-gain',
+        confidence: 'low',
+        missingEvidence: ['cost', 'check-delta']
+      })
+    ])
+    const off = new PiRpcProgressObserver('session-2', { workspacePath: '/host/folder' })
+    bash(off, 'c1', 'make a', true, 0)
+    bash(off, 'c2', 'make b', true, 61_000)
+    expect(off.findings()).toEqual([])
+  })
+
   it('ignores malformed frames without throwing', () => {
     const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
     expect(() => observer.tool(frame({ type: 'tool_execution_start' }), 1)).not.toThrow()

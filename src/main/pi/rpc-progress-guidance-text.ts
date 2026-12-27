@@ -6,7 +6,7 @@ export const PATTERN_TEXT: Record<ProgressFinding['pattern'], string> = {
   'identical-failure-retry': 'the same command keeps failing the same way',
   'unchanged-read': 'the same content was read again without changes',
   alternation: 'work keeps switching back and forth between approaches',
-  'spend-without-gain': 'spend is growing without a verified gain',
+  'spend-without-gain': 'time or spend is growing without a verified gain',
   'overlapping-delegation': 'overlapping delegations are running on the same input',
   regression: 'the result got worse after a gain'
 }

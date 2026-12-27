@@ -116,6 +116,12 @@ export type PiRpcProgressObserverOptions = {
   enabled?: () => boolean
   /** Called on every revoke re-read, so guidance-mode changes invalidate reservations. */
   onModeChanged?: () => void
+  /**
+   * Elapsed ms without a verified gain before the matcher reports time-without-gain.
+   * Absent or null keeps that pattern off: cost is not measured per tool call on this path,
+   * so a hit stays low-confidence with cost and check-delta named missing, display only.
+   */
+  unverifiedMs?: number | null
 }
 
 const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
@@ -125,7 +131,8 @@ const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
     'Observation: the same content was read again without changes. No action taken.',
   alternation:
     'Observation: work keeps switching back and forth between approaches. No action taken.',
-  'spend-without-gain': 'Observation: spend is growing without a verified gain. No action taken.',
+  'spend-without-gain':
+    'Observation: time or spend is growing without a verified gain. No action taken.',
   'overlapping-delegation':
     'Observation: overlapping delegations are running on the same input. No action taken.',
   regression: 'Observation: the result got worse after a gain. No action taken.'
@@ -157,7 +164,8 @@ export class PiRpcProgressObserver {
   ) {
     this.onEvent = options.onEvent
     this.onModeChanged = options.onModeChanged
-    this.matcher = options.matcher ?? createProgressObserver()
+    this.matcher =
+      options.matcher ?? createProgressObserver({ maxUnverifiedMs: options.unverifiedMs ?? null })
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
     this.enabledFn = options.enabled

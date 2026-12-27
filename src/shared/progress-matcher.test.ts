@@ -204,6 +204,59 @@ describe('coverage', () => {
   })
 })
 
+describe('unverified time and spend', () => {
+  const spendEvent = (at: number, command: string) =>
+    ev({ at, command: digest(command), errorSignature: digest(command) })
+
+  it('restarts the spend window after a known external wait', () => {
+    const wait = ev({
+      kind: 'wait',
+      at: 40_000,
+      outcome: 'unknown',
+      command: null,
+      errorSignature: null
+    })
+    const waited = [spendEvent(0, '1'), spendEvent(30_000, '2'), wait, spendEvent(50_000, '3')]
+    expect(
+      matchProgressEvents(waited, { maxUnverifiedMs: 60_000 }).findings.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual([])
+    const unwated = [spendEvent(0, '1'), spendEvent(30_000, '2'), spendEvent(61_000, '3')]
+    expect(
+      matchProgressEvents(unwated, { maxUnverifiedMs: 60_000 }).findings.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['spend-without-gain'])
+  })
+
+  it('names unknown check-delta instead of reading it as measured no-gain', () => {
+    const unknown = ['1', '2', '3'].map((command) =>
+      ev({
+        command: digest(command),
+        errorSignature: digest(command),
+        costUsd: 5,
+        checkDelta: 'unknown'
+      })
+    )
+    expect(matchProgressEvents(unknown, { maxUnverifiedUsd: 10 }).findings).toEqual([
+      expect.objectContaining({
+        pattern: 'spend-without-gain',
+        confidence: 'low',
+        missingEvidence: ['check-delta']
+      })
+    ])
+    const known = unknown.map((event) => ({ ...event, checkDelta: 'unchanged' as const }))
+    expect(matchProgressEvents(known, { maxUnverifiedUsd: 10 }).findings).toEqual([
+      expect.objectContaining({
+        pattern: 'spend-without-gain',
+        confidence: 'medium',
+        missingEvidence: []
+      })
+    ])
+  })
+})
+
 describe('attempt provenance', () => {
   it('names every attempt in an identical-failure run, not only the last', () => {
     const result = matchProgressEvents([

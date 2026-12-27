@@ -77,6 +77,11 @@ export type PiRpcSessionDeps = {
   consultAvailable?: () => boolean
   /** Real candidate-checkpoint preview text under the stable objective revision (#1713); null when none. */
   checkpointPreview?: (sessionId: string) => Promise<string | null>
+  /**
+   * Elapsed unverified ms the progress matcher reports as time-without-gain (FAB-53).
+   * Absent hosts keep the pattern off; no turn is started or steered by either value.
+   */
+  progressUnverifiedMs?: number | (() => number | null)
   /** Whether the check plan shows pending verification for this chat; null when unknown. */
   verificationPending?: (sessionId: string) => Promise<boolean | null>
 }
@@ -187,6 +192,10 @@ export class PiRpcSession {
           onEvent: () => this.trajectoryPublisher.publish(),
           onModeChanged: () => this.recovery?.syncMode(),
           workspacePath: launch.cwd ?? null,
+          unverifiedMs:
+            typeof deps.progressUnverifiedMs === 'function'
+              ? deps.progressUnverifiedMs()
+              : (deps.progressUnverifiedMs ?? null),
           enabled: () => resolveProgressMode() !== 'off',
           announce: (text) => {
             if (resolveProgressMode() !== 'off') {
