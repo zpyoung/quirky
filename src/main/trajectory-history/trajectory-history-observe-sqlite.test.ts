@@ -177,6 +177,7 @@ let collected: Extract<TrajectoryCollectResult, { status: 'ok' }>
 let verifiedRef: { run: string; attempt: string }
 let failedRef: { run: string; attempt: string }
 let misleadingRef: { run: string; attempt: string }
+let otherVerifiedRef: { run: string; attempt: string }
 let betaAttempt: string
 
 async function collectAndSeed(): Promise<void> {
@@ -219,12 +220,20 @@ async function collectAndSeed(): Promise<void> {
   const misleading = own.find(
     (events) => hasToolFailure(events) && hasPassedCheck(events) && !hasEdit(events)
   )
-  if (!verified || !failed || !misleading) {
+  const otherVerified = [...groups.values()].find(
+    (events) =>
+      events[0]?.scope.session !== collected.sessionHandle &&
+      hasEdit(events) &&
+      hasPassedCheck(events) &&
+      hasToolFailure(events)
+  )
+  if (!verified || !failed || !misleading || !otherVerified) {
     throw new Error('fixture groups not found in collected events')
   }
   verifiedRef = refOf(verified)
   failedRef = refOf(failed)
   misleadingRef = refOf(misleading)
+  otherVerifiedRef = refOf(otherVerified)
 }
 
 async function walkTimeline(
@@ -549,7 +558,7 @@ describe('managed tools over the real SQLite Observe store', () => {
 
   const matchesOf = (
     details: unknown
-  ): { ref: { run: string; attempt: string }; recovery: string | null }[] => {
+  ): { ref: { run: string; attempt: string }; recovery: string | null; score: number }[] => {
     if (!isRecord(details) || !Array.isArray(details.matches)) {
       throw new Error('matches missing from tool details')
     }
@@ -564,7 +573,10 @@ describe('managed tools over the real SQLite Observe store', () => {
       if (entry.recovery !== null && typeof entry.recovery !== 'string') {
         throw new Error('match recovery missing from tool details')
       }
-      return { ref: { run, attempt }, recovery: entry.recovery }
+      if (typeof entry.score !== 'number') {
+        throw new Error('match score missing from tool details')
+      }
+      return { ref: { run, attempt }, recovery: entry.recovery, score: entry.score }
     })
   }
 
@@ -600,6 +612,11 @@ describe('managed tools over the real SQLite Observe store', () => {
     const { toolOf, comparisons, call } = managedTools()
     expect(misleadingRef.attempt).not.toBe(failedRef.attempt)
     expect(misleadingRef.attempt).not.toBe(verifiedRef.attempt)
+    expect(otherVerifiedRef.attempt).not.toBe(verifiedRef.attempt)
+    for (const ref of [verifiedRef, failedRef, misleadingRef, otherVerifiedRef]) {
+      expect(ref.run).toMatch(/^fp:/)
+      expect(ref.attempt).toMatch(/^fp:/)
+    }
     const recoveries = await toolOf('find_recoveries').execute({ failureTool: 'bash' }, call)
     const recovered = matchesOf(recoveries.details)
     expect(recovered.map((match) => match.ref)).toEqual([verifiedRef])
@@ -607,10 +624,15 @@ describe('managed tools over the real SQLite Observe store', () => {
     expect(recovered.map((match) => match.ref.attempt)).not.toContain(failedRef.attempt)
     const similar = await toolOf('find_similar_runs').execute({ failureTool: 'bash' }, call)
     const similarMatches = matchesOf(similar.details)
-    expect(similarMatches.find((m) => m.ref.attempt === failedRef.attempt)?.recovery).toBe(
-      'no-intervention'
+    const verifiedMatch = similarMatches.find((m) => m.ref.attempt === verifiedRef.attempt)
+    expect(verifiedMatch?.recovery).toBe('verified')
+    expect(verifiedMatch?.score).toBe(35)
+    expect(similarMatches.map((m) => m.ref.attempt)).not.toContain(otherVerifiedRef.attempt)
+    const unedited = similarMatches.filter(
+      (m) => m.ref.attempt === failedRef.attempt || m.ref.attempt === misleadingRef.attempt
     )
-    expect(similarMatches.map((m) => m.ref.attempt)).not.toContain(verifiedRef.attempt)
+    expect(unedited).toHaveLength(1)
+    expect(unedited[0]?.recovery).toBe('no-intervention')
     const compared = await compareExact(toolOf, call, failedRef, verifiedRef)
     expect(compared.isError).toBeFalsy()
     expect(compared.text).toContain('Compared by bounded alignment')
@@ -629,6 +651,9 @@ describe('managed tools over the real SQLite Observe store', () => {
     expect(compared.text).toContain(
       `First divergence at left ${String(details.firstDivergence.leftIndex ?? 'end')} (${String(details.firstDivergence.leftKey ?? 'nothing')})`
     )
+    const comparedAgain = await compareExact(toolOf, call, failedRef, verifiedRef)
+    expect(comparedAgain.text).toBe(compared.text)
+    expect(comparedAgain.details).toEqual(compared.details)
     const projected = comparisons().at(-1)
     if (!isCompareProjection(projected)) {
       throw new Error('projected comparison missing')
@@ -652,6 +677,17 @@ describe('managed tools over the real SQLite Observe store', () => {
     }
     expect(misleadingProjected.left).toEqual(failedRef)
     expect(misleadingProjected.right).toEqual(misleadingRef)
+    const reverseCompared = await compareExact(toolOf, call, misleadingRef, failedRef)
+    expect(reverseCompared.isError).toBeFalsy()
+    const reverseProjected = comparisons().at(-1)
+    if (!isCompareProjection(reverseProjected)) {
+      throw new Error('projected reverse comparison missing')
+    }
+    if (reverseProjected.kind !== 'compare') {
+      throw new Error('projected reverse comparison kind missing')
+    }
+    expect(reverseProjected.left).toEqual(misleadingRef)
+    expect(reverseProjected.right).toEqual(failedRef)
   })
 
   it('invalidates the projection the moment collection stops, with no further tool call', async () => {
@@ -678,7 +714,8 @@ describe('managed tools over the real SQLite Observe store', () => {
     expect(comparisons().at(-1)).toBeNull()
     await enableProject(ALPHA)
     const rotated = await compareExact(toolOf, call, failedRef, verifiedRef)
-    expect(rotated.text).toContain('unavailable')
+    expect(rotated.isError).toBeTruthy()
+    expect(rotated.text).toMatch(/^Comparison is unavailable \([a-z_]+\)\.$/)
     expect(comparisons().at(-1)).toBeNull()
   })
 
