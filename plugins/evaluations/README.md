@@ -1283,6 +1283,13 @@ Version 1.14.0 adds no tables and asks for no new permission. The host may add r
 trace-pattern facts to work records it already imports; an older version opens the same
 database, ignores those facts, and looks only for the pipeline patterns it already knows.
 
+Version 1.15.0 adds no tables and asks for no new permission. Experiments gain a seeded,
+offline matched-recovery fixture report (digests, codes and amounts only), and deployments
+gain a dry-run admission decision plus a process-local kill latch: the `kill-switch` command
+latches before any database is opened and holds while the store is unreachable, stop and
+rollback latch it too, and a restart clears only the latch while the stored stopped phase
+remains. An older version opens the same database and ignores the latch and the new actions.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 
