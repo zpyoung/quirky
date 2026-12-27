@@ -232,6 +232,14 @@ describe('authoritative delivery', () => {
     expect(entry.conservativeProjectedNetMicros).toBeNull()
     expect(entry.realizedGrossSavingsMicros).toBeNull()
   })
+  it('claims nothing from a one-time cost outside the safe integer range', () => {
+    const entry = computePayback({ ...base, oneTimeMicros: Number.MAX_SAFE_INTEGER + 2 })
+    expect(entry.isEligible).toBe(false)
+    expect(codes(entry)).toContain('one_time_unknown')
+    expect(entry.projectedNetMicros).toBeNull()
+    expect(entry.conservativeProjectedNetMicros).toBeNull()
+    expect(entry.realizedProjectedNetMicros).toBeNull()
+  })
   it('still requires the offline range to save when delivery saves', () => {
     const entry = computePayback({
       ...base,

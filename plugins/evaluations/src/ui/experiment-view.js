@@ -77,7 +77,11 @@ function realizedLine(entry, context) {
         'p',
         {},
         context.t('experiments.payback.realized', {
-          amount: amountText(context, 'usd-micros', entry.realizedUnitSavingsMicros),
+          amount: amountText(
+            context,
+            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
+            entry.realizedUnitSavingsMicros
+          ),
           windowDays: String(entry.delivery.windowDays ?? '?'),
           successes: String(entry.delivery.candidate.successes)
         })
@@ -103,7 +107,7 @@ function paybackRankingSection(ranking, experiments, context, open, setAssumptio
           volume: String(entry.volume),
           net: amountText(
             context,
-            'usd-micros',
+            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
             entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
           )
         })
@@ -347,8 +351,10 @@ export function amountText({ t, language, values }, unit, value) {
   if (value === null) {
     return t('unavailable')
   }
-  if (unit === 'usd-micros') {
-    return values.total({ totals: [{ currency: 'USD', micros: value }] })
+  if (unit.endsWith('-micros')) {
+    return values.total({
+      totals: [{ currency: unit.slice(0, -7).toUpperCase(), micros: value }]
+    })
   }
   if (unit === 'ms') {
     return values.duration(value)
@@ -655,7 +661,7 @@ function paybackSection(data, context) {
           volume: String(entry.volume),
           net: amountText(
             context,
-            'usd-micros',
+            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
             entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
           )
         })

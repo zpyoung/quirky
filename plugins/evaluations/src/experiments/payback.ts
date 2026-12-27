@@ -87,6 +87,10 @@ export function computePayback(input: PaybackInput): PaybackEntry {
     const value = left * right
     return Number.isSafeInteger(value) ? value : null
   }
+  const oneTimeMicros =
+    input.oneTimeMicros !== null && Number.isSafeInteger(input.oneTimeMicros)
+      ? input.oneTimeMicros
+      : null
   for (const code of input.blockers) {
     block(code)
   }
@@ -101,7 +105,7 @@ export function computePayback(input: PaybackInput): PaybackEntry {
   } else if (input.baseline.successes === 0 || input.candidate.successes === 0) {
     block('no_successes')
   }
-  if (input.oneTimeMicros === null) {
+  if (oneTimeMicros === null) {
     block('one_time_unknown')
   }
   // Authoritative delivery is a separate basis: absent, partial, ambiguous or mismatched
@@ -167,17 +171,15 @@ export function computePayback(input: PaybackInput): PaybackEntry {
   }
   const conservativeSavings = isRangeUnreadable ? null : unitSavingsLowMicros
   const paybackCompletions =
-    conservativeSavings !== null && conservativeSavings > 0 && input.oneTimeMicros !== null
-      ? Math.ceil(input.oneTimeMicros / conservativeSavings)
+    conservativeSavings !== null && conservativeSavings > 0 && oneTimeMicros !== null
+      ? Math.ceil(oneTimeMicros / conservativeSavings)
       : null
   const offlineGross = conservativeSavings !== null ? product(volume, conservativeSavings) : null
   if (conservativeSavings !== null && conservativeSavings > 0 && offlineGross === null) {
     block('effect_uncertain')
   }
   const projectedNetMicros =
-    offlineGross !== null && input.oneTimeMicros !== null
-      ? offlineGross - input.oneTimeMicros
-      : null
+    offlineGross !== null && oneTimeMicros !== null ? offlineGross - oneTimeMicros : null
   // Realized savings subtract delivery from delivery only. The offline one-time cost is
   // subtracted once here, never mixed into a per-success delivery figure.
   const realizedUnitSavingsMicros =
@@ -201,14 +203,12 @@ export function computePayback(input: PaybackInput): PaybackEntry {
     block('effect_uncertain')
   }
   const realizedPaybackCompletions =
-    realizedUnitSavingsMicros !== null &&
-    realizedUnitSavingsMicros > 0 &&
-    input.oneTimeMicros !== null
-      ? Math.ceil(input.oneTimeMicros / realizedUnitSavingsMicros)
+    realizedUnitSavingsMicros !== null && realizedUnitSavingsMicros > 0 && oneTimeMicros !== null
+      ? Math.ceil(oneTimeMicros / realizedUnitSavingsMicros)
       : null
   const realizedProjectedNetMicros =
-    realizedGrossSavingsMicros !== null && input.oneTimeMicros !== null
-      ? realizedGrossSavingsMicros - input.oneTimeMicros
+    realizedGrossSavingsMicros !== null && oneTimeMicros !== null
+      ? realizedGrossSavingsMicros - oneTimeMicros
       : null
   const combinedSavings =
     conservativeSavings !== null && realizedUnitSavingsMicros !== null
@@ -219,12 +219,10 @@ export function computePayback(input: PaybackInput): PaybackEntry {
     block('effect_uncertain')
   }
   const conservativeProjectedNetMicros =
-    combinedGross !== null && input.oneTimeMicros !== null
-      ? combinedGross - input.oneTimeMicros
-      : null
+    combinedGross !== null && oneTimeMicros !== null ? combinedGross - oneTimeMicros : null
   const conservativePaybackCompletions =
-    combinedSavings !== null && combinedSavings > 0 && input.oneTimeMicros !== null
-      ? Math.ceil(input.oneTimeMicros / combinedSavings)
+    combinedSavings !== null && combinedSavings > 0 && oneTimeMicros !== null
+      ? Math.ceil(oneTimeMicros / combinedSavings)
       : null
   return {
     ...input,
@@ -307,11 +305,12 @@ export function armPaybackOf(
         ).length
   // An estimated reading is complete but still an estimate: only a reported cost can name an
   // exact per-success cost, however complete the ledger around it is.
+  const totalMicros = sent.reduce((sum, { usage }) => sum + (usage.costMicros ?? 0), 0)
   const isCostKnown =
     sent.every(({ usage }) => usage.costMicros !== null && usage.costQuality === 'reported') &&
     successes !== null &&
-    successes > 0
-  const totalMicros = sent.reduce((sum, { usage }) => sum + (usage.costMicros ?? 0), 0)
+    successes > 0 &&
+    Number.isSafeInteger(totalMicros)
   return {
     perSuccessMicros: isCostKnown ? Math.ceil(totalMicros / successes) : null,
     successes,

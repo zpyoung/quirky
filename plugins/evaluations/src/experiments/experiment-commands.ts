@@ -8,7 +8,7 @@ import { ownerActor } from '../evidence/owner-actor'
 import { shortlistFreezeDigest } from '../evidence/search-objective'
 import { frontierIdOf } from '../search/frontier-publishing'
 import { searchStateSchema } from '../search/search-state'
-import { combinedSearchSpend } from '../search/search-spend'
+import { finalSearchSpendTotal } from '../search/search-spend'
 import type { StateKey } from '../records/evaluation-records'
 import { addSampleExperiment } from '../seeds/recorded-attempts-sample'
 import {
@@ -213,7 +213,13 @@ function searchOneTimeMicros(
       ? [parsed.data]
       : []
   })
-  return matching.length === 0 ? null : combinedSearchSpend(matching).totalMicros
+  if (
+    matching.length === 0 ||
+    matching.some(({ phase }) => phase === 'searching' || phase === 'stopping')
+  ) {
+    return null
+  }
+  return finalSearchSpendTotal(matching)
 }
 
 /** One read's delivery outcomes, under the rule in force. Late corrections land in the next read. */

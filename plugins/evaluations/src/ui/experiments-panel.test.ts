@@ -628,3 +628,64 @@ it('shows the conservative net it ranks by, with realized delivery savings apart
   expect(text()).not.toContain('$999.00')
   expect(text()).not.toContain('$123.00')
 })
+
+it('labels a non-USD entry in its own currency, never as dollars', async () => {
+  const entry = {
+    experimentId: 'one',
+    armId: 'b',
+    candidateDigest: 'c'.repeat(64),
+    currency: 'EUR',
+    volume: 1_000,
+    horizonMonths: 12,
+    paybackCompletions: 50,
+    projectedNetMicros: 999_000_000,
+    conservativeProjectedNetMicros: 760_000_000,
+    conservativePaybackCompletions: 50,
+    realizedUnitSavingsMicros: 800_000,
+    isEligible: true,
+    reasons: [],
+    delivery: { candidate: { successes: 3 }, windowDays: 7 }
+  }
+  const { invoke } = host
+  host.invoke = async (command, input) => {
+    const answer = await invoke(command, input)
+    return input.view === 'list' && answer !== null && typeof answer === 'object'
+      ? { ...answer, paybackRanking: [entry] }
+      : answer
+  }
+  await openPanel()
+  await vi.waitFor(() => expect(text()).toContain('pays back after 50 verified completions'))
+  expect(text()).toContain('€760.00')
+  expect(text()).toContain('€0.80')
+  expect(text()).not.toContain('$760.00')
+})
+
+it('shows only the blocking reason for an ineligible entry, with no projection', async () => {
+  const entry = {
+    experimentId: 'one',
+    armId: 'b',
+    candidateDigest: 'c'.repeat(64),
+    currency: 'USD',
+    volume: 1_000,
+    horizonMonths: 12,
+    paybackCompletions: 50,
+    projectedNetMicros: 760_000_000,
+    conservativeProjectedNetMicros: 760_000_000,
+    conservativePaybackCompletions: 50,
+    realizedUnitSavingsMicros: 800_000,
+    isEligible: false,
+    reasons: [{ code: 'delivery_unknown', subject: 'one', evidenceIds: [] }],
+    delivery: { candidate: { successes: 0 }, windowDays: 7 }
+  }
+  const { invoke } = host
+  host.invoke = async (command, input) => {
+    const answer = await invoke(command, input)
+    return input.view === 'list' && answer !== null && typeof answer === 'object'
+      ? { ...answer, paybackRanking: [entry] }
+      : answer
+  }
+  await openPanel()
+  await vi.waitFor(() => expect(text()).toContain('delivered cost of this change isn’t known yet'))
+  expect(text()).not.toContain('pays back after')
+  expect(text()).not.toContain('Realized in delivery')
+})

@@ -12,7 +12,7 @@ import {
 } from './search-budget'
 import type { SearchPolicy } from './search-policy'
 import { objectiveWith } from './search-scenario.fixture'
-import { combinedSearchSpend, searchSpend } from './search-spend'
+import { combinedSearchSpend, finalSearchSpendTotal, searchSpend } from './search-spend'
 import type { SearchAttempt } from './search-state'
 
 const digest = 'a'.repeat(64)
@@ -234,5 +234,46 @@ describe('search spend', () => {
         { searchId: 'search-1', budget: conflicting }
       ]).totalMicros
     ).toBeNull()
+  })
+
+  it('keeps contradictory finals unknown in every duplicate order', () => {
+    const forty = { searchId: 'search-1', budget: spentBudget('search-1', 'attempt-1', 40) }
+    const fifty = { searchId: 'search-1', budget: spentBudget('search-1', 'attempt-1', 50) }
+    const orders = [
+      [forty, fifty, fifty],
+      [fifty, forty, fifty],
+      [fifty, fifty, forty],
+      [forty, forty, fifty],
+      [forty, fifty, forty],
+      [fifty, forty, forty]
+    ]
+    for (const order of orders) {
+      expect(combinedSearchSpend(order).totalMicros).toBeNull()
+      expect(finalSearchSpendTotal(order)).toBeNull()
+    }
+  })
+
+  it('reports interim spend generally but leaves the payback total unknown until final', () => {
+    const interim = spentBudget('search-1', 'attempt-1', 10, false)
+    expect(combinedSearchSpend([{ searchId: 'search-1', budget: interim }]).totalMicros).toBe(10)
+    expect(finalSearchSpendTotal([{ searchId: 'search-1', budget: interim }])).toBeNull()
+    const corrected = spentBudget('search-1', 'attempt-1', 40)
+    expect(
+      finalSearchSpendTotal([
+        { searchId: 'search-1', budget: interim },
+        { searchId: 'search-1', budget: corrected }
+      ])
+    ).toBe(40)
+    const opened = unwrap(openSearchBudget('search-1', objectiveWith(), policy))
+    const item = attempt('attempt-1')
+    let reserved = unwrap(reserveDraft(opened, policy, item, 'search-1', 0))
+    reserved = unwrap(
+      applyBudget(reserved, [{ type: 'dispatch', opId: draftOperationId(item), now: 1 }])
+    )
+    expect(finalSearchSpendTotal([{ searchId: 'search-1', budget: reserved }])).toBeNull()
+    const unsent = attempt('attempt-2')
+    let released = unwrap(reserveDraft(opened, policy, unsent, 'search-1', 0))
+    released = releaseUnsent(released, unsent.attemptId)
+    expect(finalSearchSpendTotal([{ searchId: 'search-1', budget: released }])).toBe(0)
   })
 })

@@ -57,10 +57,14 @@ export function searchSpend({ budget }: Pick<SearchState, 'budget'>): SpendSumma
 function summarizeOperations(operations: OperationSpend[]): SpendSummary {
   const ran = operations.filter(({ state }) => state !== 'released')
   const unknown = ran.filter(({ spentMicros }) => spentMicros === null)
-  const knownMicros = ran.reduce(
-    (sum, { spentMicros }) => (spentMicros === null ? sum : sum + spentMicros),
-    0
-  )
+  let knownMicros = 0
+  let overflow = false
+  for (const { spentMicros } of ran) {
+    if (spentMicros !== null) {
+      knownMicros += spentMicros
+      overflow ||= !Number.isSafeInteger(knownMicros)
+    }
+  }
   const byKind = [...new Set(ran.map(({ kind }) => kind))].sort().map((kind) => {
     const ofKind = ran.filter((entry) => entry.kind === kind)
     return {
@@ -75,7 +79,7 @@ function summarizeOperations(operations: OperationSpend[]): SpendSummary {
   return {
     operations,
     byKind,
-    totalMicros: unknown.length === 0 ? knownMicros : null,
+    totalMicros: unknown.length === 0 && !overflow ? knownMicros : null,
     knownMicros,
     unknownOperations: unknown.length,
     unmeteredOperations: ran.filter(({ isUnmetered }) => isUnmetered).length
@@ -88,9 +92,8 @@ function mergeOperation(left: OperationSpend, right: OperationSpend): OperationS
   if (left.spentMicros === right.spentMicros) {
     return left.isFinal ? left : right
   }
-  const winner = rankOf(left) > rankOf(right) ? left : right
   if (rankOf(left) !== rankOf(right)) {
-    return winner
+    return rankOf(left) > rankOf(right) ? left : right
   }
   return { ...left, spentMicros: null, isFinal: false }
 }
@@ -105,15 +108,45 @@ export function combinedSearchSpend(
   searches: readonly { searchId: string; budget: SearchState['budget'] }[]
 ): SpendSummary {
   const merged = new Map<string, OperationSpend>()
+  const conflicted = new Set<string>()
   for (const search of searches) {
     for (const op of searchSpend(search).operations) {
       const key = `${search.searchId}\0${op.operationId}`
+      if (conflicted.has(key)) {
+        continue
+      }
       const current = merged.get(key)
-      merged.set(key, current ? mergeOperation(current, op) : op)
+      if (!current) {
+        merged.set(key, op)
+        continue
+      }
+      if (rankOf(current) === rankOf(op) && current.spentMicros !== op.spentMicros) {
+        if (current.isFinal) {
+          conflicted.add(key)
+        }
+        merged.set(key, { ...current, spentMicros: null, isFinal: false })
+        continue
+      }
+      merged.set(key, mergeOperation(current, op))
     }
   }
   const operations = [...merged.values()].sort((left, right) =>
     left.operationId.localeCompare(right.operationId)
   )
   return summarizeOperations(operations)
+}
+
+/**
+ * The one-time total a payback may subtract: every operation that ran has a final
+ * reading (released operations never ran). Interim, assumed or conflicting charges
+ * leave it unknown, however complete the general summary above looks.
+ */
+export function finalSearchSpendTotal(
+  searches: readonly { searchId: string; budget: SearchState['budget'] }[]
+): number | null {
+  const combined = combinedSearchSpend(searches)
+  const ran = combined.operations.filter(({ state }) => state !== 'released')
+  return combined.totalMicros !== null && ran.every(({ isFinal }) => isFinal)
+    ? combined.totalMicros
+    : null
 }

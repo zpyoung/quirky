@@ -493,6 +493,8 @@ it('ranks two eligible experiments by the conservative figure the panel shows, a
   const day = 86_400_000
   const start = now - 10 * day
   const deliveredAt = start + day
+  // Synthetic test fixture only: seeds a shortlist approval the recorded path cannot
+  // produce. Production approval and provider authority are untouched by this bypass.
   const seedEligible = (setup: string, candidateCost: number, searchId: string) => {
     const experimentId = add({
       candidates: [{ id: 'shorter', name: 'Shorter setup', setup }]
