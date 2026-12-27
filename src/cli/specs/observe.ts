@@ -105,7 +105,7 @@ export const OBSERVE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection', 'limit'],
     notes: [
       PROJECT_NOTE,
-      'Handles only: no output text is shown. A handle names one output revision in one collection; copy it into observe retention-set, or give the plain name the producer used and the host fingerprints it once.'
+      'Handles only: no output text is shown, in either mode. A handle names one output revision in one collection; copy it into observe retention-set, or give the plain name the producer used and the host fingerprints it once. The session handle shown is the addressable chat handle for --session; run handles are not sessions. Pages are followed to the end, so nothing eligible is truncated.'
     ],
     examples: ['quirky observe retention-list --project my-app']
   },

@@ -39,6 +39,22 @@ export type RetentionControlOfInput = {
 /** A stored handle exactly as events carry it; anything else is a plain name to fingerprint. */
 const HANDLE = /^fp:[0-9a-f]{32}$/
 
+/**
+ * The row key for a chat: a real session id fingerprints to its stored handle, and a
+ * handle copied from a listing (the event scope session) is already that handle, so it
+ * addresses the same row the chat's own cut reads. Run handles are never sessions.
+ */
+function sessionOf(
+  host: RetentionControlHost,
+  collection: string,
+  sessionId: string | undefined
+): string {
+  if (sessionId === undefined) {
+    return ''
+  }
+  return HANDLE.test(sessionId) ? sessionId : host.nameOf(collection, sessionId)
+}
+
 /** What recording an attestation needs from the service that owns the grant and its keys. */
 export type RetentionControlHost = {
   scopeOf(
@@ -101,7 +117,7 @@ export async function recordRetentionControl(
   // so recording can never double-hash a real handle into a name nothing matches.
   const handleOf = (given: string): string =>
     HANDLE.test(given) ? given : host.nameOf(collection, given)
-  const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
+  const session = sessionOf(host, collection, input.sessionId)
   const fingerprints = (names: readonly string[]): string[] => [
     ...new Set(names.map((name) => handleOf(name)))
   ]
@@ -134,7 +150,7 @@ export async function clearRetentionControlRecord(
 ) {
   const { control, grant } = await host.scopeOf(input.project, input.agent)
   const collection = namedCollectionOf(control, grant, input.collection)
-  const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
+  const session = sessionOf(host, collection, input.sessionId)
   const record = control.clearRetentionControl({
     collection,
     session,
@@ -157,7 +173,7 @@ export async function retentionControlOfRecord(
 ): Promise<TraceRetentionControlStanding> {
   const { control, grant } = await host.scopeOf(input.project, input.agent)
   const collection = namedCollectionOf(control, grant, input.collection)
-  const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
+  const session = sessionOf(host, collection, input.sessionId)
   const row = control.retentionControl(collection, session)
   return row ? retentionStandingOf(row) : null
 }

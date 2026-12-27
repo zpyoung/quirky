@@ -27,7 +27,7 @@ const SCOPE = {
   ]
 }
 
-async function run(line: string[], result: unknown = SCOPE) {
+async function run(line: string[], result: unknown = SCOPE, json = false) {
   const { commandPath, flags } = parseArgs(line, undefined, COMMAND_SPECS)
   const call = vi.fn(async (method: string, _params?: unknown) => ({
     result:
@@ -43,7 +43,7 @@ async function run(line: string[], result: unknown = SCOPE) {
     client: { call } as never,
     cwd: '/tmp',
     flags,
-    json: false
+    json
   })
   return { call, output, done }
 }
@@ -325,4 +325,89 @@ it('refuses to clear without naming the revision', async () => {
 
   await expect(done).rejects.toMatchObject({ code: 'invalid_argument' })
   expect(call).not.toHaveBeenCalled()
+})
+
+it('follows retention-list pages to the end instead of truncating', async () => {
+  const pages = [
+    {
+      status: 'page',
+      events: [{ id: 'e1', scope: { branch: HANDLES.branch, session: HANDLES.session } }],
+      contexts: {
+        e1: {
+          result: {
+            kind: 'read',
+            output: HANDLES.output,
+            revision: HANDLES.revision,
+            characters: 8000
+          }
+        }
+      },
+      cursor: 'c1',
+      more: true,
+      coverage: { refused: 0, removed: 0, missing: 0 }
+    },
+    {
+      status: 'page',
+      events: [{ id: 'e2', scope: { branch: HANDLES.branch, session: HANDLES.session } }],
+      contexts: { e2: { request: { evicted: [HANDLES.evicted] } } },
+      cursor: 'c2',
+      more: false,
+      coverage: { refused: 0, removed: 0, missing: 0 }
+    }
+  ]
+  let index = 0
+  const { call, output, done } = await run(
+    ['observe', 'retention-list', '--project', 'project:alpha'],
+    () => pages[index++]!
+  )
+  await done
+
+  expect(call).toHaveBeenCalledTimes(2)
+  expect(call).toHaveBeenLastCalledWith('traceObservation.read', {
+    project: 'project:alpha',
+    agent: PI_BOLT_AGENT_ID,
+    cursor: 'c1'
+  })
+  const printed = output.mock.calls.join('\n')
+  expect(printed).toContain(HANDLES.output)
+  expect(printed).toContain(HANDLES.evicted)
+})
+
+it('never returns event text or context in --json retention-list', async () => {
+  const { output, done } = await run(
+    ['observe', 'retention-list', '--project', 'project:alpha'],
+    {
+      status: 'page',
+      events: [
+        {
+          id: 'e1',
+          text: 'CANARY-SECRET-TEXT',
+          scope: { branch: HANDLES.branch, session: HANDLES.session }
+        }
+      ],
+      contexts: {
+        e1: {
+          result: {
+            kind: 'read',
+            output: HANDLES.output,
+            source: 'CANARY-SOURCE',
+            revision: HANDLES.revision,
+            characters: 8000
+          }
+        }
+      },
+      cursor: 'c1',
+      more: false,
+      coverage: { refused: 0, removed: 0, missing: 0 }
+    },
+    true
+  )
+  await done
+
+  const printed = output.mock.calls.join('\n')
+  expect(printed).not.toContain('CANARY')
+  const parsed = JSON.parse(printed)
+  expect(parsed.result.outputs).toEqual([expect.objectContaining({ output: HANDLES.output })])
+  expect(parsed.result).not.toHaveProperty('events')
+  expect(parsed.result.coverage).toEqual({ refused: 0, removed: 0, missing: 0 })
 })

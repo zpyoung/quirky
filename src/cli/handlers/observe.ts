@@ -175,12 +175,11 @@ type RetentionOutputRow = {
   session: string | null
 }
 
-/** Eligible outputs from one stored page: handles only, never event text. */
-function retentionOutputs(page: HistoryPage): RetentionOutputRow[] {
+/** Merges one stored page into the eligible rows: handles only, never event text. */
+function retentionOutputs(page: HistoryPage, rows: Map<string, RetentionOutputRow>): void {
   if (page.status === 'reset') {
-    return []
+    return
   }
-  const rows = new Map<string, RetentionOutputRow>()
   const rowOf = (output: string | null): RetentionOutputRow | null => {
     if (output === null) {
       return null
@@ -235,7 +234,13 @@ function retentionOutputs(page: HistoryPage): RetentionOutputRow[] {
       }
     }
   }
-  return [...rows.values()]
+}
+
+type RetentionListResult = {
+  outputs: RetentionOutputRow[]
+  cursor: string | null
+  more: boolean
+  coverage: { refused: number; removed: number; missing?: number }
 }
 
 function formatRetentionOutputs(rows: RetentionOutputRow[]): string {
@@ -247,8 +252,15 @@ function formatRetentionOutputs(rows: RetentionOutputRow[]): string {
       (row) =>
         `${row.output}  ${row.kinds.join(',') || '?'}  rev ${row.revision ?? '?'}${row.characters === null ? '' : `  ${row.characters} chars`}  branch ${row.branch ?? '?'}  session ${row.session ?? '?'}`
     ),
-    'Name one with --pin or --deny in observe retention-set; handles are stored as listed.'
+    'Name one with --pin or --deny in observe retention-set; session and branch handles copy into --session and --branch.'
   ].join('\n')
+}
+
+function formatRetentionList(result: RetentionListResult): string {
+  const lost = formatLost(result.coverage)
+  return [formatRetentionOutputs(result.outputs), ...(lost ? [`Not shown: ${lost}.`] : [])].join(
+    '\n'
+  )
 }
 
 function formatRetentionStanding(standing: TraceRetentionControlStanding): string {
@@ -341,12 +353,40 @@ export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
     const params = await scopeParams(context)
     const collection = getOptionalStringFlag(context.flags, 'collection')
     const limit = getOptionalPositiveIntegerFlag(context.flags, 'limit')
-    const result = await callObserve<HistoryPage>(context.client, 'read', {
+    const base = {
       ...params,
       ...(collection === undefined ? {} : { collection }),
       ...(limit === undefined ? {} : { limit })
-    })
-    printResult(result, context.json, (page) => formatRetentionOutputs(retentionOutputs(page)))
+    }
+    const rows = new Map<string, RetentionOutputRow>()
+    let page = await callObserve<HistoryPage>(context.client, 'read', base)
+    if (page.result.status === 'reset') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'That cursor is no longer valid. Start again without --cursor.'
+      )
+    }
+    retentionOutputs(page.result, rows)
+    while (page.result.more) {
+      page = await callObserve<HistoryPage>(context.client, 'read', {
+        ...base,
+        cursor: page.result.cursor
+      })
+      if (page.result.status === 'reset') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'That cursor is no longer valid. Start again without --cursor.'
+        )
+      }
+      retentionOutputs(page.result, rows)
+    }
+    const projected: RetentionListResult = {
+      outputs: [...rows.values()],
+      cursor: null,
+      more: false,
+      coverage: page.result.coverage
+    }
+    printResult({ ...page, result: projected }, context.json, formatRetentionList)
   },
   'observe retention-inspect': async (context) => {
     const params = await scopeParams(context)

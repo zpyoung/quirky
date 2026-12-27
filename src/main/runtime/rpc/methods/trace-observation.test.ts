@@ -476,6 +476,111 @@ it('lets the person record retention pins and denials that the cost report then 
   expect(pinned.suggestion).toBe('defer_eviction')
   expect(pinned.reasons).toContain('pinned_evicted')
 
+  // Roundtrip through the listed handles, exactly as the CLI copies them: the stored
+  // page names the chat by its fingerprinted session handle, and that handle must
+  // address the same row the chat cost reads.
+  const page = resultOf(await call('read', { project: ALPHA, agent: 'claude', collection }))
+  if (!Array.isArray(page.events) || !isRecord(page.contexts)) {
+    throw new Error('expected a stored page')
+  }
+  let listedSession = ''
+  let listedBranch = ''
+  let listedOutput = ''
+  for (const entry of page.events) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !isRecord(entry.scope)) {
+      continue
+    }
+    const context = page.contexts[entry.id]
+    if (!isRecord(context) || !isRecord(context.result)) {
+      continue
+    }
+    if (
+      typeof entry.scope.session === 'string' &&
+      typeof entry.scope.branch === 'string' &&
+      typeof context.result.output === 'string'
+    ) {
+      listedSession = entry.scope.session
+      listedBranch = entry.scope.branch
+      listedOutput = context.result.output
+      break
+    }
+  }
+  expect(listedOutput).toMatch(/^fp:/)
+  const inspected = resultOf(
+    await call('retentionControl', { project: ALPHA, agent: 'claude', session: listedSession })
+  )
+  expect(inspected).toMatchObject({
+    revision: 1,
+    session: listedSession,
+    pinnedOutputs: [listedOutput]
+  })
+  expect(
+    resultOf(
+      await call('clearRetentionControl', {
+        project: ALPHA,
+        agent: 'claude',
+        session: listedSession,
+        expectedRevision: 1
+      })
+    )
+  ).toMatchObject({ revision: 2, active: false })
+  const clearedChat = await retentionOf({ session: SESSION_X })
+  expect(clearedChat.suggestion).toBe('none')
+  expect(clearedChat.missing).toContain('pin_evidence_unavailable')
+  resultOf(
+    await call('setRetentionControl', {
+      project: ALPHA,
+      agent: 'claude',
+      session: listedSession,
+      branch: listedBranch,
+      pinnedOutputs: [listedOutput],
+      deniedOutputs: [],
+      expectedRevision: 2
+    })
+  )
+  const relisted = await retentionOf({ session: SESSION_X })
+  expect(relisted.suggestion).toBe('defer_eviction')
+  expect(relisted.reasons).toContain('pinned_evicted')
+  resultOf(
+    await call('setRetentionControl', {
+      project: ALPHA,
+      agent: 'claude',
+      session: listedSession,
+      branch: 'dev',
+      pinnedOutputs: [listedOutput],
+      deniedOutputs: [],
+      expectedRevision: 3
+    })
+  )
+  const wrongBranch = await retentionOf({ session: SESSION_X })
+  expect(wrongBranch.suggestion).toBe('none')
+  expect(wrongBranch.missing).toContain('pin_denial_branch_mismatch')
+  resultOf(
+    await call('setRetentionControl', {
+      project: ALPHA,
+      agent: 'claude',
+      session: listedSession,
+      branch: listedBranch,
+      pinnedOutputs: ['fp:00000000000000000000000000000000'],
+      deniedOutputs: [],
+      expectedRevision: 4
+    })
+  )
+  const unbound = await retentionOf({ session: SESSION_X })
+  expect(unbound.suggestion).toBe('none')
+  expect(unbound.missing).toContain('pin_denial_binding_stale')
+  expect(
+    await call('retentionControl', {
+      project: ALPHA,
+      agent: 'claude',
+      collection: 'missing-collection',
+      session: listedSession
+    })
+  ).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'collection_closed' } }
+  })
+
   expect(await call('clearRetentionControl', { ...control, expectedRevision: 2 })).toMatchObject({
     ok: false,
     error: { data: { reason: 'retention_control_revision_conflict' } }
