@@ -595,7 +595,8 @@ function serve() {
         ran = true
         content = [{ type: 'text', text: TOOLS[name](args) }]
       } else {
-        content = [{ type: 'text', text: TOOLS[name](args) }]
+        content = [{ type: 'text', text: `Unknown tool: ${name}` }]
+        isError = true
       }
     } catch (error) {
       content = [{ type: 'text', text: error.message }]
@@ -610,13 +611,7 @@ function serve() {
     }
     await extension.emit('tool_result', { ...ended, input: args, content, details })
     await extension.emit('tool_execution_end', ended)
-    send({
-      type: 'tool_execution_end',
-      toolCallId,
-      toolName: name,
-      result: { content, details },
-      isError
-    })
+    send({ type: 'tool_execution_end', ...ended })
     const result = {
       role: 'toolResult',
       toolCallId,
