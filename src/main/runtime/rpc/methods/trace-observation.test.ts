@@ -411,6 +411,7 @@ it('lets the person record retention pins and denials that the cost report then 
   expect(otherChat.missing).toContain('pin_evidence_unavailable')
 
   const control = { project: ALPHA, agent: 'claude', branch: 'main' }
+  const scopeOnly = { project: ALPHA, agent: 'claude' }
   expect(
     await call(
       'setRetentionControl',
@@ -586,7 +587,7 @@ it('lets the person record retention pins and denials that the cost report then 
     error: { data: { reason: 'retention_control_revision_conflict' } }
   })
   expect(
-    resultOf(await call('clearRetentionControl', { ...control, expectedRevision: 3 }))
+    resultOf(await call('clearRetentionControl', { ...scopeOnly, expectedRevision: 3 }))
   ).toMatchObject({ revision: 4, active: false, pinnedOutputs: [], deniedOutputs: [] })
   const cleared = await retentionOf()
   expect(cleared.suggestion).toBe('none')
