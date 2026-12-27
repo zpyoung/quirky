@@ -5,7 +5,7 @@ import { ReferenceRefusal } from './reference-refusal'
 import { inTransaction } from './store/resources-db'
 import { RevisionConflict } from './store/revision-conflict'
 import { openedStore, requireApproved, storesOf, type Stores } from './project-stores'
-import { allEntriesOf, manifestOf } from './agent-manifest'
+import { manifestOf } from './agent-manifest'
 import { agentHandleOf, resolveAgentPolicy, type EffectiveManifest } from './agent-policy'
 import { holdsCredential } from './address-credentials'
 import { titleFor } from './start-prompt'
@@ -154,6 +154,19 @@ function readableItems(manifest: EffectiveManifest) {
   )
 }
 
+type SearchHit = {
+  id: string
+  handle?: string
+  policy: string
+  revision: number
+  bindingRevision: number
+  readCostBytes: number
+  title?: string
+}
+
+const SEARCH_PAGE = 100
+const SEARCH_MAX_PAGES = 20
+
 function searchResources(
   call: Stores,
   catalog: ProjectCatalog,
@@ -162,28 +175,38 @@ function searchResources(
   limit: number
 ) {
   if (hasScopedOverrides(call)) {
-    return { hits: [] }
+    return { hits: [] as SearchHit[] }
   }
-  const entries = allEntriesOf(call.resources)
-  const manifest = manifestOf(
-    { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey },
-    entries
-  )
-  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const ctx = { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey }
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const hits = readableItems(manifest).flatMap((item) => {
-    const entry = byId.get(item.resourceId)
-    if (!entry) {
-      return []
-    }
-    const title =
-      item.fields === undefined || item.fields.includes('title') ? titleFor(entry, false) : null
-    const haystack = (title ?? '').toLowerCase()
-    if (!terms.every((term) => haystack.includes(term))) {
-      return []
-    }
-    return [
-      {
+  const hits: SearchHit[] = []
+  const seen = new Set()
+  let cursor: string | undefined
+  let pages = 0
+  while (pages !== SEARCH_MAX_PAGES) {
+    pages += 1
+    const page = call.resources.list({ limit: SEARCH_PAGE, cursor })
+    const byId = new Map(page.items.map((entry) => [entry.id, entry]))
+    for (const item of readableItems(manifestOf(ctx, page.items))) {
+      if (hits.length >= limit) {
+        return { hits }
+      }
+      const entry = byId.get(item.resourceId)
+      if (!entry) {
+        continue
+      }
+      const title =
+        item.fields === undefined || item.fields.includes('title') ? titleFor(entry, false) : null
+      if (title !== null && holdsCredential(title)) {
+        continue
+      }
+      if (
+        terms.length > 0 &&
+        (title === null || !terms.every((term) => title.toLowerCase().includes(term)))
+      ) {
+        continue
+      }
+      hits.push({
         id: item.resourceId,
         ...(item.handle ? { handle: item.handle } : {}),
         policy: item.policy,
@@ -191,10 +214,38 @@ function searchResources(
         bindingRevision: item.bindingRevision,
         readCostBytes: item.readCostBytes,
         ...(title ? { title } : {})
-      }
-    ]
-  })
-  return { hits: hits.slice(0, limit) }
+      })
+    }
+    if (hits.length >= limit || !page.nextCursor) {
+      break
+    }
+    if (seen.has(page.nextCursor)) {
+      throw new ReferenceRefusal('invalid_argument')
+    }
+    seen.add(page.nextCursor)
+    cursor = page.nextCursor
+  }
+  return { hits }
+}
+
+/** Each offered string alone: consented by the caller, non-secret, inside one total budget. */
+function offeredStrings(title: string | null, guidance: string | null) {
+  const offered: { title?: string; guidance?: string } = {}
+  let total = 0
+  const offer = (key: 'title' | 'guidance', value: string | null) => {
+    if (value === null || holdsCredential(value)) {
+      return
+    }
+    const bytes = Buffer.byteLength(value, 'utf8')
+    if (total + bytes > MAX_READ_BYTES) {
+      return
+    }
+    total += bytes
+    offered[key] = value
+  }
+  offer('title', title)
+  offer('guidance', guidance)
+  return offered
 }
 
 function readResource(
@@ -208,16 +259,18 @@ function readResource(
   if (hasScopedOverrides(call)) {
     throw new ReferenceRefusal('invalid_argument')
   }
-  const entries = allEntriesOf(call.resources)
+  const entry = call.resources.find(id)
+  if (!entry) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
   const manifest = manifestOf(
     { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey },
-    entries
+    [entry]
   )
   const item = readableItems(manifest).find(
     (one) => one.resourceId === id && one.revision === revision
   )
-  const entry = entries.find((one) => one.id === id)
-  if (!item || !entry) {
+  if (!item) {
     throw new ReferenceRefusal('invalid_argument')
   }
   const expected = agentHandleOf({
@@ -232,14 +285,8 @@ function readResource(
   const fields = item.fields
   const title = fields === undefined || fields.includes('title') ? titleFor(entry, false) : null
   const guidance = fields?.includes('guidance') ? (entry.guidance?.description ?? null) : null
-  if (
-    guidance !== null &&
-    (holdsCredential(guidance) || Buffer.byteLength(guidance, 'utf8') > MAX_READ_BYTES)
-  ) {
-    throw new ReferenceRefusal('invalid_argument')
-  }
-  const shown = [title, guidance].filter((part): part is string => typeof part === 'string')
-  if (shown.length === 0) {
+  const offered = offeredStrings(title, guidance)
+  if (!offered.title && !offered.guidance) {
     throw new ReferenceRefusal('invalid_argument')
   }
   return {
@@ -248,10 +295,12 @@ function readResource(
     revision: item.revision,
     bindingRevision: item.bindingRevision,
     instructionAuthority: 'none' as const,
-    readCostBytes: shown.reduce((total, part) => total + Buffer.byteLength(part, 'utf8'), 0),
-    provenance: item.provenance,
-    ...(title ? { title } : {}),
-    ...(guidance ? { guidance } : {})
+    handle,
+    readCostBytes: Object.values(offered).reduce(
+      (total, part) => total + Buffer.byteLength(part, 'utf8'),
+      0
+    ),
+    ...offered
   }
 }
 

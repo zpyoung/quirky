@@ -381,6 +381,7 @@ describe('agent-origin suggestion tools', () => {
       guidance: 'Zebra guidance ships Tuesday'
     })
     expect(read).not.toHaveProperty('text')
+    expect(read).not.toHaveProperty('provenance')
 
     // Changing the consented fields after the offer invalidates the offered handle.
     await call('policies.setOverride', {
