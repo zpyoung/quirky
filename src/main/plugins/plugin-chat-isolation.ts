@@ -2,6 +2,7 @@ import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session-acco
 import type { SessionAccessSupportResult } from '../../shared/plugins/session-access'
 import { CLAUDE_READ_ONLY_TOOLS } from '../claude/claude-isolated-tool-access'
 import { admitClaudeIsolation } from '../claude/claude-isolation-admission'
+import { workspaceGitOutside } from '../claude/claude-isolated-sandbox'
 import {
   agentIsolationProblem,
   agentReadOnlyProblem,
@@ -30,6 +31,48 @@ export async function chatAccessProblem(
     ...(workspace ? { workspace } : {})
   })
   return admission.isAdmitted ? null : admission.reason
+}
+
+export type RestrictedProblem = {
+  code: 'peer_offline' | 'access_unsupported' | 'limit_unsupported'
+  reason: string
+}
+
+/**
+ * Why a plugin's disposable write chat cannot start here, or null when it can. Refused before
+ * dispatch, with the reason the caller records: a remote host, a person's own folder, a Git
+ * repository held elsewhere, or no cost limit for the agent process to be metered by.
+ */
+export async function restrictedChatProblem(input: {
+  hostId?: string
+  selector: string
+  costMicros?: number
+  workspacePath: string
+}): Promise<RestrictedProblem | null> {
+  if (input.hostId !== undefined && input.hostId !== 'local') {
+    return { code: 'peer_offline', reason: 'A restricted chat only starts on this Mac.' }
+  }
+  if (input.selector.startsWith('id:folder:')) {
+    return {
+      code: 'access_unsupported',
+      reason: 'A restricted chat starts only in a disposable copy, not in a folder workspace.'
+    }
+  }
+  if (await workspaceGitOutside(input.workspacePath)) {
+    return {
+      code: 'access_unsupported',
+      reason:
+        'A restricted chat starts only in a folder that holds its own Git data, not in a worktree of another repository.'
+    }
+  }
+  if (input.costMicros === undefined) {
+    return {
+      code: 'limit_unsupported',
+      reason:
+        'A restricted chat must carry a cost limit Quirky can enforce in its agent process, so it starts nothing without one.'
+    }
+  }
+  return null
 }
 
 export async function chatAccessSupport(

@@ -20,7 +20,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { mintAgentSessionOperationId } from '../runtime/orchestration/structured-pointer-operation-id'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-agent-session-create'
-import { chatAccessProblem } from './plugin-chat-isolation'
+import { chatAccessProblem, restrictedChatProblem } from './plugin-chat-isolation'
 import type { operationFile } from './plugin-operation-file'
 import { launchPrompt, type SessionLaunchRequest } from './plugin-session-launch-request'
 import {
@@ -75,6 +75,11 @@ function isIsolatedChat({ isolation, access }: SessionChatBounds): boolean {
   return isolation !== undefined || access !== undefined
 }
 
+/** A plugin's disposable write chat: isolated, and not held to reading instead. */
+function isRestrictedChat({ isolation, access }: SessionChatBounds): boolean {
+  return isolation !== undefined && access === undefined
+}
+
 function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentSessionLaunchBounds {
   const { limits, access } = params
   return {
@@ -82,6 +87,7 @@ function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentS
     ...limits,
     ...(limits?.activeMs ? { deadlineAt: requestedAt + limits.activeMs } : {}),
     ...(isIsolatedChat(params) ? { isIsolated: true as const } : {}),
+    ...(isRestrictedChat(params) ? { restricted: true as const } : {}),
     ...(access ? { access } : {})
   }
 }
@@ -97,6 +103,7 @@ function hasBounds(
     (bounds?.askedCostMicros ?? bounds?.costMicros) === limits?.costMicros &&
     bounds?.activeMs === limits?.activeMs &&
     (bounds?.isIsolated === true) === isIsolatedChat(params) &&
+    (bounds?.restricted === true) === isRestrictedChat(params) &&
     bounds?.access === access
   )
 }
@@ -261,18 +268,32 @@ export function chatSessionLauncher(
     if (unlimited) {
       return refuse(unlimited.code, unlimited.reason)
     }
-    const exposed = isIsolatedChat(params)
+    const workspacePath = isIsolatedChat(params)
+      ? (request.wire.cwd ??
+        (await runtime.resolveStructuredAgentSessionLocalWorkspacePath(
+          request.wire.target.worktree
+        )))
+      : null
+    const exposed = workspacePath
       ? await chatAccessProblem(
           runtime,
           { agent, isReadOnly: params.access !== undefined },
-          request.wire.cwd ??
-            (await runtime.resolveStructuredAgentSessionLocalWorkspacePath(
-              request.wire.target.worktree
-            ))
+          workspacePath
         )
       : null
     if (exposed) {
       return refuse('access_unsupported', exposed)
+    }
+    if (workspacePath && isRestrictedChat(params)) {
+      const restricted = await restrictedChatProblem({
+        hostId: params.hostId,
+        selector: request.wire.target.worktree,
+        costMicros: params.limits?.costMicros,
+        workspacePath
+      })
+      if (restricted) {
+        return refuse(restricted.code, restricted.reason)
+      }
     }
     const prompt = launchPrompt(params)
     const body = SendBody.safeParse(structuredAgentSessionSendBody(prompt, []))

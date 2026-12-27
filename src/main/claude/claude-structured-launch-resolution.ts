@@ -1,4 +1,7 @@
-import { isIsolatedAgentSession } from '../../shared/agent-session-launch-bounds'
+import {
+  isIsolatedAgentSession,
+  isRestrictedAgentSession
+} from '../../shared/agent-session-launch-bounds'
 import { activeProviderContext } from '../../shared/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
@@ -227,6 +230,7 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (launchBasis, identity) => {
     const isIsolated = isIsolatedAgentSession(launchBasis.record)
+    const isRestricted = isRestrictedAgentSession(launchBasis.record)
     const basis = readOnlyLaunchBasis(isIsolated ? isolatedLaunchBasis(launchBasis) : launchBasis)
     const { record } = basis
     const hold = readOnlyHoldOf(record)
@@ -374,7 +378,8 @@ export function claudeStructuredLaunchPart(
           claudeConfigDir: launchHome,
           providerSessionId,
           dataDirectory: deps.dataDirectory,
-          isReadOnly: hold === 'read-only-chat'
+          isReadOnly: hold === 'read-only-chat',
+          isRestricted
         })
       : null
     return {

@@ -32,11 +32,14 @@ async function support(agent: string) {
 }
 
 describe('an isolated chat', () => {
-  it('stays isolated at every start, and has no limits to tell', async () => {
-    const sessionId = await running(undefined, { isolation })
+  it('stays isolated at every start, and keeps the limits it was metered by', async () => {
+    const sessionId = await running({ costMicros: 1_000_000 }, { isolation })
     await rest(sessionId)
     await restart()
-    expect((await read(sessionId)).limits).toBeNull()
+    expect((await read(sessionId)).limits).toMatchObject({
+      costMicros: 1_000_000,
+      costEnforcement: 'between-replies'
+    })
 
     await write(sessionId, 'Go on')
 
@@ -45,7 +48,7 @@ describe('an isolated chat', () => {
   })
 
   it('keeps its limits beside it', async () => {
-    const sessionId = await running({ activeMs: 60_000 }, { isolation })
+    const sessionId = await running({ costMicros: 1_000_000, activeMs: 60_000 }, { isolation })
     expect(rig.store.getRecord(sessionId)?.launchBounds).toMatchObject({
       isIsolated: true,
       activeMs: 60_000
@@ -96,8 +99,8 @@ describe('an isolated chat', () => {
   })
 
   it.each([
-    { name: 'without', first: { isolation }, second: {} },
-    { name: 'with', first: {}, second: { isolation } }
+    { name: 'without', first: { isolation, limits: { costMicros: 1_000_000 } }, second: {} },
+    { name: 'with', first: {}, second: { isolation, limits: { costMicros: 1_000_000 } } }
   ])('refuses a repeat that asks for a chat $name isolation', async ({ first, second }) => {
     await running(undefined, first)
     expect(await start(second)).toMatchObject({ status: 'refused', code: 'operation_reused' })
@@ -135,7 +138,7 @@ describe('an isolated chat', () => {
   })
 
   it('tells a person who writes in it why it cannot start', async () => {
-    const sessionId = await running(undefined, { isolation })
+    const sessionId = await running({ costMicros: 1_000_000 }, { isolation })
     await rest(sessionId)
     rig.adapter.acquire.mockRejectedValueOnce(
       new AgentSessionPreSpawnError(new Error('No'), { reason: 'isolationUnavailable' })

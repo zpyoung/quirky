@@ -272,6 +272,44 @@ describe('an isolated Claude launch', () => {
     await expect(launch()).rejects.toMatchObject(refusal)
   })
 
+  it('refuses a restricted launch in a worktree of another repository', async () => {
+    const restricted = record({
+      launchBounds: { v: 1, isIsolated: true, restricted: true, costMicros: 1_000_000 }
+    })
+    await expect(launch({}, restricted)).rejects.toMatchObject({
+      name: 'AgentSessionPreSpawnError',
+      reason: 'isolationUnavailable'
+    })
+  })
+
+  it('holds a restricted launch to its own folder: no siblings, no delivery socket, no Git writes out', async () => {
+    workspace = join(home, 'copies', 'arm-1')
+    mkdirSync(join(home, 'copies', 'arm-2'), { recursive: true })
+    mkdirSync(workspace, { recursive: true })
+    git(workspace, 'init', '--quiet')
+    const restricted = record({
+      launchBounds: { v: 1, isIsolated: true, restricted: true, costMicros: 1_000_000 }
+    })
+    const { env } = await launch({}, restricted)
+    const { sandbox } = settingsOf(await launch({}, restricted))
+    expect(sandbox?.network?.allowUnixSockets).toEqual([])
+    expect(sandbox?.filesystem?.denyRead).toEqual(
+      expect.arrayContaining([home, join(home, 'copies')])
+    )
+    expect(sandbox?.filesystem?.allowWrite).toEqual(
+      expect.arrayContaining([workspace, join(workspace, '.git', 'objects')])
+    )
+    expect(sandbox?.filesystem?.allowWrite).not.toContain(join(project, '.git', 'objects'))
+    const run = (...args: string[]) =>
+      execFileSync('git', args, { cwd: workspace, env, stdio: 'pipe' }).toString()
+    run('config', 'user.name', 'Ada')
+    run('config', 'user.email', 'ada@example.com')
+    run('commit', '--quiet', '--allow-empty', '-m', 'Work')
+    expect(() => run('push', 'https://token@127.0.0.1:1/a.git', 'HEAD')).toThrow(
+      "transport 'https' not allowed"
+    )
+  })
+
   it('leaves another chat as it was', async () => {
     const started = await launch({ GITHUB_TOKEN: 'kept' }, record({ launchBounds: undefined }))
     expect(started.env).toMatchObject({ GITHUB_TOKEN: 'kept', PROJECT_KEY: expect.any(String) })
