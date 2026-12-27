@@ -321,7 +321,8 @@ export async function controlledRecoveryQualification() {
     experimentId: 'controlled-recovery-third-1',
     baseline: armOf('baseline', thirdBaselineRef),
     candidates: [armOf('candidate', thirdCandidateRef)],
-    cases: casesFor(20, 'clean-control')
+    cases: casesFor(64, 'clean-control'),
+    minimumUnits: 64
   })
   const thirdParts: ScenarioParts = {
     kind: 'clean-control',
@@ -351,9 +352,9 @@ export async function controlledRecoveryQualification() {
     experimentId: 'controlled-no-effect-1',
     baseline: armOf('baseline', cleanBaselineRef),
     candidates: [armOf('candidate', noEffectCandidateRef)],
-    cases: casesFor(20, 'clean-control'),
+    cases: casesFor(100, 'clean-control'),
     metrics: qualityMetrics,
-    minimumUnits: 20
+    minimumUnits: 100
   })
   const noEffectParts: ScenarioParts = {
     kind: 'clean-control',
@@ -390,9 +391,9 @@ export async function controlledRecoveryQualification() {
     experimentId: 'controlled-cheaper-1',
     baseline: armOf('baseline', cheaperBaselineRef),
     candidates: [armOf('candidate', cheaperCandidateRef)],
-    cases: casesFor(10, 'partial-defect'),
+    cases: casesFor(64, 'partial-defect'),
     metrics: cheaperMetrics,
-    minimumUnits: 10
+    minimumUnits: 64
   })
   const cheaperParts: ScenarioParts = {
     kind: 'partial-defect',

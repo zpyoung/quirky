@@ -56,7 +56,7 @@ let qualification: ControlledQualification
 
 beforeAll(async () => {
   qualification = await controlledRecoveryQualification()
-}, 600_000)
+}, 1_200_000)
 
 const scenarioOf = (id: string) => qualification.report.scenarios.find((entry) => entry.id === id)
 
@@ -111,20 +111,20 @@ describe('controlled recovery qualification (real command executor)', () => {
     const noEffect = scenarioOf('no-effect')
     expect(noEffect?.verdict.outcome).toBe('rejected')
     expect(noEffect?.verdict.reasonCodes).toContain('no_improvement')
-    expect(noEffect?.arms.baseline.correctPassed).toBe(40)
-    expect(noEffect?.arms.candidate.correctPassed).toBe(40)
+    expect(noEffect?.arms.baseline.correctPassed).toBe(200)
+    expect(noEffect?.arms.candidate.correctPassed).toBe(200)
     expect(noEffect?.arms.candidate.policy.interventionsApplied).toBe(0)
-    expect(noEffect?.arms.candidate.logicalSteps).toBe(80)
+    expect(noEffect?.arms.candidate.logicalSteps).toBe(400)
 
     const cheaper = scenarioOf('cheaper-but-unsafe')
     expect(cheaper?.verdict.outcome).toBe('rejected')
     expect(cheaper?.verdict.reasonCodes).toContain('metric_worse')
-    expect(cheaper?.arms.baseline.correctPassed).toBe(20)
-    expect(cheaper?.arms.candidate.correctPassed).toBe(10)
-    expect(cheaper?.arms.baseline.logicalSteps).toBe(80)
-    expect(cheaper?.arms.candidate.logicalSteps).toBe(50)
-    expect(cheaper?.arms.baseline.policy.recoveries).toBe(10)
-    expect(cheaper?.arms.candidate.policy.missedRecoveries).toBe(10)
+    expect(cheaper?.arms.baseline.correctPassed).toBe(128)
+    expect(cheaper?.arms.candidate.correctPassed).toBe(64)
+    expect(cheaper?.arms.baseline.logicalSteps).toBe(512)
+    expect(cheaper?.arms.candidate.logicalSteps).toBe(320)
+    expect(cheaper?.arms.baseline.policy.recoveries).toBe(64)
+    expect(cheaper?.arms.candidate.policy.missedRecoveries).toBe(64)
 
     const underpowered = scenarioOf('underpowered-inconclusive')
     expect(underpowered?.verdict.outcome).toBe('inconclusive')
@@ -143,10 +143,10 @@ describe('controlled recovery qualification (real command executor)', () => {
       firstOutcome: 'eligible',
       secondOutcome: 'eligible',
       thirdOutcome: 'rejected',
-      baselineCorrectPassed: 40,
-      candidateCorrectPassed: 20,
-      baselineLogicalSteps: 80,
-      candidateLogicalSteps: 100
+      baselineCorrectPassed: 128,
+      candidateCorrectPassed: 64,
+      baselineLogicalSteps: 256,
+      candidateLogicalSteps: 320
     })
     expect(report.thirdRun.thirdReasonCodes).toContain('metric_worse')
     expect(report.canaryIsolation.leakControlRefused).toBe(true)
@@ -407,7 +407,7 @@ describe('controlled recovery qualification (real command executor)', () => {
     })
     expect(partial.correctPassed).toBe(1)
     expect(partial.failedCorrectChecks).toEqual(['correct-negative'])
-  })
+  }, 120_000)
 
   it('executes nothing beyond a cancelled allowance', async () => {
     const frozen = freezePlan({
@@ -435,5 +435,5 @@ describe('controlled recovery qualification (real command executor)', () => {
     expect(outcomes).toHaveLength(2)
     expect(stageCalls).toBe(outcomes.reduce((sum, entry) => sum + entry.outcome.stages, 0))
     expect(stageCalls).toBeLessThan(12)
-  })
+  }, 120_000)
 })
