@@ -68,7 +68,10 @@ export type MobileNativeChatController = {
   /** The same chat, where its host serves its project's knowledge. */
   nativeChatKnowledgeSource?: MobileNativeChatVisualSource
   /** The same chat, where its host serves Pi candidate checkpoints. */
-  nativeChatCandidateSource?: MobileNativeChatVisualSource & { candidateExports: boolean }
+  nativeChatCandidateSource?: MobileNativeChatVisualSource & {
+    candidateExports: boolean
+    candidateObjective: boolean
+  }
   /** The host says how a turn's changes behave. */
   nativeChatTurnBehavior?: boolean
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }

@@ -12,7 +12,10 @@ import type { MobileCandidateSource } from './mobile-candidate-source'
 
 type Call = { method: string; params: Record<string, unknown> }
 
-function pairedHost(answer: (method: string, params: Record<string, unknown>) => unknown) {
+function pairedHost(
+  answer: (method: string, params: Record<string, unknown>) => unknown,
+  candidateObjective = true
+) {
   const calls: Call[] = []
   const sendRequest = vi.fn(async (method: string, params: unknown, _options: unknown) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every method here takes an object.
@@ -25,7 +28,8 @@ function pairedHost(answer: (method: string, params: Record<string, unknown>) =>
   const source: MobileCandidateSource = {
     client,
     sessionId: 'session-1',
-    candidateExports: true
+    candidateExports: true,
+    candidateObjective
   }
   return { source, calls, sendRequest }
 }
@@ -77,15 +81,23 @@ describe('mobile candidate checkpoints', () => {
     ])
   })
 
-  it('falls back to the legacy revision on a host without objective methods', async () => {
+  it('reads the legacy revision without asking when the host lacks the objective capability', async () => {
+    const { source, calls } = pairedHost(() => LIST, false)
+    await listMobileCandidates(source)
+    expect(calls).toEqual([
+      expect.objectContaining({
+        method: 'agentSession.candidateCheckpoints',
+        params: { sessionId: 'session-1', objectiveRevision: 'pi-objective-v1' }
+      })
+    ])
+  })
+
+  it('reads no list at all when a capable host cannot answer the objective', async () => {
     const { source, calls } = pairedHost((method) =>
       method === 'agentSession.candidateCheckpointObjective' ? undefined : LIST
     )
-    await listMobileCandidates(source)
-    expect(calls.at(-1)).toMatchObject({
-      method: 'agentSession.candidateCheckpoints',
-      params: { objectiveRevision: 'pi-objective-v1' }
-    })
+    expect(await listMobileCandidates(source)).toBeNull()
+    expect(calls.some((call) => call.method === 'agentSession.candidateCheckpoints')).toBe(false)
   })
 
   it('names the revision it believes current when starting a new objective', async () => {

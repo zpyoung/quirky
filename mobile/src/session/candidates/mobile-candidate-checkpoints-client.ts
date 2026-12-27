@@ -91,12 +91,17 @@ export async function setMobileCandidateObjective(
 async function resolveMobileObjectiveRevision(
   source: MobileCandidateSource,
   explicit?: string
-): Promise<string> {
+): Promise<string | null> {
   if (explicit) {
     return explicit
   }
+  if (!source.candidateObjective) {
+    // Confirmed older host from the negotiated capability list: the legacy revision is its
+    // objective, exactly as hosts before explicit objectives behaved.
+    return piCandidateObjectiveRevision()
+  }
   const state = await getMobileCandidateObjectiveState(source)
-  return state?.current.revision ?? piCandidateObjectiveRevision()
+  return state?.current.revision ?? null
 }
 
 export async function listMobileCandidates(
@@ -105,6 +110,9 @@ export async function listMobileCandidates(
 ): Promise<PiCandidateList | null> {
   try {
     const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
+    if (revision === null) {
+      return null
+    }
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
@@ -124,6 +132,9 @@ export async function recordMobileCandidate(
 ): Promise<PiCandidateRecordResult> {
   try {
     const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
+    if (revision === null) {
+      return UNAVAILABLE_RECORD
+    }
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
@@ -144,6 +155,9 @@ export async function promoteMobileCandidate(
 ): Promise<PiCandidateRecordResult> {
   try {
     const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
+    if (revision === null) {
+      return UNAVAILABLE_RECORD
+    }
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
@@ -168,6 +182,9 @@ export async function previewMobileCandidate(
 ): Promise<PiCandidatePreview> {
   try {
     const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
+    if (revision === null) {
+      return { ok: false, reason: 'unavailable' }
+    }
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
@@ -218,9 +235,13 @@ export async function restoreMobileCandidate(
     if (fence === null) {
       return { ok: false, reason: 'unavailable' }
     }
+    const resolvedRevision =
+      selection.objectiveRevision ?? (await resolveMobileObjectiveRevision(source))
+    if (resolvedRevision === null) {
+      return { ok: false, reason: 'unavailable' }
+    }
     const fields = {
-      objectiveRevision:
-        selection.objectiveRevision ?? (await resolveMobileObjectiveRevision(source)),
+      objectiveRevision: resolvedRevision,
       candidate: selection.candidate,
       previewId: selection.previewId,
       ...(selection.paths ? { paths: [...selection.paths] } : {}),
@@ -262,6 +283,9 @@ export async function exportMobileCandidate(
 ): Promise<PiCandidateExportResult> {
   try {
     const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
+    if (revision === null) {
+      return UNAVAILABLE_EXPORT
+    }
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
@@ -285,6 +309,9 @@ export async function listMobileCandidateExports(
 ): Promise<PiCandidateExports | null> {
   try {
     const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
+    if (revision === null) {
+      return null
+    }
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,

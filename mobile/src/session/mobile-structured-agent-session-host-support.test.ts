@@ -13,6 +13,7 @@ import {
   AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
@@ -116,6 +117,31 @@ describe('structuredAgentSessionHostSupport', () => {
         AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
       ])
     ).toEqual({ ...none, viewReplies: true })
+  })
+
+  it('reads the candidate objective capability only when the host advertises it', () => {
+    expect(structuredAgentSessionHostSupport([]).candidateObjective).toBeUndefined()
+    expect(
+      structuredAgentSessionHostSupport([
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
+      ]).candidateObjective
+    ).toBe(true)
+    expect(
+      relayedAgentSessionHostSupport(
+        structuredAgentSessionHostSupport([
+          AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
+        ]),
+        []
+      ).candidateObjective
+    ).toBeUndefined()
+    expect(
+      relayedAgentSessionHostSupport(
+        structuredAgentSessionHostSupport([
+          AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
+        ]),
+        [AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY]
+      ).candidateObjective
+    ).toBe(true)
   })
 
   it('offers no call through a desktop that would refuse it', () => {

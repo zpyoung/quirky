@@ -435,7 +435,8 @@ export function useMobileNativeChatController(args: {
       ? {
           nativeChatCandidateSource: {
             ...structuredNativeChat.visualSource,
-            candidateExports: agentSessionHostSupport.candidateExports === true
+            candidateExports: agentSessionHostSupport.candidateExports === true,
+            candidateObjective: agentSessionHostSupport.candidateObjective === true
           }
         }
       : {}),

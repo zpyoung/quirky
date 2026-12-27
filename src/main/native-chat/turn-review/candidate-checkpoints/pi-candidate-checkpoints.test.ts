@@ -45,13 +45,16 @@ const write = (name: string, text: string) => writeFile(join(folder, name), text
 const read = (name: string) => readFile(join(folder, name), 'utf8')
 const REV = piCandidateObjectiveRevision()
 
-function start({ unsaved = false }: { unsaved?: boolean } = {}) {
+function start({
+  unsaved = false,
+  onFenceEntry
+}: { unsaved?: boolean; onFenceEntry?: () => Promise<void> } = {}) {
   const database = () => openTestJournalHostDatabase(state)
   const versions = new EditVersions(database)
   const records = new PiCandidateCheckpointRecords(database)
   const owed: [string, string, readonly string[]][] = []
   const proof: { current: (input: string) => PiCandidateVerification | null } = {
-    current: (input) => ({ ref: 'check-1', status: 'passed', input, at: 1 })
+    current: (input) => ({ ref: 'check-1', status: 'passed', input, at: Date.now() })
   }
   const candidates = new PiCandidateCheckpoints({
     records,
@@ -65,9 +68,12 @@ function start({ unsaved = false }: { unsaved?: boolean } = {}) {
         release: async () => undefined
       })
     }),
-    fence: (_session, _folder, task) => task(),
+    fence: async (_session, _folder, task) => {
+      await onFenceEntry?.()
+      return task()
+    },
     owe: (sessionId, operationId, paths) => owed.push([sessionId, operationId, paths]),
-    proofFor: async (_sessionId, input) => proof.current(input),
+    proofFor: async (_sessionId, { input }) => proof.current(input),
     logger: { warn: () => undefined }
   })
   return { versions, records, candidates, owed, proof }
@@ -118,7 +124,7 @@ it('keeps baseline, current and best verified apart per objective revision, prom
   expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toMatchObject({
     ok: false
   })
-  proof.current = (input) => ({ ref: 'check-1', status: 'passed', input, at: 2 })
+  proof.current = (input) => ({ ref: 'check-1', status: 'passed', input, at: Date.now() })
   expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toMatchObject({
     ok: true
   })
@@ -743,5 +749,189 @@ it('never turns an unknown chat or workspace into an objective', async () => {
   expect(await nowhere.setObjective('chat', { expectedCurrent: null })).toEqual({
     ok: false,
     reason: 'gone'
+  })
+})
+
+it('refuses a restore when the objective advances while it waits for the fence', async () => {
+  let armed = false
+  const { candidates, versions } = start({
+    onFenceEntry: async () => {
+      if (!armed) {
+        return
+      }
+      armed = false
+      await candidates.setObjective('chat', { expectedCurrent: REV })
+    }
+  })
+  await candidates.record('chat', { objectiveRevision: REV })
+  await piEdit(versions, 'a.txt', 'a start\n', 'a by pi\n')
+  const preview = await candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
+  expect(preview.ok).toBe(true)
+  if (!preview.ok) {
+    throw new Error('unreachable')
+  }
+  armed = true
+  expect(
+    await candidates.restore('chat', {
+      objectiveRevision: REV,
+      candidate: 1,
+      previewId: preview.previewId,
+      operationId: 'op-fence-race',
+      working: () => false
+    })
+  ).toEqual({ ok: false, reason: 'stale-objective' })
+  expect(await read('a.txt')).toBe('a by pi\n')
+  expect((await candidates.objectiveState('chat'))?.current.revision).toBe('host-obj-1')
+})
+
+it('refuses a recording whose objective moved while its tree was pinned, letting the held tree go', async () => {
+  const { candidates, versions, records } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  await write('a.txt', 'a pinned\n')
+  const original = versions.latestPosition.bind(versions)
+  let advanced = false
+  versions.latestPosition = (sessionId: string) => {
+    if (!advanced) {
+      advanced = true
+      records.candidateObjectives.addObjectiveIfCurrent(
+        { sessionId: 'chat', workspaceId: 'workspace' },
+        REV,
+        null
+      )
+    }
+    return original(sessionId)
+  }
+  expect(await candidates.record('chat', { objectiveRevision: REV })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  expect((await candidates.list('chat', REV)).candidates).toHaveLength(1)
+  expect((await candidates.list('chat', 'host-obj-1')).candidates).toEqual([])
+  expect(records.heldRefs('chat')).toHaveLength(1)
+})
+
+it('refuses promotion when the objective advances while proof is resolved', async () => {
+  const { candidates, versions, records, proof } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  await piEdit(versions, 'a.txt', 'a start\n', 'a better\n')
+  await candidates.record('chat', { objectiveRevision: REV })
+  proof.current = (input) => {
+    records.candidateObjectives.addObjectiveIfCurrent(
+      { sessionId: 'chat', workspaceId: 'workspace' },
+      REV,
+      null
+    )
+    return { ref: 'check-1', status: 'passed', input, at: Date.now() }
+  }
+  expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  const list = await candidates.list('chat', REV)
+  expect(list.candidates.find((c) => c.reference.candidate === 2)?.verification).toBeNull()
+})
+
+it('refuses proof resolved before the candidate was pinned', async () => {
+  const { candidates, versions, proof } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  await piEdit(versions, 'a.txt', 'a start\n', 'a better\n')
+  await candidates.record('chat', { objectiveRevision: REV })
+  proof.current = (input) => ({ ref: 'check-1', status: 'passed', input, at: 1 })
+  expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toEqual({
+    ok: false,
+    reason: 'unavailable'
+  })
+})
+
+it('advances exactly once when the same ask is repeated after a lost answer', async () => {
+  const { candidates } = start()
+  expect(
+    await candidates.setObjective('chat', { expectedCurrent: null, label: 'Goal' })
+  ).toMatchObject({ ok: true, objective: { revision: 'host-obj-1', label: 'Goal' } })
+  expect(await candidates.setObjective('chat', { expectedCurrent: null, label: 'Goal' })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  const state = await candidates.objectiveState('chat')
+  expect(state?.objectives.map((objective) => objective.revision)).toEqual(['host-obj-1'])
+})
+
+it('bounds the listed objective history to the newest revisions', async () => {
+  const { candidates } = start()
+  let expected: string | null = null
+  for (let i = 0; i < 55; i += 1) {
+    const set = await candidates.setObjective('chat', { expectedCurrent: expected })
+    expect(set.ok).toBe(true)
+    if (!set.ok) {
+      throw new Error('unreachable')
+    }
+    expected = set.objective.revision
+  }
+  const state = await candidates.objectiveState('chat')
+  expect(state?.current.revision).toBe('host-obj-55')
+  expect(state?.objectives).toHaveLength(50)
+  expect(state?.objectives[0]?.revision).toBe('host-obj-6')
+  expect(state?.objectives.at(-1)?.revision).toBe('host-obj-55')
+})
+
+it('keeps objectives, labels and previews apart across sessions of one workspace', async () => {
+  const { candidates, versions } = start()
+  await candidates.record('chat-a', { objectiveRevision: REV })
+  const advanced = await candidates.setObjective('chat-a', {
+    expectedCurrent: null,
+    label: 'A goal'
+  })
+  expect(advanced.ok).toBe(true)
+  if (!advanced.ok) {
+    throw new Error('unreachable')
+  }
+  expect(await candidates.objectiveState('chat-a')).toMatchObject({
+    current: { revision: 'host-obj-1', label: 'A goal' }
+  })
+  expect(await candidates.objectiveState('chat-b')).toMatchObject({
+    current: { revision: REV, seq: 0, label: null }
+  })
+  await candidates.record('chat-b', { objectiveRevision: REV })
+  await piEdit(versions, 'a.txt', 'a start\n', 'a by pi\n')
+  await candidates.record('chat-a', { objectiveRevision: advanced.objective.revision })
+  const preview = await candidates.preview('chat-a', {
+    objectiveRevision: advanced.objective.revision,
+    candidate: 1
+  })
+  expect(preview.ok).toBe(true)
+  if (!preview.ok) {
+    throw new Error('unreachable')
+  }
+  expect(
+    await candidates.restore('chat-b', {
+      objectiveRevision: advanced.objective.revision,
+      candidate: 1,
+      previewId: preview.previewId,
+      operationId: 'op-cross-session',
+      working: () => false
+    })
+  ).toEqual({ ok: false, reason: 'changed' })
+  expect(await read('a.txt')).toBe('a by pi\n')
+  const bList = await candidates.list('chat-b', REV)
+  expect(bList.candidates[0]?.reference.sessionId).toBe('chat-b')
+})
+
+it('reports unavailable, never a manufactured revision, when the objective store is closed', async () => {
+  const database = openTestJournalHostDatabase(state)
+  const closedRecords = new PiCandidateCheckpointRecords(() => database)
+  database.close()
+  const sealed = new PiCandidateCheckpoints({
+    records: closedRecords,
+    versions: new EditVersions(() => database),
+    workspace: async () => ({ id: 'workspace', folder }),
+    gateway: () => undefined,
+    fence: (_session, _folder, task) => task(),
+    owe: () => undefined,
+    logger: { warn: () => undefined }
+  })
+  expect(await sealed.objectiveState('chat')).toBeNull()
+  expect(await sealed.setObjective('chat', { expectedCurrent: null })).toEqual({
+    ok: false,
+    reason: 'unavailable'
   })
 })

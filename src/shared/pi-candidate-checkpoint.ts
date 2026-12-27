@@ -268,6 +268,12 @@ export type PiCandidateObjectiveSetResult =
   | { ok: true; objective: PiCandidateObjectiveView }
   | { ok: false; reason: PiCandidateRefusal }
 
+/** What a client knows of the host's objective capability, from the negotiated capability
+ *  list: `supported` (the host serves objective reads; a failed read is unavailable),
+ *  `unsupported` (a confirmed older host, where the legacy initial revision applies), or
+ *  `unknown` (still probing; treated as unavailable, never as legacy). */
+export type PiCandidateObjectiveSupport = 'unknown' | 'supported' | 'unsupported'
+
 export const PiCandidateObjectiveSetResultSchema: z.ZodType<PiCandidateObjectiveSetResult> =
   z.discriminatedUnion('ok', [
     z.object({ ok: z.literal(true), objective: PiCandidateObjectiveViewSchema }).strict(),

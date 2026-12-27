@@ -17,11 +17,11 @@ import {
   type AgentSessionCandidateCheckpointsParams,
   type AgentSessionCandidateCheckpointRestoreParams
 } from '../../../../shared/rpc-contract/structured-agent-session-candidate-checkpoint-params'
-import {
-  piCandidateObjectiveRevision,
-  type PiCandidateObjectiveState,
-  type PiCandidatePreview,
-  type PiCandidateRecordResult
+import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
+import type {
+  PiCandidateObjectiveState,
+  PiCandidatePreview,
+  PiCandidateRecordResult
 } from '../../../../shared/pi-candidate-checkpoint'
 import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { hostStructuredAgentSessionCurrentWork } from '../../agent-session-wire/structured-agent-session-host-current-work'
@@ -39,6 +39,7 @@ import { hostTurnWorkspace } from '../snapshots/host-turn-workspace'
 import type { PiCandidateCheckpointRecords } from './pi-candidate-checkpoint-records'
 import { PiCandidateCheckpoints } from './pi-candidate-checkpoints'
 import { PiCandidateExports } from './pi-candidate-exports'
+import { currentCandidateObjectiveRevision } from './pi-candidate-objective-authority'
 
 type HostCandidateDeps = {
   context: () => StructuredAgentSessionMutationContext
@@ -80,7 +81,8 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
       }
     },
     logger: { warn: (message, fields) => deps().logger.warn(message, fields) },
-    proofFor: async (sessionId, input) => hostProof(host.checkPlan, sessionId, input)
+    proofFor: async (sessionId, args) =>
+      hostProof(host.checkPlan, records, workspace, sessionId, args)
   })
 
   const candidateExports = new PiCandidateExports({
@@ -117,11 +119,14 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
       sessionId
     }: AgentSessionCandidateCheckpointObjectiveParams): Promise<PiCandidateObjectiveState> {
       const state = await candidates.objectiveState(sessionId)
-      if (state) {
-        return state
+      if (!state) {
+        // No objective answer is told apart from the legacy revision: the store could not be
+        // read, or the chat is not on this host. Clients treat this as unavailable.
+        throw agentSessionRefusalError('agent_session_journal_unreadable', {
+          reason: 'journalUnavailable'
+        })
       }
-      const legacy = { revision: piCandidateObjectiveRevision(), label: null, seq: 0, at: null }
-      return { current: legacy, objectives: [legacy] }
+      return state
     },
 
     async setObjective({
@@ -249,15 +254,30 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
 
 /**
  * Proof resolved on the host, never supplied by a client: the chat's own checks must all pass on
- * the files as they stand, with no failure and nothing merely claimed by the agent. The caller
- * (`PiCandidateCheckpoints.promote`) has already established that the workspace still holds
- * exactly `input`, so the evidence is bound to that tree.
+ * the files as they stand, with no failure and nothing merely claimed by the agent, and the
+ * chat's current objective must still be the candidate's objective both before and after the
+ * evidence read, so validation gathered under an earlier objective cannot promote a candidate
+ * of this one. The caller (`PiCandidateCheckpoints.promote`) has already established that the
+ * workspace still holds exactly `input`, so the evidence is bound to that tree.
  */
 async function hostProof(
   checkPlan: HostCandidateDeps['checkPlan'],
+  records: PiCandidateCheckpointRecords,
+  workspace: (sessionId: string) => Promise<{ id: string; folder: string } | null>,
   sessionId: string,
-  input: string
+  args: { input: string; objectiveRevision: string }
 ): Promise<{ ref: string; status: 'passed'; input: string; at: number } | null> {
+  const { input, objectiveRevision } = args
+  const stillCurrent = async (): Promise<boolean> => {
+    const found = await workspace(sessionId).catch(() => null)
+    return (
+      found !== null &&
+      currentCandidateObjectiveRevision(records, sessionId, found.id) === objectiveRevision
+    )
+  }
+  if (!(await stillCurrent())) {
+    return null
+  }
   const evidence = await checkPlan.evidenceNow(sessionId).catch(() => null)
   if (!evidence || evidence.input === null) {
     return null
@@ -274,6 +294,9 @@ async function hostProof(
     Object.keys(evidence.failures).length > 0 ||
     evidence.claimed.length > 0
   ) {
+    return null
+  }
+  if (!(await stillCurrent())) {
     return null
   }
   return { ref: `check-plan:${evidence.input}`, status: 'passed', input, at: Date.now() }

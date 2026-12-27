@@ -21,6 +21,7 @@ import {
   type PiCandidateList,
   type PiCandidateObjectiveSetResult,
   type PiCandidateObjectiveState,
+  type PiCandidateObjectiveSupport,
   type PiCandidatePreview,
   type PiCandidateRecordResult,
   type PiCandidateRestoreResult
@@ -97,13 +98,22 @@ export async function setCandidateObjective(
 async function resolveCandidateObjectiveRevision(
   target: RuntimeClientTarget,
   sessionId: string,
-  explicit?: string
-): Promise<string> {
+  explicit?: string,
+  support?: PiCandidateObjectiveSupport
+): Promise<string | null> {
   if (explicit) {
     return explicit
   }
+  if (support === 'unsupported') {
+    // Confirmed older host from the negotiated capability list: the legacy revision is its
+    // objective, exactly as hosts before explicit objectives behaved.
+    return piCandidateObjectiveRevision()
+  }
+  if (support !== 'supported') {
+    return null
+  }
   const state = await getCandidateObjectiveState(target, sessionId)
-  return state?.current.revision ?? piCandidateObjectiveRevision()
+  return state?.current.revision ?? null
 }
 
 const UNAVAILABLE_RECORD: PiCandidateRecordResult = { ok: false, reason: 'unavailable' }
@@ -120,10 +130,19 @@ export type StructuredAgentSessionCandidateRestoreReply =
 export async function listCandidateCheckpoints(
   target: RuntimeClientTarget,
   sessionId: string,
-  objectiveRevision?: string
+  objectiveRevision?: string,
+  objectiveSupport?: PiCandidateObjectiveSupport
 ): Promise<PiCandidateList | null> {
   try {
-    const revision = await resolveCandidateObjectiveRevision(target, sessionId, objectiveRevision)
+    const revision = await resolveCandidateObjectiveRevision(
+      target,
+      sessionId,
+      objectiveRevision,
+      objectiveSupport
+    )
+    if (revision === null) {
+      return null
+    }
     const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
@@ -141,10 +160,19 @@ export async function listCandidateCheckpoints(
 export async function recordCandidateCheckpoint(
   target: RuntimeClientTarget,
   sessionId: string,
-  objectiveRevision?: string
+  objectiveRevision?: string,
+  objectiveSupport?: PiCandidateObjectiveSupport
 ): Promise<PiCandidateRecordResult> {
   try {
-    const revision = await resolveCandidateObjectiveRevision(target, sessionId, objectiveRevision)
+    const revision = await resolveCandidateObjectiveRevision(
+      target,
+      sessionId,
+      objectiveRevision,
+      objectiveSupport
+    )
+    if (revision === null) {
+      return UNAVAILABLE_RECORD
+    }
     const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
@@ -162,19 +190,29 @@ export async function promoteCandidateCheckpoint(
   target: RuntimeClientTarget,
   sessionId: string,
   candidate: number,
-  objectiveRevision?: string
+  objectiveRevision?: string,
+  objectiveSupport?: PiCandidateObjectiveSupport
 ): Promise<PiCandidateRecordResult> {
-  return promoteCandidate(target, sessionId, candidate, objectiveRevision)
+  return promoteCandidate(target, sessionId, candidate, objectiveRevision, objectiveSupport)
 }
 
 async function promoteCandidate(
   target: RuntimeClientTarget,
   sessionId: string,
   candidate: number,
-  objectiveRevision?: string
+  objectiveRevision?: string,
+  objectiveSupport?: PiCandidateObjectiveSupport
 ): Promise<PiCandidateRecordResult> {
   try {
-    const revision = await resolveCandidateObjectiveRevision(target, sessionId, objectiveRevision)
+    const revision = await resolveCandidateObjectiveRevision(
+      target,
+      sessionId,
+      objectiveRevision,
+      objectiveSupport
+    )
+    if (revision === null) {
+      return UNAVAILABLE_RECORD
+    }
     const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
@@ -192,10 +230,19 @@ export async function previewCandidateCheckpoint(
   target: RuntimeClientTarget,
   sessionId: string,
   candidate: number,
-  objectiveRevision?: string
+  objectiveRevision?: string,
+  objectiveSupport?: PiCandidateObjectiveSupport
 ): Promise<PiCandidatePreview> {
   try {
-    const revision = await resolveCandidateObjectiveRevision(target, sessionId, objectiveRevision)
+    const revision = await resolveCandidateObjectiveRevision(
+      target,
+      sessionId,
+      objectiveRevision,
+      objectiveSupport
+    )
+    if (revision === null) {
+      return { ok: false, reason: 'unavailable' }
+    }
     const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
@@ -212,6 +259,7 @@ export type CandidateRestoreSelection = {
   candidate: number
   previewId: string
   objectiveRevision?: string
+  objectiveSupport?: PiCandidateObjectiveSupport
   paths?: readonly string[]
   includeNotOwned?: boolean
 }
@@ -229,9 +277,17 @@ export async function restoreCandidateCheckpoint(
     if (fence === null) {
       return { ok: false, reason: 'failed' }
     }
+    const resolvedRevision = await resolveCandidateObjectiveRevision(
+      target,
+      sessionId,
+      selection.objectiveRevision,
+      selection.objectiveSupport
+    )
+    if (resolvedRevision === null) {
+      return { ok: false, reason: 'failed' }
+    }
     const fields = {
-      objectiveRevision:
-        selection.objectiveRevision ?? (await resolveCandidateObjectiveRevision(target, sessionId)),
+      objectiveRevision: resolvedRevision,
       candidate: selection.candidate,
       previewId: selection.previewId,
       ...(selection.paths ? { paths: [...selection.paths] } : {}),
@@ -266,10 +322,19 @@ export async function exportCandidateCheckpoint(
   target: RuntimeClientTarget,
   sessionId: string,
   candidate: number,
-  objectiveRevision?: string
+  objectiveRevision?: string,
+  objectiveSupport?: PiCandidateObjectiveSupport
 ): Promise<PiCandidateExportResult> {
   try {
-    const revision = await resolveCandidateObjectiveRevision(target, sessionId, objectiveRevision)
+    const revision = await resolveCandidateObjectiveRevision(
+      target,
+      sessionId,
+      objectiveRevision,
+      objectiveSupport
+    )
+    if (revision === null) {
+      return UNAVAILABLE_EXPORT
+    }
     const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
@@ -286,10 +351,19 @@ export async function exportCandidateCheckpoint(
 export async function listCandidateExports(
   target: RuntimeClientTarget,
   sessionId: string,
-  objectiveRevision?: string
+  objectiveRevision?: string,
+  objectiveSupport?: PiCandidateObjectiveSupport
 ): Promise<PiCandidateExports | null> {
   try {
-    const revision = await resolveCandidateObjectiveRevision(target, sessionId, objectiveRevision)
+    const revision = await resolveCandidateObjectiveRevision(
+      target,
+      sessionId,
+      objectiveRevision,
+      objectiveSupport
+    )
+    if (revision === null) {
+      return null
+    }
     const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,

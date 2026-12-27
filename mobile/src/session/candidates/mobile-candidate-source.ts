@@ -3,4 +3,5 @@ import type { MobileNativeChatVisualSource } from '../mobile-native-chat-visual-
 /** Where one chat's candidates are read from, and whether its host copies them out. */
 export type MobileCandidateSource = MobileNativeChatVisualSource & {
   candidateExports: boolean
+  candidateObjective: boolean
 }

@@ -113,5 +113,10 @@ function client(): RpcClient {
 
 /** One chat whose host serves candidate checkpoints and disposable copies. */
 export function createCandidateCheckpointsSource() {
-  return { client: client(), sessionId: 'chat-1', candidateExports: true }
+  return {
+    client: client(),
+    sessionId: 'chat-1',
+    candidateExports: true,
+    candidateObjective: false
+  }
 }

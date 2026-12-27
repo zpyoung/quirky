@@ -20,7 +20,7 @@ import type {
   PiCandidateExportView,
   PiCandidateList,
   PiCandidateObjectiveState,
-  PiCandidateObjectiveView,
+  PiCandidateObjectiveSupport,
   PiCandidateView
 } from '../../../../../shared/pi-candidate-checkpoint'
 import {
@@ -36,6 +36,7 @@ import {
   setCandidateObjective,
   type StructuredAgentSessionCandidateRestoreReply
 } from '@/runtime/structured-agent-session-candidate-checkpoint-client'
+import { CandidateObjectiveSection } from './CandidateObjectiveSection'
 import { CandidatePreviewSection } from './CandidatePreviewSection'
 import {
   buildRestoreSelection,
@@ -52,6 +53,7 @@ type DialogProps = {
   target: RuntimeClientTarget
   sessionId: string
   supportsExport: boolean
+  objectiveSupport: PiCandidateObjectiveSupport
   onClose: () => void
   returnFocus: () => void
 }
@@ -61,6 +63,7 @@ export function CandidateCheckpointsDialog({
   target,
   sessionId,
   supportsExport,
+  objectiveSupport,
   onClose,
   returnFocus
 }: DialogProps): React.JSX.Element {
@@ -77,18 +80,21 @@ export function CandidateCheckpointsDialog({
   const [confirmingObjective, setConfirmingObjective] = useState(false)
 
   const reload = useCallback(async () => {
-    const state = await getCandidateObjectiveState(target, sessionId)
+    const state =
+      objectiveSupport === 'supported' ? await getCandidateObjectiveState(target, sessionId) : null
     setObjectiveState(state)
     const viewed = viewRevision ?? state?.current.revision
     const [next, nextExports] = await Promise.all([
-      listCandidateCheckpoints(target, sessionId, viewed),
-      supportsExport ? listCandidateExports(target, sessionId, viewed) : Promise.resolve(null)
+      listCandidateCheckpoints(target, sessionId, viewed, objectiveSupport),
+      supportsExport
+        ? listCandidateExports(target, sessionId, viewed, objectiveSupport)
+        : Promise.resolve(null)
     ])
     setList(next)
     setExports(nextExports?.exports ?? [])
     setLoading(false)
     return next
-  }, [sessionId, supportsExport, target, viewRevision])
+  }, [sessionId, supportsExport, target, viewRevision, objectiveSupport])
 
   useEffect(() => {
     void reload()
@@ -109,7 +115,8 @@ export function CandidateCheckpointsDialog({
       const reply = await recordCandidateCheckpoint(
         target,
         sessionId,
-        objectiveState?.current.revision
+        objectiveState?.current.revision,
+        objectiveSupport
       )
       setOutcome(
         reply.ok
@@ -127,7 +134,8 @@ export function CandidateCheckpointsDialog({
         target,
         sessionId,
         candidate,
-        viewRevision ?? objectiveState?.current.revision
+        viewRevision ?? objectiveState?.current.revision,
+        objectiveSupport
       )
       if (!reply.ok) {
         setOutcome(candidateRefusalWords(reply.reason))
@@ -154,6 +162,7 @@ export function CandidateCheckpointsDialog({
           candidate: preview.reference.candidate,
           previewId: preview.previewId,
           objectiveRevision: preview.reference.objectiveRevision,
+          objectiveSupport,
           paths: selection.paths,
           includeNotOwned: selection.includeNotOwned
         }
@@ -170,7 +179,8 @@ export function CandidateCheckpointsDialog({
         target,
         sessionId,
         candidate,
-        viewRevision ?? objectiveState?.current.revision
+        viewRevision ?? objectiveState?.current.revision,
+        objectiveSupport
       )
       setOutcome(
         reply.ok
@@ -208,7 +218,8 @@ export function CandidateCheckpointsDialog({
         target,
         sessionId,
         candidate,
-        viewRevision ?? objectiveState?.current.revision
+        viewRevision ?? objectiveState?.current.revision,
+        objectiveSupport
       )
       setOutcome(
         reply.ok
@@ -250,14 +261,6 @@ export function CandidateCheckpointsDialog({
     ? buildRestoreSelection(preview, selected, includeNotOwned)
     : null
   const newestFirst = [...(list?.candidates ?? [])].toReversed()
-
-  const objectiveNameOf = (objective: PiCandidateObjectiveView): string =>
-    objective.label ??
-    (objective.seq === 0
-      ? translate('components.chat.candidates.initialObjective', 'Initial objective')
-      : translate('components.chat.candidates.objectiveNumber', 'Objective {{seq}}', {
-          seq: objective.seq
-        }))
 
   const candidateRow = (candidate: PiCandidateView): React.JSX.Element => {
     const seq = candidate.reference.candidate
@@ -380,108 +383,23 @@ export function CandidateCheckpointsDialog({
           {outcome ? <p className="text-sm">{outcome}</p> : null}
         </div>
         {objectiveState ? (
-          <div className="flex flex-col gap-1">
-            <p className="text-xs text-muted-foreground">
-              {translate('components.chat.candidates.objective', 'Objective: {{name}}', {
-                name: objectiveNameOf(
-                  objectiveState.objectives.find(
-                    (objective) => objective.revision === objectiveState.current.revision
-                  ) ?? objectiveState.current
-                )
-              })}
-            </p>
-            {viewRevision !== null && viewRevision !== objectiveState.current.revision ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs text-muted-foreground">
-                  {translate(
-                    'components.chat.candidates.viewingEarlier',
-                    'Viewing an earlier objective. Its candidates stay browsable and copyable.'
-                  )}
-                </p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={busy !== null}
-                  onClick={() => {
-                    setViewRevision(null)
-                    setPreview(null)
-                  }}
-                >
-                  {translate(
-                    'components.chat.candidates.backToCurrent',
-                    'Back to current objective'
-                  )}
-                </Button>
-              </div>
-            ) : confirmingObjective ? (
-              <div className="flex flex-col gap-1">
-                <p className="text-xs text-muted-foreground">
-                  {translate(
-                    'components.chat.candidates.confirmObjective',
-                    'Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty.'
-                  )}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy !== null}
-                    onClick={() => setConfirmingObjective(false)}
-                  >
-                    {translate('components.chat.candidates.cancelPreview', 'Cancel')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    disabled={busy !== null}
-                    onClick={startNewObjective}
-                  >
-                    {busy === 'objective' ? (
-                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    ) : null}
-                    {translate('components.chat.candidates.startObjective', 'Start new objective')}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled={busy !== null}
-                  onClick={() => setConfirmingObjective(true)}
-                >
-                  {translate('components.chat.candidates.newObjective', 'Start a new objective')}
-                </Button>
-                {objectiveState.objectives
-                  .filter((objective) => objective.revision !== objectiveState.current.revision)
-                  .map((objective) => (
-                    <Button
-                      key={objective.revision}
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={busy !== null}
-                      onClick={() => {
-                        setViewRevision(objective.revision)
-                        setPreview(null)
-                      }}
-                    >
-                      {translate(
-                        'components.chat.candidates.earlierObjective',
-                        'Earlier: {{name}}',
-                        {
-                          name: objectiveNameOf(objective)
-                        }
-                      )}
-                    </Button>
-                  ))}
-              </div>
-            )}
-          </div>
+          <CandidateObjectiveSection
+            objectiveState={objectiveState}
+            viewRevision={viewRevision}
+            confirmingObjective={confirmingObjective}
+            busyKey={busy}
+            onBackToCurrent={() => {
+              setViewRevision(null)
+              setPreview(null)
+            }}
+            onBeginConfirm={() => setConfirmingObjective(true)}
+            onCancelConfirm={() => setConfirmingObjective(false)}
+            onConfirm={startNewObjective}
+            onViewEarlier={(revision) => {
+              setViewRevision(revision)
+              setPreview(null)
+            }}
+          />
         ) : null}
         {!loading && list !== null && newestFirst.length === 0 ? (
           <p className="text-sm text-muted-foreground">

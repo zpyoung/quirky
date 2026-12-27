@@ -91,7 +91,7 @@ export function useMobileCandidateCheckpoints(
 
   const reload = useCallback(async (): Promise<void> => {
     const order = ++newest.current
-    const state = await getMobileCandidateObjectiveState(source)
+    const state = source.candidateObjective ? await getMobileCandidateObjectiveState(source) : null
     if (order === newest.current) {
       setObjectiveState(state)
     }

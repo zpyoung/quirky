@@ -19,6 +19,7 @@ import {
   AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
@@ -90,6 +91,8 @@ export type StructuredAgentSessionHostSupport = {
   candidateCheckpoints?: true
   /** The host also copies candidates out to disposable folders and cleans them up. */
   candidateExports?: true
+  /** The host serves its current objective revision for a chat's candidates. */
+  candidateObjective?: true
 }
 
 export function structuredAgentSessionHostSupport(
@@ -141,6 +144,9 @@ export function structuredAgentSessionHostSupport(
     ...(capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY)
       ? { candidateExports: true as const }
       : {}),
+    ...(capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY)
+      ? { candidateObjective: true as const }
+      : {}),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)
@@ -155,6 +161,7 @@ export function relayedAgentSessionHostSupport(
     turnBehavior,
     candidateCheckpoints,
     candidateExports,
+    candidateObjective,
     viewReplies,
     ...support
   }: StructuredAgentSessionHostSupport,
@@ -172,6 +179,7 @@ export function relayedAgentSessionHostSupport(
     ...(turnBehavior && desktop.turnBehavior ? { turnBehavior } : {}),
     ...(candidateCheckpoints && desktop.candidateCheckpoints ? { candidateCheckpoints } : {}),
     ...(candidateExports && desktop.candidateExports ? { candidateExports } : {}),
+    ...(candidateObjective && desktop.candidateObjective ? { candidateObjective } : {}),
     ...(viewReplies && relaysAnswers ? { viewReplies } : {})
   }
 }
