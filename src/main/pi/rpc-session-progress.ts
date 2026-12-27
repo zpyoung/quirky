@@ -14,22 +14,25 @@ export type PiCheckOutcome = {
 
 /**
  * One host-verified snapshot for a session: like-for-like required identities judged on
- * the current tree under the current objective. Drops or adds change the identity set.
+ * the current tree under one objective revision. Drops or adds change the identity set,
+ * and a different objective is never compared against this baseline.
  */
 export type PiCheckpointSnapshot = {
+  objective: string
   reference: string
   outcomes: readonly PiCheckOutcome[]
 }
 
 /**
- * Verified delta against the baseline. `commit` advances the baseline and is called by
- * ingestion only after live validation; it is a no-op if the tracker reset since the read.
+ * Verified delta against the baseline under the same objective. `commit` advances the
+ * baseline and reports whether it installed: it is called by ingestion only after live
+ * validation, and is a no-op once a newer read or a reset has superseded this one.
  */
 export type PiCheckpointDelta = {
   delta: 'improved' | 'unchanged' | 'worse' | 'unknown'
   reference: string
   snapshot?: PiCheckpointSnapshot
-  commit?: () => void
+  commit?: () => boolean
 }
 
 export type PiCheckpointObserver = {
@@ -80,7 +83,7 @@ function compareSnapshots(
     if (prior.evidence !== outcome.evidence) {
       changed = true
     }
-    if (prior.status === 'passed' && outcome.status !== 'passed') {
+    if (prior.status === 'passed' && outcome.status === 'failed') {
       regression = true
     } else if (prior.status !== 'passed' && outcome.status === 'passed') {
       gain = true
@@ -91,9 +94,12 @@ function compareSnapshots(
 
 /**
  * The per-session baseline. `delta()` only peeks: it never advances the baseline, so a
- * stale or late read cannot consume evidence before the guard validates it. Baselines
- * expire on a missing snapshot, a disabled read, an objective reset, and (via commit of
- * the new snapshot after an unknown delta) on changed requirement identities.
+ * stale or late read cannot consume evidence before the guard validates it. The ticket
+ * and generation are captured before the await, so a reset, disable, or newer overlapping
+ * read during the pending read rejects the late completion entirely, including a late
+ * null, which must not erase a newer baseline. Baselines expire on a missing snapshot,
+ * a disabled read, and reset; a changed requirement set or objective adopts only through
+ * a validated commit of an unknown delta.
  */
 export function createCheckpointDeltaTracker(
   deps: { checkpointSnapshot?: (sessionId: string) => Promise<PiCheckpointSnapshot | null> },
@@ -102,6 +108,7 @@ export function createCheckpointDeltaTracker(
   const source = deps.checkpointSnapshot
   let baseline: PiCheckpointSnapshot | null = null
   let generation = 0
+  let sequence = 0
   const reset = (): void => {
     baseline = null
     generation += 1
@@ -116,18 +123,28 @@ export function createCheckpointDeltaTracker(
       if (source === undefined) {
         return null
       }
+      const ticket = ++sequence
+      const seen = generation
       const snap = await source(sessionId).catch(() => null)
+      if (ticket !== sequence || generation !== seen) {
+        return null
+      }
       if (snap === null || snap.reference === '' || snap.outcomes.length === 0) {
         reset()
         return null
       }
-      const seen = generation
-      const commit = (): void => {
-        if (generation === seen) {
-          baseline = snap
+      const commit = (): boolean => {
+        if (ticket !== sequence || generation !== seen) {
+          return false
         }
+        baseline = snap
+        return true
       }
-      if (baseline === null || baseline.reference === snap.reference) {
+      if (
+        baseline === null ||
+        baseline.reference === snap.reference ||
+        baseline.objective !== snap.objective
+      ) {
         return { delta: 'unknown', reference: snap.reference, snapshot: snap, commit }
       }
       return {
@@ -143,8 +160,9 @@ export function createCheckpointDeltaTracker(
 /**
  * Ingests one verified checkpoint delta after live validation: not stopped, mode and
  * scope still current. A validated read commits its snapshot as the new baseline even
- * when the delta is unknown (adopting a changed requirement set); only known deltas are
- * noted to the observer. Anything stale is dropped without mutating the baseline.
+ * when the delta is unknown (adopting a changed requirement set or objective); the
+ * observer is noted only when that commit installed this read, so an out-of-order
+ * completion can neither move the baseline nor emit progress.
  */
 export function ingestCheckpointDelta(
   observer: PiCheckpointObserver,
@@ -166,8 +184,8 @@ export function ingestCheckpointDelta(
   ) {
     return
   }
-  checkpoint.commit?.()
-  if (checkpoint.delta !== 'unknown') {
+  const installed = checkpoint.commit?.() ?? true
+  if (installed && checkpoint.delta !== 'unknown') {
     observer.noteCheckpointDelta(checkpoint.delta, checkpoint.reference, at)
   }
 }

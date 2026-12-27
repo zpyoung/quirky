@@ -146,10 +146,12 @@ describe('Pi RPC session ownership and delivery', () => {
   it('reports unverified time and ingests verified checkpoint gains through the wired session path', async () => {
     const snapshots = [
       {
+        objective: 'obj-1',
         reference: 'rev-1',
         outcomes: [{ id: 'check:a', status: 'failed' as const, evidence: 'failed:r1' }]
       },
       {
+        objective: 'obj-1',
         reference: 'rev-2',
         outcomes: [
           { id: 'check:a', status: 'passed' as const, evidence: 'passed:100' },
@@ -157,6 +159,7 @@ describe('Pi RPC session ownership and delivery', () => {
         ]
       },
       {
+        objective: 'obj-1',
         reference: 'rev-3',
         outcomes: [
           { id: 'check:a', status: 'passed' as const, evidence: 'passed:100' },

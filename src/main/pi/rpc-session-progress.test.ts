@@ -22,8 +22,8 @@ function trackerOf(snaps: (PiCheckpointSnapshot | null)[]) {
 describe('createCheckpointDeltaTracker', () => {
   it('peeks without mutating until a validated commit advances the baseline', async () => {
     const tracker = trackerOf([
-      { reference: 'rev-1', outcomes: [failed] },
-      { reference: 'rev-2', outcomes: [passed] }
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed] }
     ])
     const first = await tracker.delta()
     expect(first).toMatchObject({ delta: 'unknown', reference: 'rev-1' })
@@ -38,8 +38,8 @@ describe('createCheckpointDeltaTracker', () => {
 
   it('rejects a late commit after a reset instead of resurrecting the baseline', async () => {
     const tracker = trackerOf([
-      { reference: 'rev-1', outcomes: [failed] },
-      { reference: 'rev-2', outcomes: [passed] }
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed] }
     ])
     const first = await tracker.delta()
     first?.commit?.()
@@ -54,9 +54,9 @@ describe('createCheckpointDeltaTracker', () => {
     const other: Outcome = { id: 'check:b', status: 'failed', evidence: 'failed:r2' }
     const otherPassed: Outcome = { id: 'check:b', status: 'passed', evidence: 'passed:200' }
     const tracker = trackerOf([
-      { reference: 'rev-1', outcomes: [failed] },
-      { reference: 'rev-2', outcomes: [passed, other] },
-      { reference: 'rev-3', outcomes: [passed, otherPassed] }
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed, other] },
+      { objective: 'obj-1', reference: 'rev-3', outcomes: [passed, otherPassed] }
     ])
     const first = await tracker.delta()
     first?.commit?.()
@@ -68,9 +68,9 @@ describe('createCheckpointDeltaTracker', () => {
 
   it('expires the baseline on a missing snapshot or a disabled read', async () => {
     const tracker = trackerOf([
-      { reference: 'rev-1', outcomes: [failed] },
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
       null,
-      { reference: 'rev-2', outcomes: [passed] }
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed] }
     ])
     const first = await tracker.delta()
     first?.commit?.()
@@ -78,5 +78,84 @@ describe('createCheckpointDeltaTracker', () => {
     expect(await tracker.delta()).toMatchObject({ delta: 'unknown' })
     expect(await tracker.delta(false)).toBeNull()
     expect(await tracker.delta()).toMatchObject({ delta: 'unknown' })
+  })
+  it('rejects a late null after reset without erasing a newer baseline', async () => {
+    const pending: ((snap: PiCheckpointSnapshot | null) => void)[] = []
+    const source = vi.fn(
+      (_sessionId: string) =>
+        new Promise<PiCheckpointSnapshot | null>((resolve) => {
+          pending.push(resolve)
+        })
+    )
+    const tracker = createCheckpointDeltaTracker({ checkpointSnapshot: source }, 'session-1')
+    const firstRead = tracker.delta()
+    pending[0]?.({ objective: 'obj-1', reference: 'rev-1', outcomes: [failed] })
+    const first = await firstRead
+    expect(first?.commit?.()).toBe(true)
+    const lateRead = tracker.delta()
+    tracker.reset()
+    const freshRead = tracker.delta()
+    pending[2]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed] })
+    const fresh = await freshRead
+    expect(fresh).toMatchObject({ delta: 'unknown', reference: 'rev-2' })
+    expect(fresh?.commit?.()).toBe(true)
+    pending[1]?.(null)
+    expect(await lateRead).toBeNull()
+    const probe = tracker.delta()
+    pending[3]?.({ objective: 'obj-1', reference: 'rev-3', outcomes: [failed] })
+    expect(await probe).toMatchObject({ delta: 'worse' })
+  })
+
+  it('rejects out-of-order overlapping reads and their commits', async () => {
+    const pending: ((snap: PiCheckpointSnapshot | null) => void)[] = []
+    const source = vi.fn(
+      (_sessionId: string) =>
+        new Promise<PiCheckpointSnapshot | null>((resolve) => {
+          pending.push(resolve)
+        })
+    )
+    const tracker = createCheckpointDeltaTracker({ checkpointSnapshot: source }, 'session-1')
+    const baseRead = tracker.delta()
+    pending[0]?.({ objective: 'obj-1', reference: 'rev-0', outcomes: [failed] })
+    const base = await baseRead
+    expect(base?.commit?.()).toBe(true)
+    const firstRead = tracker.delta()
+    const secondRead = tracker.delta()
+    pending[2]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed] })
+    const second = await secondRead
+    expect(second).toMatchObject({ delta: 'improved', reference: 'rev-2' })
+    expect(second?.commit?.()).toBe(true)
+    pending[1]?.({ objective: 'obj-1', reference: 'rev-3', outcomes: [failed] })
+    expect(await firstRead).toBeNull()
+    const probe = tracker.delta()
+    pending[3]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed] })
+    expect(await probe).toMatchObject({ delta: 'unknown', reference: 'rev-2' })
+  })
+
+  it('refuses cross-objective comparison and adopts only on validated commit', async () => {
+    const failedAgain: Outcome = { id: 'check:a', status: 'failed', evidence: 'failed:r9' }
+    const tracker = trackerOf([
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
+      { objective: 'obj-2', reference: 'rev-2', outcomes: [passed] },
+      { objective: 'obj-2', reference: 'rev-3', outcomes: [failedAgain] },
+      { objective: 'obj-2', reference: 'rev-4', outcomes: [passed] }
+    ])
+    const first = await tracker.delta()
+    first?.commit?.()
+    const switched = await tracker.delta()
+    expect(switched).toMatchObject({ delta: 'unknown', reference: 'rev-2' })
+    switched?.commit?.()
+    expect(await tracker.delta()).toMatchObject({ delta: 'worse' })
+  })
+
+  it('does not call passing-to-unknown a regression', async () => {
+    const unknownNow: Outcome = { id: 'check:a', status: 'unknown', evidence: 'unknown:pending' }
+    const tracker = trackerOf([
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [passed] },
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [unknownNow] }
+    ])
+    const first = await tracker.delta()
+    first?.commit?.()
+    expect(await tracker.delta()).toMatchObject({ delta: 'unchanged' })
   })
 })
