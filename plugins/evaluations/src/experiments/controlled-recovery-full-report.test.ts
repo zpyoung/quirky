@@ -125,7 +125,7 @@ describe.skipIf(!runFull)('controlled recovery full report', () => {
 
     const { digest, ...payload } = report
     expect(canonicalDigest('controlled-recovery-report', payload)).toBe(digest)
-    // CI publishes this build as the machine-readable controlled report (plugin-kit).
+    // The dedicated controlled-recovery workflow publishes this build as the report artifact.
     const artifactPath = process.env.CONTROLLED_RECOVERY_REPORT
     if (artifactPath) {
       writeFileSync(

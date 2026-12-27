@@ -6,7 +6,17 @@ on:
     paths:
       - '.github/workflows/controlled-recovery.yml'
       - '.github/actions/install-node-dependencies/**'
-      - 'plugins/evaluations/**'
+      - 'plugins/evaluations/package.json'
+      - 'plugins/evaluations/package-lock.json'
+      - 'plugins/evaluations/quirky-plugin.json'
+      - 'plugins/evaluations/tsconfig.json'
+      - 'plugins/evaluations/src/dataset/**'
+      - 'plugins/evaluations/src/deployments/**'
+      - 'plugins/evaluations/src/evidence/**'
+      - 'plugins/evaluations/src/experiments/**'
+      - 'plugins/evaluations/src/records/**'
+      - 'plugins/evaluations/src/seeds/**'
+      - 'plugins/evaluations/src/store/**'
       - 'src/cli/plugin-build.ts'
       - 'src/packages/plugin-sdk/**'
   workflow_dispatch:
@@ -35,19 +45,20 @@ jobs:
           npm pack ./out/packages/plugin-sdk --ignore-scripts --pack-destination "$RUNNER_TEMP/plugin-kit"
       - name: Run the full controlled recovery qualification in an isolated plugin directory
         run: |
-          dir="$RUNNER_TEMP/controlled-recovery/plugin"
-          mkdir -p "$dir" "$RUNNER_TEMP/controlled-recovery"
-          cp -R plugins/evaluations/. "$dir"
-          mkdir "$dir/sdk"
-          tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$dir/sdk" --strip-components=1
-          cd "$dir"
+          plugin_dir=$(mktemp -d)
+          report_dir="$RUNNER_TEMP/controlled-recovery-report"
+          mkdir -p "$report_dir"
+          cp -R plugins/evaluations/. "$plugin_dir"
+          mkdir "$plugin_dir/sdk"
+          tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$plugin_dir/sdk" --strip-components=1
+          cd "$plugin_dir"
           npm ci --ignore-scripts --no-audit --no-fund
-          CONTROLLED_RECOVERY_FULL=1 QUIRKY_PR_HEAD_SHA="${{ github.event.pull_request.head.sha }}" CONTROLLED_RECOVERY_REPORT="$RUNNER_TEMP/controlled-recovery/controlled-recovery-report.json" ./node_modules/.bin/vitest run src/experiments/controlled-recovery-full-report.test.ts
-          test -s "$RUNNER_TEMP/controlled-recovery/controlled-recovery-report.json"
+          CONTROLLED_RECOVERY_FULL=1 QUIRKY_PR_HEAD_SHA="${{ github.event.pull_request.head.sha }}" CONTROLLED_RECOVERY_REPORT="$report_dir/controlled-recovery-report.json" ./node_modules/.bin/vitest run src/experiments/controlled-recovery-full-report.test.ts
+          test -s "$report_dir/controlled-recovery-report.json"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: controlled-recovery-report
-          path: ${{ runner.temp }}/controlled-recovery
+          path: ${{ runner.temp }}/controlled-recovery-report/controlled-recovery-report.json
           if-no-files-found: error
           retention-days: 30
