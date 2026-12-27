@@ -773,3 +773,41 @@ describe('first granted commit and switch-in placement', () => {
     expect(await stored(FOLDER_PROJECT, 'codex')).toHaveLength(codexEvents.length)
   })
 })
+
+describe('boundary candidate consumption', () => {
+  it('collects the first authorized turn on the commit that completes it', async () => {
+    // An attach-time commit while ungranted rolls the head the candidate freezes from.
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    await enable(FOLDER_PROJECT)
+
+    const reads = journalConformanceReads('codex', 'success')
+    journal.setItems(reads.at(-1) ?? [])
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+
+    const events = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(events).map((event) => event.outcome)).toEqual(['success'])
+  })
+
+  it('never throws into commit delivery when the journal cursor fails', async () => {
+    const logged: string[] = []
+    const fragile = observedJournalTraces({
+      service: () => service,
+      record: () => record,
+      log: (message) => logged.push(message)
+    })
+    const original = journal.cursor.bind(journal)
+    journal.cursor = () => {
+      throw new Error('cursor exploded with private detail')
+    }
+    try {
+      expect(() => fragile(SESSION, journal)).not.toThrow()
+    } finally {
+      journal.cursor = original
+    }
+    expect(logged).toHaveLength(1)
+    expect(logged[0]).toContain('(Error)')
+    expect(logged[0]).not.toContain('private detail')
+  })
+})

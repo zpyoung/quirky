@@ -307,6 +307,11 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     }
     const { collection, scope } = opening
     const grantAgent = first.provider
+    // Consume the observe-time candidate locally across this admission's reset: it was
+    // frozen from the pre-commit head of the current ungranted period, and clearCaptured
+    // below must not kill it. Refusals and epoch mismatches still discard it (below and
+    // in the drain catch), so a regrant never inherits a prior grant's candidate.
+    const candidate = state.boundaryCandidate
     if (state.collection !== collection) {
       clearCaptured(state)
       state.collection = collection
@@ -319,9 +324,9 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     if (!state.boundary || state.boundary.epoch !== head.epoch) {
       // The candidate froze at observe time (the previous commit's head), so rows the
       // first granted commit itself created fall after it and collect on that commit.
-      const candidate = state.boundaryCandidate
       state.boundary = candidate && candidate.epoch === head.epoch ? candidate : head
     }
+    state.boundaryCandidate = null
     const boundary = state.boundary
     const eligible = (item: AgentJournalRenderItem): boolean => item.sequence > boundary.sequence
 
@@ -488,17 +493,26 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
   }
 
   const observe: ObserveJournalCommit = (sessionId, journal) => {
-    const state = stateFor(sessionId, journal)
-    if (!state.boundary && !state.boundaryCandidate) {
-      state.boundaryCandidate = state.lastCursor ?? journal.cursor()
+    // Synchronous path stays metadata-only (one cursor read) and can never throw into
+    // the chat's commit delivery, whatever the journal or logger does.
+    try {
+      const state = stateFor(sessionId, journal)
+      const head = journal.cursor()
+      if (!state.boundary && !state.boundaryCandidate) {
+        state.boundaryCandidate = state.lastCursor ?? head
+      }
+      state.lastCursor = head
+      state.dirty = true
+      if (state.running) {
+        return
+      }
+      state.running = true
+      state.drain = drain(sessionId, state).catch((error: unknown) => {
+        sources.log?.(`Quirky could not record a chat in Observe (${failureName(error)})`)
+      })
+    } catch (error) {
+      sources.log?.(`Quirky could not record a chat in Observe (${failureName(error)})`)
     }
-    state.lastCursor = journal.cursor()
-    state.dirty = true
-    if (state.running) {
-      return
-    }
-    state.running = true
-    state.drain = drain(sessionId, state)
   }
   observe.settled = async (sessionId) => {
     await sessions.get(sessionId)?.drain
