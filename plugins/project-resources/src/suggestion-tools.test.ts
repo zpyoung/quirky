@@ -1,6 +1,6 @@
 import type { Invocation } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { agentSuggestionSchema } from './agent-suggestion'
 import { storesOf } from './project-stores'
 import { resourceEntrySchema } from './resource-entry'
@@ -596,7 +596,9 @@ describe('agent-origin suggestion tools', () => {
     const entry = await sharedSnippet('Legacy cache note')
     const payload = { ...payloadOf(entry), retain: 'guidance' }
     const ack = ackSchema.parse(await toolPropose(payload)).value
-    const stores = storesOf(openResourcesDb(host.directory), APP)
+    const db = openResourcesDb(host.directory)
+    onTestFinished(() => db.close())
+    const stores = storesOf(db, APP)
     const draft = stores.agentSuggestions.require(ack.suggestionId)
     const current = stores.resources.require(entry.id)
     stores.resources.edit(

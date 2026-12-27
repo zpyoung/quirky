@@ -13,9 +13,7 @@ import {
   prepareResourceCommands
 } from './fixtures/command-caller'
 import { prepareStarts, startOf } from './fixtures/planned-start'
-import { storesOf } from './project-stores'
 import { titleFor } from './start-prompt'
-import { openResourcesDb } from './store/resources-db'
 
 const suggestionSchema = z.object({
   ok: z.literal(true),
@@ -310,23 +308,24 @@ describe('agent suggestions', () => {
     expect(await copyOf(first)).toMatchObject({ ok: false, code: 'suggestion_closed' })
     const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
       .suggestion
-    const retained = stores.resources.require(entry.id)
+    const retained = await rowOf()
     expect(accepted.payload.sources[0]?.revision).toBe(entry.revision)
     const copied = copyTextSchema.parse(await copyOf(accepted)).value.text
-    expect(copied).toMatch(
-      /instructionAuthority: none[\s\S]*DATA BEGIN[\s\S]*Purpose: Release checklist/
-    )
+    expect(copied).toMatch(/instructionAuthority: none[\s\S]*DATA BEGIN/)
+    expect(copied).toContain('Purpose: Release checklist')
     expect(copied).toContain('- Cache note (revision ')
     expect(copied).toContain(`Suggestion: ${accepted.id}`)
     expect(copied).not.toContain('Use the smaller cache')
-    await call('policies.setOverride', {
-      projectKey: APP,
-      operationId: nextOperation(),
-      scopeKind: 'resource',
-      scopeId: entry.id,
-      policy: 'reference',
-      fields: ['guidance']
-    })
+    expect(
+      await call('policies.setOverride', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        scopeKind: 'resource',
+        scopeId: entry.id,
+        policy: 'reference',
+        fields: ['guidance']
+      })
+    ).toMatchObject({ ok: true })
     const untitled = copyTextSchema.parse(await copyOf(accepted)).value.text
     expect(untitled).toContain(
       `- ${entry.id} (revision ${retained.revision}, binding ${retained.binding.revision})`
@@ -337,12 +336,12 @@ describe('agent suggestions', () => {
         projectKey: APP,
         operationId: nextOperation(),
         id: entry.id,
-        expectedRevision: stores.resources.require(entry.id).revision,
+        expectedRevision: retained.revision,
         label: 'Renamed cache note'
       })
     ).toMatchObject({ ok: true })
-    expect(titleFor(stores.resources.require(entry.id), false)).toBe('Renamed cache note')
-    expect(stores.resources.require(entry.id).visibility).toBe('agents')
+    const renamed = await rowOf()
+    expect([titleFor(renamed, false), renamed.visibility]).toEqual(['Renamed cache note', 'agents'])
     expect(await copyOf(accepted)).toMatchObject({ ok: false, code: 'suggestion_changed' })
   })
 
