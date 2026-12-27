@@ -275,7 +275,7 @@ test.describe('with enough loops', () => {
       await expect(rows).toHaveCount(0)
       const compared = panel.region('Comparison')
       await expect(compared).toContainText('Not enough loops to compare (0 of 20)')
-      await expect(compared.locator('[data-focus="recommend"]')).toHaveCount(0)
+      await expect(compared.locator('[data-focus^="recommend"]')).toHaveCount(0)
     } finally {
       await panel.close()
     }
@@ -296,9 +296,9 @@ test.describe('with enough loops', () => {
       await expect(rows).toHaveCount(25)
       const compared = panel.region('Comparison')
       await expect(compared).toContainText('More loops held up with:')
-      const recommend = compared.locator('[data-focus="recommend"]')
-      await expect(recommend).toHaveCount(2)
-      await recommend.first().click()
+      const bugFixGroup = compared.locator('section').filter({ hasText: 'Bug fix' })
+      const featureGroup = compared.locator('section').filter({ hasText: 'Feature' })
+      await bugFixGroup.getByRole('button', { name: 'Request a recommendation' }).click()
       const recommendation = panel.region('Setup recommendation')
       await expect(recommendation).toContainText(
         'Inactive. Nothing was changed or started, and your current setup stays as it is.'
@@ -307,10 +307,19 @@ test.describe('with enough loops', () => {
         '20 held up, 0 failed, 0 unknown and 0 left out, of 20 loops.'
       )
       await expect(recommendation).toContainText('isn’t a pipeline configuration')
-      await recommend.first().click()
+      await expect(recommendation.locator('section')).toHaveCount(1)
+      await featureGroup.getByRole('button', { name: 'Request a recommendation' }).click()
       await expect(recommendation.locator('section')).toHaveCount(2)
       await expect(recommendation).toContainText('Bug fix')
       await expect(recommendation).toContainText('Feature')
+      const withdrawButtons = recommendation.locator('[data-focus^="withdraw:"]')
+      await expect(withdrawButtons).toHaveCount(2)
+      const firstId = await withdrawButtons.first().getAttribute('data-focus')
+      const secondId = await withdrawButtons.nth(1).getAttribute('data-focus')
+      expect(firstId).not.toBe(secondId)
+      const firstLabel = await recommendation.locator('section').first().getAttribute('aria-label')
+      const secondLabel = await recommendation.locator('section').nth(1).getAttribute('aria-label')
+      expect(firstLabel).not.toBe(secondLabel)
       await panel.captureThemes('loops-recommendation', recommendation, LOOPS)
       const bugFixCard = recommendation.locator('section').filter({ hasText: 'Bug fix' })
       await bugFixCard.getByRole('button', { name: 'Withdraw this setup' }).click()

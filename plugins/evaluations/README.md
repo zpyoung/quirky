@@ -364,7 +364,9 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   matches. Each card names its cohort, and **Keep this setup** and **Withdraw this setup** act
   only on that card's cohort and setup: the same setup in another cohort keeps its own hypothesis
   and its own recorded choice, withdrawing one erases only its stored hypothesis, and clearing a
-  choice is recorded per cohort too. Until a Quirky version can bind a loop setup to a pipeline
+  choice is recorded per cohort too. **Clear kept setup**, on the card or on its
+  comparison group, removes a recorded choice again, even when its hypothesis is
+  stale or withdrawn, so it cannot keep blocking a different setup. Until a Quirky version can bind a loop setup to a pipeline
   configuration, validating it offline stays the owner's own next step, on evidence this page
   already shows.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose

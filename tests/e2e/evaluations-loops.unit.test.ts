@@ -440,3 +440,49 @@ it('keeps a stored choice for its cohort only', async () => {
   await shows('Inactive. Nothing was changed or started')
   expect(text()).not.toContain('No longer applies')
 })
+
+it('shows the kept setup on its card and clears it explicitly', async () => {
+  const { loops: cohort, recommendation } = qualifiedCohort()
+  loops = cohort
+  storedRecommendations = [recommendation]
+  storedPolicyChoices = new Map([[loopChoiceScope(REC_CONDITIONS), recommendation.policyDigest]])
+  await open()
+  await shows('This setup is the kept one.')
+  await click('Clear kept setup')
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual({
+      projectKey: 'folder:/work/notes',
+      action: 'set-policy-choice',
+      policyDigest: null,
+      conditions: REC_CONDITIONS
+    })
+  )
+})
+
+it('lets a stale card clear the choice that blocks a different setup', async () => {
+  const { loops: cohort, recommendation } = qualifiedCohort()
+  loops = cohort.map((loop, index) => (index === 0 ? { ...loop, laterProblem: true } : loop))
+  storedRecommendations = [recommendation]
+  storedPolicyChoices = new Map([[loopChoiceScope(REC_CONDITIONS), 'f'.repeat(64)]])
+  await open()
+  await shows('No longer applies:')
+  await shows('A setup is kept for this cohort.')
+  await click('Clear kept setup')
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual({
+      projectKey: 'folder:/work/notes',
+      action: 'set-policy-choice',
+      policyDigest: null,
+      conditions: REC_CONDITIONS
+    })
+  )
+})
+
+it('says why a withdrawn setup cannot be recommended again', async () => {
+  const { loops: cohort } = qualifiedCohort()
+  loops = cohort
+  await open()
+  answer = () => ({ ok: false, reasons: [{ code: 'loop_policy_withdrawn', subject: null }] })
+  await click('Request a recommendation')
+  await vi.waitFor(() => expect(said).toContain('this setup was withdrawn'))
+})

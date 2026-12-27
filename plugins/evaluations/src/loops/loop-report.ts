@@ -140,6 +140,7 @@ export function describeLoops(
     .toSorted((a, b) => b.decidedAt - a.decidedAt)
     .map((recommendation) => {
       const { conditions } = recommendation
+      const choiceDigest = policyChoices.get(loopChoiceScope(conditions)) ?? null
       const verdict = revalidateLoopRecommendation(recommendation, {
         loops: judged,
         isHistoryComplete: complete,
@@ -147,14 +148,19 @@ export function describeLoops(
         familyDigest,
         ruleDigest,
         withdrawnScopes,
-        selectedPolicyDigest: policyChoices.get(loopChoiceScope(conditions)) ?? null,
+        selectedPolicyDigest: choiceDigest,
         cohortLoops: cohorts.get(loopConditionsKey(conditions)) ?? [],
         duplicatedLoopId
       })
+      const identity = {
+        scopeDigest: loopRecommendationScope(conditions, recommendation.policyDigest),
+        choiceDigest
+      }
       return verdict.ok
-        ? { ...recommendation, isIntact: true, invalidReasons: [] }
+        ? { ...recommendation, ...identity, isIntact: true, invalidReasons: [] }
         : {
             ...recommendation,
+            ...identity,
             isIntact: false,
             fallbackDigest: verdict.fallbackDigest,
             invalidReasons: verdict.reasons
@@ -172,6 +178,8 @@ export function describeLoops(
       groupCount: groups.length,
       groups: groups.slice(0, GROUPS_SHOWN).map(({ policies, ...group }) => ({
         ...group,
+        scopeDigest: loopConditionsKey(group.conditions),
+        choiceDigest: policyChoices.get(loopChoiceScope(group.conditions)) ?? null,
         policyCount: policies.length,
         policies: policies.slice(0, POLICIES_SHOWN)
       }))

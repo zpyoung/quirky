@@ -654,6 +654,8 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
   })
   const refused = refusedWith.parse(await recommend(RECOMMEND_CONDITIONS))
   expect(refused.reasons.map(({ code }) => code)).toContain('loop_policy_withdrawn')
+  // The refusal stored nothing: the feature hypothesis is still the only card.
+  expect(await listedRecs()).toHaveLength(1)
   expect(qualified.parse(await recommend(FEATURE_CONDITIONS)).ok).toBe(true)
   expect(host.reads).toHaveLength(readsBefore)
 })

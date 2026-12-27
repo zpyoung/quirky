@@ -88,7 +88,12 @@ export function loopsPanel({ back, openIssue, ...parts }) {
           keepPolicy: (policyDigest, conditions) =>
             void act({ action: 'set-policy-choice', policyDigest, conditions }, 'heading').catch(
               explain
-            )
+            ),
+          clearPolicy: (conditions) =>
+            void act(
+              { action: 'set-policy-choice', policyDigest: null, conditions },
+              'heading'
+            ).catch(explain)
         })
       : loopCounts(data, leaving)
   }
