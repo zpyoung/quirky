@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { summarizeBudget } from '@quirky/plugin-sdk/budget-reservations'
 import { afterEach, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -33,6 +36,7 @@ import {
 import { ScriptedSearch, simulated } from './scripted-search.fixture'
 import { searchStateSchema, type SearchState } from './search-state'
 import { shortlistDigest } from './shortlist'
+import { workerBriefSchema } from './worker-brief'
 
 // Deterministic end-to-end lifecycle proof on synthetic disposable fixtures: fake hosts and a
 // scripted scorer only. Nature stays `simulated` throughout; nothing here is a measured trial.
@@ -335,12 +339,19 @@ type RunOptions = {
   policy?: object
   operationId?: string
   loseNextReply?: boolean
+  directory?: string
 }
 
 function openRun(opts: RunOptions) {
-  const db = new EvaluationsDb(null)
+  let db = new EvaluationsDb(opts.directory ?? null)
   closables.push(() => db.close())
-  const records = readableRecords(db)
+  let records = readableRecords(db)
+  const reopen = () => {
+    db.close()
+    db = new EvaluationsDb(opts.directory ?? null)
+    records = readableRecords(db)
+    return records
+  }
   const scripted = new ScriptedSearch([GOOD])
   const durable = newDurable()
   const fake = fakeHosts(durable, opts.specs, () => scripted.now, opts.loseNextReply ?? false)
@@ -423,7 +434,8 @@ function openRun(opts: RunOptions) {
     until,
     attemptsOf,
     spend,
-    shortlistPrompts
+    shortlistPrompts,
+    reopen
   }
 }
 
@@ -628,7 +640,7 @@ it('charges a delayed final draft cost once, after the shortlist froze', async (
   expect(run.shortlistPrompts([valid])).toEqual([0])
 })
 
-it('finds a chat whose start acknowledgement was lost, through a rebuilt worker and host, without starting another', async () => {
+it('finds a chat whose start acknowledgement was lost after an adapter rebuild over saved host receipts, without starting another', async () => {
   const valid = artifact('draft valid')
   const run = openRun({
     specs: [{ artifact: valid }],
@@ -639,7 +651,7 @@ it('finds a chat whose start acknowledgement was lost, through a rebuilt worker 
   await run.advance()
   expect(run.durable.created).toBe(1)
   expect(run.durable.chats.size).toBe(1)
-  // A true restart: only JSON-surviving chats, contexts and requests cross over; the adapter is new.
+  // An adapter rebuild: only JSON-surviving host chats, contexts and requests cross over.
   // SAFETY: the serialized durable record is the value this test itself just wrote as JSON.
   const raw = JSON.parse(
     JSON.stringify({
@@ -735,4 +747,82 @@ it('counts a delayed final bill once under the shared allowance of two simultane
   search.freeze()
   expect(shortlisted(search.state, 'lane one')).toBe(true)
   expect(shortlisted(search.state, 'lane two')).toBe(false)
+})
+
+it('resumes two in-flight lanes after the durable store is closed and reopened, with a rebuilt worker', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'optimizer-restart-'))
+  closables.push(() => rmSync(directory, { recursive: true, force: true }))
+  const laneOne = artifact('lane one')
+  const laneTwo = artifact('lane two')
+  const artifacts = [laneOne, laneTwo]
+  const run = openRun({
+    specs: [
+      { artifact: laneOne, mode: 'working' },
+      { artifact: laneTwo, mode: 'working' }
+    ],
+    artifacts,
+    results: new Map([
+      ['lane one', BETTER],
+      ['lane two', GOOD]
+    ]),
+    objective: objectiveWith({ limits: { ...LIMITS, attempts: 2, costMicros: 310 } }),
+    policy: { workers: 2, justification: { bottleneck: 'drafting', evidenceIds: ['verdict-1'] } },
+    directory
+  })
+  await run.until(() => run.durable.created === 2)
+  // Both lanes hold a persisted reservation and are in flight at once.
+  expect(run.attemptsOf().map(({ state }) => state)).toEqual(['drafting', 'drafting'])
+  expect(
+    Object.values(run.state().budget.operations).filter(({ state }) => state === 'dispatched')
+  ).toHaveLength(2)
+  const records = run.reopen()
+  // Rebuilt adapter over host-side chats; the search store is a fresh open of the same file.
+  const fake = fakeHosts(
+    run.durable,
+    [{ artifact: laneOne }, { artifact: laneTwo }],
+    () => run.scripted.now,
+    false
+  )
+  const ports: SearchPorts = {
+    worker: syntheticWorker(run.durable, fake.hosts, () => run.scripted.now),
+    scorer: run.scripted.scorer,
+    digestArtifact: run.scripted.digestArtifact
+  }
+  const [firstChat, secondChat] = [...run.durable.chats.values()]
+  if (!firstChat || !secondChat) {
+    throw new Error('chats_missing')
+  }
+  // Lane two finishes first, after the restart, while lane one is still drafting.
+  secondChat.state = 'ended'
+  secondChat.endedAtMs = secondChat.startedAtMs + 50
+  await run.until(() => run.attemptsOf()[1]?.state === 'scored', ports)
+  expect(run.attemptsOf()[0]).toMatchObject({ state: 'drafting' })
+  // Lane one ends with its cost still unknown; its bound stays held under the shared allowance.
+  firstChat.costMicros = null
+  firstChat.state = 'ended'
+  firstChat.endedAtMs = firstChat.startedAtMs + 50
+  await run.until(() => run.attemptsOf()[0]?.state === 'scored', ports)
+  expect(run.spend()).toEqual([160, 100])
+  // The delayed final charge lands once.
+  firstChat.costMicros = 70
+  await run.finish(ports)
+  expect(run.spend()).toEqual([230, 0])
+  await run.advance(ports)
+  expect(run.spend()).toEqual([230, 0])
+  // Nothing was duplicated or leaked across the restart.
+  expect(run.durable.created).toBe(2)
+  expect(run.durable.startCalls).toBe(2)
+  expect(records.sends(run.key).every(({ status }) => status === 'closed')).toBe(true)
+  expect(run.shortlistPrompts(artifacts)).toEqual([0])
+  // Siblings stayed apart: own scratch, own parent, no outcomes from the other lane in either brief.
+  const briefOf = (prompt: string) =>
+    workerBriefSchema.parse(
+      JSON.parse(prompt.slice(prompt.indexOf('BRIEF\n') + 6, prompt.indexOf('\n\nPARENT ARTIFACT')))
+    )
+  const briefs = run.durable.prompts.map(briefOf)
+  expect(briefs[0]?.parentDigest).toBe(briefs[1]?.parentDigest)
+  expect(briefs.map(({ earlierOutcomes }) => earlierOutcomes)).toEqual([[], []])
+  expect(briefs[0]?.attemptId).not.toBe(briefs[1]?.attemptId)
+  const scratchIds = [...run.durable.requests.values()].map(({ scratchId }) => scratchId)
+  expect(new Set(scratchIds).size).toBe(2)
 })

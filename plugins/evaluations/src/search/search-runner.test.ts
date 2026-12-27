@@ -798,6 +798,56 @@ describe('what a worker and an evaluator may do', () => {
   })
 })
 
+describe('concurrent simulated lanes', () => {
+  it('dispatches two lanes at once, finishes out of order, and leaks nothing', async () => {
+    const justification = { bottleneck: 'drafting', evidenceIds: ['verdict-1'] }
+    const search = start({
+      limits: { attempts: 2 },
+      results: [
+        { recall: 0.9, cost: 1000 },
+        { recall: 0.92, cost: 1000 }
+      ],
+      policy: { workers: 2, justification }
+    })
+    const { worker } = search.ports
+    const usual = worker.scriptOf
+    worker.scriptOf = (request, given, index) => ({
+      ...usual(request, given, index),
+      ...(index === 0 ? { durationMs: 10 * MINUTE } : {})
+    })
+    await search.until(() => worker.runs.size === 2)
+    const [firstRun, secondRun] = [...worker.runs.values()]
+    if (!firstRun || !secondRun) {
+      throw new Error('runs_missing')
+    }
+    // Both lanes launched before either finished, and the second ends first.
+    expect(secondRun.startedAt).toBeLessThan(firstRun.endsAt)
+    expect(secondRun.endsAt).toBeLessThan(firstRun.endsAt)
+    await search.until(() => search.attempts()[1]?.state === 'scored', MINUTE)
+    // The second lane scored while the first was still drafting beside it.
+    expect(search.attempts()[0]).toMatchObject({ state: 'drafting' })
+    expect(search.ports.now).toBeLessThan(firstRun.endsAt)
+    await search.finish(MINUTE)
+    expect(outcomeOf(search)).toMatchObject({
+      drafts: 2,
+      checks: 2,
+      spend: [240, 0],
+      phase: 'frozen'
+    })
+    expect(search.sends().every(({ status }) => status === 'closed')).toBe(true)
+    expect(search.ports.working()).toBe(0)
+    // Siblings stay apart: distinct sessions and scratch, each given only its own parent.
+    const runs = [...worker.runs.values()]
+    expect(new Set(runs.map(({ reference }) => reference)).size).toBe(2)
+    expect(runs.map(({ given }) => given)).toEqual([BASELINE, BASELINE])
+    const scratchIds = search.sends().flatMap((send) => {
+      const request = searchRequestSchema.parse(send.request)
+      return request.kind === 'draft' ? [request.scratchId] : []
+    })
+    expect(new Set(scratchIds).size).toBe(2)
+  })
+})
+
 describe('opening a search', () => {
   const codes = (setup: Setup, change: (ports: ScriptedSearch) => void = () => {}) => {
     const ports = new ScriptedSearch(RESULTS)
@@ -825,8 +875,13 @@ describe('opening a search', () => {
       'bounds_not_enforced'
     ])
     const justification = { bottleneck: 'drafting', evidenceIds: ['verdict-1'] }
-    expect(codes({ policy: { workers: 2, justification } })).toEqual([
-      'parallel_search_unavailable'
-    ])
+    // Simulated services may run concurrent lanes; their scores can never qualify a candidate.
+    expect(codes({ policy: { workers: 2, justification } })).toEqual([])
+    expect(
+      codes({ baselineScore: BASELINE_SCORE, policy: { workers: 2, justification } }, (ports) => {
+        ports.worker.nature = 'measured'
+        ports.scorer.nature = 'measured'
+      })
+    ).toEqual(['parallel_search_unavailable'])
   })
 })

@@ -96,7 +96,9 @@ export function createSearch(
     if ([worker, scorer].some(({ nature }) => nature !== baselineScore.nature)) {
       return refuse('nature_mismatch', baselineScore.nature)
     }
-    if (policy.workers > 1) {
+    // Concurrent lanes run only for explicitly simulated services, whose scores can never
+    // qualify a candidate; measured parallelism stays refused until governed isolation exists.
+    if (policy.workers > 1 && worker.nature !== 'simulated') {
       return refuse('parallel_search_unavailable', String(policy.workers))
     }
     if (!keepsBounds(policy, { worker, scorer })) {
