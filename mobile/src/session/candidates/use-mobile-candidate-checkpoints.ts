@@ -3,7 +3,6 @@ import type {
   PiCandidateExportView,
   PiCandidateList,
   PiCandidateObjectiveState,
-  PiCandidateObjectiveView,
   PiCandidateRefusal
 } from '../../../../src/shared/pi-candidate-checkpoint'
 import {
@@ -62,14 +61,6 @@ export type MobileCandidates = {
   confirmRestore: () => void
   exportCandidate: (candidate: number) => void
   cleanup: (candidateExport: PiCandidateExportView) => void
-}
-
-/** The display name of one objective revision; the caller supplies the words. */
-export function mobileObjectiveName(
-  objective: PiCandidateObjectiveView,
-  words: { initial: string; numbered: (seq: number) => string }
-): string {
-  return objective.label ?? (objective.seq === 0 ? words.initial : words.numbered(objective.seq))
 }
 
 /** One chat's candidates on this phone: read when the chat stops working, acted on by press. */

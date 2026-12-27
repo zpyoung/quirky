@@ -1,4 +1,5 @@
 import type {
+  PiCandidateObjectiveView,
   PiCandidateRefusal,
   PiCandidateRole
 } from '../../../../src/shared/pi-candidate-checkpoint'
@@ -119,4 +120,19 @@ export function mobileCandidateOutcomeWords(
         'That copy holds new or changed files, so it stays. Remove those files yourself, then clean up again.'
       )
   }
+}
+
+/** The display name of one objective revision, in the sheet's own words. */
+export function mobileCandidateObjectiveName(
+  translate: Translate,
+  objective: PiCandidateObjectiveView
+): string {
+  return (
+    objective.label ??
+    (objective.seq === 0
+      ? translate('components.chat.candidates.initialObjective', 'Initial objective')
+      : translate('components.chat.candidates.objectiveNumber', 'Objective {{seq}}', {
+          seq: objective.seq
+        }))
+  )
 }

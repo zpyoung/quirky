@@ -14,11 +14,11 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileCandidateSource } from './candidates/mobile-candidate-source'
 import {
+  mobileCandidateObjectiveName,
   mobileCandidateOutcomeWords,
   mobileCandidateRoleWords
 } from './candidates/mobile-candidate-words'
 import {
-  mobileObjectiveName,
   useMobileCandidateCheckpoints,
   type MobileCandidates
 } from './candidates/use-mobile-candidate-checkpoints'
@@ -163,15 +163,7 @@ export function MobileNativeChatCandidates({
   const candidates = useMobileCandidateCheckpoints(source, busy)
   const [open, setOpen] = useState(false)
   const [confirmingObjective, setConfirmingObjective] = useState(false)
-  const viewingEarlier =
-    candidates.objectiveState !== null &&
-    candidates.viewRevision !== null &&
-    candidates.viewRevision !== candidates.objectiveState.current.revision
-  const objectiveWords = {
-    initial: translate('components.chat.candidates.initialObjective', 'Initial objective'),
-    numbered: (seq: number) =>
-      translate('components.chat.candidates.objectiveNumber', 'Objective {{seq}}', { seq })
-  }
+  const viewingEarlier = candidates.browsingEarlier
   const viewedObjective =
     candidates.objectiveState === null
       ? null
@@ -231,7 +223,7 @@ export function MobileNativeChatCandidates({
                     {translate(
                       'components.chat.candidates.viewingObjective',
                       'Viewing objective: {{name}}',
-                      { name: mobileObjectiveName(viewedObjective, objectiveWords) }
+                      { name: mobileCandidateObjectiveName(translate, viewedObjective) }
                     )}
                   </Text>
                   <Text style={styles.muted}>
@@ -239,7 +231,10 @@ export function MobileNativeChatCandidates({
                       'components.chat.candidates.currentObjective',
                       'Current objective: {{name}}',
                       {
-                        name: mobileObjectiveName(candidates.objectiveState.current, objectiveWords)
+                        name: mobileCandidateObjectiveName(
+                          translate,
+                          candidates.objectiveState.current
+                        )
                       }
                     )}
                   </Text>
@@ -250,7 +245,10 @@ export function MobileNativeChatCandidates({
                     'components.chat.candidates.objectiveCurrent',
                     'Objective: {{name}} (current)',
                     {
-                      name: mobileObjectiveName(candidates.objectiveState.current, objectiveWords)
+                      name: mobileCandidateObjectiveName(
+                        translate,
+                        candidates.objectiveState.current
+                      )
                     }
                   )}
                 </Text>
@@ -319,18 +317,7 @@ export function MobileNativeChatCandidates({
                           'components.chat.candidates.earlierObjective',
                           'Earlier: {{name}}',
                           {
-                            name: mobileObjectiveName(objective, {
-                              initial: translate(
-                                'components.chat.candidates.initialObjective',
-                                'Initial objective'
-                              ),
-                              numbered: (seq) =>
-                                translate(
-                                  'components.chat.candidates.objectiveNumber',
-                                  'Objective {{seq}}',
-                                  { seq }
-                                )
-                            })
+                            name: mobileCandidateObjectiveName(translate, objective)
                           }
                         )}
                         disabled={working}

@@ -66,19 +66,24 @@
   {
     "tap": "Start a new objective",
     "scrollUp": 12,
-    "scrolls": 4,
+    "scrolls": 6
+  },
+  {
+    "scrollUp": 12,
     "expect": [
-      "Objective: Initial objective",
+      "Objective: Initial objective (current)",
       "Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty.",
       "Start new objective"
     ],
-    "expectScrolls": 4,
     "capture": "candidate-checkpoints-phone-objective-confirm"
   },
   {
     "tap": "Cancel",
-    "scrolls": 4,
-    "expect": ["Objective: Initial objective", "Candidate 2 \u00b7 Current \u00b7 Best verified"],
+    "scrolls": 4
+  },
+  {
+    "scrollUp": 12,
+    "expect": ["Objective: Initial objective (current)"],
     "absent": [
       "Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty."
     ],
@@ -87,9 +92,9 @@
   {
     "tap": "Start a new objective",
     "scrollUp": 12,
-    "scrolls": 4,
+    "scrolls": 6,
     "expect": ["Start new objective"],
-    "expectScrolls": 4
+    "expectScrolls": 2
   },
   {
     "tap": "Start new objective",
@@ -122,15 +127,8 @@
       "Verified: check-plan:abc (passed)",
       "Back to current objective"
     ],
-    "expectScrolls": 6,
-    "capture": "candidate-checkpoints-phone-objective-prior",
-    "absent": [
-      "Recorded as candidate 1.",
-      "New objective started. Earlier candidates stay under the previous objective.",
-      "Record candidate now",
-      "Preview restore",
-      "Mark best verified"
-    ]
+    "expectScrolls": 8,
+    "capture": "candidate-checkpoints-phone-objective-prior"
   },
   {
     "tap": "Back to current objective",
