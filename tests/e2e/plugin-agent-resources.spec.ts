@@ -586,15 +586,25 @@ test('managed Pi request carries only permitted resource text, across revocation
             .parse(await runResources(page, 'suggestions.list', { projectKey: project }))
             .value.items.find((one) => one.id === reviewProposed.id)
           expect(acceptedReview?.state).toBe('accepted')
+          if (!acceptedReview) {
+            throw new Error('accepted review suggestion missing')
+          }
           const reviewFrame = await openResources(page)
           await reviewFrame.locator('#scope').selectOption(project)
           await settled(reviewFrame)
-          await expect(reviewFrame.getByText('Review ships Friday')).toBeVisible({
-            timeout: 30_000
-          })
-          await expect(reviewFrame.getByText(/agent tools/)).toBeVisible({ timeout: 30_000 })
+          // The guidance also renders on the retained resource row, so bare text matches
+          // twice: scope to the one decided suggestion row and its own controls.
+          const approvedRow = reviewFrame
+            .locator('li.agent-suggestion')
+            .filter({ hasText: 'Review ships Friday — accepted' })
+          await expect(approvedRow).toHaveCount(1)
+          // Provenance names the authenticated principal from the API record, never the
+          // forged display name the proposal payload asserted.
+          await expect(
+            approvedRow.getByText(`From: ${acceptedReview.author.name} (agent tools)`)
+          ).toBeVisible({ timeout: 30_000 })
           expect(await reviewFrame.getByText(/Forged Agent/).count()).toBe(0)
-          const copyButton = reviewFrame.locator('button[data-control="copy-knowledge-review"]')
+          const copyButton = approvedRow.locator('button[data-control="copy-knowledge-review"]')
           await copyButton.dispatchEvent('click')
           await expect(reviewFrame.locator('#feedback')).toContainText('Copied.', {
             timeout: 30_000
