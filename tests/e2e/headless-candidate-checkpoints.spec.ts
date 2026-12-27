@@ -339,6 +339,18 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
         60_000
       )
       expect(restoreValue(staleReply)).toMatchObject({ ok: false, reason: 'changed' })
+      // The attempt above consumed that preview, so take a second still-valid one under the
+      // same objective before advancing; the stranded assertion below must meet a live preview.
+      const strandedPreview = PiCandidatePreviewSchema.parse(
+        await phone.call(
+          'agentSession.candidateCheckpointPreview',
+          { sessionId: chat.sessionId, objectiveRevision: newObjective, candidate: 1 },
+          60_000
+        )
+      )
+      if (!strandedPreview.ok) {
+        throw new Error('second changed objective preview was refused')
+      }
       // Advancing again strands the preview made under the previous objective.
       expect(
         await phone.call(
@@ -347,7 +359,11 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
           60_000
         )
       ).toMatchObject({ ok: true, objective: { revision: 'host-obj-2' } })
-      const strandedFields = { ...staleFields, objectiveRevision: newObjective }
+      const strandedFields = {
+        ...staleFields,
+        objectiveRevision: newObjective,
+        previewId: strandedPreview.previewId
+      }
       const strandedReply = await phone.call(
         'agentSession.candidateCheckpointRestore',
         {

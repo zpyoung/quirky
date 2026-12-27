@@ -100,13 +100,14 @@ test('record, preview the loss, confirm, and clean up a copy from the dialog', a
     await expect(dialog.getByText(/New objective started/)).toBeVisible()
     await expect(dialog.getByText(/No candidates yet/)).toBeVisible()
     await expect(dialog.getByText('Candidate 1', { exact: true })).toBeHidden()
-    await expect(dialog.getByText('Best verified')).toBeHidden()
+    await expect(dialog.getByText('Best verified', { exact: true })).toBeHidden()
     await capture(page, testInfo, 'candidates-objective-new')
 
     await dialog.getByRole('button', { name: 'Record candidate now' }).click()
     await expect(dialog.getByText(/Recorded as candidate 1/)).toBeVisible()
     await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('Best verified')).toBeHidden()
+    await expect(dialog.getByText('Best verified', { exact: true })).toBeHidden()
+    await expect(dialog.getByText(/No verification yet/)).toBeVisible()
     await capture(page, testInfo, 'candidates-objective-recorded')
 
     // The earlier objective stays browsable; looking must not restore anything.
