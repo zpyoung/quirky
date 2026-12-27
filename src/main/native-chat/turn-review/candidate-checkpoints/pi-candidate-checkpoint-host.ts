@@ -138,14 +138,16 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
     async setObjective({
       sessionId,
       expectedCurrent,
-      label
+      label,
+      allowedPaths
     }: AgentSessionCandidateCheckpointObjectiveSetParams) {
       if (working(sessionId)) {
         return { ok: false, reason: 'busy' as const }
       }
       return candidates.setObjective(sessionId, {
         expectedCurrent,
-        ...(label !== undefined ? { label } : {})
+        ...(label !== undefined ? { label } : {}),
+        ...(allowedPaths !== undefined ? { allowedPaths } : {})
       })
     },
 

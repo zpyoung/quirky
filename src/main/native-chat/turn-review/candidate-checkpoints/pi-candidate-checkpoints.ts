@@ -150,7 +150,11 @@ export class PiCandidateCheckpoints {
    *  `setCandidateObjective` in pi-candidate-objective-authority. */
   async setObjective(
     sessionId: string,
-    args: { expectedCurrent: string | null; label?: string | null }
+    args: {
+      expectedCurrent: string | null
+      label?: string | null
+      allowedPaths?: readonly string[] | null
+    }
   ): Promise<PiCandidateObjectiveSetResult> {
     const workspace = await this.deps.workspace(sessionId).catch(() => null)
     if (!workspace) {

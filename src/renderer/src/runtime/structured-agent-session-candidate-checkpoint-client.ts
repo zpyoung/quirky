@@ -78,13 +78,18 @@ export async function getCandidateObjectiveState(
 export async function setCandidateObjective(
   target: RuntimeClientTarget,
   sessionId: string,
-  expectedCurrent: string | null
+  expectedCurrent: string | null,
+  allowedPaths?: readonly string[]
 ): Promise<PiCandidateObjectiveSetResult> {
   try {
     const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD,
-      { sessionId, expectedCurrent }
+      {
+        sessionId,
+        expectedCurrent,
+        ...(allowedPaths !== undefined ? { allowedPaths: [...allowedPaths] } : {})
+      }
     )
     const parsed = PiCandidateObjectiveSetResultSchema.safeParse(reply)
     return parsed.success ? parsed.data : UNAVAILABLE_OBJECTIVE_SET

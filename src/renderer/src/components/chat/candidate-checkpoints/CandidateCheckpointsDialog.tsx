@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { normalizeObjectiveAllowedPaths } from '../../../../../shared/pi-candidate-checkpoint'
 import type {
   PiCandidateExportView,
   PiCandidateList,
@@ -78,6 +79,7 @@ export function CandidateCheckpointsDialog({
   const [objectiveState, setObjectiveState] = useState<PiCandidateObjectiveState | null>(null)
   const [viewRevision, setViewRevision] = useState<string | null>(null)
   const [confirmingObjective, setConfirmingObjective] = useState(false)
+  const [allowedPathsText, setAllowedPathsText] = useState('')
 
   const reload = useCallback(async () => {
     const state =
@@ -240,8 +242,28 @@ export function CandidateCheckpointsDialog({
       if (!objectiveState) {
         return
       }
-      const reply = await setCandidateObjective(target, sessionId, objectiveState.current.revision)
+      const entered = allowedPathsText
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== '')
+      const allowedPaths = entered.length === 0 ? [] : normalizeObjectiveAllowedPaths(entered)
+      if (allowedPaths === null) {
+        setOutcome(
+          translate(
+            'components.chat.candidates.allowedPathsInvalid',
+            'Allowed paths must be workspace-relative paths, separated by commas.'
+          )
+        )
+        return
+      }
+      const reply = await setCandidateObjective(
+        target,
+        sessionId,
+        objectiveState.current.revision,
+        allowedPaths.length > 0 ? allowedPaths : undefined
+      )
       setConfirmingObjective(false)
+      setAllowedPathsText('')
       if (!reply.ok) {
         setOutcome(candidateRefusalWords(reply.reason))
         return
@@ -402,8 +424,13 @@ export function CandidateCheckpointsDialog({
               setSelected(new Set())
               setIncludeNotOwned(false)
             }}
+            allowedPathsText={allowedPathsText}
+            onAllowedPathsChange={setAllowedPathsText}
             onBeginConfirm={() => setConfirmingObjective(true)}
-            onCancelConfirm={() => setConfirmingObjective(false)}
+            onCancelConfirm={() => {
+              setConfirmingObjective(false)
+              setAllowedPathsText('')
+            }}
             onConfirm={startNewObjective}
             onViewEarlier={(revision) => {
               setViewRevision(revision)
