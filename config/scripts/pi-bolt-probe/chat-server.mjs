@@ -92,18 +92,13 @@ export const CALLERS = {
   commandLine: { clientKind: 'runtime', caller: { kind: 'local-cli' } }
 }
 
-/** The development plugins a chat server loads: the one gauged plugin, or the list a check asked for. */
-export function devPluginPathsOf({ plugin, plugins }) {
-  return plugins?.length ? [...plugins] : plugin ? [plugin] : []
-}
-
 /** A Pi-Bolt chat server with its workspace, a stand-in model and the plugin as it ships.
  *  `git` makes the workspace a repository's own checkout instead of a plain folder. */
 export async function openChatServer(
   host,
   { bundle, command, plugin, plugins, reply, files = {}, git = false, model: modelTraits, modules }
 ) {
-  const pluginPaths = devPluginPathsOf({ plugin, plugins })
+  const pluginPaths = plugins ?? [plugin]
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-chat-server-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
@@ -213,7 +208,7 @@ export async function openChatServer(
     async start({ killAt } = {}) {
       const child = fork(
         path.join(import.meta.dirname, 'chat-server-process.mjs'),
-        [JSON.stringify({ bundle, state, plugin: pluginPaths[0], plugins: pluginPaths, killAt })],
+        [JSON.stringify({ bundle, state, plugins: pluginPaths, killAt })],
         {
           cwd: root,
           env: {
