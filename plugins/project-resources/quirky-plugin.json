@@ -4,7 +4,7 @@
   "publisher": "quirky",
   "id": "project-resources",
   "name": "Project Resources",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Keeps links, tracker items and other references with a project or folder after its workspaces are gone.",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",

@@ -437,7 +437,7 @@ describe('pinned-context hook enforcement', () => {
     await bridge.listeners.get('turn_end')({}, { abort: endAbort })
     expect(endAbort).toHaveBeenCalledOnce()
   })
-  it('re-resolves every rebuild: revoked required text is never retransmitted', async () => {
+  it('re-resolves every context rebuild: revoked required text is never retransmitted', async () => {
     const delivered = manifestFor([entry({})], [resourceOverride('res_req', 'required')])
     const revoked = manifestFor([entry({})], [resourceOverride('res_req', 'human-only')])
     let current: typeof delivered | { status: 'denied' } = delivered
@@ -447,7 +447,8 @@ describe('pinned-context hook enforcement', () => {
     expect(JSON.stringify(first).match(/REQUIRED-MARKER-42/g)).toHaveLength(1)
     await providerOf(bridge)({ payload: { messages: first?.messages } }, run)
 
-    // Fork rebuild after the owner revoked the grant: pins flow, required text does not.
+    // The next context rebuild (fork, compaction and handoff all rebuild through this
+    // hook in Pi) after the owner revoked the grant: pins flow, required text does not.
     current = revoked
     const forked = await context({ messages: ['orig'] }, run, {})
     expect(JSON.stringify(forked)).not.toContain('REQUIRED-MARKER-42')
@@ -457,8 +458,8 @@ describe('pinned-context hook enforcement', () => {
     expect(sent).toHaveLength(2)
     expect(JSON.stringify(sent[1])).not.toContain('res_req')
 
-    // Compaction rebuild with access denied fails closed, and a handoff retry is refused
-    // again instead of being waved through by the earlier delivered answer.
+    // A rebuild with access denied fails closed, and the next rebuild is refused again
+    // instead of being waved through by the earlier delivered answer.
     current = { status: 'denied' as const }
     const abort = vi.fn()
     expect(await context({ messages: ['orig'] }, run, { abort })).toBeUndefined()
@@ -514,6 +515,43 @@ describe('pinned-context hook enforcement', () => {
     expect(abort).toHaveBeenCalledOnce()
     expect(bridge.statuses.at(-1)).toContain('exceed the size')
     expect(JSON.stringify(result ?? '')).not.toContain('BIG-MARKER-4')
+  })
+  it('enforces across a Pi lifecycle: admit, build, send, turn end, then a denied rebuild', async () => {
+    const delivered = manifestFor([entry({})], [resourceOverride('res_req', 'required')])
+    let current: typeof delivered | { status: 'denied' } = delivered
+    const bridge = fakeBridge({ effective, manifest: async () => current })
+    const context = contextOf(bridge)
+    // Compaction itself injects nothing: the module registers no session_compact listener,
+    // so enforcement lands at turn_end and at the next context build Pi drives after it.
+    expect(bridge.listeners.has('session_compact')).toBe(false)
+
+    const startAbort = vi.fn()
+    await bridge.listeners.get('agent_start')({}, { abort: startAbort })
+    expect(startAbort).not.toHaveBeenCalled()
+    const built = await context({ messages: ['orig'] }, run, {})
+    expect(JSON.stringify(built).match(/REQUIRED-MARKER-42/g)).toHaveLength(1)
+    await providerOf(bridge)({ payload: { messages: built?.messages } }, run)
+    const endAbort = vi.fn()
+    await bridge.listeners.get('turn_end')({}, { abort: endAbort })
+    expect(endAbort).not.toHaveBeenCalled()
+
+    current = { status: 'denied' as const }
+    const revokedEnd = vi.fn()
+    await bridge.listeners.get('turn_end')({}, { abort: revokedEnd })
+    expect(revokedEnd).toHaveBeenCalledOnce()
+    const abort = vi.fn()
+    expect(await context({ messages: ['orig'] }, run, { abort })).toBeUndefined()
+    expect(abort).toHaveBeenCalledOnce()
+    expect(bridge.reports.filter(([name]) => name === 'request-sent')).toHaveLength(1)
+
+    // A fresh session (fork or handoff into a new harness run) re-asks at admission.
+    const fresh = fakeBridge({
+      effective,
+      manifest: async () => ({ status: 'denied' as const })
+    })
+    const freshAbort = vi.fn()
+    await fresh.listeners.get('agent_start')({}, { abort: freshAbort })
+    expect(freshAbort).toHaveBeenCalledOnce()
   })
   it('aborts at the hook when access is revoked mid-run', async () => {
     const bridge = fakeBridge({

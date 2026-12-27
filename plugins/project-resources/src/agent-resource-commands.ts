@@ -42,7 +42,6 @@ import {
   writeCommand,
   type Command
 } from './scoped-command'
-import { suggestionsToolsCommand } from './suggestion-tools'
 import type { Stores } from './project-stores'
 import { RevisionConflict } from './store/revision-conflict'
 import type { Receipt } from './store/operation-receipts'
@@ -120,7 +119,7 @@ function principalAuthor(subject: string, author: SuggestionAuthor): SuggestionA
 }
 
 /** Coalesces onto an open or declined draft, or creates the one draft for this proposal. */
-function applyProposal(
+export function applyProposal(
   call: Stores,
   projectKey: string,
   payload: SuggestionPayload,
@@ -153,7 +152,6 @@ const decideInput = z.strictObject({
 })
 
 export const agentResourceCommands: Readonly<Record<string, Command>> = {
-  'suggestions.tools': suggestionsToolsCommand(applyProposal),
   'policies.read': readCommand(z.strictObject({ projectKey }), (call) => ({
     default: call.agentPolicies.default(),
     overrides: call.agentPolicies.overrides()
@@ -344,6 +342,13 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
           overrides,
           resourceId: entry.id
         })
+        // An agent's draft may only be retained while its sources stay agent-visible.
+        if (
+          suggestion.author.kind === 'agent' &&
+          (entry.visibility !== 'agents' || resolved.policy === 'human-only')
+        ) {
+          throw new ReferenceRefusal('suggestion_changed')
+        }
         // Consent declared by a policy must still match exactly. Summary (the collection
         // purpose) and question (the guidance note) are consented separately from the
         // source fields, and only an explicit proposal field list can narrow them.

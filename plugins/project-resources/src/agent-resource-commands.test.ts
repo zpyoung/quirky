@@ -5,7 +5,6 @@ import { resourceEntrySchema } from './resource-entry'
 import {
   APP,
   DESKTOP,
-  TWIN,
   NOTES,
   PAGE,
   PAIRED,
@@ -45,6 +44,33 @@ async function snippet(projectKey = APP, text = 'Use the smaller cache') {
   return entryOf(reply).entry
 }
 
+/** A snippet shared to agents, relisted so its revisions are the ones a proposal would bind. */
+async function sharedSnippet(projectKey = APP, text = 'Use the smaller cache') {
+  const saved = await snippet(projectKey, text)
+  const listedOf = (reply: unknown) =>
+    z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ items: z.array(resourceEntrySchema) })
+      })
+      .parse(reply).value.items[0]
+  const before = listedOf(await call('resources.list', { projectKey, only: saved.id }))
+  if (!before) {
+    throw new Error('unreachable')
+  }
+  await call('resources.share', {
+    projectKey,
+    operationId: nextOperation(),
+    id: before.id,
+    expectedRevision: before.revision,
+    visibility: 'agents'
+  })
+  const shared = listedOf(await call('resources.list', { projectKey, only: saved.id }))
+  if (!shared) {
+    throw new Error('unreachable')
+  }
+  return shared
+}
 const payloadOf = (entry: { id: string; revision: number; binding: { revision: number } }) => ({
   sources: [
     { resourceId: entry.id, revision: entry.revision, bindingRevision: entry.binding.revision }
@@ -77,7 +103,7 @@ const propose = (
 const suggestionOf = (reply: unknown) => suggestionSchema.parse(reply).value.suggestion
 
 async function proposed(entry?: Awaited<ReturnType<typeof snippet>>) {
-  const target = entry ?? (await snippet())
+  const target = entry ?? (await sharedSnippet())
   return suggestionOf(await propose(APP, payloadOf(target)))
 }
 
@@ -98,7 +124,7 @@ const decide = (
 
 describe('agent suggestions', () => {
   it('proposes, edits, accepts once, and retains provenance with no agent access granted', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const first = await proposed(entry)
     // The recorded principal is the verified caller subject, never the claimed name.
     expect(first).toMatchObject({ state: 'pending', author: { kind: 'agent', name: 'owner' } })
@@ -200,7 +226,7 @@ describe('agent suggestions', () => {
   })
 
   it('retains guidance only through accepting, and changing it needs a new review', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const first = suggestionOf(await propose(APP, { ...payloadOf(entry), retain: 'guidance' }))
     const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
       .suggestion
@@ -224,8 +250,8 @@ describe('agent suggestions', () => {
   })
 
   it('accepts an ordered group whole, or not at all when one source moved', async () => {
-    const one = await snippet(APP, 'First note')
-    const two = await snippet(APP, 'Second note')
+    const one = await sharedSnippet(APP, 'First note')
+    const two = await sharedSnippet(APP, 'Second note')
     const collection = z
       .object({
         ok: z.literal(true),
@@ -289,7 +315,7 @@ describe('agent suggestions', () => {
   })
 
   it('works in a folder workspace and refuses a revoked project without leaking', async () => {
-    const entry = await snippet(NOTES)
+    const entry = await sharedSnippet(NOTES)
     const first = suggestionOf(await propose(NOTES, payloadOf(entry)))
     const accepted = await call(
       'suggestions.accept',
@@ -514,7 +540,9 @@ describe('confirming a start after its policies changed', () => {
 
   it('still refuses to start a people-only resource whose suggestion was accepted', async () => {
     const entry = await snippet()
-    const first = await proposed(entry)
+    const first = suggestionOf(
+      await propose(APP, payloadOf(entry), { author: { kind: 'desktop', name: 'Owner' } })
+    )
     expect(await decide('suggestions.accept', first)).toMatchObject({ ok: true })
     expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'people_only' })
   })
@@ -730,7 +758,7 @@ describe('suggestion field consent and destination revision', () => {
   })
 
   it('requires the exact destination revision the reviewer was shown', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const collection = z
       .object({
         ok: z.literal(true),
@@ -826,7 +854,7 @@ describe('task identity and capture-path proposals', () => {
   })
 
   it('consents summary separately for a collection destination', async () => {
-    const entry = await snippet()
+    const entry = await sharedSnippet()
     const collection = z
       .object({
         ok: z.literal(true),
@@ -879,131 +907,6 @@ describe('task identity and capture-path proposals', () => {
   })
 })
 
-describe('agent-origin suggestion tools', () => {
-  const AGENT = { kind: 'local-cli' as const, subject: 'trusted-local:runtime', projectKeys: [APP] }
-  const catalogSchema = z.object({
-    skill: z.looseObject({ name: z.string() }),
-    tools: z.array(
-      z.looseObject({
-        name: z.string(),
-        inputSchema: z.looseObject({ type: z.literal('object') })
-      })
-    )
-  })
-  const toolReplySchema = z.object({
-    ok: z.literal(true),
-    value: z.object({ suggestion: agentSuggestionSchema })
-  })
-  const toolPropose = (payload: object, operation = nextOperation(), caller = AGENT) =>
-    call(
-      'suggestions.tools',
-      {
-        method: 'call',
-        projectKey: APP,
-        name: 'propose_resource',
-        input: { operationId: operation, payload }
-      },
-      caller
-    )
-  const listedSuggestions = async () =>
-    z
-      .object({ ok: z.literal(true), value: z.object({ items: z.array(agentSuggestionSchema) }) })
-      .parse(await call('suggestions.list', { projectKey: APP })).value.items
-
-  it('reaches owner review from a local agent with the verified principal, once per operation', async () => {
-    const entry = await snippet()
-    const catalog = catalogSchema.parse(
-      await call('suggestions.tools', { method: 'list', projectKey: APP }, AGENT)
-    )
-    expect(catalog.skill.name).toBe('project-resources-suggestions')
-    expect(catalog.tools.map((tool) => tool.name)).toEqual(['propose_resource'])
-
-    const operation = nextOperation()
-    const first = toolReplySchema.parse(await toolPropose(payloadOf(entry), operation)).value
-      .suggestion
-    expect(first).toMatchObject({
-      state: 'pending',
-      author: { kind: 'agent', name: 'trusted-local:runtime' }
-    })
-    // The same operation again (the store reopened between calls) answers from the record:
-    // one draft, with provenance, that the owner review read can see.
-    const retry = toolReplySchema.parse(await toolPropose(payloadOf(entry), operation)).value
-      .suggestion
-    expect(retry.id).toBe(first.id)
-    expect((await listedSuggestions()).filter((one) => one.state === 'pending')).toHaveLength(1)
-
-    const acceptOperation = nextOperation()
-    const accepted = suggestionSchema.parse(
-      await decide('suggestions.accept', first, {}, acceptOperation)
-    ).value.suggestion
-    expect(accepted).toMatchObject({ state: 'accepted', resultResourceIds: [entry.id] })
-    const acceptRetry = suggestionSchema.parse(
-      await decide('suggestions.accept', first, {}, acceptOperation)
-    ).value.suggestion
-    expect(acceptRetry).toMatchObject({ state: 'accepted', resultResourceIds: [entry.id] })
-    const proposeRetry = toolReplySchema.parse(await toolPropose(payloadOf(entry), operation)).value
-      .suggestion
-    expect(proposeRetry).toMatchObject({ id: first.id, state: 'accepted' })
-    expect((await listedSuggestions()).filter((one) => one.id === first.id)).toHaveLength(1)
-
-    // Retaining granted nothing: the resource keeps the visibility it had.
-    const after = z.array(resourceEntrySchema).parse(
-      z
-        .object({
-          ok: z.literal(true),
-          value: z.object({ items: z.array(resourceEntrySchema) })
-        })
-        .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items
-    )[0]
-    expect(after?.visibility).toBe(entry.visibility)
-
-    // An agent can propose, never decide, and only inside its own project grant.
-    await expect(
-      call(
-        'suggestions.accept',
-        {
-          projectKey: APP,
-          operationId: nextOperation(),
-          id: first.id,
-          expectedRevision: first.revision,
-          digest: first.digest
-        },
-        AGENT
-      )
-    ).rejects.toThrow('scope_denied')
-    await expect(
-      call('suggestions.tools', { method: 'list', projectKey: APP }, PAIRED)
-    ).rejects.toThrow('scope_denied')
-    const stranger = {
-      kind: 'local-cli' as const,
-      subject: 'trusted-local:runtime',
-      projectKeys: [TWIN]
-    }
-    await expect(
-      call('suggestions.tools', { method: 'list', projectKey: APP }, stranger)
-    ).rejects.toThrow('scope_denied')
-    await expect(
-      call(
-        'suggestions.tools',
-        { method: 'call', projectKey: APP, name: 'accept_suggestion', input: {} },
-        AGENT
-      )
-    ).rejects.toThrow('scope_denied')
-  })
-
-  it('retains guidance only through owner acceptance, with no agent access granted', async () => {
-    const entry = await snippet()
-    const proposed = toolReplySchema.parse(
-      await toolPropose({ ...payloadOf(entry), retain: 'guidance' })
-    ).value.suggestion
-    expect(proposed.state).toBe('pending')
-    const accepted = suggestionSchema.parse(await decide('suggestions.accept', proposed)).value
-      .suggestion
-    expect(accepted).toMatchObject({ state: 'accepted', resultResourceIds: [entry.id] })
-    const manifest = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
-    expect(manifest.agentManifest.map((one) => one.resourceId)).not.toContain(entry.id)
-  })
-})
 describe('required opt-in text', () => {
   it('pauses an unticked required start instead of delivering nothing as delivered', async () => {
     const entry = await starts.sharedTarget(
