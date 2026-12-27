@@ -18,6 +18,7 @@ export const TRIAL_CONTRACTS = [
   'sessions.chats',
   'sessions.limits',
   'sessions.isolated',
+  'sessions.restricted',
   'sessions.reviewedStart'
 ] as const
 
@@ -88,6 +89,7 @@ export const GUARANTEE_SCENARIOS: readonly GuaranteeScenario[] = [
     contracts: { 'sessions.chats': 1 },
     support: { isolated: true, filesOutsideWorkspace: 'not-denied' },
     codes: [
+      'contract_missing',
       'contract_missing',
       'contract_missing',
       'contract_missing',

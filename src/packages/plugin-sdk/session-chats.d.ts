@@ -74,7 +74,14 @@ export type SessionChatsContext = {
      * tool has already started: Quirky then closes the chat, and `readChat` says so in `refusal`.
      * Contract: sessions.readOnly@1.
      */
-    access?: 'read-only'
+    /**
+     * A disposable write chat: the agent writes only inside a host-created folder for this
+     * plugin, with no delivery route to the host, and refuses before dispatch on a remote
+     * host, in any other workspace (a folder, a worktree or a real repository), without a
+     * cost limit its agent process is metered by, or with Git data held outside that folder.
+     * Always isolated too. Contract: sessions.restricted@1.
+     */
+    access?: 'read-only' | 'restricted'
   }): Promise<
     | {
         status: 'started'

@@ -36,10 +36,15 @@ export function sessionWorkspace(
   return null
 }
 
+/** The one root every host-created plugin folder lives under. */
+export function pluginFolderRoot(profileDirectory: string, pluginKey: string): string {
+  return join(profileDirectory, 'plugin-workspaces', pluginKey)
+}
+
 export function pluginFolderPath(
   profileDirectory: string,
   pluginKey: string,
   name: string
 ): string {
-  return join(profileDirectory, 'plugin-workspaces', pluginKey, name)
+  return join(pluginFolderRoot(profileDirectory, pluginKey), name)
 }

@@ -4,8 +4,12 @@ import { projectScope } from './project-catalog'
 /** Without the person's own settings and keys, apart from the agent's own sign-in. */
 export const sessionIsolationSchema = z.literal('no-personal-settings')
 
-/** Held to `readOnlyTools` in its own folder. Always starts as isolated too. */
-export const sessionAccessSchema = z.literal('read-only')
+/**
+ * Held to `readOnlyTools` in its own folder (`read-only`), or a disposable write chat held to
+ * its own folder with no delivery route and a metered cost limit (`restricted`).
+ * Always starts as isolated too.
+ */
+export const sessionAccessSchema = z.enum(['read-only', 'restricted'])
 
 export const sessionAccessSupportParams = z.strictObject({
   projectKey: projectScope,

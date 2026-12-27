@@ -73,7 +73,8 @@ export type AgentSessionLimitProblem = {
 /** What a limited chat may still spend, in USD where its cost is limited, or why it can't go on. */
 export function limitedAgentSessionAllowance(
   bounds: AgentSessionLaunchBounds,
-  journal: LimitJournal
+  journal: LimitJournal,
+  exceptClientMessageId?: string
 ): { budgetUsd: number | undefined } | { problem: AgentSessionLimitProblem } {
   if (bounds.toolsProblem) {
     return { problem: { code: 'access_unsupported', message: bounds.toolsProblem } }
@@ -97,8 +98,9 @@ export function limitedAgentSessionAllowance(
     .submissions()
     .some(
       (submission) =>
-        submission.dispatchState === 'unknown' ||
-        (submission.dispatchState === 'pending' && !isQueuedAgentJournalSubmission(submission))
+        submission.clientMessageId !== exceptClientMessageId &&
+        (submission.dispatchState === 'unknown' ||
+          (submission.dispatchState === 'pending' && !isQueuedAgentJournalSubmission(submission)))
     )
   if (spend.isMissing || isLost) {
     return {
@@ -159,6 +161,42 @@ export async function admitLimitedAgentSessionStart(
   return allowance.budgetUsd
 }
 
+/**
+ * Why a send about to be handed to an already-running agent must not be forwarded, or null when
+ * it may. Mirrors `admitLimitedAgentSessionStart` exactly — unreadable bounds and a missing
+ * record are typed `chatLimitReached`, a tools problem is typed `extraToolsOffered` — checked
+ * at dispatch so a chat whose known spend already passed its limit forwards nothing billable
+ * to its live agent. The submission being dispatched is skipped by the allowance's lost-send
+ * predicate, as a queued start is. A record without bounds keeps its ordinary dispatch.
+ */
+export function limitedAgentSessionDispatchRefusal(
+  record: { launchBounds?: AgentSessionRecord['launchBounds'] } | null,
+  journal: LimitJournal,
+  exceptClientMessageId: string
+): AgentSessionPreSpawnError | null {
+  if (record === null) {
+    return limitReached(UNREADABLE_LAUNCH_BOUNDS)
+  }
+  const bounds = readAgentSessionLaunchBounds(record)
+  if (bounds === null) {
+    return null
+  }
+  if (bounds === 'unreadable') {
+    return limitReached(UNREADABLE_LAUNCH_BOUNDS)
+  }
+  const allowance = limitedAgentSessionAllowance(bounds, journal, exceptClientMessageId)
+  if (!('problem' in allowance)) {
+    return null
+  }
+  if (allowance.problem.code === 'access_unsupported') {
+    const { message } = allowance.problem
+    return new AgentSessionPreSpawnError(
+      withProviderDiagnostic(new Error(message), providerDiagnostic(message, 'log')),
+      { reason: 'extraToolsOffered' }
+    )
+  }
+  return limitReached(allowance.problem.message)
+}
 /** A change that would let a limited chat escape or lose count of its limits; null for any other chat. */
 export function limitedAgentSessionRefusal(
   record: Pick<AgentSessionRecord, 'launchBounds'> | null | undefined

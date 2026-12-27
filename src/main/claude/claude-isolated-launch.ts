@@ -14,7 +14,7 @@ import { isolatedAgentEnvironment } from '../native-chat/isolated-agent-environm
 import { prepareIsolatedAgentFolder } from '../native-chat/isolated-agent-folder'
 import type { StructuredAgentLaunchBasis } from '../runtime/structured-agent-launch-composition'
 import type { ClaudeCliFlag } from './claude-cli-flag-support'
-import { claudeIsolatedSandbox } from './claude-isolated-sandbox'
+import { claudeIsolatedSandbox, workspaceGitUnsafe } from './claude-isolated-sandbox'
 import {
   CLAUDE_TOOLS_BEYOND_READING,
   claudeIsolatedToolHooks,
@@ -92,14 +92,37 @@ export async function claudeIsolatedLaunch(input: {
   providerSessionId: string
   dataDirectory: string
   isReadOnly: boolean
+  isRestricted: boolean
+  disposablePath: string | null
 }): Promise<{
   env: Record<string, string>
   options: Partial<ClaudeStructuredSdkOptions>
   /** Set for a chat that only reads. */
   readOnlyCallRefusal?: ClaudeReadOnlyCallRefusal
 }> {
-  const { sessionId, workspace, claudeConfigDir, providerSessionId, dataDirectory, isReadOnly } =
-    input
+  const {
+    sessionId,
+    workspace,
+    claudeConfigDir,
+    providerSessionId,
+    dataDirectory,
+    isReadOnly,
+    isRestricted,
+    disposablePath
+  } = input
+  if (isRestricted) {
+    const canonical = await realpath(workspace).catch(() => null)
+    if (!disposablePath || canonical !== disposablePath) {
+      throw claudeIsolationRefused(
+        'This chat starts only in the disposable folder it was approved for.'
+      )
+    }
+  }
+  if (isRestricted && (await workspaceGitUnsafe(workspace))) {
+    throw claudeIsolationRefused(
+      'This chat starts only in a folder that holds its own Git data, not in a worktree of another repository.'
+    )
+  }
   const admission = await admitClaudeIsolation({
     claudeConfigDir,
     workspace,
@@ -127,7 +150,8 @@ export async function claudeIsolatedLaunch(input: {
     workspace,
     ownFolder: folder.path,
     dataDirectory,
-    pathVariable: env.PATH ?? ''
+    pathVariable: env.PATH ?? '',
+    isRestricted
   })
   return {
     env: { ...env, ...folderEnv },

@@ -19,6 +19,7 @@ import { openPointIdentity } from '../../../../shared/consult/consult-journal-it
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import {
   isReadOnlyChat,
+  isRestrictedAgentSession,
   readAgentSessionLaunchBounds,
   UNREADABLE_LAUNCH_BOUNDS,
   type AgentSessionLaunchBounds
@@ -50,7 +51,22 @@ export function heldForkSeed(
     throw new Error(UNREADABLE_LAUNCH_BOUNDS)
   }
   const launchBounds: AgentSessionLaunchBounds = { v: 1, isIsolated: true, access: 'read-only' }
-  return isReadOnlyChat(source) ? { accountHome, ...seed, launchBounds } : seed
+  if (isReadOnlyChat(source)) {
+    return { accountHome, ...seed, launchBounds }
+  }
+  // A fork of a restricted chat stays restricted: no delivery route, self-contained folder only.
+  const sourceBounds = readAgentSessionLaunchBounds(source)
+  const restrictedBounds: AgentSessionLaunchBounds = {
+    v: 1,
+    isIsolated: true,
+    access: 'restricted',
+    ...(sourceBounds !== null && sourceBounds !== 'unreadable' && sourceBounds.disposablePath
+      ? { disposablePath: sourceBounds.disposablePath }
+      : {})
+  }
+  return isRestrictedAgentSession(source)
+    ? { accountHome, ...seed, launchBounds: restrictedBounds }
+    : seed
 }
 
 /** What a fresh start keeps of the person's words in the chat it made, unless they cleared it. */
