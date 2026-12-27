@@ -18,6 +18,7 @@ import {
   type TrajectoryHistorySource
 } from '../../trajectory-history/trajectory-history-service'
 import type { HostModuleCall } from './host-module'
+import type { TrajectoryComparisonProjection, TrajectoryQueryToken } from '../rpc-progress-summary'
 import { trajectoryHistoryModule } from './trajectory-history-module'
 
 function sessionEvents(sessionId: string, attemptId: string, usages: number): TrajectoryEvent[] {
@@ -72,10 +73,16 @@ function callFor(sessionId: string, signal?: AbortSignal): HostModuleCall {
 
 function moduleWith(
   source: TrajectoryHistorySource,
-  live: () => ReturnType<Parameters<typeof trajectoryHistoryModule>[0]['live']> = () => null
+  live: () => ReturnType<Parameters<typeof trajectoryHistoryModule>[0]['live']> = () => null,
+  project?: (
+    sessionId: string,
+    projection: TrajectoryComparisonProjection | null,
+    token: TrajectoryQueryToken | null,
+    scope?: string | null
+  ) => void
 ): ReturnType<typeof trajectoryHistoryModule> {
   const service = new TrajectoryHistoryService({ collect: source, timeoutMs: 1000 })
-  return trajectoryHistoryModule({ live, history: () => service })
+  return trajectoryHistoryModule({ live, history: () => service, ...(project ? { project } : {}) })
 }
 
 const bySession =
@@ -206,7 +213,15 @@ describe('trajectory history host module', () => {
 
   // The production tool path for FAB-73/74: session-a calls, the corpus is session-b history
   // in the same project plus a foreign project verified attempt that must never surface.
-  function corpusModule(): ReturnType<typeof trajectoryHistoryModule> {
+  function corpusModule(
+    project?: (
+      sessionId: string,
+      projection: TrajectoryComparisonProjection | null,
+      token: TrajectoryQueryToken | null,
+      scope?: string | null
+    ) => void,
+    generation?: string
+  ): ReturnType<typeof trajectoryHistoryModule> {
     const foreignAt: FixtureScope = {
       run: 'run-1',
       attempt: 'attempt-foreign',
@@ -232,7 +247,27 @@ describe('trajectory history host module', () => {
       host: 'host-1',
       sessionHandle: 'session-a'
     })
-    return moduleWith(source)
+    const live =
+      generation === undefined
+        ? () => null
+        : () => ({
+            version: 1 as const,
+            capturedAt: 1,
+            generation,
+            objective: 0,
+            coverage: { complete: true, gaps: [], ending: 'running' },
+            totals: { calls: 1, failed: 0, recovered: 0, redundant: 0 },
+            attempts: [],
+            findings: [],
+            context: {
+              windowTokens: null,
+              usedTokens: null,
+              cacheReadTokens: null,
+              cacheWriteTokens: null
+            },
+            spend: { usd: null, unpricedMessages: true }
+          })
+    return moduleWith(source, live, project)
   }
 
   it('returns only the verified recovery to the caller, rejecting the misleading later success', async () => {
@@ -355,5 +390,92 @@ describe('trajectory history host module', () => {
       callFor('session-a')
     )
     expect(recoveries).toMatchObject({ kind: 'ok', matches: [], insufficientEvidence: true })
+  })
+
+  it('projects a served comparison bound to the live generation with handles only', async () => {
+    const projected: (TrajectoryComparisonProjection | null)[] = []
+    const module = corpusModule((_sessionId, projection) => {
+      projected.push(projection)
+    }, 'live-gen-1')
+    const compared = await module.requests.compare(
+      {
+        left: { run: 'run-1', attempt: 'attempt-failed-b' },
+        right: { run: 'run-1', attempt: 'attempt-verified-b' }
+      },
+      callFor('session-a')
+    )
+    expect(compared).toMatchObject({ kind: 'ok' })
+    expect(projected).toHaveLength(1)
+    expect(projected[0]).toMatchObject({
+      kind: 'compare',
+      generation: 'live-gen-1',
+      objective: 0,
+      seq: 0,
+      left: { run: 'run-1', attempt: 'attempt-failed-b' },
+      right: { run: 'run-1', attempt: 'attempt-verified-b' }
+    })
+    const text = JSON.stringify(projected[0])
+    expect(text).not.toContain('other-project')
+    expect(text).not.toContain('session-b')
+    expect(text).not.toContain('attempt-foreign')
+  })
+
+  it('projects recoveries, then clears the projection when access is withdrawn', async () => {
+    const projected: (TrajectoryComparisonProjection | null)[] = []
+    let revoked = false
+    const source: TrajectoryHistorySource = async () =>
+      revoked
+        ? { status: 'unavailable', reason: 'revoked', detail: 'Grant ended.' }
+        : {
+            status: 'ok',
+            events: sessionEvents('session-b', 'attempt-verified-b', 1),
+            project: 'project-1',
+            host: 'host-1',
+            sessionHandle: 'session-a'
+          }
+    const module = moduleWith(
+      source,
+      () => null,
+      (_sessionId, projection) => {
+        projected.push(projection)
+      }
+    )
+    expect(
+      await module.requests.recoveries({ failureTool: 'bash' }, callFor('session-a'))
+    ).toMatchObject({ kind: 'ok' })
+    expect(projected[0]).toMatchObject({ kind: 'similar', mode: 'recoveries' })
+    revoked = true
+    expect(await module.requests.recoveries({ failureTool: 'bash' }, callFor('session-a'))).toEqual(
+      { kind: 'unavailable', reason: 'revoked' }
+    )
+    expect(projected).toHaveLength(2)
+    expect(projected[1]).toBeNull()
+  })
+
+  it('clears the projection when history is unavailable and keeps it under rate limiting', async () => {
+    const projected: (TrajectoryComparisonProjection | null)[] = []
+    const capture = (_sessionId: string, projection: TrajectoryComparisonProjection | null) => {
+      projected.push(projection)
+    }
+    const off = trajectoryHistoryModule({ live: () => null, history: () => null, project: capture })
+    expect(await off.requests.similar({ failureTool: 'bash' }, callFor('session-a'))).toEqual({
+      kind: 'unavailable',
+      reason: 'history_disabled'
+    })
+    expect(projected).toEqual([null])
+
+    projected.length = 0
+    const module = corpusModule(capture)
+    const call = {
+      left: { run: 'run-1', attempt: 'attempt-failed-b' },
+      right: { run: 'run-1', attempt: 'attempt-verified-b' }
+    }
+    let last: unknown = null
+    for (let index = 0; index !== 21; index += 1) {
+      last = await module.requests.compare(call, callFor('session-a'))
+    }
+    expect(last).toEqual({ kind: 'unavailable', reason: 'rate_limited' })
+    expect(projected).toHaveLength(20)
+    expect(projected.at(-1)).toMatchObject({ kind: 'compare' })
   })
 })

@@ -42,6 +42,19 @@ import {
   type TrajectoryCollectResult,
   type TrajectoryHistoryCaller
 } from './trajectory-history-service'
+import { trajectoryHistory } from '../../../plugins/pi-bolt/src/extension/trajectory-history'
+import type {
+  HarnessModuleBridge,
+  HarnessTool,
+  HarnessToolCall
+} from '../../packages/plugin-sdk/harness-bridge'
+import { matchProgressEvents } from '../../packages/plugin-sdk/progress-matcher'
+import { trajectoryHistoryModule } from '../pi/harness-bridge/trajectory-history-module'
+import type { HostModuleCall } from '../pi/harness-bridge/host-module'
+import {
+  trajectoryLivePublisher,
+  type TrajectoryComparisonProjection
+} from '../pi/rpc-progress-summary'
 
 const DAY_MS = 24 * 60 * 60_000
 const ENABLE_AT = Date.parse('2026-12-24T09:00:00.000Z')
@@ -163,6 +176,8 @@ let portableService: TrajectoryHistoryService
 let collected: Extract<TrajectoryCollectResult, { status: 'ok' }>
 let verifiedRef: { run: string; attempt: string }
 let failedRef: { run: string; attempt: string }
+let misleadingRef: { run: string; attempt: string }
+let otherVerifiedRef: { run: string; attempt: string }
 let betaAttempt: string
 
 async function collectAndSeed(): Promise<void> {
@@ -202,11 +217,23 @@ async function collectAndSeed(): Promise<void> {
   const failed = own.find(
     (events) => hasToolFailure(events) && !hasEdit(events) && !hasPassedCheck(events)
   )
-  if (!verified || !failed) {
+  const misleading = own.find(
+    (events) => hasToolFailure(events) && hasPassedCheck(events) && !hasEdit(events)
+  )
+  const otherVerified = [...groups.values()].find(
+    (events) =>
+      events[0]?.scope.session !== collected.sessionHandle &&
+      hasEdit(events) &&
+      hasPassedCheck(events) &&
+      hasToolFailure(events)
+  )
+  if (!verified || !failed || !misleading || !otherVerified) {
     throw new Error('fixture groups not found in collected events')
   }
   verifiedRef = refOf(verified)
   failedRef = refOf(failed)
+  misleadingRef = refOf(misleading)
+  otherVerifiedRef = refOf(otherVerified)
 }
 
 async function walkTimeline(
@@ -432,5 +459,294 @@ describe('real SQLite Observe collector parity with the portable source', () => 
     if (result.status === 'unavailable') {
       expect(result.reason).toBe('history_disabled')
     }
+  })
+})
+
+describe('managed tools over the real SQLite Observe store', () => {
+  const liveSummary = {
+    version: 1 as const,
+    capturedAt: 1,
+    generation: '0:7',
+    objective: 0,
+    coverage: { complete: true, gaps: [], ending: 'running' },
+    totals: { calls: 1, failed: 0, recovered: 0, redundant: 0 },
+    attempts: [],
+    findings: [],
+    context: {
+      windowTokens: null,
+      usedTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null
+    },
+    spend: { usd: null, unpricedMessages: true }
+  }
+
+  function managedTools() {
+    const published: [string, unknown][] = []
+    const publisher = trajectoryLivePublisher(
+      () => ({
+        isEnabled: () => true,
+        events: () => [],
+        result: () => matchProgressEvents([]),
+        objectiveIndex: () => 0,
+        generation: () => '0:7'
+      }),
+      () => ({
+        context: {
+          windowTokens: null,
+          usedTokens: null,
+          cacheReadTokens: null,
+          cacheWriteTokens: null
+        },
+        spend: { usd: null, unpricedMessages: true }
+      }),
+      (key, value) => {
+        published.push([key, value])
+      }
+    )
+    const history = new TrajectoryHistoryService({
+      collect: observeHistorySource(service, (sessionId) => records.get(sessionId) ?? null),
+      timeoutMs: 5000
+    })
+    const module = trajectoryHistoryModule({
+      live: () => liveSummary,
+      history: () => history,
+      beginQuery: (_sessionId) => publisher.beginQuery(),
+      project: (_sessionId, projection, token, scope) => publisher.project(projection, token, scope)
+    })
+    // SAFETY: only the fields the handlers read (scope, signal) are real.
+    const call = {
+      scope: { host: 'host-1', workspace: 'ws-1', session: 'session-b', generation: 'gen-1' },
+      signal: new AbortController().signal
+    } as unknown as HostModuleCall
+    const requests = module.requests as unknown as Record<
+      string,
+      (params: unknown, call: HostModuleCall) => Promise<unknown>
+    >
+    const tools: HarnessTool[] = []
+    const bridge = {
+      offerTool: (tool: HarnessTool) => tools.push(tool),
+      showStatus: () => {},
+      request: async (name: string, params: unknown) => {
+        const handler = requests[name]
+        if (!handler) {
+          throw new Error(`no host request ${name}`)
+        }
+        return handler(params, call)
+      }
+    } as unknown as HarnessModuleBridge<'trajectory-history'>
+    trajectoryHistory.start(bridge)
+    const toolCall: HarnessToolCall = {
+      toolCallId: 'managed-test-call',
+      signal: call.signal,
+      earlierCalls: () => []
+    }
+    const toolOf = (name: string) => {
+      const tool = tools.find((entry) => entry.name === name)
+      if (!tool) {
+        throw new Error(`tool missing ${name}`)
+      }
+      return tool
+    }
+    const comparisons = () =>
+      published.filter(([key]) => key === 'trajectory:comparison').map(([, value]) => value)
+    return { publisher, toolOf, comparisons, call: toolCall }
+  }
+
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+
+  const matchesOf = (
+    details: unknown
+  ): { ref: { run: string; attempt: string }; recovery: string | null; score: number }[] => {
+    if (!isRecord(details) || !Array.isArray(details.matches)) {
+      throw new Error('matches missing from tool details')
+    }
+    return details.matches.map((entry) => {
+      if (!isRecord(entry) || !isRecord(entry.ref)) {
+        throw new Error('match ref missing from tool details')
+      }
+      const { run, attempt } = entry.ref
+      if (typeof run !== 'string' || typeof attempt !== 'string') {
+        throw new Error('match ref handles missing from tool details')
+      }
+      if (entry.recovery !== null && typeof entry.recovery !== 'string') {
+        throw new Error('match recovery missing from tool details')
+      }
+      if (typeof entry.score !== 'number') {
+        throw new Error('match score missing from tool details')
+      }
+      return { ref: { run, attempt }, recovery: entry.recovery, score: entry.score }
+    })
+  }
+
+  const isCompareProjection = (value: unknown): value is TrajectoryComparisonProjection =>
+    isRecord(value) &&
+    value.kind === 'compare' &&
+    isRecord(value.left) &&
+    isRecord(value.right) &&
+    typeof value.left.run === 'string' &&
+    typeof value.left.attempt === 'string' &&
+    typeof value.right.run === 'string' &&
+    typeof value.right.attempt === 'string' &&
+    typeof value.seq === 'number' &&
+    typeof value.commonSteps === 'number'
+
+  const compareExact = (
+    toolOf: (name: string) => HarnessTool,
+    toolCall: HarnessToolCall,
+    left: { run: string; attempt: string },
+    right: { run: string; attempt: string }
+  ) =>
+    toolOf('compare_runs').execute(
+      {
+        leftRun: left.run,
+        leftAttempt: left.attempt,
+        rightRun: right.run,
+        rightAttempt: right.attempt
+      },
+      toolCall
+    )
+
+  it('serves exact failed, verified and misleading controls through the managed tools', async () => {
+    const { toolOf, comparisons, call } = managedTools()
+    expect(misleadingRef.attempt).not.toBe(failedRef.attempt)
+    expect(misleadingRef.attempt).not.toBe(verifiedRef.attempt)
+    expect(otherVerifiedRef.attempt).not.toBe(verifiedRef.attempt)
+    for (const ref of [verifiedRef, failedRef, misleadingRef, otherVerifiedRef]) {
+      expect(ref.run).toMatch(/^fp:/)
+      expect(ref.attempt).toMatch(/^fp:/)
+    }
+    const recoveries = await toolOf('find_recoveries').execute({ failureTool: 'bash' }, call)
+    const recovered = matchesOf(recoveries.details)
+    expect(recovered.map((match) => match.ref)).toEqual([verifiedRef])
+    expect(recovered.map((match) => match.ref.attempt)).not.toContain(misleadingRef.attempt)
+    expect(recovered.map((match) => match.ref.attempt)).not.toContain(failedRef.attempt)
+    const similar = await toolOf('find_similar_runs').execute({ failureTool: 'bash' }, call)
+    const similarMatches = matchesOf(similar.details)
+    const verifiedMatch = similarMatches.find((m) => m.ref.attempt === verifiedRef.attempt)
+    expect(verifiedMatch?.recovery).toBe('verified')
+    expect(similarMatches.map((m) => m.ref.attempt)).not.toContain(otherVerifiedRef.attempt)
+    const unedited = similarMatches.filter(
+      (m) => m.ref.attempt === failedRef.attempt || m.ref.attempt === misleadingRef.attempt
+    )
+    expect(unedited).toHaveLength(1)
+    expect([failedRef.attempt, misleadingRef.attempt]).toContain(unedited[0]?.ref.attempt)
+    expect(unedited[0]?.recovery).toBe('no-intervention')
+    const uneditedScore = unedited[0]?.score
+    if (verifiedMatch?.score === undefined || uneditedScore === undefined) {
+      throw new Error('similar scores missing for outrank assertion')
+    }
+    expect(verifiedMatch.score).toBeGreaterThan(uneditedScore)
+    const compared = await compareExact(toolOf, call, failedRef, verifiedRef)
+    expect(compared.isError).toBeFalsy()
+    expect(compared.text).toContain('Compared by bounded alignment')
+    expect(compared.text).toContain('First divergence at left')
+    const details = compared.details
+    if (
+      !isRecord(details) ||
+      typeof details.commonSteps !== 'number' ||
+      !isRecord(details.firstDivergence)
+    ) {
+      throw new Error('compare details missing divergence fields')
+    }
+    expect(compared.text).toContain(
+      `Compared by bounded alignment: ${details.commonSteps} common steps.`
+    )
+    expect(compared.text).toContain(
+      `First divergence at left ${String(details.firstDivergence.leftIndex ?? 'end')} (${String(details.firstDivergence.leftKey ?? 'nothing')})`
+    )
+    const comparedAgain = await compareExact(toolOf, call, failedRef, verifiedRef)
+    expect(comparedAgain.text).toBe(compared.text)
+    expect(comparedAgain.details).toEqual(compared.details)
+    const projected = comparisons().at(-1)
+    if (!isCompareProjection(projected)) {
+      throw new Error('projected comparison missing')
+    }
+    expect(projected.kind).toBe('compare')
+    if (projected.kind !== 'compare') {
+      throw new Error('projected comparison kind missing')
+    }
+    expect(projected.left).toEqual(failedRef)
+    expect(projected.right).toEqual(verifiedRef)
+    expect(projected.objective).toBe(0)
+    expect(projected.generation).toBe('0:7')
+    const misleadingCompared = await compareExact(toolOf, call, failedRef, misleadingRef)
+    expect(misleadingCompared.isError).toBeFalsy()
+    const misleadingProjected = comparisons().at(-1)
+    if (!isCompareProjection(misleadingProjected)) {
+      throw new Error('projected misleading comparison missing')
+    }
+    if (misleadingProjected.kind !== 'compare') {
+      throw new Error('projected misleading comparison kind missing')
+    }
+    expect(misleadingProjected.left).toEqual(failedRef)
+    expect(misleadingProjected.right).toEqual(misleadingRef)
+    const reverseCompared = await compareExact(toolOf, call, misleadingRef, failedRef)
+    expect(reverseCompared.isError).toBeFalsy()
+    const reverseProjected = comparisons().at(-1)
+    if (!isCompareProjection(reverseProjected)) {
+      throw new Error('projected reverse comparison missing')
+    }
+    if (reverseProjected.kind !== 'compare') {
+      throw new Error('projected reverse comparison kind missing')
+    }
+    expect(reverseProjected.left).toEqual(misleadingRef)
+    expect(reverseProjected.right).toEqual(failedRef)
+  })
+
+  it('invalidates the projection the moment collection stops, with no further tool call', async () => {
+    const { publisher, toolOf, comparisons, call } = managedTools()
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
+    await compareExact(toolOf, call, failedRef, verifiedRef)
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    await service.stopCollecting(BETA, 'pi')
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    await service.stopCollecting(ALPHA, 'pi')
+    expect(comparisons().at(-1)).toBeNull()
+    const after = await toolOf('find_recoveries').execute({ failureTool: 'bash' }, call)
+    expect(after.text).toContain('unavailable')
+  })
+
+  it('does not revive a projection across erase or re-enable rotation', async () => {
+    const { publisher, toolOf, comparisons, call } = managedTools()
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
+    await compareExact(toolOf, call, failedRef, verifiedRef)
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    await service.erase(ALPHA, 'pi')
+    expect(comparisons().at(-1)).toBeNull()
+    publisher.publish()
+    expect(comparisons().at(-1)).toBeNull()
+    await enableProject(ALPHA)
+    const rotated = await compareExact(toolOf, call, failedRef, verifiedRef)
+    expect(rotated.isError).toBeTruthy()
+    expect(rotated.text).toMatch(/^Comparison is unavailable \([a-z_]+\)\.$/)
+    expect(comparisons().at(-1)).toBeNull()
+  })
+
+  it('invalidates bound projections on service shutdown', async () => {
+    const { publisher, toolOf, comparisons, call } = managedTools()
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
+    await compareExact(toolOf, call, failedRef, verifiedRef)
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    service.stop()
+    expect(comparisons().at(-1)).toBeNull()
+  })
+
+  it('refuses an in-flight answer that arrives after collection stops', async () => {
+    const { publisher, toolOf, comparisons, call } = managedTools()
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
+    await compareExact(toolOf, call, failedRef, verifiedRef)
+    const served = comparisons().at(-1)
+    if (!isCompareProjection(served)) {
+      throw new Error('served comparison missing')
+    }
+    const inFlight = publisher.beginQuery()
+    await service.stopCollecting(ALPHA, 'pi')
+    expect(comparisons().at(-1)).toBeNull()
+    const countAfterStop = comparisons().length
+    publisher.project(served, inFlight, 'scope-any')
+    expect(comparisons()).toHaveLength(countAfterStop)
+    expect(comparisons().at(-1)).toBeNull()
   })
 })

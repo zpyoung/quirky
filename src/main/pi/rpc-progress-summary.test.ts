@@ -7,9 +7,12 @@ import {
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
 import {
+  publishTrajectoryComparisonData,
   publishTrajectoryLiveSummary,
   summarizeEvidencePages,
   summarizeProgress,
+  trajectoryLivePublisher,
+  type TrajectoryComparisonProjection,
   type TrajectoryLiveSummary
 } from './rpc-progress-summary'
 
@@ -321,5 +324,209 @@ describe('summarizeEvidencePages', () => {
     )
     expect(published).toEqual([null, null])
     expect(cleared).toEqual([true, true])
+  })
+})
+
+describe('publishTrajectoryComparisonData', () => {
+  const stored: TrajectoryComparisonProjection = {
+    version: 1,
+    kind: 'compare',
+    generation: '0:3',
+    objective: 0,
+    seq: 1,
+    capturedAt: 5,
+    left: { run: 'run-1', attempt: 'attempt-failed' },
+    right: { run: 'run-1', attempt: 'attempt-passed' },
+    commonSteps: 3,
+    firstDivergence: { leftIndex: 2, rightIndex: 2, leftKey: 'tool:bash', rightKey: 'edit:file' },
+    leftOnly: { keys: ['tool:bash'], total: 1 },
+    rightOnly: { keys: [], total: 0 },
+    spend: { sharedPrefixSteps: 2, combined: [], left: [], right: [] },
+    coverage: { gaps: [], leftGaps: [], rightGaps: [] }
+  }
+  const data = {
+    summary: {
+      version: 1 as const,
+      capturedAt: 100,
+      generation: 'current-generation',
+      objective: 0,
+      coverage: { complete: true, gaps: [], ending: 'running' },
+      totals: { calls: 0, failed: 0, recovered: 0, redundant: 0 },
+      attempts: [],
+      findings: [],
+      context: {
+        windowTokens: null,
+        usedTokens: null,
+        cacheReadTokens: null,
+        cacheWriteTokens: null
+      },
+      spend: { usd: null, unpricedMessages: true }
+    },
+    pages: { version: 1 as const, capturedAt: 100, generation: 'current-generation', pages: [] }
+  }
+
+  it('publishes the stored projection verbatim inside its proved objective window', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const kept = publishTrajectoryComparisonData(stored, data, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBe(stored)
+    expect(seen).toEqual([stored])
+  })
+
+  it('drops the projection once the objective window has moved on', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const moved = {
+      ...data,
+      summary: { ...data.summary, objective: 1, generation: '1:9' },
+      pages: { ...data.pages, generation: '1:9' }
+    }
+    const kept = publishTrajectoryComparisonData(stored, moved, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBeNull()
+    expect(seen).toEqual([null])
+  })
+
+  it('drops the projection and clears its key when live data is gone', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const kept = publishTrajectoryComparisonData(stored, null, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBeNull()
+    expect(seen).toEqual([null])
+  })
+
+  it('clears the key when nothing was ever projected', () => {
+    const seen: (TrajectoryComparisonProjection | null)[] = []
+    const kept = publishTrajectoryComparisonData(null, data, (_key, value) => {
+      seen.push(value)
+    })
+    expect(kept).toBeNull()
+    expect(seen).toEqual([null])
+  })
+})
+
+describe('trajectoryLivePublisher', () => {
+  function harness(state: { objective: number; enabled: boolean }) {
+    const published: [string, unknown][] = []
+    const result = matchProgressEvents([])
+    const publisher = trajectoryLivePublisher(
+      () =>
+        state.enabled
+          ? {
+              isEnabled: () => true,
+              events: () => [],
+              result: () => result,
+              objectiveIndex: () => state.objective,
+              generation: () => `${state.objective}:7`
+            }
+          : null,
+      () => idle,
+      (key, value) => {
+        published.push([key, value])
+      }
+    )
+    const comparisons = () =>
+      published
+        .filter(([key]) => key === 'trajectory:comparison')
+        .map(([, value]) => value as TrajectoryComparisonProjection | null)
+    return { publisher, comparisons }
+  }
+
+  const projection = (seq: number): TrajectoryComparisonProjection => ({
+    version: 1,
+    kind: 'compare',
+    generation: '0:3',
+    objective: 0,
+    seq,
+    capturedAt: 5,
+    left: { run: 'run-1', attempt: 'attempt-failed' },
+    right: { run: 'run-1', attempt: 'attempt-passed' },
+    commonSteps: 1,
+    firstDivergence: { leftIndex: null, rightIndex: null, leftKey: null, rightKey: null },
+    leftOnly: { keys: [], total: 0 },
+    rightOnly: { keys: [], total: 0 },
+    spend: { sharedPrefixSteps: 0, combined: [], left: [], right: [] },
+    coverage: { gaps: [], leftGaps: [], rightGaps: [] }
+  })
+
+  it('publishes the latest begun query verbatim and drops it when the objective moves', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const token = publisher.beginQuery()
+    publisher.project(projection(token.seq), token, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ generation: '0:3', seq: 0 })
+    state.objective = 1
+    publisher.publish()
+    expect(comparisons().at(-1) ?? null).toBeNull()
+  })
+
+  it('consumes the token on first answer so a duplicate can neither republish nor clear', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const token = publisher.beginQuery()
+    publisher.project(projection(token.seq), token, 'scope-a')
+    const afterFirst = comparisons().length
+    publisher.project(projection(token.seq), token, 'scope-a')
+    expect(comparisons()).toHaveLength(afterFirst)
+    publisher.project(null, token)
+    expect(comparisons()).toHaveLength(afterFirst)
+    publisher.publish()
+    expect(comparisons().at(-1)).toMatchObject({ seq: 0 })
+  })
+
+  it('expires an in-flight token on a null-live publish and accepts the next query after', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const stale = publisher.beginQuery()
+    state.enabled = false
+    publisher.publish()
+    state.enabled = true
+    publisher.project(projection(stale.seq), stale, 'scope-a')
+    expect(comparisons().at(-1) ?? null).toBeNull()
+    const fresh = publisher.beginQuery()
+    publisher.project(projection(fresh.seq), fresh, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+  })
+
+  it('refuses an in-flight first query interrupted by invalidation, then accepts the next', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const first = publisher.beginQuery()
+    publisher.invalidateFor('scope-a')
+    publisher.project(projection(first.seq), first, 'scope-a')
+    expect(comparisons()).toEqual([null])
+    const second = publisher.beginQuery()
+    publisher.project(projection(second.seq), second, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+  })
+
+  it('refuses out-of-order, stale-null and foreign-instance answers', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const other = harness(state).publisher
+    const first = publisher.beginQuery()
+    const second = publisher.beginQuery()
+    publisher.project(projection(second.seq), second, 'scope-a')
+    publisher.project(projection(first.seq), first, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+    publisher.project(null, first)
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+    const foreign = other.beginQuery()
+    publisher.project(projection(foreign.seq), foreign, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+  })
+
+  it('retains an unrelated scope and clears only its own', () => {
+    const state = { objective: 0, enabled: true }
+    const { publisher, comparisons } = harness(state)
+    const token = publisher.beginQuery()
+    publisher.project(projection(token.seq), token, 'scope-a')
+    publisher.invalidateFor('scope-b')
+    publisher.publish()
+    expect(comparisons().at(-1)).toMatchObject({ seq: 0 })
+    publisher.invalidateFor('scope-a')
+    expect(comparisons().at(-1)).toBeNull()
   })
 })

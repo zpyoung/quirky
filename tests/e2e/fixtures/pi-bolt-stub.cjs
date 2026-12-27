@@ -284,7 +284,7 @@ const TOOLS = {
   write({ path: file, content }) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, content)
-    return `Successfully wrote ${Buffer.byteLength(content)} bytes to ${file}`
+    return `Successfully wrote to ${file}`
   },
   bash: ({ command }) =>
     execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }) || '(no output)'
@@ -569,29 +569,36 @@ function serve() {
     let content
     let details = {}
     let isError = false
+    let ran = false
+    const startedAt = Date.now()
     try {
       if (extension.has(name)) {
+        ran = true
         const answer = await extension.call(name, toolCallId, args)
         content = answer.content
         details = answer.details
         isError = answer.isError === true
-      } else {
+      } else if (typeof TOOLS[name] === 'function') {
+        ran = true
         content = [{ type: 'text', text: TOOLS[name](args) }]
+      } else {
+        content = [{ type: 'text', text: `Unknown tool: ${name}` }]
+        isError = true
       }
     } catch (error) {
       content = [{ type: 'text', text: error.message }]
       isError = true
     }
-    const ended = { toolCallId, toolName: name, isError }
-    await extension.emit('tool_result', { ...ended, input: args, content, details })
-    await extension.emit('tool_execution_end', ended)
-    send({
-      type: 'tool_execution_end',
+    const ended = {
       toolCallId,
       toolName: name,
-      result: { content, details },
-      isError
-    })
+      isError,
+      ...(ran ? { durationMs: Date.now() - startedAt } : {}),
+      result: { content, details }
+    }
+    await extension.emit('tool_result', { ...ended, input: args, content, details })
+    await extension.emit('tool_execution_end', ended)
+    send({ type: 'tool_execution_end', ...ended })
     const result = {
       role: 'toolResult',
       toolCallId,
@@ -606,6 +613,139 @@ function serve() {
     send({ type: 'turn_end', message: request, toolResults: [result] })
     send({ type: 'turn_start' })
     return { details, isError }
+  }
+
+  /**
+   * Fails, writes a test-specific marker through the builtin write tool, then the same
+   * command passes unchanged. The mutation and the final pass must really succeed, or
+   * this answers Fix failed. instead of claiming success.
+   */
+  async function fixThenPass(current) {
+    await callTool(current, running('rm -f .recover-count'))
+    const first = await callTool(current, running(RECOVER_COMMAND))
+    const mutation = await callTool(current, writing('src/fix-marker.txt', 'fixed\n'))
+    const second = await callTool(current, running(RECOVER_COMMAND))
+    const third = await callTool(current, running(RECOVER_COMMAND))
+    const last = await callTool(current, running(RECOVER_COMMAND))
+    const ok =
+      first &&
+      first.isError === true &&
+      mutation &&
+      !mutation.isError &&
+      second &&
+      second.isError === true &&
+      third &&
+      third.isError === true &&
+      last &&
+      last.isError === false
+    await answer(current, ok ? 'Fixed and passed.' : 'Fix failed.')
+  }
+
+  /**
+   * Compares the exact seeded controls, with no fallback: a bash failure with no
+   * intervention, a later success whose intervention stays unverified (and so must be
+   * absent from recoveries), plus a distinct unrelated successful timeline attempt.
+   */
+  async function compareHistory(current, text) {
+    const timeline = await callTool(current, { name: 'inspect_timeline', args: { limit: 50 } })
+    const recoveries = await callTool(current, {
+      name: 'find_recoveries',
+      args: { failureTool: 'bash' }
+    })
+    const similar = await callTool(current, {
+      name: 'find_similar_runs',
+      args: { failureTool: 'bash' }
+    })
+    const attempts =
+      timeline && timeline.details && timeline.details.kind === 'ok'
+        ? timeline.details.attempts
+        : null
+    const recMatches =
+      recoveries && recoveries.details && recoveries.details.kind === 'ok'
+        ? recoveries.details.matches
+        : null
+    const simMatches =
+      similar && similar.details && similar.details.kind === 'ok' ? similar.details.matches : null
+    const stateOf = (r) =>
+      r && r.details && r.details.kind === 'unavailable'
+        ? `unavailable:${r.details.reason}`
+        : (r?.details?.kind ?? 'missing')
+    if (!attempts || !recMatches || !simMatches) {
+      await answer(
+        current,
+        `Controls missing. timeline=${stateOf(timeline)} recoveries=${stateOf(recoveries)} similar=${stateOf(similar)}`
+      )
+      return
+    }
+    const keyOf = (ref) => `${ref.run}:${ref.attempt}`
+    const failedMatch = simMatches.find(
+      (match) =>
+        match.failureTools.includes('bash') &&
+        (match.recovery === 'no-intervention' || match.recovery === 'failed-intervention')
+    )
+    const misleadingMatch = simMatches.find((match) => match.recovery === 'unverified')
+    if (!failedMatch || !misleadingMatch) {
+      const tally = {}
+      for (const match of simMatches) {
+        const verdict = match.recovery ?? 'none'
+        tally[verdict] = (tally[verdict] ?? 0) + 1
+      }
+      await answer(
+        current,
+        `Controls missing. attempts=${attempts.length} similar=${simMatches.length} recoveries=${recMatches.length} verdicts=${Object.entries(
+          tally
+        )
+          .map(([verdict, count]) => `${verdict}:${count}`)
+          .join(',')}`
+      )
+      return
+    }
+    const controlKeys = new Set([keyOf(failedMatch.ref), keyOf(misleadingMatch.ref)])
+    if (recMatches.some((match) => controlKeys.has(keyOf(match.ref)))) {
+      await answer(
+        current,
+        `Controls missing. recoveriesContainControl=true recoveries=${recMatches.length}`
+      )
+      return
+    }
+    const simKeys = new Set(simMatches.map((match) => keyOf(match.ref)))
+    const parsed =
+      /compare the failed and passing runs ([A-Za-z0-9][A-Za-z0-9:._-]{0,127}) ([A-Za-z0-9][A-Za-z0-9:._-]{0,127})/.exec(
+        text
+      )
+    if (!parsed) {
+      await answer(current, 'Controls missing. unrelatedRef=unparsed')
+      return
+    }
+    const unrelatedRef = { run: parsed[1], attempt: parsed[2] }
+    const unrelatedKey = keyOf(unrelatedRef)
+    const unrelatedKnown =
+      attempts.some((attempt) => keyOf(attempt.ref) === unrelatedKey) &&
+      !controlKeys.has(unrelatedKey) &&
+      !simKeys.has(unrelatedKey) &&
+      !recMatches.some((match) => keyOf(match.ref) === unrelatedKey)
+    if (!unrelatedKnown) {
+      await answer(
+        current,
+        `Controls missing. unrelatedKnown=false attempts=${attempts.length} similar=${simMatches.length} recoveries=${recMatches.length}`
+      )
+      return
+    }
+    const compared = await callTool(current, {
+      name: 'compare_runs',
+      args: {
+        leftRun: failedMatch.ref.run,
+        leftAttempt: failedMatch.ref.attempt,
+        rightRun: misleadingMatch.ref.run,
+        rightAttempt: misleadingMatch.ref.attempt
+      }
+    })
+    await answer(
+      current,
+      compared && compared.details && compared.details.kind === 'ok'
+        ? 'Compared them.'
+        : 'Comparison unavailable.'
+    )
   }
 
   async function askColor(current) {
@@ -685,6 +825,10 @@ function serve() {
     } else if (/edit on your own/.test(text)) {
       await answer(current, 'Started a background edit.')
       current.ownRun = finishedEdit
+    } else if (text.includes('fail, fix, then pass')) {
+      await fixThenPass(current)
+    } else if (text.includes('compare the failed and passing runs')) {
+      await compareHistory(current, text)
     } else if (work) {
       let proseFallback = false
       for (const call of work.calls) {

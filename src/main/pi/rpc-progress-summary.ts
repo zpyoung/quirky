@@ -108,6 +108,67 @@ export type TrajectoryLiveEvidencePages = {
   pages: TrajectoryLiveEvidencePage[]
 }
 
+export type TrajectorySpendGroupView = { currency: string; micros: string; requests: number }
+
+export type TrajectoryAttemptHandle = { run: string; attempt: string }
+
+/**
+ * The bounded projection of one already user-requested history answer (compare, similar or
+ * recoveries) for the inspector's drilldown. Only typed summaries and attempt handles leave
+ * the host: no project or host scope, no raw steps, no stored text beyond the contract's
+ * bounded explanations. The host-module builds it only from an answer it just served.
+ * `objective`, `generation` and `seq` are captured when the query starts; the query token
+ * that proves session-instance authority stays host-side and is never published.
+ */
+export type TrajectoryComparisonProjection =
+  | {
+      version: 1
+      kind: 'compare'
+      generation: string | null
+      objective: number | null
+      seq: number
+      capturedAt: number
+      left: TrajectoryAttemptHandle
+      right: TrajectoryAttemptHandle
+      commonSteps: number
+      firstDivergence: {
+        leftIndex: number | null
+        rightIndex: number | null
+        leftKey: string | null
+        rightKey: string | null
+      }
+      leftOnly: { keys: string[]; total: number }
+      rightOnly: { keys: string[]; total: number }
+      spend: {
+        sharedPrefixSteps: number
+        combined: TrajectorySpendGroupView[]
+        left: TrajectorySpendGroupView[]
+        right: TrajectorySpendGroupView[]
+      }
+      coverage: { gaps: string[]; leftGaps: string[]; rightGaps: string[] }
+    }
+  | {
+      version: 1
+      kind: 'similar'
+      mode: 'similar' | 'recoveries'
+      generation: string | null
+      objective: number | null
+      seq: number
+      capturedAt: number
+      searchedAttempts: number
+      eligibleAttempts: number
+      dedupedAttempts: number
+      insufficientEvidence: boolean
+      matches: {
+        handle: TrajectoryAttemptHandle
+        score: number
+        recovery: string | null
+        explanations: string[]
+        mismatches: string[]
+        spend: TrajectorySpendGroupView[]
+      }[]
+    }
+
 export type TrajectoryLiveInput = {
   events: readonly ProgressMatchEvent[]
   result: ProgressMatchResult
@@ -399,6 +460,126 @@ export function publishTrajectoryLiveSummary(
   const data = liveTrajectoryData(source, snapshot, capturedAt)
   publish({ summary: data?.summary ?? null, pages: data?.pages ?? null })
 }
+
+/**
+ * Publishes the stored comparison projection beside the summary exactly as captured, and
+ * returns what to keep holding. It is shown only while the live summary is the same proved
+ * objective window it was captured in; without live data (off, revoked, no snapshot) or
+ * after the objective moved on it is dropped and its key cleared, so a stale answer can
+ * never acquire fresh authority by being republished later.
+ */
+export function publishTrajectoryComparisonData(
+  stored: TrajectoryComparisonProjection | null,
+  data: { summary: TrajectoryLiveSummary; pages: TrajectoryLiveEvidencePages } | null,
+  publish: (key: string, value: TrajectoryComparisonProjection | null) => void
+): TrajectoryComparisonProjection | null {
+  if (
+    !stored ||
+    !data ||
+    stored.objective === null ||
+    data.summary.objective !== stored.objective
+  ) {
+    publish('trajectory:comparison', null)
+    return null
+  }
+  publish('trajectory:comparison', stored)
+  return stored
+}
+
+/** All three keys from one derivation: summary, evidence pages and the stored comparison. */
+export function publishTrajectoryLiveDataWithComparison(
+  source: TrajectoryLiveSource | null | undefined,
+  snapshot: TrajectoryLiveSnapshot | null | undefined,
+  capturedAt: number,
+  stored: TrajectoryComparisonProjection | null,
+  publish: (
+    key: string,
+    value:
+      | TrajectoryLiveSummary
+      | TrajectoryLiveEvidencePages
+      | TrajectoryComparisonProjection
+      | null
+  ) => void
+): { comparison: TrajectoryComparisonProjection | null; live: boolean } {
+  const data = liveTrajectoryData(source, snapshot, capturedAt)
+  publish('trajectory:summary', data?.summary ?? null)
+  publish('trajectory:evidence', data?.pages ?? null)
+  return {
+    comparison: publishTrajectoryComparisonData(stored, data, (key, value) => publish(key, value)),
+    live: data !== null
+  }
+}
+
+/** Host-side-only query authority: the single pending token object, never serialized. */
+export type TrajectoryQueryToken = { seq: number }
+
+/**
+ * One session's live publication state: the summary, pages and the stored comparison
+ * projection, published together so a comparison can never outlive its grant or session.
+ * Query authority is issued here at query start (beginQuery): only the pending token
+ * object may answer, once, and a null-live publish or invalidation expires it.
+ */
+export function trajectoryLivePublisher(
+  sourceOf: () => TrajectoryLiveSource | null,
+  snapshotOf: () => TrajectoryLiveSnapshot | null,
+  publish: (key: string, value: unknown) => void
+) {
+  let issuedSeq = -1
+  let pending: TrajectoryQueryToken | null = null
+  let boundScope: string | null = null
+  let comparison: TrajectoryComparisonProjection | null = null
+  const publishAll = (): void => {
+    const outcome = publishTrajectoryLiveDataWithComparison(
+      sourceOf(),
+      snapshotOf(),
+      Date.now(),
+      comparison,
+      publish
+    )
+    comparison = outcome.comparison
+    pending = outcome.live ? pending : null
+  }
+  return {
+    summary: (): TrajectoryLiveSummary | null =>
+      liveTrajectorySummary(sourceOf(), snapshotOf(), Date.now()),
+    publish: publishAll,
+    beginQuery: (): TrajectoryQueryToken => {
+      issuedSeq += 1
+      pending = { seq: issuedSeq }
+      return pending
+    },
+    project: (
+      next: TrajectoryComparisonProjection | null,
+      token: TrajectoryQueryToken | null,
+      scope?: string | null
+    ): void => {
+      if (token === null || token !== pending) {
+        return
+      }
+      pending = null
+      if (scope) {
+        boundScope = scope
+      }
+      comparison = next
+      publishAll()
+    },
+    invalidateFor: (scope: string): void => {
+      // An empty scope is the all-grants sentinel (service shutdown, unknown identity): fail closed.
+      if (scope !== '' && boundScope !== null && boundScope !== scope) {
+        return
+      }
+      pending = null
+      boundScope = null
+      comparison = null
+      publish('trajectory:comparison', null)
+    },
+    expire: (): void => {
+      pending = null
+    }
+  }
+}
+
+export type TrajectoryLivePublisher = ReturnType<typeof trajectoryLivePublisher>
 
 /** Publishes both agent-data keys for one session; a null clears its key (revocation/off). */
 export function publishTrajectoryLiveData(

@@ -33,7 +33,16 @@ async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools 
       tools.set(tool.name, tool)
       active.add(tool.name)
     },
-    getAllTools: () => [...tools.values()].map(({ name }) => ({ name })),
+    getAllTools: () => [
+      ...(ownTools ?? []).map((name) => ({
+        name,
+        sourceInfo: { source: 'builtin', path: `builtin:${name}` }
+      })),
+      ...[...tools.values()].map(({ name }) => ({
+        name,
+        sourceInfo: { source: 'extension', path: '' }
+      }))
+    ],
     getActiveTools: () => [...active],
     setActiveTools: (names) => {
       active = new Set(names)

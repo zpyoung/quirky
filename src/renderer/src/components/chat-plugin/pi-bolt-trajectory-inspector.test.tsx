@@ -474,3 +474,223 @@ describe('TrajectoryInspector', () => {
     expect(container.textContent).toContain('Coverage gaps: missing-range-3')
   })
 })
+
+function publishWithComparison(
+  summaryValue: unknown,
+  comparisonValue: unknown,
+  truncated = false
+): void {
+  rowsState.rows = [
+    {
+      key: 'trajectory:summary',
+      format: 'json',
+      value: summaryValue,
+      truncated: false,
+      updatedAt: 100
+    },
+    {
+      key: 'trajectory:comparison',
+      format: 'json',
+      value: comparisonValue,
+      truncated,
+      updatedAt: 100
+    }
+  ]
+}
+
+function compareProjection(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    version: 1,
+    kind: 'compare',
+    generation: null,
+    objective: 0,
+    seq: 1,
+    capturedAt: 100,
+    left: { run: 'run-1', attempt: 'attempt-failed' },
+    right: { run: 'run-1', attempt: 'attempt-passed' },
+    commonSteps: 3,
+    firstDivergence: {
+      leftIndex: 2,
+      rightIndex: 2,
+      leftKey: 'tool:bash',
+      rightKey: 'edit:src/fix.ts'
+    },
+    leftOnly: { keys: ['tool:bash'], total: 1 },
+    rightOnly: { keys: ['edit:src/fix.ts'], total: 1 },
+    spend: {
+      sharedPrefixSteps: 2,
+      combined: [{ currency: 'USD', micros: '3000', requests: 3 }],
+      left: [],
+      right: []
+    },
+    coverage: { gaps: [], leftGaps: ['gap-a'], rightGaps: [] },
+    ...overrides
+  }
+}
+
+describe('TrajectoryInspector comparison projection', () => {
+  afterEach(cleanup)
+
+  it('drills into an objective-bound compare_runs projection locally', () => {
+    publishWithComparison(summaryWith([finding({})]), compareProjection())
+    const { container } = render(<TrajectoryInspector />)
+    openPanel(container)
+    fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
+    const detail = container.querySelector('.pi-bolt-view-trajectory-history')?.textContent ?? ''
+    expect(detail).toContain('From your last compare_runs request')
+    expect(detail).toContain('Opening this view sends nothing')
+    expect(detail).toContain('3 common steps')
+    expect(detail).toContain('First divergence at left 2 (tool:bash) vs right 2 (edit:src/fix.ts)')
+    expect(detail).toContain('Shared prefix 2 steps counted once')
+    expect(detail).toContain('Left only (1): tool:bash')
+    expect(detail).toContain('Coverage gaps: none; left gap-a')
+  })
+
+  it('shows why a similar-run match was not a verified recovery', () => {
+    publishWithComparison(summaryWith([finding({})]), {
+      version: 1,
+      kind: 'similar',
+      mode: 'recoveries',
+      generation: null,
+      objective: 0,
+      capturedAt: 100,
+      searchedAttempts: 4,
+      eligibleAttempts: 3,
+      dedupedAttempts: 1,
+      insufficientEvidence: false,
+      matches: [
+        {
+          handle: { run: 'run-1', attempt: 'attempt-verified' },
+          score: 9,
+          recovery: 'verified',
+          explanations: ['same failing tool'],
+          mismatches: ['different component'],
+          spend: [{ currency: 'USD', micros: '1000', requests: 1 }]
+        }
+      ]
+    })
+    const { container } = render(<TrajectoryInspector />)
+    openPanel(container)
+    fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
+    const detail = container.querySelector('.pi-bolt-view-trajectory-history')?.textContent ?? ''
+    expect(detail).toContain('find_recoveries')
+    expect(detail).toContain('Searched 4 attempts (3 eligible, 1 duplicates folded)')
+    expect(detail).toContain('recovery: verified')
+    expect(detail).toContain('differs: different component')
+  })
+
+  it('hides a projection from another objective window or a truncated row', () => {
+    publishWithComparison({ ...summaryWith([finding({})]), objective: 1 }, compareProjection())
+    const { container, rerender } = render(<TrajectoryInspector />)
+    openPanel(container)
+    expect(screen.queryByRole('button', { name: /Historical comparison/ })).toBeNull()
+    publishWithComparison(summaryWith([finding({})]), compareProjection(), true)
+    rerender(<TrajectoryInspector />)
+    expect(screen.queryByRole('button', { name: /Historical comparison/ })).toBeNull()
+    expect(container.querySelector('.pi-bolt-view-trajectory-toggle')).not.toBeNull()
+  })
+
+  it('bounds a hostile projection and never renders raw fields', () => {
+    const matches = Array.from({ length: 40 }, (_, index) => ({
+      handle: { run: 'run-1', attempt: `attempt-${index}` },
+      score: 1,
+      recovery: null as string | null,
+      explanations: ['ok'],
+      mismatches: [],
+      spend: [],
+      rawOutput: 'RAWSECRET'
+    }))
+    matches.unshift({
+      handle: { run: 'x'.repeat(300), attempt: 'attempt-bad' },
+      score: 99,
+      recovery: 'verified',
+      explanations: ['RAWSECRET'],
+      mismatches: [],
+      spend: [],
+      rawOutput: 'RAWSECRET'
+    })
+    publishWithComparison(summaryWith([finding({})]), {
+      version: 1,
+      kind: 'similar',
+      mode: 'similar',
+      generation: null,
+      objective: 0,
+      capturedAt: 100,
+      searchedAttempts: 41,
+      eligibleAttempts: 41,
+      dedupedAttempts: 0,
+      insufficientEvidence: false,
+      matches
+    })
+    const { container } = render(<TrajectoryInspector />)
+    openPanel(container)
+    fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
+    expect(container.textContent).not.toContain('RAWSECRET')
+    const items = container.querySelectorAll('.pi-bolt-view-trajectory-history li')
+    expect(items).toHaveLength(7)
+    const rendered = [...items].map((item) => item.textContent ?? '')
+    expect(rendered[0]).toContain('attempt-0')
+    expect(rendered[6]).toContain('attempt-6')
+    expect(container.textContent).not.toContain('attempt-7')
+    expect(container.textContent).not.toContain('attempt-bad')
+  })
+
+  it('renders all eight matches when none is hostile', () => {
+    const matches = Array.from({ length: 8 }, (_, index) => ({
+      handle: { run: 'run-1', attempt: `attempt-${index}` },
+      score: 1,
+      recovery: null as string | null,
+      explanations: ['ok'],
+      mismatches: [],
+      spend: [],
+      rawOutput: 'RAWSECRET'
+    }))
+    publishWithComparison(summaryWith([finding({})]), {
+      version: 1,
+      kind: 'similar',
+      mode: 'similar',
+      generation: null,
+      objective: 0,
+      capturedAt: 100,
+      searchedAttempts: 8,
+      eligibleAttempts: 8,
+      dedupedAttempts: 0,
+      insufficientEvidence: false,
+      matches
+    })
+    const { container } = render(<TrajectoryInspector />)
+    openPanel(container)
+    fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
+    expect(container.textContent).not.toContain('RAWSECRET')
+    expect(container.querySelectorAll('.pi-bolt-view-trajectory-history li')).toHaveLength(8)
+  })
+
+  it('renders nothing from a comparison row without a summary', () => {
+    rowsState.rows = [
+      {
+        key: 'trajectory:comparison',
+        format: 'json',
+        value: compareProjection(),
+        truncated: false,
+        updatedAt: 100
+      }
+    ]
+    const { container } = render(<TrajectoryInspector />)
+    expect(container.textContent).toBe('')
+  })
+
+  it('resets the comparison drilldown on a session switch remount', () => {
+    publishWithComparison(summaryWith([finding({})]), compareProjection())
+    const { container, rerender } = render(<TrajectoryInspector key="session-a" />)
+    openPanel(container)
+    fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
+    expect(
+      screen.getByRole('button', { name: /Historical comparison/ }).getAttribute('aria-expanded')
+    ).toBe('true')
+    rerender(<TrajectoryInspector key="session-b" />)
+    openPanel(container)
+    expect(
+      screen.getByRole('button', { name: /Historical comparison/ }).getAttribute('aria-expanded')
+    ).toBe('false')
+  })
+})

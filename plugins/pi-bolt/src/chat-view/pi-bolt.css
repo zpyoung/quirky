@@ -215,3 +215,8 @@
   max-width: 100%;
   font: inherit;
 }
+
+.pi-bolt-view-trajectory-history {
+  display: block;
+  padding-top: 4px;
+}

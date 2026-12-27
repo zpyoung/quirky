@@ -16,9 +16,12 @@ import {
   chooseFromViewMenu,
   linkPlugin,
   lookForModels,
+  modulesRow,
+  observeProject,
   openNewChat,
   openModelPicker,
   packPlugin,
+  reviewModules,
   send,
   turnModuleOn
 } from './helpers/plugin-agent-chat-steps'
@@ -91,7 +94,8 @@ async function openPiBoltView(
   page: Page,
   standIn: PiBoltStandIn,
   claudeCommand: string,
-  progressObservation: boolean
+  progressObservation: boolean,
+  options?: { activityTrace?: boolean }
 ): Promise<Locator> {
   await packPlugin(standIn)
   await configure(page, claudeCommand, progressObservation)
@@ -107,8 +111,17 @@ async function openPiBoltView(
   await expect(consent).toBeVisible()
   await consent.getByRole('button', { name: 'Close' }).click()
   await expect(consent).toBeHidden()
-  if (progressObservation) {
+  if (progressObservation && options?.activityTrace) {
+    const dialog = await reviewModules(page)
+    await dialog.getByRole('checkbox', { name: /^Trajectory history/ }).click()
+    await dialog.getByRole('checkbox', { name: /^Activity trace/ }).click()
+    await dialog.getByRole('button', { name: 'Allow modules' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(modulesRow(page)).toContainText('Allowed')
+  } else if (progressObservation) {
     await turnModuleOn(page, /^Trajectory history/)
+  } else if (options?.activityTrace) {
+    await turnModuleOn(page, /^Activity trace/)
   }
   await closeSettings(page)
   const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
@@ -351,6 +364,278 @@ test.describe('pi-bolt trajectory inspector', () => {
           /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.8\.0 on darwin-arm64\./
         )
       ).toBeVisible()
+    })
+  })
+
+  test.describe('managed comparison projection', () => {
+    // Observe traces run on a build with a committed report, as in the cost spec.
+    test.use({ standInPlatform: 'linux-x64' })
+
+    async function openSeedChat(page: Page): Promise<Locator> {
+      const chat = await openNewChat(page, async (launcher) => {
+        const engines = launcher.getByRole('radiogroup', { name: 'Chat engine' })
+        await engines.getByRole('radio', { name: /^Pi-Bolt/ }).click()
+      })
+      await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible({
+        timeout: 30_000
+      })
+      await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
+      await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
+      return chat
+    }
+
+    test('projects a user-requested comparison into the inspector without a model turn', async ({
+      claudeStub,
+      standIn,
+      quirkyPage: page
+    }, testInfo) => {
+      test.setTimeout(300_000)
+      const chat = await openPiBoltView(page, standIn, claudeStub.command, true, {
+        activityTrace: true
+      })
+      const worktreeId = await page.evaluate(
+        () => window.__store?.getState().activeWorktreeId ?? ''
+      )
+      await observeProject(page, worktreeId)
+      await send(page, chat, 'repeat the failing command')
+      await expect(chat.getByText('Repeated it.')).toBeVisible({ timeout: 30_000 })
+      const fixed = await openSeedChat(page)
+      await send(page, fixed, 'fail, fix, then pass')
+      await expect(fixed.getByText('Fixed and passed.')).toBeVisible({ timeout: 30_000 })
+      const observingScope = () =>
+        page.evaluate(async () => {
+          const response = await window.api.runtime.call({
+            method: 'traceObservation.status',
+            params: {}
+          })
+          if (!response.ok) {
+            return null
+          }
+          const result = response.result as {
+            scopes?: {
+              state?: string
+              project?: string
+              agent?: string
+              stored?: { events?: number } | null
+            }[]
+          }
+          const scope = result.scopes?.find((entry) => entry.state === 'observing')
+          return scope
+            ? {
+                project: scope.project ?? '',
+                agent: scope.agent ?? '',
+                events: scope.stored?.events ?? 0
+              }
+            : null
+        })
+      const readAttempts = (target: { project: string; agent: string }) =>
+        page.evaluate(async (scopeTarget) => {
+          const response = await window.api.runtime.call({
+            method: 'traceObservation.read',
+            params: { project: scopeTarget.project, agent: scopeTarget.agent, limit: 256 }
+          })
+          if (!response.ok) {
+            return { attempts: [], refusal: response.error?.code ?? 'unknown' }
+          }
+          const result = response.result as {
+            status?: string
+            reason?: string
+            events?: {
+              scope?: { run?: string; attempt?: string }
+              type?: string
+              phase?: string
+              outcome?: string
+              file?: string | { unknown: string }
+            }[]
+          }
+          if (result.status !== 'page' || !result.events) {
+            return { attempts: [], refusal: result.reason ?? result.status ?? 'unknown' }
+          }
+          const byAttempt = new Map<
+            string,
+            {
+              run: string
+              attempt: string
+              successes: number
+              failures: number
+              editAfterFailure: boolean
+              lastOutcome: string
+            }
+          >()
+          for (const event of result.events) {
+            const run = event.scope?.run ?? ''
+            const attempt = event.scope?.attempt ?? ''
+            if (run === '' || attempt === '') {
+              continue
+            }
+            const key = `${run}:${attempt}`
+            const entry = byAttempt.get(key) ?? {
+              run,
+              attempt,
+              successes: 0,
+              failures: 0,
+              editAfterFailure: false,
+              lastOutcome: ''
+            }
+            if (event.type === 'tool' && event.phase === 'ended' && event.outcome === 'success') {
+              entry.successes += 1
+            }
+            if (event.type === 'tool' && event.phase === 'ended' && event.outcome === 'failure') {
+              entry.failures += 1
+            }
+            if (typeof event.outcome === 'string') {
+              entry.lastOutcome = event.outcome
+            }
+            if (event.type === 'edit' && entry.failures > 0 && typeof event.file === 'string') {
+              entry.editAfterFailure = true
+            }
+            byAttempt.set(key, entry)
+          }
+          return {
+            attempts: [...byAttempt.values()].map(
+              ({ run: r, attempt: a, successes, failures, editAfterFailure, lastOutcome }) => ({
+                run: r,
+                attempt: a,
+                successes,
+                failures,
+                editAfterFailure,
+                finalPass: failures > 0 && lastOutcome === 'success'
+              })
+            ),
+            refusal: null
+          }
+        }, target)
+      const initialScope = await observingScope()
+      if (!initialScope || initialScope.project === '' || initialScope.agent === '') {
+        throw new Error('observing scope missing')
+      }
+      const scopeTarget = { project: initialScope.project, agent: initialScope.agent }
+      // Non-acting readiness on evidenced entries: both seeded failures ingested, and the
+      // fix attempt carries a known-file edit after its failure plus a final passing command.
+      await expect
+        .poll(
+          async () => {
+            const entries = (await readAttempts(scopeTarget)).attempts
+            const failing = entries.filter((entry) => entry.failures > 0)
+            return failing.length >= 2 &&
+              failing.some((entry) => entry.editAfterFailure && entry.finalPass)
+              ? 1
+              : 0
+          },
+          { timeout: 120_000 }
+        )
+        .toBe(1)
+      const beforeRead = await readAttempts(scopeTarget)
+      expect(
+        beforeRead.refusal,
+        `trace read before seeded turn: ${beforeRead.refusal ?? 'ok'}`
+      ).toBeNull()
+      const before = beforeRead.attempts
+      const caller = await openSeedChat(page)
+      await send(page, caller, 'run a command here')
+      await expect(caller.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+      await expect
+        .poll(
+          async () => {
+            const entries = (await readAttempts(scopeTarget)).attempts
+            const freshNow = entries.filter(
+              (entry) =>
+                !before.some((seen) => seen.run === entry.run && seen.attempt === entry.attempt)
+            )
+            return freshNow.length === 1 && (freshNow[0]?.successes ?? 0) > 0 ? 1 : 0
+          },
+          { timeout: 120_000 }
+        )
+        .toBe(1)
+      const afterRead = await readAttempts(scopeTarget)
+      expect(
+        afterRead.refusal,
+        `trace read after seeded turn: ${afterRead.refusal ?? 'ok'}`
+      ).toBeNull()
+      const after = afterRead.attempts
+      const fresh = after.filter(
+        (entry) => !before.some((seen) => seen.run === entry.run && seen.attempt === entry.attempt)
+      )
+      expect(
+        fresh,
+        `fresh=${fresh.length} before=${before.length} after=${after.length}`
+      ).toHaveLength(1)
+      const unrelated = fresh[0]
+      if (!unrelated) {
+        throw new Error('unrelated control missing')
+      }
+      expect(
+        unrelated.successes,
+        `unrelated successes=${unrelated.successes} failures=${unrelated.failures}`
+      ).toBeGreaterThan(0)
+      expect(unrelated.failures, `unrelated failures=${unrelated.failures}`).toBe(0)
+      const composer = chatComposer(caller)
+      await composer.click()
+      await page.keyboard.type('draft before comparing')
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('Backspace')
+      const promptsBefore = standIn.prompts().length
+      await send(
+        page,
+        caller,
+        `compare the failed and passing runs ${unrelated.run} ${unrelated.attempt}`
+      )
+      await expect(caller.getByText('Compared them.')).toBeVisible({ timeout: 60_000 })
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 1)
+      const region = caller.getByRole('region', { name: 'Trajectory' })
+      await expect(region).toBeVisible({ timeout: 30_000 })
+      await composer.click()
+      await page.keyboard.type('draft during comparison')
+      await region.getByRole('button').first().click()
+      const historical = region.getByRole('button', { name: /Historical comparison/ })
+      await expect(historical).toBeVisible({ timeout: 30_000 })
+      await historical.click()
+      await expect(region).toContainText('From your last compare_runs request')
+      await expect(region).toContainText(/common steps/)
+      await expect(region).toContainText(/First divergence at left/)
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 1)
+      await expect(caller.getByText('draft during comparison')).toBeVisible()
+      await capture(page, testInfo, 'trajectory-comparison-projection')
+      await chooseFromViewMenu(page, 'menuitemradio', 'Built-in, for this chat')
+      await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
+      await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
+      await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
+      await region.getByRole('button').first().click()
+      await expect(region.getByRole('button', { name: /Historical comparison/ })).toBeVisible({
+        timeout: 30_000
+      })
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 1)
+      const scope = await observingScope()
+      if (!scope || scope.project === '' || scope.agent === '') {
+        throw new Error('observing scope missing')
+      }
+      await page.evaluate(
+        async (target) => {
+          const response = await window.api.runtime.call({
+            method: 'traceObservation.stop',
+            params: target
+          })
+          if (!response.ok) {
+            throw new Error('traceObservation.stop failed')
+          }
+        },
+        { project: scope.project, agent: scope.agent }
+      )
+      await expect(region.getByRole('button', { name: /Historical comparison/ })).toHaveCount(0, {
+        timeout: 30_000
+      })
+      await expect(region).toBeVisible()
+      await expect(caller.getByText('draft during comparison')).toBeVisible()
+      await composer.click()
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('Backspace')
+      const ranBefore = await caller.getByText('Ran a command here.').count()
+      await send(page, caller, 'run a command here')
+      await expect(caller.getByText('Ran a command here.')).toHaveCount(ranBefore + 1, {
+        timeout: 30_000
+      })
+      expect(standIn.prompts().at(-1)).toBe('run a command here')
+      expect(standIn.prompts()).toHaveLength(promptsBefore + 2)
     })
   })
 })

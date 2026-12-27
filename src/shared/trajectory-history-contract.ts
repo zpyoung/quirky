@@ -136,6 +136,7 @@ export type TrajectoryCohortResult = {
 
 export type TrajectoryCompareResult = {
   version: typeof TRAJECTORY_HISTORY_VERSION
+  scope: TrajectoryHistoryScope
   left: TrajectoryAttemptRef
   right: TrajectoryAttemptRef
   method: 'bounded-alignment'

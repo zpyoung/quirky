@@ -22,11 +22,7 @@ import { readPiRpcRunBoundary } from './rpc-run-boundary'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { readPiRpcSessionOptions } from './rpc-options'
-import {
-  liveTrajectorySummary,
-  publishTrajectoryLiveData,
-  type TrajectoryLiveSummary
-} from './rpc-progress-summary'
+import { trajectoryLivePublisher, type TrajectoryLivePublisher } from './rpc-progress-summary'
 import { withLiveCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
@@ -113,6 +109,7 @@ export class PiRpcSession {
   openedLink: AgentSessionProviderHandleLink | null = null
   requestedClose = false
   private publishedExit = false
+  readonly trajectoryPublisher: TrajectoryLivePublisher
   private failedCause?: Error
   private exitDelivery: Promise<void> = Promise.resolve()
   private releaseAfterExit?: () => void
@@ -187,7 +184,7 @@ export class PiRpcSession {
     const progressOn = typeof deps.progressMode === 'function' || resolveProgressMode() !== 'off'
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
-          onEvent: () => this.publishTrajectorySummary(),
+          onEvent: () => this.trajectoryPublisher.publish(),
           onModeChanged: () => this.recovery?.syncMode(),
           workspacePath: launch.cwd ?? null,
           enabled: () => resolveProgressMode() !== 'off',
@@ -198,6 +195,11 @@ export class PiRpcSession {
           }
         })
       : null
+    this.trajectoryPublisher = trajectoryLivePublisher(
+      () => this.progress,
+      () => this.turns.context.snapshot(),
+      (key, value) => this.data.hostJson(key, value)
+    )
     this.subagents = new PiRpcSubagents({
       apply: (events) => this.lane.apply(events),
       publish: (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence),
@@ -342,17 +344,6 @@ export class PiRpcSession {
     )
   }
 
-  progressSummary = (): TrajectoryLiveSummary | null =>
-    liveTrajectorySummary(this.progress, this.turns.context.snapshot(), Date.now())
-
-  private publishTrajectorySummary = (): void =>
-    publishTrajectoryLiveData(
-      this.progress,
-      this.turns.context.snapshot(),
-      Date.now(),
-      (key, value) => this.data.hostJson(key, value)
-    )
-
   revokeTrajectoryObservation = (): void => this.progress?.revoke()
 
   async submit(...args: Parameters<PiRpcTurns['submit']>): ReturnType<PiRpcTurns['submit']> {
@@ -451,6 +442,7 @@ export class PiRpcSession {
       this.releaseAfterExit = () => {
         this.releaseAfterExit = undefined
         void this.lane.drained().then(() => {
+          this.trajectoryPublisher.expire()
           this.data.dispose()
           this.lane.dispose()
           resolve()
@@ -524,7 +516,7 @@ export class PiRpcSession {
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {
-    this.publishTrajectorySummary()
+    this.trajectoryPublisher.publish()
     this.heldSends.delete(clientMessageId)
     this.deps.onSettled({
       sessionId: this.input.identity.sessionId,
