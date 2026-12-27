@@ -238,7 +238,6 @@ describe('agent-origin suggestion tools', () => {
                   policy: z.string(),
                   disposition: z.string(),
                   handle: z.string().optional(),
-                  guidance: z.string().optional(),
                   text: z.string().optional()
                 })
               )
@@ -262,7 +261,7 @@ describe('agent-origin suggestion tools', () => {
     }
     const before = await inventoryOf()
     expect(before.item.policy).toBe('on-demand')
-    expect(before.item.guidance).toBeUndefined()
+    expect(JSON.stringify(before.item)).not.toContain('Release checklist')
     expect(before.item.text).toBeUndefined()
     expect(before.projected.text).toBeUndefined()
     const ack = ackSchema.parse(
@@ -277,14 +276,17 @@ describe('agent-origin suggestion tools', () => {
       .suggestion
     expect(accepted).toMatchObject({ state: 'accepted', resultResourceIds: [entry.id] })
     // Acceptance granted nothing new: same grant, policy, disposition, and handle
-    // before and after. The only change is the guidance the owner just approved
-    // (the proposal purpose, shown in review), and body text stays withheld.
+    // before and after. Guidance is retained on the owner entry only (exactly the
+    // approved purpose); neither offered nor projected items carry it or the body.
     const after = await inventoryOf()
     expect(after.item.policy).toBe(before.item.policy)
     expect(after.item.disposition).toBe(before.item.disposition)
     expect(after.item.handle).toBe(before.item.handle)
     expect(after.projected.handle).toBe(before.projected.handle)
-    expect(after.item.guidance).toBe('Release checklist')
+    expect(JSON.stringify(after.item)).not.toContain('Release checklist')
+    expect(JSON.stringify(after.projected)).not.toContain('Release checklist')
+    expect(JSON.stringify(after.item)).not.toContain('Use the smaller cache')
+    expect(JSON.stringify(after.projected)).not.toContain('Use the smaller cache')
     expect(after.item.text).toBeUndefined()
     expect(after.projected.text).toBeUndefined()
     const listed = z
@@ -294,6 +296,8 @@ describe('agent-origin suggestion tools', () => {
       })
       .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items[0]
     expect(listed?.visibility).toBe(entry.visibility)
+    expect(listed?.binding.revision).toBe(entry.binding.revision)
+    expect(listed?.guidance?.description).toBe('Release checklist')
   })
 
   it('refuses non-visible, stale and malicious proposals with one indistinguishable answer', async () => {
