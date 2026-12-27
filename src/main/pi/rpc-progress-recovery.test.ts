@@ -237,6 +237,7 @@ describe('PiRpcProgressRecovery modes', () => {
         reason: string
         changedCount: number
         outsideCount: number
+        required: boolean
       }
       reference: string
     } = {
@@ -267,9 +268,10 @@ describe('PiRpcProgressRecovery modes', () => {
       delta: 'improved',
       scope: {
         verdict: 'in-scope',
-        reason: 'workspace-boundary',
+        reason: 'within-allowed-paths',
         changedCount: 1,
-        outsideCount: 0
+        outsideCount: 0,
+        required: true
       },
       reference: 'rev-2'
     }
@@ -289,6 +291,37 @@ describe('PiRpcProgressRecovery modes', () => {
     expect(said).toEqual([])
   })
 
+  it('still recovers on a verified improvement when no scope was set (pre-scope behavior)', async () => {
+    const observer = new PiRpcProgressObserver('session-unscoped', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    const recovery = new PiRpcProgressRecovery({
+      observer,
+      mode: 'advise',
+      announce: () => undefined,
+      guard: async () => ({
+        stopped: false,
+        mode: 'advise' as const,
+        scope: observer.objectiveScope(),
+        verificationPending: false,
+        checkpoint: { delta: 'improved' as const, reference: 'rev-unscoped' }
+      }),
+      now: () => 100_000,
+      cooldownMs: 60_000
+    })
+    failBash(observer, 'u1', 0)
+    failBash(observer, 'u2', 61_000)
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    await recovery.atBoundary(idle)
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'recovered' })
+    ])
+    expect(recovery.decisions().filter((d) => d.reason.startsWith('scope:'))).toEqual([])
+  })
+
   it('does not recover on an out-of-scope gain, says why once, and clears the note on a new objective', async () => {
     const observed: string[] = []
     const observer = new PiRpcProgressObserver('session-scope', {
@@ -300,7 +333,8 @@ describe('PiRpcProgressRecovery modes', () => {
       verdict: 'out-of-scope' as const,
       reason: 'outside-allowed-paths',
       changedCount: 3,
-      outsideCount: 1
+      outsideCount: 1,
+      required: true
     }
     const recovery = new PiRpcProgressRecovery({
       observer,

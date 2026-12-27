@@ -314,22 +314,34 @@ describe('piCheckpointSnapshot scope evidence', () => {
     allowedPaths?: string[]
     files?: PiCandidatePreviewFile[]
     candidates?: number
+    roles?: PiCandidateView['roles'][number][]
     epoch?: number
     previewEpoch?: number
+    objectiveRevisions?: string[]
+    evidenceInputs?: string[]
   }) {
-    const objective = async () => ({
-      current: {
-        revision: 'obj-1',
-        label: null,
-        seq: 1,
-        at: 0,
-        ...(opts.allowedPaths ? { allowedPaths: opts.allowedPaths } : {})
-      },
-      objectives: []
-    })
+    let objectiveReads = 0
+    const revisions = opts.objectiveRevisions ?? ['obj-1']
+    const objective = async () => {
+      const revision = revisions[Math.min(objectiveReads, revisions.length - 1)]
+      objectiveReads += 1
+      return {
+        current: {
+          revision,
+          label: null,
+          seq: 1,
+          at: 0,
+          ...(opts.allowedPaths ? { allowedPaths: opts.allowedPaths } : {})
+        },
+        objectives: []
+      }
+    }
     const epoch = opts.epoch ?? 0
     const list = async () => ({
-      candidates: (opts.candidates ?? 1) === 0 ? [] : [view('obj-1')],
+      candidates:
+        (opts.candidates ?? 1) === 0
+          ? []
+          : [{ ...view('obj-1'), roles: (opts.roles ?? ['current']) as PiCandidateView['roles'] }],
       restores: [],
       epoch
     })
@@ -344,8 +356,15 @@ describe('piCheckpointSnapshot scope evidence', () => {
         reference: { ...base.reference, epoch: opts.previewEpoch ?? epoch }
       }
     }
+    let evidenceReads = 0
+    const inputs = opts.evidenceInputs ?? ['tree-1']
+    const evidenceNow = async () => {
+      const input = inputs[Math.min(evidenceReads, inputs.length - 1)]
+      evidenceReads += 1
+      return { ...evidence(), input }
+    }
     return {
-      checkPlan: { evidenceNow: async () => evidence() },
+      checkPlan: { evidenceNow },
       candidateCheckpoints: { objective, list, preview }
     }
   }
@@ -359,7 +378,8 @@ describe('piCheckpointSnapshot scope evidence', () => {
       verdict: 'in-scope',
       reason: 'within-allowed-paths',
       changedCount: 1,
-      outsideCount: 0
+      outsideCount: 0,
+      required: true
     })
   })
 
@@ -368,15 +388,27 @@ describe('piCheckpointSnapshot scope evidence', () => {
       scopedHost({ allowedPaths: ['src'], files: [file({}), file({ path: 'docs/b.md' })] }),
       SESSION
     )
-    expect(snap?.scope).toMatchObject({ verdict: 'out-of-scope', outsideCount: 1, changedCount: 2 })
+    expect(snap?.scope).toMatchObject({
+      verdict: 'out-of-scope',
+      outsideCount: 1,
+      changedCount: 2,
+      required: true
+    })
   })
 
   it('keeps the gain unknown when another actor changed a file (multi-actor ambiguity)', async () => {
     const snap = await piCheckpointSnapshot(
-      scopedHost({ files: [file({ owner: 'unknown', state: 'needs-consent' })] }),
+      scopedHost({
+        allowedPaths: ['src'],
+        files: [file({ owner: 'unknown', state: 'needs-consent' })]
+      }),
       SESSION
     )
-    expect(snap?.scope).toMatchObject({ verdict: 'unknown', reason: 'changed-by-unknown-owner' })
+    expect(snap?.scope).toMatchObject({
+      verdict: 'unknown',
+      reason: 'changed-by-unknown-owner',
+      required: true
+    })
   })
 
   it('keeps scope unknown without a preview surface, candidate, or a moved epoch', async () => {
@@ -392,13 +424,107 @@ describe('piCheckpointSnapshot scope evidence', () => {
       },
       SESSION
     )
-    expect(noSurface?.scope).toMatchObject({ verdict: 'unknown', reason: 'scope-unavailable' })
-    const noCandidate = await piCheckpointSnapshot(scopedHost({ candidates: 0 }), SESSION)
+    expect(noSurface?.scope).toMatchObject({
+      verdict: 'unknown',
+      reason: 'scope-unset',
+      required: false
+    })
+    const noCandidate = await piCheckpointSnapshot(
+      scopedHost({ allowedPaths: ['src'], candidates: 0 }),
+      SESSION
+    )
     expect(noCandidate?.scope).toMatchObject({ verdict: 'unknown', reason: 'scope-unavailable' })
     const moved = await piCheckpointSnapshot(
-      scopedHost({ previewEpoch: 1, files: [file({})] }),
+      scopedHost({ allowedPaths: ['src'], previewEpoch: 1, files: [file({})] }),
       SESSION
     )
     expect(moved?.scope).toMatchObject({ verdict: 'unknown', reason: 'scope-unavailable' })
+  })
+
+  it('reads no repository preview at all when no scope was set', async () => {
+    const list = vi.fn(async () => ({ candidates: [view('obj-1')], restores: [], epoch: 0 }))
+    const preview = vi.fn(async () => previewOf('obj-1'))
+    const snap = await piCheckpointSnapshot(
+      {
+        checkPlan: { evidenceNow: async () => evidence() },
+        candidateCheckpoints: {
+          objective: async () => ({
+            current: { revision: 'obj-1', label: null, seq: 0, at: 0 },
+            objectives: []
+          }),
+          list,
+          preview
+        }
+      },
+      SESSION
+    )
+    expect(snap?.scope).toMatchObject({
+      verdict: 'unknown',
+      reason: 'scope-unset',
+      required: false
+    })
+    expect(list).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
+  })
+
+  it('never falls back to a noncurrent candidate for scope', async () => {
+    const snap = await piCheckpointSnapshot(
+      scopedHost({ allowedPaths: ['src'], roles: ['baseline'], files: [file({})] }),
+      SESSION
+    )
+    expect(snap?.scope).toMatchObject({
+      verdict: 'unknown',
+      reason: 'scope-unavailable',
+      required: true
+    })
+  })
+
+  it('claims no scope when the objective moves after the preview', async () => {
+    const snap = await piCheckpointSnapshot(
+      scopedHost({
+        allowedPaths: ['src'],
+        files: [file({})],
+        objectiveRevisions: ['obj-1', 'obj-1', 'obj-2']
+      }),
+      SESSION
+    )
+    expect(snap).toBeNull()
+  })
+
+  it('claims no scope when the judged tree moved after the evidence read', async () => {
+    const snap = await piCheckpointSnapshot(
+      scopedHost({
+        allowedPaths: ['src'],
+        files: [file({})],
+        evidenceInputs: ['tree-1', 'tree-2']
+      }),
+      SESSION
+    )
+    expect(snap?.scope).toMatchObject({
+      verdict: 'unknown',
+      reason: 'scope-unavailable',
+      required: true
+    })
+  })
+
+  it('previews no text for a host with only a noncurrent candidate', async () => {
+    const { host } = hostWith(() => legacyState())
+    const list = host.candidateCheckpoints.list
+    void list
+    const stale = await piCheckpointPreviewText(
+      {
+        candidateCheckpoints: {
+          objective: async () => legacyState(),
+          list: async () => ({
+            candidates: [{ ...view('pi-objective-v1'), roles: ['baseline'] as const }],
+            restores: [],
+            epoch: 0
+          }),
+          preview: async () => previewOf('pi-objective-v1')
+        }
+      },
+      SESSION
+    )
+    expect(stale).toBeNull()
   })
 })

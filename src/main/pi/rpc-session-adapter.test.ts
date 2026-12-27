@@ -162,7 +162,8 @@ describe('Pi RPC session ownership and delivery', () => {
             verdict: 'in-scope' as const,
             reason: 'within-allowed-paths',
             changedCount: 1,
-            outsideCount: 0
+            outsideCount: 0,
+            required: true
           }
         }
       ]

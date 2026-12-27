@@ -12,9 +12,18 @@ type Outcome = PiCheckpointSnapshot['outcomes'][number]
 
 const inScope: PiScopeEvidence = {
   verdict: 'in-scope',
-  reason: 'workspace-boundary',
+  reason: 'within-allowed-paths',
   changedCount: 1,
-  outsideCount: 0
+  outsideCount: 0,
+  required: true
+}
+
+const scopeUnset: PiScopeEvidence = {
+  verdict: 'unknown',
+  reason: 'scope-unset',
+  changedCount: 1,
+  outsideCount: 0,
+  required: false
 }
 
 const failed: Outcome = { id: 'check:a', status: 'failed', evidence: 'failed:r1' }
@@ -226,39 +235,49 @@ describe('judgeCheckpointScope', () => {
     state: 'ready'
   })
 
-  it('confirms accurate scoped edits inside the workspace boundary', () => {
+  it('claims no scope and requires none when the owner set no allowed paths', () => {
     expect(judgeCheckpointScope(undefined, [piFile('src/a.ts')])).toEqual({
-      verdict: 'in-scope',
-      reason: 'workspace-boundary',
+      verdict: 'unknown',
+      reason: 'scope-unset',
       changedCount: 1,
-      outsideCount: 0
+      outsideCount: 0,
+      required: false
+    })
+    expect(judgeCheckpointScope([], [piFile('src/a.ts')])).toMatchObject({
+      verdict: 'unknown',
+      reason: 'scope-unset',
+      required: false
     })
   })
 
   it('confirms edits inside explicit allowed paths, by file or directory prefix', () => {
-    expect(
-      judgeCheckpointScope(['src'], [piFile('src/a.ts'), piFile('src/deep/b.ts')])
-    ).toMatchObject({
+    expect(judgeCheckpointScope(['src'], [piFile('src/a.ts'), piFile('src/deep/b.ts')])).toEqual({
       verdict: 'in-scope',
-      reason: 'within-allowed-paths'
+      reason: 'within-allowed-paths',
+      changedCount: 2,
+      outsideCount: 0,
+      required: true
     })
     expect(judgeCheckpointScope(['src/a.ts'], [piFile('src/a.ts')])).toMatchObject({
-      verdict: 'in-scope'
+      verdict: 'in-scope',
+      required: true
     })
   })
 
-  it('confirms out-of-scope edits outside the allowed paths', () => {
+  it('confirms out-of-scope edits outside the allowed paths or the workspace', () => {
     expect(judgeCheckpointScope(['src'], [piFile('src/a.ts'), piFile('docs/b.md')])).toEqual({
       verdict: 'out-of-scope',
       reason: 'outside-allowed-paths',
       changedCount: 2,
-      outsideCount: 1
+      outsideCount: 1,
+      required: true
     })
-    expect(judgeCheckpointScope(undefined, [piFile('/etc/passwd')])).toMatchObject({
+    expect(judgeCheckpointScope(['src'], [piFile('/etc/passwd')])).toMatchObject({
       verdict: 'out-of-scope',
-      reason: 'outside-workspace'
+      reason: 'outside-workspace',
+      required: true
     })
-    expect(judgeCheckpointScope(undefined, [piFile('../escape.ts')])).toMatchObject({
+    expect(judgeCheckpointScope(['src'], [piFile('../escape.ts')])).toMatchObject({
       verdict: 'out-of-scope',
       reason: 'outside-workspace'
     })
@@ -266,31 +285,35 @@ describe('judgeCheckpointScope', () => {
 
   it('keeps ambiguous attribution unknown: unknown owner, structural, possible rename', () => {
     expect(
-      judgeCheckpointScope(undefined, [
-        { path: 'src/a.ts', change: 'replace', owner: 'unknown', state: 'needs-consent' }
-      ])
-    ).toMatchObject({ verdict: 'unknown', reason: 'changed-by-unknown-owner' })
+      judgeCheckpointScope(
+        ['src'],
+        [{ path: 'src/a.ts', change: 'replace', owner: 'unknown', state: 'needs-consent' }]
+      )
+    ).toMatchObject({ verdict: 'unknown', reason: 'changed-by-unknown-owner', required: true })
     expect(
-      judgeCheckpointScope(undefined, [
-        { path: 'src/link', change: 'replace', owner: 'unknown', state: 'blocked' }
-      ])
-    ).toMatchObject({ verdict: 'unknown', reason: 'structural-change' })
+      judgeCheckpointScope(
+        ['src'],
+        [{ path: 'src/link', change: 'replace', owner: 'unknown', state: 'blocked' }]
+      )
+    ).toMatchObject({ verdict: 'unknown', reason: 'structural-change', required: true })
     expect(
-      judgeCheckpointScope(undefined, [
-        piFile('src/new.ts', 'remove'),
-        piFile('src/old.ts', 'create')
-      ])
-    ).toMatchObject({ verdict: 'unknown', reason: 'possible-rename' })
+      judgeCheckpointScope(
+        ['src'],
+        [piFile('src/new.ts', 'remove'), piFile('src/old.ts', 'create')]
+      )
+    ).toMatchObject({ verdict: 'unknown', reason: 'possible-rename', required: true })
   })
 
   it('keeps unsupported evidence unknown: no files, invalid allowed paths', () => {
-    expect(judgeCheckpointScope(undefined, [])).toMatchObject({
+    expect(judgeCheckpointScope(['src'], [])).toMatchObject({
       verdict: 'unknown',
-      reason: 'no-changed-files'
+      reason: 'no-changed-files',
+      required: true
     })
     expect(judgeCheckpointScope(['../escape'], [piFile('src/a.ts')])).toMatchObject({
       verdict: 'unknown',
-      reason: 'allowed-paths-invalid'
+      reason: 'allowed-paths-invalid',
+      required: true
     })
   })
 })
@@ -300,7 +323,8 @@ describe('scope-gated checkpoint deltas', () => {
     verdict: 'out-of-scope',
     reason: 'outside-allowed-paths',
     changedCount: 2,
-    outsideCount: 1
+    outsideCount: 1,
+    required: true
   }
 
   it('does not count an out-of-scope improvement as a gain, then recovers on a scoped one', async () => {
@@ -328,6 +352,17 @@ describe('scope-gated checkpoint deltas', () => {
       outcome: 'improved',
       reference: 'rev-4'
     })
+  })
+
+  it('still counts a verified improvement when no scope was set or evidenced (pre-scope behavior)', async () => {
+    const tracker = trackerOf([
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed] },
+      { objective: 'obj-1', reference: 'rev-3', outcomes: [failed], scope: scopeUnset }
+    ])
+    const first = await tracker.delta()
+    first?.commit?.()
+    expect(await tracker.delta()).toMatchObject({ delta: 'improved', outcome: 'improved' })
   })
 
   it('reports a suppressed gain at ingestion without noting progress', () => {
