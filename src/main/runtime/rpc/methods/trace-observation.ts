@@ -10,6 +10,7 @@ import {
   TraceObservationIngestParams,
   TraceObservationOpenParams,
   TraceObservationReadParams,
+  TraceObservationRetentionControlParams,
   TraceObservationScopeParams,
   TraceObservationSetRetentionControlParams,
   TraceObservationStatusParams
@@ -206,10 +207,13 @@ export const TRACE_OBSERVATION_METHODS = [
     name: 'traceObservation.setRetentionControl',
     permission: 'host-admin',
     params: TraceObservationSetRetentionControlParams,
-    handler: async (input, context): Promise<TraceRetentionControlStanding> => {
+    handler: async ({ session, ...input }, context): Promise<TraceRetentionControlStanding> => {
       requirePerson(context)
       return withService(context, async (service) => {
-        const result = await service.setRetentionControl(input)
+        const result = await service.setRetentionControl({
+          ...input,
+          ...(session === undefined ? {} : { sessionId: session })
+        })
         if (result.status === 'conflict') {
           throw refuse(
             'conflict',
@@ -225,10 +229,36 @@ export const TRACE_OBSERVATION_METHODS = [
     name: 'traceObservation.clearRetentionControl',
     permission: 'host-admin',
     params: TraceObservationClearRetentionControlParams,
-    handler: async (input, context): Promise<TraceRetentionControlStanding> => {
+    handler: async ({ session, ...input }, context): Promise<TraceRetentionControlStanding> => {
       requirePerson(context)
-      await withService(context, (service) => service.clearRetentionControl(input))
-      return null
+      return withService(context, async (service) => {
+        const result = await service.clearRetentionControl({
+          ...input,
+          ...(session === undefined ? {} : { sessionId: session })
+        })
+        if (result.status === 'conflict') {
+          throw refuse(
+            'conflict',
+            'retention_control_revision_conflict',
+            'This retention control changed since it was read; read the current revision and try again.'
+          )
+        }
+        return result.control
+      })
+    }
+  }),
+  defineMethod({
+    name: 'traceObservation.retentionControl',
+    permission: 'host-admin',
+    params: TraceObservationRetentionControlParams,
+    handler: async ({ session, ...input }, context): Promise<TraceRetentionControlStanding> => {
+      requirePerson(context)
+      return withService(context, (service) =>
+        service.retentionControlOf({
+          ...input,
+          ...(session === undefined ? {} : { sessionId: session })
+        })
+      )
     }
   }),
   defineMethod({

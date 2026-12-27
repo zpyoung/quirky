@@ -54,16 +54,6 @@ CREATE TABLE purge_store (
 );
 CREATE TABLE tombstone (seq INTEGER PRIMARY KEY, tag BLOB NOT NULL UNIQUE, scope INTEGER NOT NULL);
 CREATE INDEX tombstone_scope ON tombstone (scope, seq);
-CREATE TABLE retention_control (
-  collection TEXT NOT NULL,
-  session TEXT NOT NULL,
-  branch TEXT NOT NULL,
-  revision INTEGER NOT NULL,
-  as_of INTEGER NOT NULL,
-  pinned TEXT NOT NULL,
-  denied TEXT NOT NULL,
-  PRIMARY KEY (collection, session)
-);
 `
 
 const names = z.array(z.string())
@@ -93,6 +83,25 @@ export type TraceScopeRecord = TraceScopeSettings & {
 
 export type TraceCollectionRecord = { id: string; openedAt: number; closedAt: number | null }
 
+/**
+ * Runs on every open, so a v1 store made before this table existed gains it without
+ * losing grants or collections; older builds simply never read it. A cleared control
+ * stays as an inactive row: advice ignores it, but its revision still fences writers.
+ */
+const RETENTION_CONTROL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS retention_control (
+  collection TEXT NOT NULL,
+  session TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  as_of INTEGER NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  pinned TEXT NOT NULL,
+  denied TEXT NOT NULL,
+  PRIMARY KEY (collection, session)
+);
+`
+
 /** One person's pin/deny attestation for a collection. `session` is '' for the whole
  *  collection, else the chat's fingerprinted handle; outputs are fingerprinted handles. */
 export type TraceRetentionControlRecord = {
@@ -101,6 +110,8 @@ export type TraceRetentionControlRecord = {
   branch: string
   revision: number
   asOfMs: number
+  /** False for a cleared tombstone: fenced writers still see its revision, advice does not. */
+  active: boolean
   pinnedOutputs: string[]
   deniedOutputs: string[]
 }
@@ -146,7 +157,9 @@ export class TraceControlStore {
 
   /** A profile copied to another host keeps its history but not its consent. */
   static open(path: string, consentHost: string, now: number): TraceControlStore {
-    const store = new TraceControlStore(openTraceDatabase(path, 1, SCHEMA))
+    const store = new TraceControlStore(
+      openTraceDatabase(path, 1, SCHEMA, RETENTION_CONTROL_SCHEMA)
+    )
     const host = createHash('sha256').update(consentHost).digest()
     store.transact(() => {
       if (!store.identity('host')?.equals(host)) {
@@ -281,7 +294,7 @@ export class TraceControlStore {
   retentionControl(collection: string, session: string): TraceRetentionControlRecord | null {
     const row = this.db
       .prepare(
-        `SELECT branch, revision, as_of, pinned, denied FROM retention_control
+        `SELECT branch, revision, as_of, active, pinned, denied FROM retention_control
          WHERE collection = ? AND session = ?`
       )
       .get(collection, session)
@@ -292,6 +305,7 @@ export class TraceControlStore {
           branch: text(row, 'branch'),
           revision: integer(row, 'revision'),
           asOfMs: integer(row, 'as_of'),
+          active: integer(row, 'active') === 1,
           pinnedOutputs: names.parse(JSON.parse(text(row, 'pinned'))),
           deniedOutputs: names.parse(JSON.parse(text(row, 'denied')))
         }
@@ -316,11 +330,11 @@ export class TraceControlStore {
       const revision = control.expectedRevision + 1
       this.db
         .prepare(
-          `INSERT INTO retention_control (collection, session, branch, revision, as_of, pinned, denied)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO retention_control (collection, session, branch, revision, as_of, active, pinned, denied)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (collection, session) DO UPDATE SET
              branch = excluded.branch, revision = excluded.revision, as_of = excluded.as_of,
-             pinned = excluded.pinned, denied = excluded.denied`
+             active = 1, pinned = excluded.pinned, denied = excluded.denied`
         )
         .run(
           control.collection,
@@ -328,6 +342,7 @@ export class TraceControlStore {
           control.branch,
           revision,
           control.asOfMs,
+          1,
           JSON.stringify(control.pinnedOutputs),
           JSON.stringify(control.deniedOutputs)
         )
@@ -336,6 +351,7 @@ export class TraceControlStore {
         session: control.session,
         branch: control.branch,
         asOfMs: control.asOfMs,
+        active: true,
         pinnedOutputs: control.pinnedOutputs,
         deniedOutputs: control.deniedOutputs,
         revision
@@ -343,11 +359,52 @@ export class TraceControlStore {
     })
   }
 
-  /** Withdraws an attestation: the sets are unknown again, never silently empty. */
-  clearRetentionControl(collection: string, session: string): void {
-    this.db
-      .prepare('DELETE FROM retention_control WHERE collection = ? AND session = ?')
-      .run(collection, session)
+  /**
+   * Withdraws an attestation behind the same revision fence as a write: the row stays
+   * as an inactive tombstone at the next revision, so a stale writer cannot revive the
+   * pre-clear sets and revision 0 never becomes writable again. Null on conflict.
+   */
+  clearRetentionControl(control: {
+    collection: string
+    session: string
+    asOfMs: number
+    expectedRevision: number
+  }): TraceRetentionControlRecord | null {
+    return this.transact(() => {
+      const current = this.retentionControl(control.collection, control.session)
+      if ((current?.revision ?? 0) !== control.expectedRevision) {
+        return null
+      }
+      const revision = control.expectedRevision + 1
+      const branch = current?.branch ?? ''
+      this.db
+        .prepare(
+          `INSERT INTO retention_control (collection, session, branch, revision, as_of, active, pinned, denied)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+           ON CONFLICT (collection, session) DO UPDATE SET
+             revision = excluded.revision, as_of = excluded.as_of, active = 0,
+             pinned = excluded.pinned, denied = excluded.denied`
+        )
+        .run(
+          control.collection,
+          control.session,
+          branch,
+          revision,
+          control.asOfMs,
+          JSON.stringify([]),
+          JSON.stringify([])
+        )
+      return {
+        collection: control.collection,
+        session: control.session,
+        branch,
+        asOfMs: control.asOfMs,
+        active: false,
+        pinnedOutputs: [],
+        deniedOutputs: [],
+        revision
+      }
+    })
   }
 
   /** Call before a store receives anything, so a crash can't leave a copy that no purge names. */

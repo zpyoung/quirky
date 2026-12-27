@@ -96,5 +96,65 @@ export const OBSERVE_COMMAND_SPECS: CommandSpec[] = [
       'TrajectDB keeps deleted rows in its write log. To remove those bytes, run `quirky trajectory-store disable` and delete its data folder.'
     ],
     examples: ['quirky observe erase --project my-app --yes']
+  },
+  {
+    path: ['observe', 'retention-list'],
+    summary: 'List the redacted output handles that pinning or denying can name',
+    usage:
+      'quirky observe retention-list --project <project> [--agent <agent>] [--collection <id>] [--limit <count>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection', 'limit'],
+    notes: [
+      PROJECT_NOTE,
+      'Handles only: no output text is shown. A handle names one output revision in one collection; copy it into observe retention-set, or give the plain name the producer used and the host fingerprints it once.'
+    ],
+    examples: ['quirky observe retention-list --project my-app']
+  },
+  {
+    path: ['observe', 'retention-inspect'],
+    summary: 'Show the recorded pin/deny attestation and its current revision',
+    usage:
+      'quirky observe retention-inspect --project <project> [--agent <agent>] [--collection <id>] [--session <chat-id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection', 'session'],
+    notes: [
+      PROJECT_NOTE,
+      'A cleared control still shows its revision as an inactive tombstone, so a stale writer cannot revive it. No row shown means nothing was ever recorded.'
+    ],
+    examples: ['quirky observe retention-inspect --project my-app']
+  },
+  {
+    path: ['observe', 'retention-set'],
+    summary: 'Record which outputs shadow retention advice must pin or must never recommend',
+    usage:
+      'quirky observe retention-set --project <project> [--agent <agent>] [--collection <id>] [--session <chat-id>] --branch <name-or-handle> [--pin <output>]... [--deny <output>]... --revision <n> [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      ...SCOPE_FLAGS,
+      'collection',
+      'session',
+      'branch',
+      'pin',
+      'deny',
+      'revision'
+    ],
+    repeatableFlags: ['pin', 'deny'],
+    notes: [
+      PROJECT_NOTE,
+      'Shadow advice only: this never changes what a request sends. The attestation binds only to outputs present at the next compaction on that branch; anything else is refused as stale. --pin and --deny take handles from retention-list or plain producer names. Denied wins when an output is in both.'
+    ],
+    examples: [
+      'quirky observe retention-set --project my-app --branch main --pin fp:0123456789abcdef0123456789abcdef --revision 0'
+    ]
+  },
+  {
+    path: ['observe', 'retention-clear'],
+    summary: 'Withdraw the recorded pin/deny attestation at its current revision',
+    usage:
+      'quirky observe retention-clear --project <project> [--agent <agent>] [--collection <id>] [--session <chat-id>] --revision <n> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection', 'session', 'revision'],
+    notes: [
+      PROJECT_NOTE,
+      'The sets become unknown again, never silently empty, at the next revision. A first recording after a clear uses the tombstone revision from retention-inspect.'
+    ],
+    examples: ['quirky observe retention-clear --project my-app --revision 2']
   }
 ]

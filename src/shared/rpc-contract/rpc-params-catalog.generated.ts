@@ -966,6 +966,7 @@ import {
   TraceObservationIngestParams,
   TraceObservationOpenParams,
   TraceObservationReadParams,
+  TraceObservationRetentionControlParams,
   TraceObservationScopeParams,
   TraceObservationSetRetentionControlParams,
   TraceObservationStatusParams
@@ -2075,6 +2076,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'traceObservation.ingest': TraceObservationIngestParams,
   'traceObservation.open': TraceObservationOpenParams,
   'traceObservation.read': TraceObservationReadParams,
+  'traceObservation.retentionControl': TraceObservationRetentionControlParams,
   'traceObservation.setRetentionControl': TraceObservationSetRetentionControlParams,
   'traceObservation.status': TraceObservationStatusParams,
   'traceObservation.stop': TraceObservationScopeParams,

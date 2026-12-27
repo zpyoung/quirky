@@ -133,6 +133,8 @@ function eventTimeMs(event: TrajectoryEvent | undefined): number | null {
  */
 function pinEvidenceRefusals(
   provenance: { pinRevision?: number; pinAsOfMs?: number; pinBranch?: string | null },
+  pinnedOutputs: ReadonlySet<string>,
+  deniedOutputs: ReadonlySet<string>,
   scoped: readonly TrajectoryEvent[],
   compactionIndex: number
 ): string[] {
@@ -160,6 +162,28 @@ function pinEvidenceRefusals(
     reasons.push('pin_denial_future_evidence')
   } else if (first > provenance.pinAsOfMs) {
     reasons.push('pin_denial_stale_evidence')
+  }
+  // The attestation binds only to artifacts actually at the cut: a handle the window never
+  // held proves nothing about it, however the owner compiled the list, so the whole
+  // attestation is stale rather than silently partial.
+  const windowOutputs = new Set<string>()
+  for (const event of scoped.slice(0, compactionIndex + 1)) {
+    const context = event.context
+    if (context === undefined || isTrajectoryUnknown(context)) {
+      continue
+    }
+    if (context.request) {
+      for (const output of context.request.evicted) {
+        windowOutputs.add(output)
+      }
+    }
+    const output = context.result ? knownString(context.result.output) : null
+    if (output !== null) {
+      windowOutputs.add(output)
+    }
+  }
+  if ([...pinnedOutputs, ...deniedOutputs].some((output) => !windowOutputs.has(output))) {
+    reasons.push('pin_denial_binding_stale')
   }
   return reasons
 }
@@ -213,7 +237,13 @@ export async function retentionAdvice({
   })
   const pinRefusals =
     pinEvidenceKnown && lastCompaction >= 0
-      ? pinEvidenceRefusals({ pinRevision, pinAsOfMs, pinBranch }, scoped, lastCompaction)
+      ? pinEvidenceRefusals(
+          { pinRevision, pinAsOfMs, pinBranch },
+          pinEvidence.pinnedOutputs,
+          pinEvidence.deniedOutputs,
+          scoped,
+          lastCompaction
+        )
       : []
   missing.push(...pinRefusals)
   const pinEvidenceUsable = pinEvidenceKnown && pinRefusals.length === 0

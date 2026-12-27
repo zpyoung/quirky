@@ -82,13 +82,16 @@ export type TraceObservationStatus = { scopes: TraceObservationScope[] }
 /**
  * The person's explicit pin/deny attestation for one collection (and optionally one chat),
  * as stored output fingerprints. A row exists only when the person recorded one: its
- * absence is unknown evidence, never an empty set. `branch` is the plain branch name the
- * attestation was made for; matching it to an event's fingerprinted branch is the host's.
+ * absence is unknown evidence, never an empty set. `branch` is the fingerprinted branch
+ * handle exactly as events carry it; plain names are fingerprinted once at recording.
+ * A cleared control stays as a tombstone (`active: false`) so its revision can never be
+ * replayed: advice resting on it is unknown again, but stale writers still conflict.
  */
 export type TraceRetentionControlStanding = {
   revision: number
   /** When the attestation was recorded, ms epoch. */
   asOfMs: number
+  active: boolean
   branch: string
   /** The fingerprinted chat handle, or null for the whole collection. */
   session: string | null

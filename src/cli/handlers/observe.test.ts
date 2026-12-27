@@ -206,3 +206,123 @@ it('asks for an update once where the host has no costs yet', async () => {
   })
   expect(call).toHaveBeenCalledTimes(1)
 })
+
+const HANDLES = {
+  output: 'fp:0123456789abcdef0123456789abcdef',
+  evicted: 'fp:89abcdef0123456789abcdef01234567',
+  revision: 'fp:456789abcdef0123456789abcdef01',
+  branch: 'fp:fedcba9876543210fedcba9876543210',
+  session: 'fp:13579bdf02468ace13579bdf02468ace'
+}
+
+it('lists eligible redacted handles without event text', async () => {
+  const { call, output, done } = await run(
+    ['observe', 'retention-list', '--project', 'project:alpha'],
+    {
+      status: 'page',
+      events: [{ id: 'e1', scope: { branch: HANDLES.branch, session: HANDLES.session } }],
+      contexts: {
+        e1: {
+          result: {
+            kind: 'read',
+            output: HANDLES.output,
+            source: 'fp:sourceonly',
+            revision: HANDLES.revision,
+            characters: 8000
+          },
+          request: { evicted: [HANDLES.evicted] }
+        }
+      },
+      cursor: 'c1',
+      more: false,
+      coverage: { refused: 0, removed: 0, missing: 0 }
+    }
+  )
+  await done
+
+  expect(call).toHaveBeenLastCalledWith('traceObservation.read', {
+    project: 'project:alpha',
+    agent: PI_BOLT_AGENT_ID
+  })
+  const printed = output.mock.calls.join('\n')
+  expect(printed).toContain(HANDLES.output)
+  expect(printed).toContain(`rev ${HANDLES.revision}`)
+  expect(printed).toContain('8000 chars')
+  expect(printed).toContain(HANDLES.evicted)
+  expect(printed).not.toContain('sourceonly')
+})
+
+it('inspects the current retention revision', async () => {
+  const { call, output, done } = await run(
+    ['observe', 'retention-inspect', '--project', 'project:alpha'],
+    {
+      revision: 2,
+      asOfMs: Date.parse('2026-12-26T00:00:00.000Z'),
+      active: false,
+      branch: HANDLES.branch,
+      session: HANDLES.session,
+      pinnedOutputs: [HANDLES.output],
+      deniedOutputs: []
+    }
+  )
+  await done
+
+  expect(call).toHaveBeenLastCalledWith('traceObservation.retentionControl', {
+    project: 'project:alpha',
+    agent: PI_BOLT_AGENT_ID
+  })
+  const printed = output.mock.calls.join('\n')
+  expect(printed).toContain('revision  2 (cleared)')
+  expect(printed).toContain(HANDLES.output)
+})
+
+it('sets pins and denials at the inspected revision', async () => {
+  const { call, output, done } = await run(
+    [
+      'observe',
+      'retention-set',
+      '--project',
+      'project:alpha',
+      '--session',
+      'chat-1',
+      '--branch',
+      'main',
+      '--pin',
+      HANDLES.output,
+      '--pin',
+      'plain-name',
+      '--deny',
+      'other-name',
+      '--revision',
+      '0'
+    ],
+    {
+      revision: 1,
+      asOfMs: Date.parse('2026-12-26T00:00:00.000Z'),
+      active: true,
+      branch: HANDLES.branch,
+      session: HANDLES.session,
+      pinnedOutputs: [HANDLES.output],
+      deniedOutputs: []
+    }
+  )
+  await done
+
+  expect(call).toHaveBeenLastCalledWith('traceObservation.setRetentionControl', {
+    project: 'project:alpha',
+    agent: PI_BOLT_AGENT_ID,
+    session: 'chat-1',
+    branch: 'main',
+    pinnedOutputs: [HANDLES.output, 'plain-name'],
+    deniedOutputs: ['other-name'],
+    expectedRevision: 0
+  })
+  expect(output.mock.calls.join('\n')).toContain('revision  1 (active)')
+})
+
+it('refuses to clear without naming the revision', async () => {
+  const { call, done } = await run(['observe', 'retention-clear', '--project', 'project:alpha'])
+
+  await expect(done).rejects.toMatchObject({ code: 'invalid_argument' })
+  expect(call).not.toHaveBeenCalled()
+})

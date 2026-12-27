@@ -365,6 +365,33 @@ describe('retentionAdvice', async () => {
     expect(advice.evidenceIds).toEqual([])
   })
 
+  it('refuses attested handles the window never held', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: { pinnedOutputs: new Set(['never-seen']), deniedOutputs: new Set() },
+      ...PROVENANCE,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.missing).toContain('pin_denial_binding_stale')
+    expect(advice.reasons).toContain('pin_denial_binding_stale')
+  })
+
+  it('lets denial win over a pin on the same diagnostic', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: { pinnedOutputs: new Set(['diag-out']), deniedOutputs: new Set(['diag-out']) },
+      ...PROVENANCE,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.reasons).toContain('artifact_denied')
+    expect(advice.reasons).not.toContain('pinned_evicted')
+    expect(advice.shadowReplay).toMatchObject({ proposed: null, reason: 'withheld_reference' })
+  })
+
   it('refuses the replay when the compaction itself is undated', async () => {
     const events = history().map((entry) =>
       entry.id === 'e7' ? { ...entry, observedAt: { unknown: 'not_reported' } as const } : entry

@@ -2,11 +2,13 @@ import type { TraceCostAnswer } from '../../shared/trace-cost'
 import type {
   TraceExport,
   TraceObservationScope,
-  TraceObservationStatus
+  TraceObservationStatus,
+  TraceRetentionControlStanding
 } from '../../shared/trace-observation'
 import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import {
+  getOptionalNonNegativeIntegerFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getRepeatedStringFlag,
@@ -25,7 +27,7 @@ const MEBIBYTE = 1024 * 1024
 type HistoryPage =
   | {
       status: 'page'
-      events: { id: string }[]
+      events: { id: string; scope?: { branch?: unknown; session?: unknown } }[]
       contexts?: Contexts
       cursor: string
       more: boolean
@@ -39,7 +41,16 @@ type Contexts = Record<string, unknown>
 
 async function callObserve<TResult>(
   client: HandlerContext['client'],
-  method: 'enable' | 'status' | 'read' | 'cost' | 'stop' | 'erase',
+  method:
+    | 'enable'
+    | 'status'
+    | 'read'
+    | 'cost'
+    | 'stop'
+    | 'erase'
+    | 'retentionControl'
+    | 'setRetentionControl'
+    | 'clearRetentionControl',
   params: Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<TResult>> {
   try {
@@ -136,6 +147,124 @@ function formatHistory(page: HistoryPage): string {
   ].join('\n')
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function stringOf(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+function requiredRevision(flags: HandlerContext['flags']): number {
+  const revision = getOptionalNonNegativeIntegerFlag(flags, 'revision')
+  if (revision === undefined) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Name the revision you saw with --revision. Inspect first with observe retention-inspect.'
+    )
+  }
+  return revision
+}
+
+type RetentionOutputRow = {
+  output: string
+  kinds: string[]
+  revision: string | null
+  characters: number | null
+  branch: string | null
+  session: string | null
+}
+
+/** Eligible outputs from one stored page: handles only, never event text. */
+function retentionOutputs(page: HistoryPage): RetentionOutputRow[] {
+  if (page.status === 'reset') {
+    return []
+  }
+  const rows = new Map<string, RetentionOutputRow>()
+  const rowOf = (output: string | null): RetentionOutputRow | null => {
+    if (output === null) {
+      return null
+    }
+    const existing = rows.get(output)
+    if (existing) {
+      return existing
+    }
+    const created: RetentionOutputRow = {
+      output,
+      kinds: [],
+      revision: null,
+      characters: null,
+      branch: null,
+      session: null
+    }
+    rows.set(output, created)
+    return created
+  }
+  for (const event of page.events) {
+    const scope = isRecord(event) && isRecord(event.scope) ? event.scope : null
+    const branch = stringOf(scope?.branch)
+    const session = stringOf(scope?.session)
+    const context = page.contexts ? page.contexts[event.id] : undefined
+    if (!isRecord(context)) {
+      continue
+    }
+    const result = isRecord(context.result) ? context.result : null
+    if (result) {
+      const row = rowOf(stringOf(result.output))
+      if (row) {
+        const kind = stringOf(result.kind)
+        if (kind && !row.kinds.includes(kind)) {
+          row.kinds.push(kind)
+        }
+        row.revision ??= stringOf(result.revision)
+        row.characters ??= typeof result.characters === 'number' ? result.characters : null
+        row.branch ??= branch
+        row.session ??= session
+      }
+    }
+    const request = isRecord(context.request) ? context.request : null
+    const evicted = request && Array.isArray(request.evicted) ? request.evicted : []
+    for (const output of evicted) {
+      const row = rowOf(stringOf(output))
+      if (row) {
+        if (!row.kinds.includes('evicted')) {
+          row.kinds.push('evicted')
+        }
+        row.branch ??= branch
+        row.session ??= session
+      }
+    }
+  }
+  return [...rows.values()]
+}
+
+function formatRetentionOutputs(rows: RetentionOutputRow[]): string {
+  if (!rows.length) {
+    return 'No tool outputs in this page. Widen with --limit or name --collection.'
+  }
+  return [
+    ...rows.map(
+      (row) =>
+        `${row.output}  ${row.kinds.join(',') || '?'}  rev ${row.revision ?? '?'}${row.characters === null ? '' : `  ${row.characters} chars`}  branch ${row.branch ?? '?'}  session ${row.session ?? '?'}`
+    ),
+    'Name one with --pin or --deny in observe retention-set; handles are stored as listed.'
+  ].join('\n')
+}
+
+function formatRetentionStanding(standing: TraceRetentionControlStanding): string {
+  if (standing === null) {
+    return 'No retention control recorded. The first --revision is 0.'
+  }
+  return [
+    `revision  ${standing.revision} (${standing.active ? 'active' : 'cleared'})`,
+    `branch    ${standing.branch}`,
+    `session   ${standing.session ?? 'whole collection'}`,
+    `attested  ${new Date(standing.asOfMs).toISOString()}`,
+    `pinned    ${standing.pinnedOutputs.length ? standing.pinnedOutputs.join(', ') : 'none recorded'}`,
+    `denied    ${standing.deniedOutputs.length ? standing.deniedOutputs.join(', ') : 'none recorded'}`
+  ].join('\n')
+}
+
 export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
   'observe enable': async (context) => {
     const { flags, client, json } = context
@@ -207,5 +336,66 @@ export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
     }
     const result = await callObserve<TraceObservationScope>(context.client, 'erase', params)
     printResult(result, context.json, formatScope)
+  },
+  'observe retention-list': async (context) => {
+    const params = await scopeParams(context)
+    const collection = getOptionalStringFlag(context.flags, 'collection')
+    const limit = getOptionalPositiveIntegerFlag(context.flags, 'limit')
+    const result = await callObserve<HistoryPage>(context.client, 'read', {
+      ...params,
+      ...(collection === undefined ? {} : { collection }),
+      ...(limit === undefined ? {} : { limit })
+    })
+    printResult(result, context.json, (page) => formatRetentionOutputs(retentionOutputs(page)))
+  },
+  'observe retention-inspect': async (context) => {
+    const params = await scopeParams(context)
+    const collection = getOptionalStringFlag(context.flags, 'collection')
+    const session = getOptionalStringFlag(context.flags, 'session')
+    const result = await callObserve<TraceRetentionControlStanding>(
+      context.client,
+      'retentionControl',
+      {
+        ...params,
+        ...(collection === undefined ? {} : { collection }),
+        ...(session === undefined ? {} : { session })
+      }
+    )
+    printResult(result, context.json, formatRetentionStanding)
+  },
+  'observe retention-set': async (context) => {
+    const params = await scopeParams(context)
+    const collection = getOptionalStringFlag(context.flags, 'collection')
+    const session = getOptionalStringFlag(context.flags, 'session')
+    const result = await callObserve<TraceRetentionControlStanding>(
+      context.client,
+      'setRetentionControl',
+      {
+        ...params,
+        ...(collection === undefined ? {} : { collection }),
+        ...(session === undefined ? {} : { session }),
+        branch: getRequiredStringFlag(context.flags, 'branch'),
+        pinnedOutputs: getRepeatedStringFlag(context.flags, 'pin'),
+        deniedOutputs: getRepeatedStringFlag(context.flags, 'deny'),
+        expectedRevision: requiredRevision(context.flags)
+      }
+    )
+    printResult(result, context.json, formatRetentionStanding)
+  },
+  'observe retention-clear': async (context) => {
+    const params = await scopeParams(context)
+    const collection = getOptionalStringFlag(context.flags, 'collection')
+    const session = getOptionalStringFlag(context.flags, 'session')
+    const result = await callObserve<TraceRetentionControlStanding>(
+      context.client,
+      'clearRetentionControl',
+      {
+        ...params,
+        ...(collection === undefined ? {} : { collection }),
+        ...(session === undefined ? {} : { session }),
+        expectedRevision: requiredRevision(context.flags)
+      }
+    )
+    printResult(result, context.json, formatRetentionStanding)
   }
 }

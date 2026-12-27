@@ -3,7 +3,6 @@ import type { TraceControlStore, TraceScopeRecord } from './trace-control-store'
 import { traceCoverage, type TraceCoverage } from './trace-event-page'
 import type { TraceEventStore } from './trace-event-store'
 import { TraceObservationError } from './trace-observation-error'
-import { traceFingerprint } from './trace-event-sanitizer'
 import { isObserving } from './trace-observation-status'
 import type { RetentionAdviceInput } from './trace-retention-advice'
 
@@ -125,10 +124,9 @@ export function retentionEvidenceOf(
   session: string | null
 ) {
   const row = control?.retentionControl(collection, session ?? '')
-  if (!row) {
+  if (!row || !row.active) {
     return { pinEvidence: null, pinRevision: null, pinAsOfMs: null, pinBranch: null }
   }
-  const key = control?.collectionKey(collection)
   return {
     pinEvidence: {
       pinnedOutputs: new Set(row.pinnedOutputs),
@@ -136,7 +134,7 @@ export function retentionEvidenceOf(
     },
     pinRevision: row.revision,
     pinAsOfMs: row.asOfMs,
-    pinBranch: key ? traceFingerprint(key, row.branch) : null
+    pinBranch: row.branch === '' ? null : row.branch
   }
 }
 

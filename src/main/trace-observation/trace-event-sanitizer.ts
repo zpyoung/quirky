@@ -42,6 +42,14 @@ export function traceScopeHandles(
   }
 }
 
+export async function traceHandles(
+  key: Buffer,
+  hostId: () => Promise<string>,
+  place: { project: string; sessionId: string }
+): Promise<TraceScopeHandles> {
+  return traceScopeHandles(key, await hostId(), place)
+}
+
 export function traceFingerprint(key: Buffer, value: string): string {
   return `fp:${createHmac('sha256', key).update(value).digest('hex').slice(0, 32)}`
 }

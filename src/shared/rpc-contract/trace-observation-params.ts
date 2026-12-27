@@ -72,6 +72,14 @@ export const TraceObservationClearRetentionControlParams = z.strictObject({
   project: projectScope,
   agent,
   collection: collection.optional(),
+  session: z.string().min(1).max(256).optional(),
+  expectedRevision: z.number().int().nonnegative()
+})
+
+export const TraceObservationRetentionControlParams = z.strictObject({
+  project: projectScope,
+  agent,
+  collection: collection.optional(),
   session: z.string().min(1).max(256).optional()
 })
 

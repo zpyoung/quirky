@@ -6,6 +6,7 @@ import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
 import { TRACE_LIMITS, type TraceObservationScope } from '../../shared/trace-observation'
 import { costEvent, requestContext, usageBody } from './trace-cost-test-fixture'
+import Database from '../sqlite/sync-database'
 import {
   TraceObservationService,
   type TraceEnableRequest,
@@ -22,7 +23,8 @@ import {
   BETA_WORKSPACE,
   FakeExporter,
   toolEvent,
-  TRACE_CATALOG
+  TRACE_CATALOG,
+  retentionTracePrefix
 } from './trace-observation-test-fixture'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -865,65 +867,11 @@ describe('retention advice over a collected trace', () => {
 
 describe('retention control', () => {
   async function ingestPrefix(caller: TraceSessionCaller = session()) {
-    const base = now
     const { collection, scope: handles } = await service.openCollection(
       caller,
       TRAJECTORY_CAPABILITIES
     )
-    const raw = (id: string, sequence: number, body: object, context?: unknown) => ({
-      version: 1,
-      id,
-      revision: 1,
-      source: { id: 'log-1', epoch: 'epoch-1', sequence },
-      observedAt: new Date(base + sequence * 1000).toISOString(),
-      scope: {
-        project: handles.project,
-        host: handles.host,
-        objectiveRevision: null,
-        session: handles.session,
-        run: 'run-raw',
-        attempt: 'attempt-raw',
-        branch: 'main',
-        turn: null
-      },
-      actor: { kind: 'agent', id: null },
-      span: `span:${id}`,
-      parentSpan: null,
-      provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
-      snapshot: null,
-      coverage: { status: 'complete', missing: [] },
-      ...(context ? { context } : {}),
-      ...body
-    })
-    const resultContext = (kind: string) => ({
-      version: 1,
-      result: { kind, output: 'diag-out', source: 'diag-1', revision: 'rev-1', characters: 8000 }
-    })
-    const evicting = requestContext({ said: ['hi'] }, undefined, ['diag-out']).context
-    const toolBody = {
-      type: 'tool',
-      call: 'call-1',
-      name: 'bash',
-      phase: 'ended',
-      outcome: 'success',
-      durationMs: 1
-    }
-    const prefix = [
-      raw('e1', 1, toolBody, resultContext('read')),
-      raw('e2', 2, usageBody(2, [10000, 5, 0, 0]), evicting),
-      raw('e3', 3, toolBody, resultContext('recall')),
-      raw('e4', 4, usageBody(4, [10000, 5, 0, 0]), evicting),
-      raw('e5', 5, toolBody, resultContext('recall')),
-      raw('e6', 6, usageBody(6, [10000, 5, 0, 0])),
-      raw('e7', 7, {
-        type: 'compaction',
-        trigger: 'automatic',
-        tokensBefore: 50000,
-        tokensAfter: 10000,
-        outcome: 'success'
-      })
-    ]
-    const receipts = await service.ingest(caller, collection, prefix)
+    const receipts = await service.ingest(caller, collection, retentionTracePrefix(handles, now))
     expect(receipts.every(({ status }) => status === 'accepted')).toBe(true)
     return { caller, collection }
   }
@@ -975,7 +923,8 @@ describe('retention control', () => {
       control: {
         revision: 1,
         asOfMs: base + 5000,
-        branch: 'main',
+        active: true,
+        branch: service.storedName(collection, 'main'),
         session: null,
         pinnedOutputs: [],
         deniedOutputs: []
@@ -1010,8 +959,42 @@ describe('retention control', () => {
     expect(revokedAdvice.suggestion).toBe('none')
     expect(revokedAdvice.missing).toContain('grant_revoked')
 
-    await service.clearRetentionControl({ project: ALPHA, agent: 'pi' })
+    expect(
+      await service.clearRetentionControl({ project: ALPHA, agent: 'pi', expectedRevision: 2 })
+    ).toEqual({ status: 'conflict', currentRevision: 3 })
+    expect(
+      await service.clearRetentionControl({ project: ALPHA, agent: 'pi', expectedRevision: 3 })
+    ).toMatchObject({
+      status: 'cleared',
+      control: { revision: 4, active: false, pinnedOutputs: [], deniedOutputs: [] }
+    })
     expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).toBeNull()
+    expect(await setControl(3)).toEqual({ status: 'conflict', currentRevision: 4 })
+    expect(await setControl(4)).toMatchObject({ status: 'set', control: { revision: 5 } })
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).not.toBeNull()
+  })
+
+  it('gains the retention table on reopen without losing grants or events', async () => {
+    await enable()
+    const base = now
+    await ingestPrefix()
+    now = base + 5000
+    await setControl(0)
+
+    service.stop()
+    const dropped = new Database(join(directory(), 'control.sqlite'))
+    try {
+      dropped.exec('DROP TABLE retention_control')
+    } finally {
+      dropped.close()
+    }
+    await startService()
+
+    const reopened = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(reopened.events.length).toBeGreaterThan(0)
+    expect(reopened.pinEvidence).toBeNull()
+    expect((await service.status()).scopes).toMatchObject([{ project: ALPHA, state: 'observing' }])
+    expect(await setControl(0)).toMatchObject({ status: 'set', control: { revision: 1 } })
   })
 
   it('refuses advice from a control attested for another branch or after the cut', async () => {

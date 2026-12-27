@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TRAJECTORY_CAPABILITIES } from '../../../../packages/plugin-sdk/trajectory'
 import type { OrchestrationCompatibilityEvidence } from '../../../../shared/orchestration-compatibility-evidence'
+import { testQuirkySessionId } from '../../../../shared/quirky-session-address-test-fixture'
 import {
   ALPHA,
   ALPHA_WORKSPACE,
@@ -363,8 +364,10 @@ it('lets the person record retention pins and denials that the cost report then 
   vi.spyOn(harness.runtime, 'requireStore').mockReturnValue({
     getSettings: () => ({ delegationRouting: { shadowRetention: true } })
   } as unknown as ReturnType<typeof harness.runtime.requireStore>)
-  const retentionOf = async () => {
-    const { report } = resultOf(await call('cost', { project: ALPHA, agent: 'claude' }))
+  const retentionOf = async (
+    params: Record<string, unknown> = { project: ALPHA, agent: 'claude' }
+  ) => {
+    const { report } = resultOf(await call('cost', params))
     if (!isRecord(report) || !isRecord(report.retention)) {
       throw new Error('expected a retention report')
     }
@@ -374,6 +377,38 @@ it('lets the person record retention pins and denials that the cost report then 
   const unattested = await retentionOf()
   expect(unattested.suggestion).toBe('none')
   expect(unattested.missing).toContain('pin_evidence_unavailable')
+
+  const sessionZ = testQuirkySessionId('9b2d4f61-3c8e-4a57-b206-5d7e1f3a8c49')
+  harness.records.set(
+    sessionZ,
+    sessionRecord(sessionZ, { location: { workspaceId: ALPHA_WORKSPACE } })
+  )
+  const chatStanding = resultOf(
+    await call('setRetentionControl', {
+      project: ALPHA,
+      agent: 'claude',
+      session: SESSION_X,
+      branch: 'main',
+      pinnedOutputs: ['diag-out'],
+      deniedOutputs: [],
+      expectedRevision: 0
+    })
+  )
+  expect(chatStanding).toMatchObject({
+    revision: 1,
+    active: true,
+    pinnedOutputs: [expect.stringMatching(/^fp:/)]
+  })
+  expect(chatStanding.session).toMatch(/^fp:/)
+  const chatCost = await retentionOf({ session: SESSION_X })
+  expect(chatCost.suggestion).toBe('defer_eviction')
+  expect(chatCost.reasons).toContain('pinned_evicted')
+  const projectCost = await retentionOf()
+  expect(projectCost.suggestion).toBe('none')
+  expect(projectCost.missing).toContain('pin_evidence_unavailable')
+  const otherChat = await retentionOf({ session: sessionZ })
+  expect(otherChat.suggestion).toBe('none')
+  expect(otherChat.missing).toContain('pin_evidence_unavailable')
 
   const control = { project: ALPHA, agent: 'claude', branch: 'main' }
   expect(
@@ -397,7 +432,8 @@ it('lets the person record retention pins and denials that the cost report then 
     )
   ).toMatchObject({
     revision: 1,
-    branch: 'main',
+    active: true,
+    branch: expect.stringMatching(/^fp:[0-9a-f]{32}$/),
     session: null,
     pinnedOutputs: [],
     deniedOutputs: []
@@ -439,6 +475,37 @@ it('lets the person record retention pins and denials that the cost report then 
   const pinned = await retentionOf()
   expect(pinned.suggestion).toBe('defer_eviction')
   expect(pinned.reasons).toContain('pinned_evicted')
+
+  expect(await call('clearRetentionControl', { ...control, expectedRevision: 2 })).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'retention_control_revision_conflict' } }
+  })
+  expect(
+    resultOf(await call('clearRetentionControl', { ...control, expectedRevision: 3 }))
+  ).toMatchObject({ revision: 4, active: false, pinnedOutputs: [], deniedOutputs: [] })
+  const cleared = await retentionOf()
+  expect(cleared.suggestion).toBe('none')
+  expect(cleared.missing).toContain('pin_evidence_unavailable')
+  expect(
+    await call('setRetentionControl', {
+      ...control,
+      pinnedOutputs: [],
+      deniedOutputs: [],
+      expectedRevision: 3
+    })
+  ).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'retention_control_revision_conflict' } }
+  })
+  resultOf(
+    await call('setRetentionControl', {
+      ...control,
+      pinnedOutputs: [],
+      deniedOutputs: [],
+      expectedRevision: 4
+    })
+  )
+  expect((await retentionOf()).suggestion).toBe('defer_eviction')
 
   resultOf(await call('stop', { project: ALPHA, agent: 'claude' }))
   const revoked = await retentionOf()

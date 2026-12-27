@@ -26,7 +26,18 @@ export type ClearRetentionControlInput = {
   agent: string
   collection?: string
   sessionId?: string
+  expectedRevision: number
 }
+
+export type RetentionControlOfInput = {
+  project: string
+  agent: string
+  collection?: string
+  sessionId?: string
+}
+
+/** A stored handle exactly as events carry it; anything else is a plain name to fingerprint. */
+const HANDLE = /^fp:[0-9a-f]{32}$/
 
 /** What recording an attestation needs from the service that owns the grant and its keys. */
 export type RetentionControlHost = {
@@ -39,10 +50,35 @@ export type RetentionControlHost = {
   now(): number
 }
 
-function retentionStandingOf(row: TraceRetentionControlRecord): TraceRetentionControlStanding {
+/** The service parts recording an attestation needs, as one host. */
+export type RetentionControlParts = {
+  requireGrant(
+    project: string,
+    agent: string
+  ): Promise<{ control: TraceControlStore; grant: TraceScopeRecord }>
+  requireKey(collection: string): Buffer
+  storedName(collection: string, given: string): string
+}
+
+export function retentionHostOf(
+  service: RetentionControlParts,
+  now: () => number
+): RetentionControlHost {
+  return {
+    scopeOf: (project, agent) => service.requireGrant(project, agent),
+    keyOf: (collection) => service.requireKey(collection),
+    nameOf: (collection, given) => service.storedName(collection, given),
+    now
+  }
+}
+
+export function retentionStandingOf(
+  row: TraceRetentionControlRecord
+): TraceRetentionControlStanding {
   return {
     revision: row.revision,
     asOfMs: row.asOfMs,
+    active: row.active,
     branch: row.branch,
     session: row.session === '' ? null : row.session,
     pinnedOutputs: row.pinnedOutputs,
@@ -61,14 +97,18 @@ export async function recordRetentionControl(
   const { control, grant } = await host.scopeOf(input.project, input.agent)
   const collection = namedCollectionOf(control, grant, input.collection)
   host.keyOf(collection)
+  // Fingerprint plain names exactly once; a handle copied from the listing stays as-is,
+  // so recording can never double-hash a real handle into a name nothing matches.
+  const handleOf = (given: string): string =>
+    HANDLE.test(given) ? given : host.nameOf(collection, given)
   const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
   const fingerprints = (names: readonly string[]): string[] => [
-    ...new Set(names.map((name) => host.nameOf(collection, name)))
+    ...new Set(names.map((name) => handleOf(name)))
   ]
   const record = control.setRetentionControl({
     collection,
     session,
-    branch: input.branch,
+    branch: handleOf(input.branch),
     asOfMs: host.now(),
     pinnedOutputs: fingerprints(input.pinnedOutputs),
     deniedOutputs: fingerprints(input.deniedOutputs),
@@ -83,13 +123,41 @@ export async function recordRetentionControl(
   return { status: 'set' as const, control: retentionStandingOf(record) }
 }
 
-/** Withdraws an attestation: the sets are unknown again, never silently empty. */
+/**
+ * Withdraws an attestation behind the revision fence: afterwards the sets are unknown
+ * again (never silently empty), at the next revision, so stale writers conflict and
+ * revision 0 can never be replayed.
+ */
 export async function clearRetentionControlRecord(
   host: RetentionControlHost,
   input: ClearRetentionControlInput
-): Promise<void> {
+) {
   const { control, grant } = await host.scopeOf(input.project, input.agent)
   const collection = namedCollectionOf(control, grant, input.collection)
   const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
-  control.clearRetentionControl(collection, session)
+  const record = control.clearRetentionControl({
+    collection,
+    session,
+    asOfMs: host.now(),
+    expectedRevision: input.expectedRevision
+  })
+  if (record === null) {
+    return {
+      status: 'conflict' as const,
+      currentRevision: control.retentionControl(collection, session)?.revision ?? 0
+    }
+  }
+  return { status: 'cleared' as const, control: retentionStandingOf(record) }
+}
+
+/** The current standing, tombstone included, or null when nothing was ever recorded. */
+export async function retentionControlOfRecord(
+  host: RetentionControlHost,
+  input: RetentionControlOfInput
+): Promise<TraceRetentionControlStanding> {
+  const { control, grant } = await host.scopeOf(input.project, input.agent)
+  const collection = namedCollectionOf(control, grant, input.collection)
+  const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
+  const row = control.retentionControl(collection, session)
+  return row ? retentionStandingOf(row) : null
 }
