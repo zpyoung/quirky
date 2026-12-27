@@ -171,10 +171,10 @@ export class PiRpcProgressRecovery {
   private busy = false
   private seeded = false
   private generation = 0
+  private lastMode: PiProgressMode = this.mode()
 
   constructor(private readonly options: PiRpcProgressRecoveryOptions) {}
 
-  /** Observation was revoked: any reserved guidance is dropped and cannot be consumed later. */
   clearPending(): void {
     this.pending = null
     this.generation += 1
@@ -182,24 +182,27 @@ export class PiRpcProgressRecovery {
 
   /** A new user request ends the old window: its guidance allowance and cooldown start over. */
   newObjective(): void {
-    this.generation += 1
-    this.pending = null
+    this.clearPending()
     this.trackedScope = null
     this.guidanceThisObjective = 0
     this.lastActionAt = null
   }
 
-  decisions(): PiProgressDecision[] {
-    return this.decisionsList.map((decision) => ({ ...decision }))
+  syncMode(): void {
+    const mode = this.mode()
+    if (mode !== this.lastMode) {
+      this.lastMode = mode
+      this.clearPending()
+    }
   }
+
+  decisions = (): PiProgressDecision[] => this.decisionsList.map((decision) => ({ ...decision }))
 
   private mode(): PiProgressMode {
     return typeof this.options.mode === 'function' ? this.options.mode() : this.options.mode
   }
 
-  private now(): number {
-    return this.options.now?.() ?? Date.now()
-  }
+  private now = (): number => this.options.now?.() ?? Date.now()
 
   private record(
     kind: PiProgressDecision['kind'],
@@ -236,9 +239,7 @@ export class PiRpcProgressRecovery {
     )
   }
 
-  private marker(short: string): string {
-    return ` [progress-guidance:${short}]`
-  }
+  private marker = (short: string): string => ` [progress-guidance:${short}]`
 
   /** Seeds acted digests from guidance markers an earlier generation left in the journal. */
   private seedPrior(): void {

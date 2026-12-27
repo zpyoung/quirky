@@ -76,7 +76,6 @@ export type PiRpcSessionDeps = {
   progressObservation?: boolean | (() => boolean)
   /** Opt-in progress mode (FAB-53, FAB-56, FAB-77); wins over progressObservation and is read again at each turn boundary. */
   progressMode?: PiProgressMode | (() => PiProgressMode)
-  /** Told when the progress mode setting may have changed; the adapter revokes live sessions. */
   onProgressModeChanged?: (listener: () => void) => () => void
   /** Whether an independent consult surface is installed on this host (FAB-56 offers). */
   consultAvailable?: () => boolean
@@ -190,6 +189,7 @@ export class PiRpcSession {
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           onEvent: () => this.publishTrajectorySummary(),
           onRevoked: () => this.recovery?.clearPending(),
+          onModeChanged: () => this.recovery?.syncMode(),
           workspacePath: launch.cwd ?? null,
           enabled: () => resolveProgressMode() !== 'off',
           announce: (text) => {
@@ -447,8 +447,8 @@ export class PiRpcSession {
 
   drainObservedExit = (): Promise<void> => this.exitDelivery
 
-  retire(): Promise<void> {
-    return new Promise((resolve) => {
+  retire = (): Promise<void> =>
+    new Promise((resolve) => {
       this.releaseAfterExit = () => {
         this.releaseAfterExit = undefined
         void this.lane.drained().then(() => {
@@ -461,7 +461,6 @@ export class PiRpcSession {
         void this.exitDelivery.then(() => this.releaseAfterExit?.())
       }
     })
-  }
 
   private async exit(error: Error): Promise<void> {
     if (this.publishedExit) {
