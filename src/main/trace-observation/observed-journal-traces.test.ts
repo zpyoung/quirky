@@ -340,7 +340,10 @@ describe('ordinary chats producing Observe traces', () => {
 
     now = BASE - 500
     await service.erase(FOLDER_PROJECT, 'codex')
-    expect(await stored(FOLDER_PROJECT, 'codex')).toEqual([])
+    // The erased collection is closed to person reads until a fresh grant opens a new one.
+    await expect(service.readAsPerson(FOLDER_PROJECT, 'codex', { limit: 16 })).rejects.toThrow(
+      'collection_closed'
+    )
 
     await enable(FOLDER_PROJECT)
     // Re-offering the erased journal resurrects nothing: its rows were created at or
@@ -522,6 +525,10 @@ describe('provider parity from stored ordinary chats', () => {
   it('matches the turn outcome the shared summarizer reads from each provider', async () => {
     for (const agent of ['codex', 'claude'] as const) {
       record = folderRecord(agent)
+      // Distinct journal per agent: fixture item identities overlap across providers, and
+      // reusing one journal would (correctly) withhold the second agent's rows as already
+      // created before its boundary.
+      journal = new FakeJournal()
       journal.agent = agent
       await enable(FOLDER_PROJECT, { agent })
       await offer(journalConformanceReads(agent, 'success'))

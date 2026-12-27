@@ -78,19 +78,15 @@ const quirky = (clientMessageId: string): AgentJournalItemIdentity => ({
   clientMessageId
 })
 
-/** One ordinary turn as provider frames: turn open, prompt, a completed command, turn settled. */
-async function driveTurn(turnId: string, prompt: string): Promise<void> {
+/** One ordinary turn as provider frames: turn open, a completed command, turn settled. The
+ *  prompt row is the host send's own, already in the journal before these frames. */
+async function driveTurn(turnId: string): Promise<void> {
   const sink = providerSink()
   const turnItemId = agentJournalItemKey(quirky(`lifecycle-${turnId}`))
   const turnScope = { kind: 'turn' as const, turnItemId }
   const turn = (body: Extract<AgentJournalItemBody, { kind: 'turn' }>) =>
     sink.appendItem(quirky(`lifecycle-${turnId}`), body, { turnScope: AGENT_JOURNAL_THREAD_SCOPE })
   turn({ kind: 'turn', turnId, state: 'running', startedAt: hostNow })
-  sink.appendItem(
-    quirky(`prompt-${turnId}`),
-    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: prompt }] },
-    { turnScope }
-  )
   const call = quirky(`call-${turnId}`)
   const running: Extract<AgentJournalItemBody, { kind: 'tool-call' }> = {
     kind: 'tool-call',
@@ -186,7 +182,7 @@ afterEach(async () => {
 describe('an ordinary chat under the installed Observe callback', () => {
   it('collects nothing before consent, then only the granted turn, with prompts unchanged', async () => {
     await send('off prompt')
-    await driveTurn('turn-1', 'off prompt')
+    await driveTurn('turn-1')
     await observer.settled(SESSION)
 
     // No grant: Observe storage was never created, let alone read into.
@@ -219,7 +215,7 @@ describe('an ordinary chat under the installed Observe callback', () => {
     })
     hostNow = HOST_TEST_NOW + 2000
     await send('on prompt')
-    await driveTurn('turn-2', 'on prompt')
+    await driveTurn('turn-2')
     await observer.settled(SESSION)
 
     // The producer only reads: exactly the two sends exist as prompt rows, one per send.
