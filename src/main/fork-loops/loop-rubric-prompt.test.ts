@@ -201,6 +201,20 @@ describe('pairwise comparison', () => {
     ).toContain('cite no other: table')
   })
 
+  it('takes no preference from a file only the second version has', () => {
+    const named = { ...rubric, criteria: [{ ...rubric.criteria[0]!, artifacts: ['table'] }] }
+    const table = { ...artifact('The table lists every figure.'), id: 'table' }
+    const second = [...candidate, table]
+
+    expect(
+      parsePairwiseReply(prefer('second', mine), NONCE, named, { first: [table], second })
+        ?.preferences
+    ).toEqual({})
+    expect(
+      parsePairwiseReply(prefer('tie', mine), NONCE, named, { first: [table], second })?.preferences
+    ).toEqual({})
+  })
+
   it.each([
     ['a screenshot of the version it prefers', 'screen', null, { sources: 'first' }],
     ['a screenshot that could not be read', 'screen', 'too_large', {}],
