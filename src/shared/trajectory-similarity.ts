@@ -77,6 +77,7 @@ export type TrajectorySimilarMatch = {
 
 export type TrajectorySimilarResult = {
   version: typeof TRAJECTORY_HISTORY_VERSION
+  scope: TrajectoryHistoryScope
   matches: TrajectorySimilarMatch[]
   searchedAttempts: number
   eligibleAttempts: number
@@ -285,9 +286,7 @@ function unavailable(reason: TrajectoryUnavailableReason, detail: string): Traje
   return { status: 'unavailable', reason, detail }
 }
 
-function readQuery(
-  value: TrajectorySimilarQuery
-):
+function readQuery(value: TrajectorySimilarQuery):
   | {
       query: Required<Pick<TrajectorySimilarQuery, 'excludeRefs' | 'excludeSessions'>> &
         TrajectorySimilarQuery
@@ -477,6 +476,7 @@ export function findSimilarAttempts(
     status: 'ok',
     value: {
       version: TRAJECTORY_HISTORY_VERSION,
+      scope,
       matches,
       searchedAttempts: summaries.length,
       eligibleAttempts: eligible.length,

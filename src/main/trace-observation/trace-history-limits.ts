@@ -8,14 +8,14 @@ export function receivedSince({ limits }: Pick<TraceScopeRecord, 'limits'>, now:
   return now - limits.maxAgeDays * DAY_MS
 }
 
-/** Buries what it removes, so a retry can't bring it back. */
+/** Buries what it removes, so a retry can't bring it back; names every scope it touched. */
 export function removePastLimits(
   control: TraceControlStore,
   events: TraceEventStore,
   scopes: readonly TraceScopeRecord[],
   now: number
-): boolean {
-  let removed = false
+): { project: string; agent: string }[] {
+  const touched: { project: string; agent: string }[] = []
   for (const scope of scopes) {
     const collections = control.collections(scope.id).map(({ id }) => id)
     const limits = { receivedSince: receivedSince(scope, now), maxBytes: scope.limits.maxBytes }
@@ -24,12 +24,14 @@ export function removePastLimits(
       if (past.positions.length === 0) {
         break
       }
-      removed = true
+      if (touched.length === 0 || touched.at(-1)?.project !== scope.project) {
+        touched.push({ project: scope.project, agent: scope.agent })
+      }
       control.bury(scope.id, past.tags)
       events.remove(past.positions)
     }
   }
-  return removed
+  return touched
 }
 
 /** A closed collection that a store may still hold stays, so an erase can name it. */

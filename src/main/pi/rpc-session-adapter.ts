@@ -41,8 +41,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     spawnToken: string
   }) => Promise<PiRpcResolvedLaunch>
   readProcessStartTime?: (pid: number) => Promise<number | null>
-  /** Observe grant lifecycle; true when subscribed now, so projections invalidate even while idle. */
-  onTrajectoryGrantChange?: (listener: () => void) => boolean
+  /** Observe grant lifecycle; its unsubscribe, or null when no service is up yet. */
+  onTrajectoryGrantChange?: (listener: (change: { project: string }) => void) => (() => void) | null
   /** What extension modules read and write; absent, no extension is loaded. */
   harness?: {
     records: HarnessBridgeRecords
@@ -73,20 +73,17 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly retiring = new Set<Promise<void>>()
   private readonly stopFollowing: (() => void) | undefined
   private readonly stopProgressWatch: (() => void) | undefined
-  private grantWatching = false
+  private stopGrantWatch: (() => void) | undefined
   private readonly watchTrajectoryGrants = (): void => {
-    if (this.grantWatching) {
+    if (this.stopGrantWatch) {
       return
     }
-    if (
-      this.deps.onTrajectoryGrantChange?.(() => {
+    this.stopGrantWatch =
+      this.deps.onTrajectoryGrantChange?.((change) => {
         for (const session of this.sessions.values()) {
-          session.trajectoryPublisher.invalidate()
+          session.trajectoryPublisher.invalidateFor(change.project)
         }
-      })
-    ) {
-      this.grantWatching = true
-    }
+      }) ?? undefined
   }
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
     const { profile, harness } = deps
@@ -243,8 +240,10 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
             live: (sessionId: string) =>
               this.sessions.get(sessionId)?.trajectoryPublisher.summary() ?? null,
             history: harness.trajectory.historyService,
-            project: (sessionId: string, projection, seq: number) =>
-              this.sessions.get(sessionId)?.trajectoryPublisher.project(projection, seq)
+            beginQuery: (sessionId: string) =>
+              this.sessions.get(sessionId)?.trajectoryPublisher.beginQuery() ?? null,
+            project: (sessionId: string, projection, token, scope?: string | null) =>
+              this.sessions.get(sessionId)?.trajectoryPublisher.project(projection, token, scope)
           }
         : undefined,
       logger
@@ -446,6 +445,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   }
   async closeAll(): Promise<void> {
     this.stopProgressWatch?.()
+    this.stopGrantWatch?.()
     this.stopFollowing?.()
     await Promise.all([...this.sessions.keys()].map((id) => this.closeSession(id)))
   }

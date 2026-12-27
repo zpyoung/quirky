@@ -72,11 +72,7 @@ function createPiRpcAdapter(
     progressMode: () => deps.piProgressMode?.() ?? 'off',
     onTrajectoryGrantChange: (listener) => {
       const observed = deps.traceObservation?.()
-      if (!observed) {
-        return false
-      }
-      observed.onGrantChange(listener)
-      return true
+      return observed ? observed.onGrantChange(listener) : null
     },
     ...(deps.onPiProgressModeChanged
       ? { onProgressModeChanged: deps.onPiProgressModeChanged }

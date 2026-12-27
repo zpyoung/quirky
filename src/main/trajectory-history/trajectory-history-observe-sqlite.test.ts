@@ -463,7 +463,6 @@ describe('managed tools over the real SQLite Observe store', () => {
   function managedTools() {
     const published: [string, unknown][] = []
     const publisher = trajectoryLivePublisher(
-      'gen-1',
       () => ({
         isEnabled: () => true,
         events: () => [],
@@ -491,7 +490,8 @@ describe('managed tools over the real SQLite Observe store', () => {
     const module = trajectoryHistoryModule({
       live: () => liveSummary,
       history: () => history,
-      project: (_sessionId, projection, seq) => publisher.project(projection, seq)
+      beginQuery: (_sessionId) => publisher.beginQuery(),
+      project: (_sessionId, projection, token, scope) => publisher.project(projection, token, scope)
     })
     // SAFETY: only the fields the handlers read (scope, signal) are real.
     const call = {
@@ -565,7 +565,6 @@ describe('managed tools over the real SQLite Observe store', () => {
       kind: string
       generation: string | null
       objective: number | null
-      subject: string | null
       left: { run: string; attempt: string }
       right: { run: string; attempt: string }
     }
@@ -573,13 +572,12 @@ describe('managed tools over the real SQLite Observe store', () => {
     expect(projected.left).toEqual({ run: 'run-1', attempt: 'attempt-failed-a' })
     expect(projected.right).toEqual({ run: 'run-1', attempt: 'attempt-verified-a' })
     expect(projected.objective).toBe(0)
-    expect(projected.subject).toBe('gen-1')
     expect(projected.generation).toBe('0:7')
   })
 
   it('invalidates the projection the moment collection stops, with no further tool call', async () => {
     const { publisher, toolOf, comparisons } = managedTools()
-    service.onGrantChange(() => publisher.invalidate())
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
     await toolOf('compare_runs').execute(
       {
         leftRun: 'run-1',
@@ -589,6 +587,8 @@ describe('managed tools over the real SQLite Observe store', () => {
       },
       { signal: undefined } as never
     )
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    await service.stopCollecting(BETA, 'pi')
     expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
     await service.stopCollecting(ALPHA, 'pi')
     expect(comparisons().at(-1)).toBeNull()

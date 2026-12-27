@@ -18,7 +18,7 @@ import {
   type TrajectoryHistorySource
 } from '../../trajectory-history/trajectory-history-service'
 import type { HostModuleCall } from './host-module'
-import type { TrajectoryComparisonProjection } from '../rpc-progress-summary'
+import type { TrajectoryComparisonProjection, TrajectoryQueryToken } from '../rpc-progress-summary'
 import { trajectoryHistoryModule } from './trajectory-history-module'
 
 function sessionEvents(sessionId: string, attemptId: string, usages: number): TrajectoryEvent[] {
@@ -74,7 +74,12 @@ function callFor(sessionId: string, signal?: AbortSignal): HostModuleCall {
 function moduleWith(
   source: TrajectoryHistorySource,
   live: () => ReturnType<Parameters<typeof trajectoryHistoryModule>[0]['live']> = () => null,
-  project?: (sessionId: string, projection: TrajectoryComparisonProjection | null) => void
+  project?: (
+    sessionId: string,
+    projection: TrajectoryComparisonProjection | null,
+    token: TrajectoryQueryToken | null,
+    scope?: string | null
+  ) => void
 ): ReturnType<typeof trajectoryHistoryModule> {
   const service = new TrajectoryHistoryService({ collect: source, timeoutMs: 1000 })
   return trajectoryHistoryModule({ live, history: () => service, ...(project ? { project } : {}) })
@@ -209,7 +214,12 @@ describe('trajectory history host module', () => {
   // The production tool path for FAB-73/74: session-a calls, the corpus is session-b history
   // in the same project plus a foreign project verified attempt that must never surface.
   function corpusModule(
-    project?: (sessionId: string, projection: TrajectoryComparisonProjection | null) => void,
+    project?: (
+      sessionId: string,
+      projection: TrajectoryComparisonProjection | null,
+      token: TrajectoryQueryToken | null,
+      scope?: string | null
+    ) => void,
     generation?: string
   ): ReturnType<typeof trajectoryHistoryModule> {
     const foreignAt: FixtureScope = {
@@ -400,8 +410,7 @@ describe('trajectory history host module', () => {
       kind: 'compare',
       generation: 'live-gen-1',
       objective: 0,
-      subject: 'gen-1',
-      seq: 1,
+      seq: 0,
       left: { run: 'run-1', attempt: 'attempt-failed-b' },
       right: { run: 'run-1', attempt: 'attempt-verified-b' }
     })

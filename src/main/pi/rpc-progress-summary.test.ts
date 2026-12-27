@@ -333,7 +333,6 @@ describe('publishTrajectoryComparisonData', () => {
     kind: 'compare',
     generation: '0:3',
     objective: 0,
-    subject: 'subject-1',
     seq: 1,
     capturedAt: 5,
     left: { run: 'run-1', attempt: 'attempt-failed' },
@@ -413,7 +412,6 @@ describe('trajectoryLivePublisher', () => {
     const published: [string, unknown][] = []
     const result = matchProgressEvents([])
     const publisher = trajectoryLivePublisher(
-      'subject-1',
       () => ({
         isEnabled: () => true,
         events: () => [],
@@ -433,15 +431,12 @@ describe('trajectoryLivePublisher', () => {
     return { publisher, comparisons }
   }
 
-  const projection = (
-    overrides: { subject?: string; seq?: number } = {}
-  ): TrajectoryComparisonProjection => ({
+  const projection = (seq: number): TrajectoryComparisonProjection => ({
     version: 1,
     kind: 'compare',
     generation: '0:3',
     objective: 0,
-    subject: overrides.subject ?? 'subject-1',
-    seq: overrides.seq ?? 1,
+    seq,
     capturedAt: 5,
     left: { run: 'run-1', attempt: 'attempt-failed' },
     right: { run: 'run-1', attempt: 'attempt-passed' },
@@ -453,35 +448,51 @@ describe('trajectoryLivePublisher', () => {
     coverage: { gaps: [], leftGaps: [], rightGaps: [] }
   })
 
-  it('publishes a proved answer verbatim and drops it when the objective moves', () => {
+  it('publishes the latest begun query verbatim and drops it when the objective moves', () => {
     let objective = 0
     const { publisher, comparisons } = harness(() => objective)
-    publisher.project(projection(), 1)
-    expect(comparisons().at(-1)).toMatchObject({ generation: '0:3', seq: 1 })
+    const token = publisher.beginQuery()
+    publisher.project(projection(token.seq), token, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ generation: '0:3', seq: 0 })
     objective = 1
     publisher.publish()
     expect(comparisons().at(-1) ?? null).toBeNull()
   })
 
-  it('refuses a foreign subject and an out-of-order answer', () => {
+  it('refuses an in-flight first query interrupted by invalidation, then accepts the next', () => {
     const { publisher, comparisons } = harness(() => 0)
-    publisher.project(projection({ subject: 'subject-other' }), 5)
-    expect(comparisons()).toEqual([])
-    publisher.project(projection({ seq: 2 }), 2)
-    publisher.project(projection({ seq: 1 }), 1)
-    expect(comparisons().at(-1)).toMatchObject({ seq: 2 })
-    publisher.project(null, 1)
-    expect(comparisons().at(-1)).toMatchObject({ seq: 2 })
+    const first = publisher.beginQuery()
+    publisher.invalidateFor('scope-a')
+    publisher.project(projection(first.seq), first, 'scope-a')
+    expect(comparisons()).toEqual([null])
+    const second = publisher.beginQuery()
+    publisher.project(projection(second.seq), second, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
   })
 
-  it('invalidates immediately and refuses work started before the invalidation', () => {
+  it('refuses out-of-order, stale-null and foreign-instance answers', () => {
     const { publisher, comparisons } = harness(() => 0)
-    publisher.project(projection(), 1)
-    publisher.invalidate()
+    const other = harness(() => 0).publisher
+    const first = publisher.beginQuery()
+    const second = publisher.beginQuery()
+    publisher.project(projection(second.seq), second, 'scope-a')
+    publisher.project(projection(first.seq), first, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+    publisher.project(null, first)
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+    const foreign = other.beginQuery()
+    publisher.project(projection(foreign.seq), foreign, 'scope-a')
+    expect(comparisons().at(-1)).toMatchObject({ seq: 1 })
+  })
+
+  it('retains an unrelated scope and clears only its own', () => {
+    const { publisher, comparisons } = harness(() => 0)
+    const token = publisher.beginQuery()
+    publisher.project(projection(token.seq), token, 'scope-a')
+    publisher.invalidateFor('scope-b')
+    publisher.publish()
+    expect(comparisons().at(-1)).toMatchObject({ seq: 0 })
+    publisher.invalidateFor('scope-a')
     expect(comparisons().at(-1)).toBeNull()
-    publisher.project(projection(), 1)
-    expect(comparisons().at(-1)).toBeNull()
-    publisher.project(projection({ seq: 2 }), 2)
-    expect(comparisons().at(-1)).toMatchObject({ seq: 2 })
   })
 })

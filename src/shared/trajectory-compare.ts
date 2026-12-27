@@ -186,6 +186,7 @@ export function trajectoryCompareAttempts(
     status: 'ok',
     value: {
       version: TRAJECTORY_HISTORY_VERSION,
+      scope,
       left: left.ref,
       right: right.ref,
       method: 'bounded-alignment',

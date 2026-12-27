@@ -45,7 +45,7 @@ import { TraceReaders } from './trace-readers'
 import { TraceHistoryPurge } from './trace-history-purge'
 import { forgetEmptyCollections, receivedSince, removePastLimits } from './trace-history-limits'
 import { TraceObservationError } from './trace-observation-error'
-import { describeTraceScope, isObserving } from './trace-observation-status'
+import { describeTraceScope, isObserving, traceScopeHandle } from './trace-observation-status'
 
 const SWEEP_INTERVAL_MS = 5 * 60_000
 
@@ -64,6 +64,8 @@ export type TraceOpening = {
 }
 
 export type TraceEnableRequest = TraceScopeSettings & { project: string; agent: string }
+
+export type TraceGrantChange = { project: string }
 
 export type TraceObservationDeps = {
   directory: string
@@ -92,7 +94,7 @@ export class TraceObservationService {
   private opening: Promise<void> | null = null
   private sweepTimer: NodeJS.Timeout | null = null
   private closed = false
-  private readonly grantListeners = new Set<() => void>()
+  private readonly grantListeners = new Set<(change: TraceGrantChange) => void>()
 
   constructor(private readonly deps: TraceObservationDeps) {
     this.now = deps.now ?? Date.now
@@ -122,7 +124,6 @@ export class TraceObservationService {
     if (this.sweepTimer) {
       clearInterval(this.sweepTimer)
     }
-    this.notifyGrantChange()
     this.dispatch.stop()
     this.control?.close()
     this.events?.close()
@@ -130,17 +131,17 @@ export class TraceObservationService {
     this.events = null
   }
 
-  /** Told on every grant lifecycle change (enable, stop, erase, limits); returns unsubscribe. */
-  onGrantChange(listener: () => void): () => void {
+  onGrantChange(listener: (change: TraceGrantChange) => void): () => void {
     this.grantListeners.add(listener)
-    return () => {
-      this.grantListeners.delete(listener)
-    }
+    return () => this.grantListeners.delete(listener)
   }
 
-  private notifyGrantChange(): void {
+  private notifyGrantChange(change?: { project: string; agent: string }): void {
+    const project = change
+      ? traceScopeHandle(this.control, this.storedName.bind(this), change.project, change.agent)
+      : ''
     for (const listener of this.grantListeners) {
-      listener()
+      listener({ project })
     }
   }
 
@@ -183,7 +184,7 @@ export class TraceObservationService {
       throw new TraceObservationError('storage_unavailable')
     }
     control.enable(project, agent, named, this.now())
-    this.notifyGrantChange()
+    this.notifyGrantChange({ project, agent })
     // The new grant may leave out a store that a delivery is still on its way to.
     this.dispatch.abortCalls()
     this.applyLimits()
@@ -194,7 +195,7 @@ export class TraceObservationService {
   async stopCollecting(project: string, agent: string): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
     control.stop(grant.id, this.now())
-    this.notifyGrantChange()
+    this.notifyGrantChange({ project, agent })
     this.dispatch.abortCalls()
     return this.describe(control, project, agent)
   }
@@ -204,7 +205,7 @@ export class TraceObservationService {
   async erase(project: string, agent: string, waitMs = 0): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
     control.erase(grant, this.now())
-    this.notifyGrantChange()
+    this.notifyGrantChange({ project, agent })
     const purged = this.hostPurge.run()
     this.dispatch.wakeForErase()
     await (waitMs > 0
@@ -491,8 +492,8 @@ export class TraceObservationService {
     try {
       if (await this.openControl()) {
         await this.hostPurge.run()
-        if (this.applyLimits()) {
-          this.notifyGrantChange()
+        for (const change of this.applyLimits()) {
+          this.notifyGrantChange(change)
         }
         if (this.control && this.events) {
           forgetEmptyCollections(this.control, this.events)
@@ -506,12 +507,12 @@ export class TraceObservationService {
     }
   }
 
-  private applyLimits(only?: TraceScopeRecord): boolean {
+  private applyLimits(only?: TraceScopeRecord): { project: string; agent: string }[] {
     const { control } = this
     const events = control && this.openEvents()
     return control && events
       ? removePastLimits(control, events, only ? [only] : control.scopes(), this.now())
-      : false
+      : []
   }
 
   private async openControl({ create = false } = {}): Promise<TraceControlStore | null> {

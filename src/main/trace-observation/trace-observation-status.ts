@@ -19,6 +19,24 @@ export function isObserving(
   return grant.collection !== null && grant.policyVersion === TRACE_POLICY_VERSION
 }
 
+/** The stored project handle a grant's events are collected under, for scope matching. */
+export function traceScopeHandle(
+  control: TraceControlStore | null,
+  storedName: (collection: string, given: string) => string,
+  project: string,
+  agent: string
+): string {
+  const grant = control?.scope(project, agent)
+  if (!grant?.collection) {
+    return grant?.project ?? project
+  }
+  try {
+    return storedName(grant.collection, grant.project)
+  } catch {
+    return grant.project
+  }
+}
+
 const isoTime = (ms: number | null): string | null =>
   ms === null ? null : new Date(ms).toISOString()
 

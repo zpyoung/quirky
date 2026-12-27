@@ -504,7 +504,6 @@ function compareProjection(overrides: Record<string, unknown> = {}): Record<stri
     kind: 'compare',
     generation: null,
     objective: 0,
-    subject: 'subject-1',
     seq: 1,
     capturedAt: 100,
     left: { run: 'run-1', attempt: 'attempt-failed' },

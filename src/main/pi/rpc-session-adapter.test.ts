@@ -726,3 +726,19 @@ describe('Pi progress revocation over the settings subscription', () => {
     expect(g.latestRow('trajectory:evidence')).toBeNull()
   })
 })
+
+describe('trajectory grant watch lifecycle', () => {
+  it('retains the Observe grant unsubscribe and disposes it on closeAll', async () => {
+    let listener: ((change: { project: string }) => void) | null = null
+    const unsubscribe = vi.fn()
+    const h = await setup({}, undefined, {
+      onTrajectoryGrantChange: (cb) => {
+        listener = cb
+        return unsubscribe
+      }
+    })
+    expect(listener).not.toBeNull()
+    await h.adapter.closeAll()
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
+})

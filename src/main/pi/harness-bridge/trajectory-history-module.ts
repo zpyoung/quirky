@@ -12,6 +12,7 @@ import type {
 import type {
   TrajectoryComparisonProjection,
   TrajectoryLiveSummary,
+  TrajectoryQueryToken,
   TrajectorySpendGroupView
 } from '../rpc-progress-summary'
 import { defineHostModule, hostRequest, type HostHarnessModule } from './host-module'
@@ -29,8 +30,11 @@ export type TrajectoryHostDeps = {
   project?: (
     sessionId: string,
     projection: TrajectoryComparisonProjection | null,
-    seq: number
+    token: TrajectoryQueryToken | null,
+    scope?: string | null
   ) => void
+  /** Issues host-side query authority at query start; absent, nothing is projected. */
+  beginQuery?: (sessionId: string) => TrajectoryQueryToken | null
 }
 
 type SpendGroupLike = { currency: string; micros: string; requests: number }
@@ -42,10 +46,9 @@ const spendGroups = (groups: readonly SpendGroupLike[]): TrajectorySpendGroupVie
     requests: group.requests
   }))
 
-/** What one history query proved when it started: its session instance, objective window and order. */
+/** What one history query proved when it started: its host-side token and objective window. */
 type QueryCapture = {
-  seq: number
-  subject: string
+  token: TrajectoryQueryToken | null
   objective: number | null
   generation: string | null
   startedAt: number
@@ -78,8 +81,7 @@ function compareProjection(
     kind: 'compare',
     generation: capture.generation,
     objective: capture.objective,
-    subject: capture.subject,
-    seq: capture.seq,
+    seq: capture.token?.seq ?? 0,
     capturedAt: capture.startedAt,
     left: { run: params.left.run, attempt: params.left.attempt },
     right: { run: params.right.run, attempt: params.right.attempt },
@@ -125,8 +127,7 @@ function similarProjection(
     mode,
     generation: capture.generation,
     objective: capture.objective,
-    subject: capture.subject,
-    seq: capture.seq,
+    seq: capture.token?.seq ?? 0,
     capturedAt: capture.startedAt,
     searchedAttempts: ok.searchedAttempts,
     eligibleAttempts: ok.eligibleAttempts,
@@ -150,7 +151,6 @@ const unavailable = (reason: string) => ({ kind: 'unavailable' as const, reason 
 
 export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessModule {
   const calls = new Map<string, number[]>()
-  let querySeq = 0
   let prunedAt = 0
   // The bound is per calling chat: one chat exhausting its budget never starves another.
   // No disconnect lifecycle reaches this module, so expired buckets are pruned on activity
@@ -180,12 +180,10 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
     sessionId,
     bridgeProved: true
   })
-  const captureOf = (sessionId: string, subject: string): QueryCapture => {
+  const captureOf = (sessionId: string): QueryCapture => {
     const live = deps.live(sessionId)
-    querySeq += 1
     return {
-      seq: querySeq,
-      subject,
+      token: deps.beginQuery?.(sessionId) ?? null,
       objective: live?.objective ?? null,
       generation: live?.generation ?? null,
       startedAt: Date.now()
@@ -249,13 +247,13 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         }
       }),
       similar: hostRequest(requests.similar, async (params, call) => {
-        const capture = captureOf(call.scope.session, call.scope.generation)
+        const capture = captureOf(call.scope.session)
         if (!admitted(call.scope.session, 'similar')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()
         if (!history) {
-          deps.project?.(call.scope.session, null, capture.seq)
+          deps.project?.(call.scope.session, null, capture.token)
           return unavailable('history_disabled')
         }
         const caller = callerOf(call.scope.session)
@@ -264,21 +262,27 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
           signal: call.signal
         })
         if (result.status === 'unavailable') {
-          deps.project?.(call.scope.session, null, capture.seq)
+          deps.project?.(call.scope.session, null, capture.token)
           return unavailable(result.reason)
         }
-        const view = { kind: 'ok' as const, ...result.value }
-        deps.project?.(call.scope.session, similarProjection(capture, 'similar', view), capture.seq)
+        const { scope, ...rest } = result.value
+        const view = { kind: 'ok' as const, ...rest }
+        deps.project?.(
+          call.scope.session,
+          similarProjection(capture, 'similar', view),
+          capture.token,
+          scope.project
+        )
         return view
       }),
       recoveries: hostRequest(requests.recoveries, async (params, call) => {
-        const capture = captureOf(call.scope.session, call.scope.generation)
+        const capture = captureOf(call.scope.session)
         if (!admitted(call.scope.session, 'recoveries')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()
         if (!history) {
-          deps.project?.(call.scope.session, null, capture.seq)
+          deps.project?.(call.scope.session, null, capture.token)
           return unavailable('history_disabled')
         }
         const caller = callerOf(call.scope.session)
@@ -287,25 +291,27 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
           signal: call.signal
         })
         if (result.status === 'unavailable') {
-          deps.project?.(call.scope.session, null, capture.seq)
+          deps.project?.(call.scope.session, null, capture.token)
           return unavailable(result.reason)
         }
-        const view = { kind: 'ok' as const, ...result.value }
+        const { scope, ...rest } = result.value
+        const view = { kind: 'ok' as const, ...rest }
         deps.project?.(
           call.scope.session,
           similarProjection(capture, 'recoveries', view),
-          capture.seq
+          capture.token,
+          scope.project
         )
         return view
       }),
       compare: hostRequest(requests.compare, async (params, call) => {
-        const capture = captureOf(call.scope.session, call.scope.generation)
+        const capture = captureOf(call.scope.session)
         if (!admitted(call.scope.session, 'compare')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()
         if (!history) {
-          deps.project?.(call.scope.session, null, capture.seq)
+          deps.project?.(call.scope.session, null, capture.token)
           return unavailable('history_disabled')
         }
         const result = await history.compare(
@@ -315,10 +321,10 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
           call.signal
         )
         if (result.status === 'unavailable') {
-          deps.project?.(call.scope.session, null, capture.seq)
+          deps.project?.(call.scope.session, null, capture.token)
           return unavailable(result.reason)
         }
-        const { coverage, ...comparison } = result.value
+        const { coverage, scope, ...comparison } = result.value
         const view = {
           kind: 'ok' as const,
           ...comparison,
@@ -328,7 +334,12 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
             rightGaps: coverage.rightGaps
           }
         }
-        deps.project?.(call.scope.session, compareProjection(capture, params, view), capture.seq)
+        deps.project?.(
+          call.scope.session,
+          compareProjection(capture, params, view),
+          capture.token,
+          scope.project
+        )
         return view
       }),
       timeline: hostRequest(requests.timeline, async (params, call) => {

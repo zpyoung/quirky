@@ -4,6 +4,7 @@
 // disagree. Self-inspection calls never enter the matcher; their real cost still flows through
 // the ordinary usage accounting.
 
+import { randomUUID } from 'node:crypto'
 import type {
   ProgressFinding,
   ProgressMatchEvent,
@@ -117,9 +118,8 @@ export type TrajectoryAttemptHandle = { run: string; attempt: string }
  * recoveries) for the inspector's drilldown. Only typed summaries and attempt handles leave
  * the host: no project or host scope, no raw steps, no stored text beyond the contract's
  * bounded explanations. The host-module builds it only from an answer it just served.
- * `subject`, `objective`, `generation` and `seq` are captured when the query starts: they
- * prove this answer belongs to that session instance and objective window, and are never
- * rewritten afterwards.
+ * `objective`, `generation` and `seq` are captured when the query starts; the query token
+ * that proves session-instance authority stays host-side and is never published.
  */
 export type TrajectoryComparisonProjection =
   | {
@@ -127,7 +127,6 @@ export type TrajectoryComparisonProjection =
       kind: 'compare'
       generation: string | null
       objective: number | null
-      subject: string | null
       seq: number
       capturedAt: number
       left: TrajectoryAttemptHandle
@@ -155,7 +154,6 @@ export type TrajectoryComparisonProjection =
       mode: 'similar' | 'recoveries'
       generation: string | null
       objective: number | null
-      subject: string | null
       seq: number
       capturedAt: number
       searchedAttempts: number
@@ -510,19 +508,25 @@ export function publishTrajectoryLiveDataWithComparison(
   return publishTrajectoryComparisonData(stored, data, (key, value) => publish(key, value))
 }
 
+/** Host-side-only proof that a history answer belongs to this publisher's current epoch. */
+export type TrajectoryQueryToken = { instance: string; epoch: number; seq: number }
+
 /**
  * One session's live publication state: the summary, pages and the stored comparison
  * projection, published together so a comparison can never outlive its grant or session.
+ * Query authority is issued here at query start (beginQuery) and never leaves the host:
+ * a token is accepted once, only while it is the latest issued in the current epoch.
  */
 export function trajectoryLivePublisher(
-  subject: string,
   sourceOf: () => TrajectoryLiveSource | null,
   snapshotOf: () => TrajectoryLiveSnapshot | null,
   publish: (key: string, value: unknown) => void
 ) {
+  const instance = randomUUID()
+  let epoch = 0
+  let issuedSeq = -1
+  let boundScope: string | null = null
   let comparison: TrajectoryComparisonProjection | null = null
-  let seenSeq = -1
-  let invalidatedThrough = -1
   const publishAll = (): void => {
     comparison = publishTrajectoryLiveDataWithComparison(
       sourceOf(),
@@ -536,19 +540,35 @@ export function trajectoryLivePublisher(
     summary: (): TrajectoryLiveSummary | null =>
       liveTrajectorySummary(sourceOf(), snapshotOf(), Date.now()),
     publish: publishAll,
-    project: (next: TrajectoryComparisonProjection | null, seq: number): void => {
-      if (invalidatedThrough >= seq || seenSeq >= seq) {
+    beginQuery: (): TrajectoryQueryToken => {
+      issuedSeq += 1
+      return { instance, epoch, seq: issuedSeq }
+    },
+    project: (
+      next: TrajectoryComparisonProjection | null,
+      token: TrajectoryQueryToken | null,
+      scope?: string | null
+    ): void => {
+      if (
+        token === null ||
+        token.instance !== instance ||
+        token.epoch !== epoch ||
+        token.seq !== issuedSeq
+      ) {
         return
       }
-      if (next !== null && next.subject !== subject) {
-        return
+      if (scope) {
+        boundScope = scope
       }
-      seenSeq = seq
       comparison = next
       publishAll()
     },
-    invalidate: (): void => {
-      invalidatedThrough = seenSeq
+    invalidateFor: (scope: string): void => {
+      if (boundScope !== null && boundScope !== scope) {
+        return
+      }
+      epoch += 1
+      boundScope = null
       comparison = null
       publish('trajectory:comparison', null)
     }
