@@ -393,10 +393,14 @@ test.describe('with enough loops', () => {
       await expect(frame.locator('#status-line')).toHaveText('Done.', { timeout: 30000 })
       const candidate = panel.region('Offline shadow check')
       await expect(candidate).toContainText('Inactive. This pins the setup')
+      await expect(candidate).toContainText('owner-stated and not enforced')
+      await expect(candidate).toContainText('Validation cases only')
+      await expect(candidate).not.toContainText('measured holdout')
       await candidate.getByRole('button', { name: 'Start paired run' }).click()
       const paired = panel.region('Paired shadow run')
       await expect(paired).toContainText('Current setup')
       await expect(paired).toContainText('Candidate setup')
+      await expect(candidate.getByRole('button', { name: 'Start paired run' })).toHaveCount(0)
       await paired.getByRole('button', { name: 'Open next attempt' }).click()
       const abandonButtons = paired.getByRole('button', { name: 'Abandon folder' })
       await expect(abandonButtons).toHaveCount(4, { timeout: 60000 })
@@ -423,11 +427,14 @@ test.describe('with enough loops', () => {
       await expect(paired).toContainText('candidate passed 2, current setup passed 1, omitted 0', {
         timeout: 120000
       })
-      // Deriving again returns the same closed comparison, unchanged.
-      await paired.getByRole('button', { name: 'Derive comparison' }).click()
-      await expect(paired).toContainText('candidate passed 2, current setup passed 1, omitted 0', {
-        timeout: 60000
-      })
+      // Completed runs offer no new work and no cleanup: Open, Score and Derive
+      // are gone, and Abandon this run never leaks into the intact completed
+      // state. Re-deriving stays covered by the real command test instead.
+      await expect(paired.getByRole('button', { name: 'Open next attempt' })).toHaveCount(0)
+      await expect(paired.getByRole('button', { name: 'Run hidden checks' })).toHaveCount(0)
+      await expect(paired.getByRole('button', { name: 'Derive comparison' })).toHaveCount(0)
+      await expect(paired.getByRole('button', { name: 'Abandon this run' })).toHaveCount(0)
+      await expect(paired).toContainText('candidate passed 2, current setup passed 1, omitted 0')
       await panel.captureThemes('loops-paired', paired, LOOPS)
       await panel.close()
       current = null

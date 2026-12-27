@@ -766,6 +766,7 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
   expect(completedLabels).not.toContain(t('loops.pairedOpen'))
   expect(completedLabels).not.toContain(t('loops.pairedScore'))
   expect(completedLabels).not.toContain(t('loops.pairedDerive'))
+  expect(completedLabels).not.toContain(t('loops.pairedAbandonRun'))
   // An invalid run (drifted arm setup) shows cleanup instead of folders: the
   // panel offers abandoning the run itself and exposes no folder path.
   storedRuns = [

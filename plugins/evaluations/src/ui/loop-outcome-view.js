@@ -564,7 +564,7 @@ function pairedSection(runs, comparisons, context) {
                   )
                 : null
             )
-          : context.abandonPairedRun
+          : !run.isIntact && context.abandonPairedRun
             ? el(
                 'div',
                 { class: 'actions' },
