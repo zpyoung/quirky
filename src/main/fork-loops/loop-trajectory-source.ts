@@ -1,34 +1,44 @@
 // The production trajectoryFindings provider for loops: granted, host-collected trajectory
 // events for the sessions this host itself proved ran the loop's attempts, derived under the
-// loop's own matcher scope. Every link is host-derived: attempt to operation, operation to the
-// budget ledger's session source, source to a provider handle on a durable session record,
-// record to its granted collection. A caller-supplied id proves nothing; a missing or revoked
-// link answers unavailable (null), and recorded-attempt signals are unaffected. Events carry no
-// objective revision in live capture, so window membership is proven by session provenance plus
-// the recorded attempt time window, never by a field an agent supplied.
+// loop's own matcher scope. Opt-in is double: the loop must carry referee advice, and every
+// collection read is admitted by the person's Observe grant for that project and agent, so a
+// session nobody opted in proves nothing. Every link is host-derived and indexed once per
+// call: attempt to operation, operation to the budget ledger's session source, source to a
+// provider handle that exactly one durable session record in the loop's own workspace holds,
+// record to its granted collection. Ambiguous handles, other workspaces, mismatched scopes
+// and unproved joins answer unavailable or are dropped before matching; consent and live
+// identity are revalidated after the async reads, before any event is used.
 import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
 import { isTrajectoryUnknown, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import { loopMatcherScope } from '../../shared/fork-loops/loop-progress-matcher'
-import {
-  trajectoryProgressFindings,
-  type TrajectoryAttemptParts
-} from '../../shared/fork-loops/loop-trajectory-progress'
+import { trajectoryProgressFindings } from '../../shared/fork-loops/loop-trajectory-progress'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import { rawWorkspaceId } from '../plugins/plugin-session-workspaces'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/structured-session-lineage'
 import type { CollectedTrace } from '../trace-observation/collected-trace-events'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
+import {
+  placeTraceSession,
+  type TraceProjectCatalog,
+  type TraceSessionPlace
+} from '../trace-observation/trace-session-scope'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
 
 export type LoopTrajectorySourceDeps = {
   traceObservation: () => TraceObservationService | undefined
   recordStore: () => AgentSessionRecordReader | null
+  catalog: () => Promise<TraceProjectCatalog>
   loopOf: (loopId: string) => StoredLoop | null
   attemptsOf: (loopId: string) => readonly LoopAttempt[]
   budgetStateOf: (loop: StoredLoop) => BudgetState | null
 }
+
+const MAX_RECORDS_INDEXED = 4096
+const MAX_SESSIONS_READ = 64
+const MAX_EVENTS_READ = 20_000
 
 type SessionKey = { agent: string; nativeId: string }
 
@@ -56,28 +66,8 @@ function sourceSessionsOf(attempt: LoopAttempt, state: BudgetState): SessionKey[
   return found
 }
 
-function recordFor(
-  store: AgentSessionRecordReader,
-  session: SessionKey
-): AgentSessionRecord | null {
-  for (const record of store.listRecords()) {
-    if (
-      record.providerHandleChain.some(
-        (link) => link.handle.nativeId === session.nativeId && link.handle.agent === session.agent
-      )
-    ) {
-      return record
-    }
-  }
-  return null
-}
-
-function recordCallerOf(record: AgentSessionRecord): {
-  sessionId: string
-  provider: string
-  location: AgentSessionRecord['location']
-} {
-  return { sessionId: record.sessionId, provider: record.provider, location: record.location }
+function wasRevoked(collected: CollectedTrace): boolean {
+  return (collected as CollectedTrace & { revoked?: unknown }).revoked === true
 }
 
 function atOf(event: TrajectoryEvent): number | null {
@@ -88,12 +78,70 @@ function atOf(event: TrajectoryEvent): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+type RecordIndex = {
+  /** The one record in the loop workspace holding each handle, absent when ambiguous or foreign. */
+  byHandle: ReadonlyMap<string, AgentSessionRecord>
+  placeOf: ReadonlyMap<string, TraceSessionPlace>
+}
+
+/**
+ * Indexes durable session records once for this call. A handle resolves only when exactly
+ * one record in the loop's own workspace holds it; the same native id in another workspace
+ * is a different session, and two records in this workspace claiming one handle decline it.
+ */
+async function indexRecords(
+  deps: LoopTrajectorySourceDeps,
+  store: AgentSessionRecordReader,
+  loopWorkspace: string
+): Promise<RecordIndex | null> {
+  const records = store.listRecords()
+  if (records.length > MAX_RECORDS_INDEXED) {
+    return null
+  }
+  const catalog = await deps.catalog()
+  const byHandle = new Map<string, AgentSessionRecord>()
+  const claimed = new Set<string>()
+  const placeOf = new Map<string, TraceSessionPlace>()
+  for (const record of records) {
+    const place = placeTraceSession(record, catalog)
+    if (!place || place.workspace !== loopWorkspace) {
+      continue
+    }
+    placeOf.set(record.sessionId, place)
+    for (const link of record.providerHandleChain) {
+      const key = keyOf({ agent: link.handle.agent, nativeId: link.handle.nativeId })
+      const held = byHandle.get(key)
+      if (held && held.sessionId !== record.sessionId) {
+        byHandle.delete(key)
+        claimed.add(key)
+      } else if (!claimed.has(key)) {
+        byHandle.set(key, record)
+      }
+    }
+  }
+  return { byHandle, placeOf }
+}
+
+function recordCallerOf(record: AgentSessionRecord): {
+  sessionId: string
+  provider: string
+  location: AgentSessionRecord['location']
+} {
+  return { sessionId: record.sessionId, provider: record.provider, location: record.location }
+}
+
+function insideWindow(attempt: LoopAttempt, at: number): boolean {
+  return attempt.time.startedAt <= at && (attempt.time.endedAt <= 0 || at <= attempt.time.endedAt)
+}
+
 /**
  * The opt-in provider wired into LoopDriverDeps at registration. Returns matcher findings
  * derived from granted events of sessions proven for this exact loop window, or null when
- * the trace service, record store, ledger association or grant cannot prove any session.
- * A session whose grant was revoked answers through its collection refusing, so revocation
- * takes its evidence out of the next call; other proven sessions are unaffected.
+ * referee advice is off, the trace service or record store is absent, no session can be
+ * proved, a collection refuses or was revoked, or any scan exceeds its bound. Events reach
+ * the matcher only after scope, session, objective and attempt-window filtering, so events
+ * from another queue item, another objective, another run of the same session outside the
+ * recorded windows, or an unproved precise join cannot influence any finding.
  */
 export function createLoopTrajectoryFindings(
   deps: LoopTrajectorySourceDeps
@@ -102,7 +150,7 @@ export function createLoopTrajectoryFindings(
     const service = deps.traceObservation()
     const store = deps.recordStore()
     const loop = deps.loopOf(loopId)
-    if (!service || !store || !loop || !loop.objective) {
+    if (!service || !store || !loop || !loop.objective || !loop.config.referee) {
       return null
     }
     if (String(loop.objective.revision) !== objectiveRevision) {
@@ -122,10 +170,13 @@ export function createLoopTrajectoryFindings(
     if (!state) {
       return null
     }
-    // Session keys each recorded attempt was charged from, the host's own ledger having
-    // bound them when the attempt ran. No key, no proved session for that attempt.
+    const loopWorkspace = rawWorkspaceId(loop.worktreeId)
+    const index = await indexRecords(deps, store, loopWorkspace)
+    if (!index) {
+      return null
+    }
     const sessionsByAttempt = new Map<string, SessionKey[]>()
-    const attemptsBySession = new Map<string, LoopAttempt[]>()
+    const attemptsBySessionKey = new Map<string, LoopAttempt[]>()
     for (const attempt of attempts) {
       const sessions = sourceSessionsOf(attempt, state)
       if (sessions.length === 0) {
@@ -134,85 +185,137 @@ export function createLoopTrajectoryFindings(
       sessionsByAttempt.set(attemptName(attempt), sessions)
       for (const session of sessions) {
         const key = keyOf(session)
-        attemptsBySession.set(key, [...(attemptsBySession.get(key) ?? []), attempt])
+        attemptsBySessionKey.set(key, [...(attemptsBySessionKey.get(key) ?? []), attempt])
       }
     }
     if (sessionsByAttempt.size === 0) {
       return null
     }
-    // One granted collection read per distinct proved record. A refusal (revoked, closed,
-    // storage unavailable) excludes only that record; no readable record means unavailable.
-    const collectedBySession = new Map<string, CollectedTrace>()
-    const recordBySession = new Map<string, AgentSessionRecord>()
+    // One granted collection read per distinct proved record, however many attempts or
+    // handles name it. A refusal excludes only that record.
+    const recordBySessionId = new Map<string, AgentSessionRecord>()
+    const keysByRecord = new Map<string, SessionKey[]>()
     for (const sessions of sessionsByAttempt.values()) {
       for (const session of sessions) {
-        const key = keyOf(session)
-        if (recordBySession.has(key)) {
-          continue
-        }
-        const record = recordFor(store, session)
+        const record = index.byHandle.get(keyOf(session))
         if (!record) {
           continue
         }
-        recordBySession.set(key, record)
-        try {
-          collectedBySession.set(key, await service.collectedOfChat(recordCallerOf(record)))
-        } catch {
-          recordBySession.delete(key)
+        recordBySessionId.set(record.sessionId, record)
+        const held = keysByRecord.get(record.sessionId) ?? []
+        if (!held.some((candidate) => keyOf(candidate) === keyOf(session))) {
+          held.push(session)
         }
+        keysByRecord.set(record.sessionId, held)
       }
     }
-    if (collectedBySession.size === 0) {
+    if (recordBySessionId.size === 0 || recordBySessionId.size > MAX_SESSIONS_READ) {
       return null
     }
-    const events: TrajectoryEvent[] = []
-    const sessionHandleByKey = new Map<string, string>()
-    for (const [key, collected] of collectedBySession) {
-      if (collected.session !== null) {
-        sessionHandleByKey.set(key, collected.session)
-      }
-      events.push(...collected.events)
-    }
-    if (events.length === 0) {
-      return []
-    }
-    // A trajectory attempt joins a loop attempt only when its session is proved for that
-    // attempt and its earliest event falls inside exactly one recorded attempt window.
-    const firstAtByTrajectoryAttempt = new Map<string, number | null>()
-    for (const event of events) {
-      const key = `${event.scope.session}\n${event.scope.attempt}`
-      const at = atOf(event)
-      const held = firstAtByTrajectoryAttempt.get(key)
-      if (held === undefined || (at !== null && (held === null || at < held))) {
-        firstAtByTrajectoryAttempt.set(key, at)
-      }
-    }
-    const nameByTrajectoryAttempt = new Map<string, string>()
-    for (const key of collectedBySession.keys()) {
-      const handle = sessionHandleByKey.get(key)
-      const candidates = attemptsBySession.get(key) ?? []
-      if (handle === undefined || candidates.length === 0) {
-        continue
-      }
-      for (const [trajectoryKey, firstAt] of firstAtByTrajectoryAttempt) {
-        if (!trajectoryKey.startsWith(`${handle}\n`) || firstAt === null) {
+    const collectedByRecord = new Map<string, CollectedTrace>()
+    let eventsRead = 0
+    for (const record of recordBySessionId.values()) {
+      try {
+        const collected = await service.collectedOfChat(recordCallerOf(record))
+        if (wasRevoked(collected)) {
           continue
         }
-        const inside = candidates.filter(
-          (attempt) =>
-            attempt.time.startedAt <= firstAt &&
-            (attempt.time.endedAt <= 0 || firstAt <= attempt.time.endedAt)
-        )
-        if (inside.length === 1) {
-          nameByTrajectoryAttempt.set(trajectoryKey, attemptName(inside[0]))
+        eventsRead += collected.events.length
+        if (eventsRead > MAX_EVENTS_READ) {
+          return null
         }
+        collectedByRecord.set(record.sessionId, collected)
+      } catch {
+        // Revoked, closed or unavailable for this record only; absence is not evidence.
       }
     }
-    const binding = {
-      scope: loopMatcherScope(loopId, objectiveRevision, queueItemId),
-      attemptOf: (parts: TrajectoryAttemptParts): string | null =>
-        nameByTrajectoryAttempt.get(`${parts.session}\n${parts.attempt}`) ?? null
+    if (collectedByRecord.size === 0) {
+      return null
     }
-    return trajectoryProgressFindings(events, binding).findings
+    // Revalidate live identity after the async reads: a record replaced, re-placed into
+    // another workspace, or no longer uniquely holding its handle loses its events.
+    const rechecked = await indexRecords(deps, store, loopWorkspace)
+    if (!rechecked) {
+      return null
+    }
+    const kept: TrajectoryEvent[] = []
+    const nameByTrajectoryAttempt = new Map<string, string>()
+    const scopes = new Set<string>()
+    for (const [sessionId, collected] of collectedByRecord) {
+      const record = recordBySessionId.get(sessionId)
+      const still = rechecked.byHandle
+      const keys = keysByRecord.get(sessionId) ?? []
+      if (!record || !rechecked.placeOf.has(sessionId) || keys.length === 0) {
+        continue
+      }
+      if (!keys.every((key) => still.get(keyOf(key))?.sessionId === sessionId)) {
+        continue
+      }
+      if (collected.session === null) {
+        continue
+      }
+      const candidates = [
+        ...new Set(keys.flatMap((key) => attemptsBySessionKey.get(keyOf(key)) ?? []))
+      ]
+      const pairs = new Set(
+        collected.events
+          .filter((event) => event.scope.session === collected.session)
+          .map((event) => `${event.scope.project}\n${event.scope.host}`)
+      )
+      if (pairs.size !== 1) {
+        continue
+      }
+      scopes.add([...pairs][0])
+      const handle = collected.session
+      for (const event of collected.events) {
+        if (event.scope.session !== handle) {
+          continue
+        }
+        if (
+          !isTrajectoryUnknown(event.scope.objectiveRevision) &&
+          event.scope.objectiveRevision !== null &&
+          event.scope.objectiveRevision !== objectiveRevision
+        ) {
+          continue
+        }
+        const at = atOf(event)
+        if (at === null) {
+          continue
+        }
+        const inside = candidates.filter((attempt) => insideWindow(attempt, at))
+        if (inside.length !== 1) {
+          continue
+        }
+        const trajectoryKey = `${handle}\n${event.scope.attempt}`
+        const name = attemptName(inside[0])
+        const held = nameByTrajectoryAttempt.get(trajectoryKey)
+        if (held !== undefined && held !== name) {
+          nameByTrajectoryAttempt.delete(trajectoryKey)
+          continue
+        }
+        nameByTrajectoryAttempt.set(trajectoryKey, name)
+        kept.push(event)
+      }
+    }
+    if (kept.length === 0) {
+      return []
+    }
+    if (scopes.size !== 1) {
+      return null
+    }
+    const [project, host] = [...scopes][0].split('\n')
+    const usable = kept.filter((event) =>
+      nameByTrajectoryAttempt.has(`${event.scope.session}\n${event.scope.attempt}`)
+    )
+    if (usable.length === 0) {
+      return []
+    }
+    return trajectoryProgressFindings(usable, {
+      scope: loopMatcherScope(loopId, objectiveRevision, queueItemId),
+      project,
+      host,
+      attemptOf: (parts) =>
+        nameByTrajectoryAttempt.get(`${parts.session}\n${parts.attempt}`) ?? null
+    }).findings
   }
 }

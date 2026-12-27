@@ -11,7 +11,7 @@ import { trajectoryStoreOwner } from '../trajectory-store/trajectory-store-host'
 import { setTraceObservation } from './runtime-trace-observation'
 import { TraceObservationService } from './trace-observation-service'
 
-async function localCatalog(
+export async function localCatalog(
   runtime: QuirkyRuntimeService,
   store: Store
 ): Promise<TraceProjectCatalog> {

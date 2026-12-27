@@ -4,6 +4,7 @@ import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { createLoopAttempt, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { CollectedTrace } from '../trace-observation/collected-trace-events'
+import type { TraceProjectCatalog } from '../trace-observation/trace-session-scope'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import type { StoredLoop } from './loop-database'
 import {
@@ -72,13 +73,31 @@ function failedTool(id: string, offsetMs: number, sequence: number): TrajectoryE
   }
 }
 
+function makeRecord(sessionId: string, workspaceId: string): AgentSessionRecord {
+  // SAFETY: the fake carries only the fields the provider reads; the real store types the rest.
+  return {
+    sessionId,
+    provider: 'claude',
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId,
+      workspaceKind: workspaceId.startsWith('folder:') ? 'folder' : 'worktree'
+    },
+    providerHandleChain: [{ handle: { nativeId: 'native-1', agent: 'claude', transport: 'stdio' } }]
+  } as unknown as AgentSessionRecord
+}
+
 function harness(
   over: {
     events?: TrajectoryEvent[]
     records?: AgentSessionRecord[]
+    recordsSecond?: AgentSessionRecord[]
+    revoked?: boolean
     state?: BudgetState | null
     service?: boolean
     refuse?: boolean
+    referee?: boolean
   } = {}
 ) {
   const calls: string[] = []
@@ -88,16 +107,12 @@ function harness(
     failedTool('f3', 3_000, 3)
   ]
   // SAFETY: fakes carry only the fields the provider reads; the real services type the rest.
-  const record = {
-    sessionId: 'sess-1',
-    provider: 'claude',
-    location: { kind: 'local' },
-    providerHandleChain: [{ handle: { nativeId: 'native-1', agent: 'claude', transport: 'stdio' } }]
-  } as unknown as AgentSessionRecord
+  const record = makeRecord('sess-1', 'folder:folder-1')
   const collected: CollectedTrace = {
     collection: 'collection-1',
     events,
     session: 'handle-1',
+    ...(over.revoked ? { revoked: true } : {}),
     // SAFETY: the provider reads only collection events and session from a collected trace.
     coverage: {}
   } as unknown as CollectedTrace
@@ -126,13 +141,31 @@ function harness(
           grants: []
         } as unknown as BudgetState)
       : over.state
-  const loop = { id: 'loop-1', objective: { revision: 3 } } as unknown as StoredLoop
+  const loop = {
+    id: 'loop-1',
+    worktreeId: 'folder:folder-1',
+    objective: { revision: 3 },
+    config: over.referee === false ? {} : { referee: { mode: 'advise' } }
+  } as unknown as StoredLoop
+  let reads = 0
   const deps: LoopTrajectorySourceDeps = {
     traceObservation: () => (over.service === false ? undefined : service),
     recordStore: () => ({
       getRecord: () => null,
-      listRecords: () => over.records ?? [record]
+      listRecords: () => {
+        reads += 1
+        return reads === 1
+          ? (over.records ?? [record])
+          : (over.recordsSecond ?? over.records ?? [record])
+      }
     }),
+    // SAFETY: the fake catalog carries only the folders the place derivation reads.
+    catalog: async () =>
+      ({
+        projects: [],
+        folders: [{ id: 'folder-1' }, { id: 'folder-2' }],
+        worktrees: []
+      }) as unknown as TraceProjectCatalog,
     loopOf: () => loop,
     attemptsOf: () => [loopAttempt()],
     budgetStateOf: () => state
@@ -170,8 +203,77 @@ describe('loop trajectoryFindings provider', () => {
       failedTool('f2', -59_000, 2),
       failedTool('f3', -58_000, 3)
     ]
-    const findings = await harness({ events: early }).provider(input)
-    expect(findings?.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
-    expect(findings?.[0].attempts).not.toEqual(['2.1'])
+    expect(await harness({ events: early }).provider(input)).toEqual([])
+  })
+})
+
+describe('loop trajectoryFindings provider integrity', () => {
+  it('resolves a duplicate native id only inside the proved workspace', async () => {
+    const foreign = makeRecord('sess-other', 'folder:folder-2')
+    const own = makeRecord('sess-1', 'folder:folder-1')
+    const { provider, calls } = harness({ records: [foreign, own] })
+    const findings = await provider(input)
+    expect(calls).toEqual(['sess-1'])
+    expect(findings?.[0].attempts).toEqual(['2.1'])
+  })
+
+  it('declines an ambiguous handle claimed twice in the loop workspace', async () => {
+    const records = [
+      makeRecord('sess-1', 'folder:folder-1'),
+      makeRecord('sess-2', 'folder:folder-1')
+    ]
+    const { provider, calls } = harness({ records })
+    expect(await provider(input)).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  it('declines a denied project session in another workspace without reading it', async () => {
+    const { provider, calls } = harness({ records: [makeRecord('sess-x', 'folder:folder-2')] })
+    expect(await provider(input)).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  it('discards reads whose record was replaced before revalidation', async () => {
+    const { provider, calls } = harness({ recordsSecond: [] })
+    expect(await provider(input)).toBeNull()
+    expect(calls).toEqual(['sess-1'])
+  })
+
+  it('treats a revoked collection as unavailable, never as evidence', async () => {
+    expect(await harness({ revoked: true }).provider(input)).toBeNull()
+  })
+
+  it('stays off without referee advice opted in for the loop', async () => {
+    const { provider, calls } = harness({ referee: false })
+    expect(await provider(input)).toBeNull()
+    expect(calls).toEqual([])
+  })
+
+  it('excludes later events from a reused session outside the recorded window', async () => {
+    const late = [
+      failedTool('f1', 120_000, 1),
+      failedTool('f2', 121_000, 2),
+      failedTool('f3', 122_000, 3)
+    ]
+    expect(await harness({ events: late }).provider(input)).toEqual([])
+  })
+
+  it('excludes a collection mixing project scopes', async () => {
+    const events = [
+      failedTool('f1', 1_000, 1),
+      {
+        ...failedTool('f2', 2_000, 2),
+        scope: { ...failedTool('x', 0, 0).scope, project: 'project-other' }
+      },
+      failedTool('f3', 3_000, 3)
+    ]
+    expect(await harness({ events }).provider(input)).toEqual([])
+  })
+
+  it('refuses an uncapped scan instead of answering from a partial read', async () => {
+    const events = Array.from({ length: 20_001 }, (_, index) =>
+      failedTool(`f${index}`, 1_000 + index, index + 1)
+    )
+    expect(await harness({ events }).provider(input)).toBeNull()
   })
 })

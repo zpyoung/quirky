@@ -60,6 +60,7 @@ import { createLoopFlowQueries } from './loop-flow-queries'
 import { createLoopFrozenInputs } from './loop-frozen-inputs'
 import { createLoopTrajectoryFindings } from './loop-trajectory-source'
 import { getTraceObservation } from '../trace-observation/runtime-trace-observation'
+import { localCatalog } from '../trace-observation/trace-observation-startup'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { LoopHistory } from './loop-history'
@@ -357,6 +358,7 @@ export function startLoops(
       trajectoryFindings: createLoopTrajectoryFindings({
         traceObservation: () => getTraceObservation(runtime),
         recordStore: () => readAgentSessionRecordStore(),
+        catalog: () => localCatalog(runtime, store),
         loopOf: (loopId) => loopStore.getLoop(loopId),
         attemptsOf: (loopId) => attempts.recent(loopId),
         budgetStateOf: (loop) => {

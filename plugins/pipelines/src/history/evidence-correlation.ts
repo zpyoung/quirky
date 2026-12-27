@@ -34,6 +34,13 @@ const isMemberRecord = (record: EvidenceRecord): record is MemberRecord =>
   record.record !== 'decision' && record.record !== 'unreadable'
 
 const MAX_CHECKS_PER_ATTEMPT = 512
+/**
+ * Most records one correlation may scan. Checked against the ledger's key count before any
+ * history loads; past it the answer is truncated with no attempts, so a partial scan can
+ * never present a stale pass as current.
+ */
+export const MAX_CORRELATION_RECORDS = 8192
+export const MAX_CORRELATION_ATTEMPTS = 2048
 const MAX_FINDINGS_PER_ATTEMPT = 512
 
 function checkDigest(record: Extract<MemberRecord, { record: 'check' }>): {
