@@ -1,0 +1,26 @@
+{
+  "kind": "new",
+  "intent": "Compare the same workspace controls on desktop and mobile before changing a shared pattern.",
+  "reference": "src/renderer/src/components/settings/SettingsFormControls.tsx",
+  "referenceImage": "github-dark-dimmed",
+  "mockup": "config/ui-reviews/ui-gallery.svg",
+  "reuse": ["Settings row", "Switch", "Command", "Popover", "Dialog", "Mobile theme"],
+  "interactions": "Tab from theme to width and content. Search the workspace picker, choose with Enter, dismiss with Escape and restore focus to the trigger. Keep the phone preview usable at its narrowest width.",
+  "states": ["empty", "loading", "error", "disconnected"],
+  "remote": false,
+  "surfaces": [
+    {
+      "prefix": "gallery-desktop",
+      "platform": "desktop",
+      "spec": "tests/e2e/ui-gallery.spec.ts",
+      "sources": ["tests/ui-gallery/", "src/renderer/src/components/"]
+    },
+    {
+      "prefix": "gallery-mobile",
+      "platform": "mobile",
+      "spec": "tests/e2e/ui-gallery.spec.ts",
+      "sources": ["tests/ui-gallery/", "mobile/src/"]
+    }
+  ],
+  "referenceSpec": "tests/e2e/app-theme-appearance.spec.ts"
+}
