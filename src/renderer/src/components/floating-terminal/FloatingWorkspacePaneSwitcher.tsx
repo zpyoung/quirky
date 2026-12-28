@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { useWorkspacePaneProjection } from '../tab-group/workspace-pane-projection'
@@ -21,7 +22,7 @@ export function FloatingWorkspacePaneSwitcher({
   return (
     <div
       className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-t border-border bg-card px-1 scrollbar-sleek"
-      aria-label="Workspace panes"
+      aria-label={translate('components.workspace.panes', 'Workspace panes')}
       data-floating-terminal-shortcut-surface
     >
       {groupIds.map((groupId, index) => {
@@ -29,8 +30,10 @@ export function FloatingWorkspacePaneSwitcher({
         const tab = tabs?.find((item) => item.id === group?.activeTabId)
         const label =
           avatarEnabled && groupId === originalGroupId
-            ? 'Avatar pane'
-            : (tab?.customLabel ?? tab?.label ?? `Pane ${index + 1}`)
+            ? translate('components.avatar.pane.label', 'Avatar pane')
+            : (tab?.customLabel ??
+              tab?.label ??
+              translate('components.workspace.pane', 'Pane {{number}}', { number: index + 1 }))
         return (
           <Button
             key={groupId}

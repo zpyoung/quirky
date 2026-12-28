@@ -148,6 +148,17 @@ export function useGlobalKeybindings(args: {
         })
       }
 
+      // Main consumes native toggle chords before they reach the DOM. Keys that do reach
+      // this router still need the same command, including from Avatar's composer or xterm.
+      // Keep this ahead of the editable/terminal yield gates without claiming AltGr text.
+      if (
+        !input.altGraph &&
+        matchShortcut('floatingTerminal.toggle') &&
+        createAppCommandHandlers(state, input, context).get('floatingTerminal.toggle')?.()
+      ) {
+        return
+      }
+
       const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
 
       if (matchShortcut('sidebar.search.toggle') && canRevealRightSidebar) {

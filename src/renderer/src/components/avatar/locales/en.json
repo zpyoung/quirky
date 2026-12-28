@@ -1,5 +1,38 @@
 {
+  "auto": {
+    "components": {
+      "settings": {
+        "floating": {
+          "workspace": {
+            "search": {
+              "avatarWorkspaceTitle": "Avatar Workspace",
+              "avatarWorkspaceDescription": "Enable workspace tools independently of Avatar, choose where new tabs start, and choose the workspace launcher location.",
+              "avatarWorkspace": "avatar workspace"
+            }
+          }
+        }
+      }
+    }
+  },
   "components": {
+    "workspace": {
+      "minimize": "Minimize floating workspace",
+      "newActivity": "Show floating workspace, new activity",
+      "show": "Show floating workspace",
+      "launcherAction": "{{action}} floating workspace",
+      "panes": "Workspace panes",
+      "pane": "Pane {{number}}"
+    },
+    "settings": {
+      "avatarWorkspace": {
+        "title": "Avatar Workspace",
+        "description": "Choose workspace tools, their launch directory, and the launcher location. Avatar is enabled separately.",
+        "toolsEnabled": "Enable workspace tools",
+        "toolsHint": "Allow terminal, note, and other tool tabs. Turning tools off keeps saved tabs and leaves Avatar available when enabled.",
+        "launcherLocation": "Workspace launcher location",
+        "launcherHint": "The launcher opens Avatar when enabled; otherwise it resumes tools. The workspace shortcut always toggles the last active tab."
+      }
+    },
     "avatar": {
       "blocks": {
         "action": {
@@ -164,6 +197,8 @@
         "noEngine": "The avatar's engine can't run it. Choose Claude in Settings.",
         "openSettings": "Open settings",
         "restart": "Restart",
+        "retry": "Retry",
+        "unreachable": "Could not reach Avatar. Sending is paused. {{reason}}",
         "restartBudget": "The avatar stopped after restarting too often, so loops and agents reach you directly.",
         "turnOn": "Turn on",
         "usage": "The avatar ran out of usage, so loops and agents reach you directly until it resets."
@@ -196,6 +231,7 @@
         "name": "Avatar",
         "rules": "Rules ({{count}})",
         "stopped": "stopped",
+        "unreachable": "connection unavailable",
         "usage": "{{percent}}% used",
         "usageWithReset": "{{percent}}% used · resets {{time}}"
       },
@@ -205,8 +241,18 @@
         "namedLoop": "{{name}} loop",
         "namedWatcher": "{{name}} watcher"
       },
+      "history": {
+        "readOnly": "Conversation history (read only)"
+      },
+      "launcher": {
+        "moveToStatusBar": "Move to Status Bar",
+        "moveToFloatingButton": "Move to Floating Button",
+        "workspaceTools": "Workspace tools"
+      },
       "pane": {
-        "starting": "The avatar is starting…"
+        "label": "Avatar pane",
+        "starting": "The avatar is starting…",
+        "unavailable": "Avatar is unavailable on this host."
       },
       "rules": {
         "acceptedSuggestion": "Accepted suggestion {{day}}",
@@ -244,6 +290,7 @@
         "description": "One always-on agent chat into everything running in Quirky.",
         "enabled": "Run the avatar",
         "enabledHint": "While it is off, loops and agents reach you directly.",
+        "workspaceEnabledHint": "Pins Avatar in the workspace. Turning it off leaves workspace tools available; loops and agents reach you directly.",
         "engine": "Engine",
         "engineHint": "Claude is the only engine that can run the avatar.",
         "keywordAssistant": "assistant",

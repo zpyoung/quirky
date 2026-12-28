@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import type { Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
 import { expect } from './helpers/quirky-app'
@@ -23,7 +22,6 @@ import {
   workspaceLauncher,
   workspacePanel
 } from './helpers/avatar-workspace'
-import type { ClaudeStub } from './helpers/structured-claude-stub'
 import { waitForSessionReady } from './helpers/store'
 
 async function expectPinnedFirst(page: Page): Promise<void> {
@@ -92,18 +90,6 @@ async function runningAvatarState(page: Page) {
     ).result.session
 }
 
-async function ownedProviderLaunches(stub: ClaudeStub) {
-  return (await readFile(stub.launchLog, 'utf8'))
-    .trim()
-    .split('\n')
-    .map((line) =>
-      z
-        .object({ pid: z.number().int().positive(), args: z.array(z.string()) })
-        .parse(JSON.parse(line))
-    )
-    .filter(({ args }) => args.includes('--input-format'))
-}
-
 // SAFETY: literal themes are the two supported appearance settings, not unchecked external data.
 for (const theme of ['dark', 'light'] as const) {
   test.describe(`Avatar Workspace desktop (${theme})`, () => {
@@ -134,6 +120,14 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(avatarPane(page).getByRole('button', { name: /Rules/ })).toBeVisible()
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc1-chat-${theme}`)
       await avatarComposer(page).fill('Keep this draft while I use the terminal')
+      // SAFETY: the toggle must escape the editable composer without sending or losing its draft.
+      await expect(avatarComposer(page)).toBeFocused()
+      await page.keyboard.press(WORKSPACE_SHORTCUT)
+      await expect(workspacePanel(page)).toHaveCount(0)
+      await page.keyboard.press(WORKSPACE_SHORTCUT)
+      await expectAvatarSelected(page)
+      await expect(avatarComposer(page)).toHaveValue('Keep this draft while I use the terminal')
+      expect(await avatarThread(page)).toEqual(thread)
       const terminalId = await addWorkspaceTerminal(page)
       // SAFETY: selecting a tool must deselect chat rather than select a hidden backing terminal.
       await expect(avatarTab(page)).toHaveAttribute('aria-selected', 'false')
@@ -183,6 +177,9 @@ for (const theme of ['dark', 'light'] as const) {
         tab.closest('[data-tab-group-strip-id]')?.getAttribute('data-tab-group-strip-id')
       )
       const noteId = await addWorkspaceNote(page)
+      // SAFETY: splitting must work with only one tool; pinned Avatar keeps the source group alive.
+      await expect(workspacePanel(page).locator('[data-tab-id]')).toHaveCount(1)
+      await expect(avatarTab(page)).toBeVisible()
       await moveWorkspaceTabRight(page, noteId)
       await avatarTab(page).click()
       const note = workspacePanel(page).locator(`[data-tab-id="${noteId}"]`)
@@ -310,12 +307,21 @@ for (const theme of ['dark', 'light'] as const) {
       claudeStub
     }, testInfo) => {
       test.setTimeout(180_000)
+      const recoveryCrashPrompt = 'Stop the Avatar recovery fixture now.'
       await openAvatarWorkspace(page)
       await expectAvatarReady(page)
+      // Let the seed read its scenario before replacing it for the recovery turns.
+      await expect(
+        avatarPane(page).getByText('Ready to watch your jobs.', { exact: true })
+      ).toBeVisible({ timeout: 30_000 })
+      // The live fixture reads this scenario on each turn, including after a provider resume.
+      await installAvatarProvider(claudeStub, { recoveryCrashPrompt })
       const terminalId = await addWorkspaceTerminal(page)
       await workspaceLauncher(page).click()
       let stoppedSessionId = ''
-      // Crash the owned provider, exercising the real runtime's three automatic retries.
+      // Ask the fixture serving this conversation to exit, exercising the real runtime's
+      // three automatic retries. Launch logs also contain short-lived CLI invocations;
+      // neither their ordering nor a saved PID proves ownership of the live Avatar child.
       // No runtime, renderer state, banner, history or recovery action is stubbed.
       for (let crash = 0; crash < 4; crash += 1) {
         await expectAvatarReady(page)
@@ -329,13 +335,12 @@ for (const theme of ['dark', 'light'] as const) {
         // SAFETY: a new completed reply, not old retained history, must precede each provider crash.
         await expect(replies).toHaveCount(previousReplies + 1, { timeout: 30_000 })
         const before = await runningAvatarState(page)
+        expect(before.status).toBe('running')
         stoppedSessionId = before.sessionId
-        const launches = await ownedProviderLaunches(claudeStub)
-        const provider = launches.at(-1)
-        if (!provider) {
-          throw new Error('No fixture-owned structured provider was launched')
-        }
-        process.kill(provider.pid, 'SIGKILL')
+        // SAFETY: route shutdown through the actual conversation, never a possibly stale PID.
+        // A separate turn leaves the checkpoint's completed reply readable before the exit.
+        await avatarComposer(page).fill(recoveryCrashPrompt)
+        await avatarComposer(page).press('Enter')
         if (crash < 3) {
           // SAFETY: a new running runtime session proves recovery happened before the next crash.
           await expect

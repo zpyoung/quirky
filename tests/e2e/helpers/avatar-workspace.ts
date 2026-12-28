@@ -239,9 +239,25 @@ export async function addWorkspaceNote(page: Page, name = 'Notes.md'): Promise<s
 }
 
 export async function moveWorkspaceTabRight(page: Page, tabId: string): Promise<void> {
-  await workspacePanel(page).locator(`[data-tab-id="${tabId}"]`).click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Move Tab to Split', exact: true }).hover()
+  const panel = workspacePanel(page)
+  const tab = panel.locator(`[data-tab-id="${tabId}"]`)
+  const sourceGroup = await tab.evaluate((element) =>
+    element.closest('[data-tab-group-strip-id]')?.getAttribute('data-tab-group-strip-id')
+  )
+  if (!sourceGroup) {
+    throw new Error('Workspace tab has no source group')
+  }
+  await tab.click({ button: 'right' })
+  const moveMenu = page.getByRole('menuitem', { name: 'Move Tab to Split', exact: true })
+  // SAFETY: even the only tool beside pinned Avatar must expose the real split action.
+  await expect(moveMenu).toBeVisible()
+  await moveMenu.hover()
   await page.getByRole('menuitem', { name: /^Right/ }).click()
+  // SAFETY: the owner must finish moving the tab before callers interact with the new split.
+  await expect(
+    panel.locator(`[data-tab-group-strip-id="${sourceGroup}"] [data-tab-id="${tabId}"]`)
+  ).toHaveCount(0)
+  await expect(tab).toBeVisible()
 }
 
 export async function closeWorkspaceTab(page: Page, tabId: string): Promise<void> {

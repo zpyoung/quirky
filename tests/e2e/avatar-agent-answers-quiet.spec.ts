@@ -134,6 +134,9 @@ test('agent answers leave the avatar news in place', async ({
     // SAFETY: agent answers must preserve the news in the same workspace conversation.
     await expect(pane.getByText(NEWS, { exact: true })).toBeVisible()
     if (index < 3) {
+      // SAFETY: a focused Avatar composer must not swallow the global workspace toggle.
+      await composer.focus()
+      await expect(composer).toBeFocused()
       await page.keyboard.press(WORKSPACE_SHORTCUT)
       // SAFETY: each following answer is made in the real main agent, with the overlay out of its way.
       await expect(workspacePanel(page)).toHaveCount(0)

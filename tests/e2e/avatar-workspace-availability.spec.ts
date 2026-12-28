@@ -151,10 +151,24 @@ for (const theme of ['dark', 'light'] as const) {
             await expect(avatarTab(page)).toHaveAttribute('aria-selected', 'false')
           }
           await workspaceLauncher(page).click()
-          // SAFETY: a tools-only launcher resumes the existing tool instead of trying to open Avatar.
-          await (flags.avatar
-            ? expectAvatarSelected(page)
-            : expect(second).toHaveAttribute('data-active', 'true'))
+          if (flags.avatar) {
+            await expectAvatarSelected(page)
+          } else {
+            // SAFETY: the tools-only launcher is a toggle; minimizing must not discard saved tools.
+            await expect(workspacePanel(page)).toHaveCount(0)
+            await expect.poll(() => floatingTools(page)).toEqual(savedTools)
+            await workspaceLauncher(page).click()
+            // SAFETY: reopening resumes both saved split panes and the selected right note, not Avatar.
+            await expect(workspacePanel(page)).toBeVisible()
+            await expect(first).toBeVisible()
+            await expect(second).toBeVisible()
+            await expect(second).toHaveAttribute('data-active', 'true')
+            await expect(
+              workspacePanel(page).locator('[data-tab-group-body-id]:visible')
+            ).toHaveCount(2)
+            await expect(avatarTab(page)).toHaveCount(0)
+            await expect.poll(() => floatingTools(page)).toEqual(savedTools)
+          }
         } else {
           await expectAvatarSelected(page)
           await expectAvatarReady(page)

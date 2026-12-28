@@ -1,4 +1,5 @@
 import { Bot } from 'lucide-react'
+import { translate } from '@/i18n/i18n'
 import { useWorkspacePaneProjection } from './workspace-pane-projection'
 import { useCallback, useMemo } from 'react'
 import { useDroppable } from '@dnd-kit/core'
@@ -154,7 +155,7 @@ export default function TabGroupPanel({
             onClick={projection?.selectAvatar}
           >
             <Bot className="size-3.5" />
-            Avatar
+            {translate('components.avatar.header.name', 'Avatar')}
           </button>
         ) : undefined
       }
