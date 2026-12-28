@@ -143,8 +143,16 @@ export async function withOwnership(host, { releases, clock }, use) {
           }
           return result
         },
-        agents: async () => ({
-          agents: [{ id: 'claude', label: 'Claude', isDefault: true, surface: 'chat' }]
+        agents: async (_plugin, { details }) => ({
+          agents: [
+            {
+              id: 'claude',
+              label: 'Claude',
+              isDefault: true,
+              ...(details ? { isStructuredNativeChat: true, defaultModel: null, skills: [] } : {})
+            }
+          ],
+          ...(details ? { skills: [] } : {})
         }),
         list: async () => ({ sessions: [] }),
         send: async () => ({ status: 'sent' }),

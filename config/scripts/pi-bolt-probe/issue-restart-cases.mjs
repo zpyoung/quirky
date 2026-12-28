@@ -66,8 +66,14 @@ const restartCase = {
       )
       const start = await reviewedStart(plugins)
       const started = plugins.loseNextReply()
-      const lost = start.approve().catch(() => 'the app stopped')
-      await started
+      const approval = start.approve()
+      await Promise.race([
+        started,
+        approval.then((result) =>
+          assert.fail(`Approval returned before launch: ${JSON.stringify(result)}`)
+        )
+      ])
+      const lost = approval.catch(() => 'the app stopped')
 
       // The agent of that run says what it will change, and its owners hear of it.
       await chat.does(plans('Resume a lost launch', ...ENFORCED.map((area) => change(FILES[area]))))
