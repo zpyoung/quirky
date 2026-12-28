@@ -50,6 +50,8 @@ export type PluginServiceOptions = {
   projectId?: string
   projectGrants?: ProjectGrantsSource
   projectWithdrawals?: () => ProjectWithdrawals
+  /** Whether future projects and folder workspaces are automatically granted to this plugin. */
+  autoGrantFuture?: (pluginKey: string) => boolean
   /** Grants this host's environment fixes; the owner cannot edit them in the app. */
   environmentProjectGrants?: Record<string, string[]>
   projectCatalog?: () => Promise<ProjectIdentities>

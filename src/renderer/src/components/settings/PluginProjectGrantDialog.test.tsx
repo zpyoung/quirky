@@ -58,6 +58,39 @@ it('starts unchecked and saves everything after Select all', async () => {
   await act(async () => boxes()[0]!.click())
   await act(async () => button('Save').click())
 
-  expect(onSave).toHaveBeenCalledWith('lab.notebook', ['project:a', 'folder:f'])
+  expect(onSave).toHaveBeenCalledWith('lab.notebook', ['project:a', 'folder:f'], undefined)
+  act(() => root.unmount())
+})
+
+it('grants future projects only when its checkbox is set, independent of Select all', async () => {
+  vi.stubGlobal('api', {
+    plugins: {
+      listProjectChoices: async () => [
+        { key: 'project:a', kind: 'project', name: 'App' },
+        { key: 'folder:f', kind: 'folder', name: 'Notes' }
+      ]
+    }
+  })
+  const onSave = vi.fn(async () => {})
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const futurePlugin = { ...plugin, projectAccess: { fixed: false, autoGrantFuture: false } }
+  await act(async () => {
+    root.render(
+      <PluginProjectGrantDialog plugin={futurePlugin} onCancel={vi.fn()} onSave={onSave} />
+    )
+  })
+  const boxes = () => [...document.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')]
+  const checked = () => boxes().map((box) => box.getAttribute('aria-checked'))
+
+  expect(checked()).toEqual(['false', 'false', 'false', 'false'])
+  await act(async () => boxes()[0]!.click())
+  expect(checked()).toEqual(['true', 'true', 'true', 'false'])
+  await act(async () => boxes()[3]!.click())
+  await act(async () =>
+    [...document.querySelectorAll('button')].find((entry) => entry.textContent === 'Save')!.click()
+  )
+
+  expect(onSave).toHaveBeenCalledWith('lab.notebook', ['project:a', 'folder:f'], true)
   act(() => root.unmount())
 })

@@ -105,7 +105,7 @@ export type PluginListEntry = {
   /** The plugin stays inert until the owner grants it projects. */
   needsProjectGrants?: boolean
   /** Present for plugins that use projects; `fixed` means the environment decides. */
-  projectAccess?: { fixed: boolean }
+  projectAccess?: { fixed: boolean; autoGrantFuture?: boolean }
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   failedRevision?: string
@@ -205,10 +205,20 @@ export async function buildPluginList(
     service.getDiscovered(),
     PLUGIN_LIST_PROJECTION_CONCURRENCY,
     async (plugin, index): Promise<PluginListEntry> => {
-      const projectAccess = (pluginKey: string) =>
-        localSettings
-          ? { projectAccess: { fixed: !!service.options.environmentProjectGrants?.[pluginKey] } }
-          : {}
+      const projectAccess = (pluginKey: string) => {
+        if (!localSettings) {
+          return {}
+        }
+        const fixed = !!service.options.environmentProjectGrants?.[pluginKey]
+        return {
+          projectAccess: {
+            fixed,
+            ...(service.options.autoGrantFuture
+              ? { autoGrantFuture: !fixed && service.options.autoGrantFuture(pluginKey) }
+              : {})
+          }
+        }
+      }
       if (isInvalidDiscoveredPlugin(plugin)) {
         const { needsProjectGrants: pending, pluginKey, isDev } = plugin
         if (!pending || !pluginKey) {

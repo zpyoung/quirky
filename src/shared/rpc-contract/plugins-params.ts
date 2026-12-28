@@ -145,7 +145,8 @@ export const PluginSystemParams = z.strictObject({ turnOn: z.literal(true).optio
 
 export const PluginGrantProjectsParams = z.strictObject({
   pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
-  projectKeys: projectGrants
+  projectKeys: projectGrants,
+  autoGrantFuture: z.boolean().optional()
 })
 
 export const PluginConsentParams = pluginConsentRequestSchema.extend({ stopRunning })

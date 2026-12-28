@@ -4,7 +4,7 @@ import type { Store } from '../persistence'
 import { CLIENT_UI_METHODS } from '../runtime/rpc/methods/client-ui'
 import { PLUGIN_METHODS } from '../runtime/rpc/methods/plugins'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import { applyPluginProjectGrants } from './plugin-enablement'
+import { applyPluginProjectGrants, grantNewProjects } from './plugin-enablement'
 import { pluginOwnerOptions } from './plugin-owner'
 import {
   currentProjectGrants,
@@ -63,6 +63,7 @@ function host(options: { originAfter?: string; approved: boolean }) {
   const settings = {
     pluginProjectGrants: { [pluginKey]: ['project:a'] } as Record<string, string[]>,
     pluginProjectWithdrawals: {} as Record<string, Record<string, number>>,
+    pluginFutureProjectExclusions: {} as Record<string, string[]>,
     pluginConsents: {} as Record<string, string>
   }
   const current = () => approvable(settings.pluginProjectGrants, origin)
@@ -71,14 +72,16 @@ function host(options: { originAfter?: string; approved: boolean }) {
   if (options.approved) {
     settings.pluginConsents[pluginKey] = before
   }
+  const projects = [
+    { id: 'a', displayName: 'A' },
+    { id: 'b', displayName: 'B' }
+  ]
+  const folders: { id: string; name: string }[] = []
   const store = {
     getSettings: () => settings,
     updateSettings: (updates: object) => Object.assign(settings, updates),
-    getProjects: () => [
-      { id: 'a', displayName: 'A' },
-      { id: 'b', displayName: 'B' }
-    ],
-    getFolderWorkspaces: () => []
+    getProjects: () => projects,
+    getFolderWorkspaces: () => folders
   }
   const reconcileActivationState = vi.fn(async () => {})
   const pluginService = {
@@ -92,16 +95,29 @@ function host(options: { originAfter?: string; approved: boolean }) {
     findValidPlugin: () => plugin,
     reconcileActivationState
   }
-  const grant = (projectKeys: string[]) =>
+  // SAFETY: the grant path reads only the members stubbed above.
+  const owner = store as unknown as Store
+  // SAFETY: the grant path reads only the members stubbed above.
+  const service = pluginService as unknown as PluginService
+  const grant = (projectKeys: string[], autoGrantFuture?: boolean) =>
     applyPluginProjectGrants({
-      // SAFETY: the grant path reads only the members stubbed above.
-      store: store as unknown as Store,
-      // SAFETY: the grant path reads only the members stubbed above.
-      pluginService: pluginService as unknown as PluginService,
+      store: owner,
+      pluginService: service,
       pluginKey,
-      projectKeys
+      projectKeys,
+      autoGrantFuture
     })
-  return { settings, before, grant, current: () => plugin, reconcileActivationState }
+  const reconcile = () => grantNewProjects(owner, service)
+  return {
+    settings,
+    before,
+    grant,
+    projects,
+    folders,
+    reconcile,
+    current: () => plugin,
+    reconcileActivationState
+  }
 }
 
 it('keeps a plugin awaiting its grant listed without making it runnable', () => {
@@ -141,6 +157,32 @@ it('reads owner grants live and lets the environment win', () => {
     'lab.notebook': ['project:a']
   })
   vi.unstubAllEnvs()
+})
+
+it('adds only future projects and folders and respects subsequent withdrawals and opt-out', async () => {
+  const { grant, projects, folders, reconcile, current, settings } = host({ approved: true })
+  await grant(['project:a'], true)
+  projects.push({ id: 'c', displayName: 'C' })
+  folders.push({ id: 'f', name: 'Folder' })
+  await reconcile()
+  expect(current().projectScopes).toEqual(['folder:f', 'project:a', 'project:c'])
+  expect(settings.pluginConsents[pluginKey]).toBe(current().consentFingerprint)
+  await grant(['project:a', 'folder:f'])
+  projects.push({ id: 'd', displayName: 'D' })
+  await reconcile()
+  expect(current().projectScopes).toEqual(['folder:f', 'project:a', 'project:d'])
+  await grant(['project:a', 'folder:f', 'project:d'], false)
+  projects.push({ id: 'e', displayName: 'E' })
+  await reconcile()
+  expect(current().projectScopes).toEqual(['folder:f', 'project:a', 'project:d'])
+})
+
+it('does not treat selecting every current project as consent to future access', async () => {
+  const { grant, projects, reconcile, current } = host({ approved: true })
+  await grant(['project:a', 'project:b'])
+  projects.push({ id: 'c', displayName: 'C' })
+  await reconcile()
+  expect(current().projectScopes).toEqual(['project:a', 'project:b'])
 })
 
 it('carries consent over when the grants are the only change', async () => {

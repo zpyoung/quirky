@@ -447,6 +447,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   pluginConsentSnapshots: Record<string, PluginConsentSnapshot>
   /** Projects the owner lets each plugin use: qualified key → `project:<id>` / `folder:<id>`. */
   pluginProjectGrants: Record<string, string[]>
+  /** Opted-in plugins → existing project and folder keys the owner left unchecked. */
+  pluginFutureProjectExclusions: Record<string, string[]>
   /** How often the owner took each project back from each plugin, so consent given before ends. */
   pluginProjectWithdrawals: Record<string, Record<string, number>>
   /** Decisions on plugin agents and chat views. Main-owned: renderer writes are dropped. */

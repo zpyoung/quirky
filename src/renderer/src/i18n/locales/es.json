@@ -12447,6 +12447,8 @@
           "searchLanguages": "Buscar idiomas…"
         },
         "PluginProjectGrantDialog": {
+          "autoGrantFuture": "Conceder acceso automático a futuros proyectos y espacios de trabajo de carpeta",
+          "autoGrantFutureDescription": "El plugin tendrá acceso a los que añadas más adelante sin volver a pedirte permiso.",
           "title": "Elegir proyectos",
           "description": "{{value0}} solo puede usar los proyectos y espacios de trabajo de carpeta que selecciones.",
           "selectAll": "Seleccionar todo",

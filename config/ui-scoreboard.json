@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "plugin-future-project-access",
+      "sourceSha": "edea97035ec71a00f22c2f5ad51dbaf58f0ba365",
+      "runId": 52401691860,
+      "specs": ["tests/e2e/issues-cutover.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "chat-route-picker",
       "sourceSha": "b06e77900b586483463b89b5d3eee1fb02d09859",
       "runId": 52363656890,

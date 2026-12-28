@@ -30,6 +30,8 @@ function serviceWith(
     vmRecipes?: ReturnType<PluginService['contentPacks']['vmRecipes']['preview']>
     commands?: ReturnType<PluginService['contentPacks']['commands']['preview']>
     capturesSelections?: boolean
+    environmentProjectGrants?: PluginService['options']['environmentProjectGrants']
+    autoGrantFuture?: PluginService['options']['autoGrantFuture']
   } = {}
 ): PluginService {
   const pluginConsents = options.pluginConsents ?? {}
@@ -37,7 +39,11 @@ function serviceWith(
     options: {
       getPluginConsents: () => pluginConsents,
       getDisabledPlugins: () => [],
-      ...(options.capturesSelections ? { captures: {} } : {})
+      ...(options.capturesSelections ? { captures: {} } : {}),
+      ...(options.environmentProjectGrants
+        ? { environmentProjectGrants: options.environmentProjectGrants }
+        : {}),
+      ...(options.autoGrantFuture ? { autoGrantFuture: options.autoGrantFuture } : {})
     },
     getDiscovered: () => [discovered],
     activationState: () =>
@@ -172,6 +178,46 @@ describe('buildPluginList consent identity', () => {
     const [paired] = await buildPluginList(approved, lock)
     expect(paired?.slots).toEqual([{ ...slot, search: { command: 'notes.search' } }])
     expect(paired).not.toHaveProperty('projectScopes')
+  })
+
+  it('projects autoGrantFuture only for local settings, never for fixed environment access', async () => {
+    const plugin: ValidDiscoveredPlugin = {
+      pluginKey: 'quirky-samples.demo',
+      rootDir: join(tmpdir(), 'plugins', 'demo'),
+      manifest,
+      consentFingerprint: 'sha256-current',
+      contentHash: null,
+      isDev: true,
+      projectScopes: ['folder:approved']
+    }
+    const lock = emptyPluginLockfile()
+    const autoGrant = (pluginKey: string) => pluginKey === plugin.pluginKey
+
+    const [local] = await buildPluginList(
+      serviceWith(plugin, { autoGrantFuture: autoGrant }),
+      lock,
+      true
+    )
+    expect(local?.projectAccess).toEqual({ fixed: false, autoGrantFuture: true })
+
+    const [withoutCallback] = await buildPluginList(serviceWith(plugin), lock, true)
+    expect(withoutCallback?.projectAccess).toEqual({ fixed: false })
+
+    const [fixed] = await buildPluginList(
+      serviceWith(plugin, {
+        autoGrantFuture: autoGrant,
+        environmentProjectGrants: { [plugin.pluginKey]: ['folder:approved'] }
+      }),
+      lock,
+      true
+    )
+    expect(fixed?.projectAccess).toEqual({ fixed: true, autoGrantFuture: false })
+
+    const [paired] = await buildPluginList(
+      serviceWith(plugin, { autoGrantFuture: autoGrant }),
+      lock
+    )
+    expect(paired?.projectAccess).toBeUndefined()
   })
 
   it('offers a plugin that saves selections on the desktop that owns it, once it is approved', async () => {
