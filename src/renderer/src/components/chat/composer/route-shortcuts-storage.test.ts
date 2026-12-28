@@ -32,13 +32,13 @@ describe('rememberPickerRoute', () => {
     expect(loadPickerRouteShortcuts('host-b').lastUsed).toEqual([ompRoute])
   })
 
-  it('never throws when storage is unavailable', () => {
-    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+  it('reports quota failures without replacing the previous route', () => {
+    rememberPickerRoute('host-a', piRoute)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
       throw new Error('quota exceeded')
     })
-
-    expect(() => rememberPickerRoute('host-a', ompRoute)).not.toThrow()
     expect(savePickerRouteShortcuts('host-a', { lastUsed: [ompRoute], presets: [] })).toBe(false)
+    expect(loadPickerRouteShortcuts('host-a').lastUsed).toEqual([piRoute])
   })
 })
 

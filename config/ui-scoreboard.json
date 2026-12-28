@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "chat-route-picker",
+      "sourceSha": "b06e77900b586483463b89b5d3eee1fb02d09859",
+      "runId": 52363656890,
+      "specs": [
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-duplicate-preview",
       "sourceSha": "11ab56d705cc0b6f226a6c5700a7c7221693617a",
       "runId": 51499013811,
