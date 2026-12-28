@@ -410,6 +410,7 @@ for (const theme of ['dark', 'light'] as const) {
       await addWorkspaceNote(page, 'Second.md')
       await workspacePanel(page).locator(`[data-tab-id="${firstNote}"]`).click({ button: 'right' })
       await page.getByRole('menuitem', { name: /^Close All Editor Tabs/ }).click()
+      await page.getByRole('button', { name: 'Close tabs', exact: true }).click()
       await expectAvatarSelected(page)
       await expectPinnedFirst(page)
       // SAFETY: the command must really remove both tools; merely preserving chat would be vacuous.
