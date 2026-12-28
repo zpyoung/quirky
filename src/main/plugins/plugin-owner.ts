@@ -40,10 +40,12 @@ import { setPluginServiceForRpc } from '../runtime/rpc/methods/plugins'
 import {
   applyPluginConsent,
   applyPluginEnablement,
-  applyPluginProjectGrants
+  applyPluginProjectGrants,
+  grantNewProjects
 } from './plugin-enablement'
 import { normalizePluginApprovals } from './plugin-approval-settings'
 import {
+  futureProjectExclusions,
   normalizeProjectGrants,
   normalizeProjectWithdrawals,
   readProjectGrants
@@ -66,6 +68,7 @@ export function pluginOwnerOptions(
     hostVersion,
     profileDirectory,
     projectId: process.env.QUIRKY_PLUGIN_PROJECT_ID,
+    autoGrantFuture: (key) => !!futureProjectExclusions(store.getSettings(), key),
     projectGrants: () => ({
       ...normalizeProjectGrants(store.getSettings().pluginProjectGrants),
       ...environmentProjectGrants
@@ -183,7 +186,30 @@ export function bindPluginOwner(
     applyConsent: (request) => applyPluginConsent({ store, pluginService, ...request }),
     applyEnablement: (pluginKey, enabled) =>
       applyPluginEnablement({ store, pluginService, pluginKey, enabled }),
-    applyProjectGrants: (pluginKey, projectKeys) =>
-      applyPluginProjectGrants({ store, pluginService, pluginKey, projectKeys })
+    applyProjectGrants: (params) => applyPluginProjectGrants({ store, pluginService, ...params })
   })
+  let queued = false
+  const schedule = () => {
+    if (queued || !Object.keys(store.getSettings().pluginFutureProjectExclusions ?? {}).length) {
+      return
+    }
+    queued = true
+    queueMicrotask(() => {
+      queued = false
+      void grantNewProjects(store, pluginService).catch((error) =>
+        console.warn('[plugins] Could not grant new projects:', error)
+      )
+    })
+  }
+  // Discovery also catches projects added while plugins were off or the host was offline.
+  const stopDiscovery = pluginService.onChanged(schedule)
+  const stopWrites = store.onStateWritten((domains) => {
+    if (!domains || domains.includes('projects') || domains.includes('folderWorkspaces')) {
+      schedule()
+    }
+  })
+  return () => {
+    stopDiscovery()
+    stopWrites()
+  }
 }

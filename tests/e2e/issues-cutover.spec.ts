@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { captureIssuePanel } from './helpers/issues-pilot'
+import { capture } from './helpers/plugin-agent-chat-steps'
 import { prepareLegacyTracker } from './helpers/legacy-tracker-profile'
 import { expect, test } from './helpers/quirky-app'
 import { createRecordingAgents } from './helpers/recording-agent'
@@ -50,7 +51,7 @@ function legacyProfile(version: 1 | 2) {
   }
 }
 
-async function grantAndOpenImportedIssue(page: Page) {
+async function grantAndOpenImportedIssue(page: Page, includeFuture = false) {
   await page
     .locator(`[role="option"][data-worktree-id^="${repoId}::"]`)
     .first()
@@ -67,11 +68,23 @@ async function grantAndOpenImportedIssue(page: Page) {
   const project = chooser.locator(`[data-project-key="${projectKey}"]`)
   await expect(project).not.toBeChecked()
   await project.click()
+  const future = chooser.getByRole('checkbox', { name: /future|automatically/i })
+  if (includeFuture) {
+    await expect(future).not.toBeChecked()
+    await future.click()
+    await expect(future).toBeChecked()
+    await capture(page, test.info(), 'plugin-future-project-access')
+  }
   await chooser.getByRole('button', { name: 'Save' }).click()
   const review = page.getByRole('dialog', { name: 'Review access and content' })
   await expect(review).toContainText(projectKey, { timeout: 15000 })
   await review.getByRole('button', { name: 'Enable plugin' }).click()
   await expect(row).toContainText('Enabled')
+  if (includeFuture) {
+    await row.getByRole('button', { name: 'Choose projects' }).click()
+    await expect(future).toBeChecked()
+    await chooser.getByRole('button', { name: 'Cancel' }).click()
+  }
   await page.evaluate(() => {
     const store = window.__store!.getState()
     store.closeSettingsPage()
@@ -136,7 +149,7 @@ test.describe('an old tracker at schema version 2, as real profiles have it', ()
   }) => {
     test.setTimeout(300000)
     registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
-    const { frame, click } = await grantAndOpenImportedIssue(page)
+    const { frame, click } = await grantAndOpenImportedIssue(page, true)
     const titles = await filePandoIssues(page)
     await click('Back to issues')
     await frame.getByRole('checkbox', { name: 'Select ARC-42', exact: true }).dispatchEvent('click')

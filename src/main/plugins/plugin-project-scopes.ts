@@ -1,6 +1,10 @@
 import { join } from 'node:path'
 import { z } from 'zod'
-import { projectGrants, type PluginProjectCatalog } from '../../shared/plugins/project-catalog'
+import {
+  projectGrants,
+  projectScope,
+  type PluginProjectCatalog
+} from '../../shared/plugins/project-catalog'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -88,12 +92,32 @@ export function normalizeProjectWithdrawals(value: unknown): ProjectWithdrawals 
   )
 }
 
+const exclusions = z.array(projectScope)
+
+export function futureProjectExclusions(
+  settings: { pluginFutureProjectExclusions?: Record<string, string[]> },
+  pluginKey: string
+): string[] | undefined {
+  return exclusions.safeParse(settings.pluginFutureProjectExclusions?.[pluginKey]).data
+}
+
 /** The settings that replace one plugin's grants, counting each project it loses. */
 export function projectGrantUpdate(
-  settings: { pluginProjectGrants?: unknown; pluginProjectWithdrawals?: unknown },
+  settings: {
+    pluginProjectGrants?: unknown
+    pluginProjectWithdrawals?: unknown
+    pluginFutureProjectExclusions?: Record<string, string[]>
+  },
   pluginKey: string,
-  keys: string[]
-): { pluginProjectGrants: Record<string, string[]>; pluginProjectWithdrawals: ProjectWithdrawals } {
+  keys: string[],
+  excluded?: string[]
+) {
+  const future = { ...settings.pluginFutureProjectExclusions }
+  if (keys.length && excluded) {
+    future[pluginKey] = excluded
+  } else {
+    delete future[pluginKey]
+  }
   const { [pluginKey]: held = [], ...others } = normalizeProjectGrants(settings.pluginProjectGrants)
   const withdrawals = normalizeProjectWithdrawals(settings.pluginProjectWithdrawals)
   const before = withdrawals[pluginKey] ?? {}
@@ -101,6 +125,7 @@ export function projectGrantUpdate(
   const counts = Object.fromEntries(lost.map((key) => [key, (before[key] ?? 0) + 1]))
   return {
     pluginProjectGrants: keys.length > 0 ? { ...others, [pluginKey]: keys } : others,
+    pluginFutureProjectExclusions: future,
     pluginProjectWithdrawals:
       lost.length > 0 ? { ...withdrawals, [pluginKey]: { ...before, ...counts } } : withdrawals
   }

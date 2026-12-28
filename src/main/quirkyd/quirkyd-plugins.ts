@@ -44,7 +44,7 @@ export function startQuirkydPlugins(
     bootstrapping = run
     return run
   }
-  bindPluginOwner(store, plugins, bootstrap)
+  const stopProjectGrants = bindPluginOwner(store, plugins, bootstrap)
   installPluginAgentHost(plugins)
   const stopLookingForSavedWork = openChatsWithSavedWork({
     stateDirectory: getProfileUserDataPath(),
@@ -71,6 +71,7 @@ export function startQuirkydPlugins(
   })
   return async () => {
     unsubscribe()
+    stopProjectGrants()
     stopLookingForSavedWork()
     await bootstrapping
     setPluginServiceForRpc(null)

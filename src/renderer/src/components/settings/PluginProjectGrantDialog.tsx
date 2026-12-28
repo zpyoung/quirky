@@ -18,7 +18,7 @@ import { Label } from '../ui/label'
 type PluginProjectGrantDialogProps = {
   plugin: PluginHostListEntry | null
   onCancel: () => void
-  onSave: (pluginKey: string, projectKeys: string[]) => Promise<void>
+  onSave: (pluginKey: string, projectKeys: string[], autoGrantFuture?: boolean) => Promise<void>
 }
 
 /** Lets the owner pick which of this host's projects one plugin may use. */
@@ -31,6 +31,10 @@ export function PluginProjectGrantDialog({
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () => new Set(plugin?.projectScopes)
   )
+  const [autoGrantFuture, setAutoGrantFuture] = useState(
+    () => plugin?.projectAccess?.autoGrantFuture ?? false
+  )
+  const futureGrantsSupported = plugin?.projectAccess?.autoGrantFuture !== undefined
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const open = Boolean(plugin)
@@ -80,7 +84,8 @@ export function PluginProjectGrantDialog({
     try {
       await onSave(
         plugin.pluginKey,
-        picked.map((choice) => choice.key)
+        picked.map((choice) => choice.key),
+        futureGrantsSupported ? autoGrantFuture : undefined
       )
     } catch (cause) {
       console.warn('[plugins] saving project access failed:', cause)
@@ -162,6 +167,27 @@ export function PluginProjectGrantDialog({
                 </li>
               ))}
             </ul>
+          </div>
+        ) : null}
+        {futureGrantsSupported ? (
+          <div className="space-y-1">
+            <Label className="flex items-center gap-2">
+              <Checkbox
+                checked={autoGrantFuture}
+                disabled={saving}
+                onCheckedChange={(checked) => setAutoGrantFuture(checked === true)}
+              />
+              {translate(
+                'auto.components.settings.PluginProjectGrantDialog.autoGrantFuture',
+                'Automatically grant future projects and folder workspaces'
+              )}
+            </Label>
+            <p className="pl-6 text-xs text-muted-foreground">
+              {translate(
+                'auto.components.settings.PluginProjectGrantDialog.autoGrantFutureDescription',
+                'Projects and folder workspaces added later are granted without asking again.'
+              )}
+            </p>
           </div>
         ) : null}
         {error ? (

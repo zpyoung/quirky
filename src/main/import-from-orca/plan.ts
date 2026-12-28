@@ -78,7 +78,8 @@ const SETTINGS_OVERRIDDEN_KEYS = new Set([
   'httpProxyUrl',
   'opencodeGoApiKey',
   // an owner grants plugin access here; another app's list is not that decision
-  'pluginProjectGrants'
+  'pluginProjectGrants',
+  'pluginFutureProjectExclusions'
 ])
 
 const ACCOUNT_ROOT_SEGMENTS = ['claude-accounts', 'codex-accounts', 'claude-profiles']

@@ -9,7 +9,11 @@ import type { PluginConsentSnapshot } from '../../shared/global-settings-types'
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
 import { verifyInstructionalPluginContent } from './plugin-instructional-content-integrity'
 import { serializePluginMutation } from './plugin-mutation-queue'
-import { normalizeProjectGrants, projectGrantUpdate } from './plugin-project-scopes'
+import {
+  futureProjectExclusions,
+  normalizeProjectGrants,
+  projectGrantUpdate
+} from './plugin-project-scopes'
 import { projectGrants } from '../../shared/plugins/project-catalog'
 
 /**
@@ -181,6 +185,7 @@ type ProjectGrantsInput = {
   pluginService: PluginService
   pluginKey: string
   projectKeys: string[]
+  autoGrantFuture?: boolean
   originWebContentsId?: number
 }
 
@@ -189,12 +194,55 @@ type ProjectGrantsInput = {
  * owner had approved the plugin as it stood and the grants are the sole thing that changed.
  */
 export function applyPluginProjectGrants(input: ProjectGrantsInput): Promise<void> {
-  return serializePluginMutation('plugin-project-grants', () => replaceProjectGrants(input))
+  return serializePluginMutation('plugin-project-grants', async () => {
+    await input.pluginService.whenReady()
+    await replaceProjectGrants(input)
+  })
 }
 
-async function replaceProjectGrants(input: ProjectGrantsInput): Promise<void> {
+export function grantNewProjects(store: Store, pluginService: PluginService): Promise<void> {
+  return serializePluginMutation('plugin-project-grants', async () => {
+    await pluginService.whenReady()
+    const plugins = Object.keys(store.getSettings().pluginFutureProjectExclusions ?? {})
+    if (!plugins.length) {
+      return
+    }
+    const choices = listPluginProjectChoices(store).map((choice) => choice.key)
+    for (const pluginKey of plugins) {
+      if (
+        pluginService.options.environmentProjectGrants?.[pluginKey] ||
+        !pluginService.findValidPlugin(pluginKey)?.projectScopes
+      ) {
+        continue
+      }
+      const settings = store.getSettings()
+      const excluded = futureProjectExclusions(settings, pluginKey)
+      const held = projectGrants.safeParse(settings.pluginProjectGrants[pluginKey]).data
+      if (!excluded || !held) {
+        continue
+      }
+      const known = new Set([...held, ...excluded])
+      const added = choices.filter((key) => !known.has(key))
+      if (!added.length) {
+        continue
+      }
+      const projectKeys = [...held, ...added]
+      if (!projectGrants.safeParse(projectKeys).success) {
+        console.warn(
+          `[plugins] Cannot extend project grants for ${pluginKey}: invalid project or grant limit exceeded`
+        )
+        continue
+      }
+      await replaceProjectGrants({ store, pluginService, pluginKey, projectKeys }, excluded)
+    }
+  })
+}
+
+async function replaceProjectGrants(
+  input: ProjectGrantsInput,
+  automaticExclusions?: string[]
+): Promise<void> {
   const { store, pluginService, pluginKey, originWebContentsId } = input
-  await pluginService.whenReady()
   if (pluginService.options.environmentProjectGrants?.[pluginKey]) {
     throw new Error(
       `project access for ${pluginKey} is fixed by QUIRKY_PLUGIN_PROJECT_SCOPES on this host`
@@ -208,10 +256,8 @@ async function replaceProjectGrants(input: ProjectGrantsInput): Promise<void> {
   }
   const grants = normalizeProjectGrants(store.getSettings().pluginProjectGrants)
   const keys = [...new Set(projectGrants.parse(input.projectKeys))].sort()
-  const known = new Set([
-    ...listPluginProjectChoices(store).map((choice) => choice.key),
-    ...(grants[pluginKey] ?? [])
-  ])
+  const choices = listPluginProjectChoices(store).map((choice) => choice.key)
+  const known = new Set([...choices, ...(grants[pluginKey] ?? [])])
   const unknown = keys.filter((key) => !known.has(key))
   if (unknown.length > 0) {
     throw new Error(`unknown project on this host: ${unknown.join(', ')}`)
@@ -225,7 +271,13 @@ async function replaceProjectGrants(input: ProjectGrantsInput): Promise<void> {
       ? current
       : null
 
-  store.updateSettings(projectGrantUpdate(store.getSettings(), pluginKey, keys), {
+  const previous = futureProjectExclusions(store.getSettings(), pluginKey)
+  const excluded =
+    automaticExclusions ??
+    ((input.autoGrantFuture ?? !!previous)
+      ? [...new Set([...known, ...(previous ?? [])])].filter((key) => !keys.includes(key))
+      : undefined)
+  store.updateSettings(projectGrantUpdate(store.getSettings(), pluginKey, keys, excluded), {
     notifyListeners: true,
     originWebContentsId
   })

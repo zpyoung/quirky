@@ -204,6 +204,7 @@ export function registerPluginHandlers(
       pluginService,
       pluginKey: parsed.pluginKey,
       projectKeys: parsed.projectKeys,
+      autoGrantFuture: parsed.autoGrantFuture,
       originWebContentsId: event.sender.id
     })
     return listPluginsForClients(pluginService, true)

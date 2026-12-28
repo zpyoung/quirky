@@ -101,7 +101,8 @@ export type PluginHostListEntry = {
   projectScopes?: string[]
   /** Absent on a host that predates owner-chosen project grants. */
   needsProjectGrants?: boolean
-  projectAccess?: { fixed: boolean }
+  /** `autoGrantFuture` absent on a host that predates automatic future grants. */
+  projectAccess?: { fixed: boolean; autoGrantFuture?: boolean }
   projectId?: string
   tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   revision?: string
@@ -291,6 +292,7 @@ export type PluginsApi = {
   grantProjects?: (args: {
     pluginKey: string
     projectKeys: string[]
+    autoGrantFuture?: boolean
   }) => Promise<PluginHostListEntry[]>
   getLogs: (args: { pluginKey: string }) => Promise<PluginHostLogLine[]>
   /** Re-discovers after settings edits (feature flag, dev paths). */

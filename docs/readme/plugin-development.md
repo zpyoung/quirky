@@ -22,6 +22,12 @@ The owner then selects them in Settings → Plugins → Choose projects, or on a
 selected, the plugin stays listed but none of its code runs. If the owner changes only the
 selection of an approved plugin, the approval carries over.
 
+To give a plugin access to projects and folder workspaces you add later, check the future
+access option in **Choose projects** or add `--auto-grant-future` to `quirky plugin grant`.
+**Select all** only selects current entries. Anything you leave unchecked stays private.
+Uncheck the option or pass `--no-auto-grant-future` to stop granting new access. Omitting
+both flags keeps the current preference. The limit is 256 grants per plugin.
+
 An environment variable set before starting Quirky fixes the grant and overrides Settings.
 
 ```sh

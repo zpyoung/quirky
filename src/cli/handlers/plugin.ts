@@ -145,6 +145,12 @@ function change(
 const grant: CommandHandler = async (ctx) => {
   const pluginKey = getRequiredStringFlag(ctx.flags, 'key')
   const projectKeys = getRepeatedStringFlag(ctx.flags, 'project')
+  if (ctx.flags.has('auto-grant-future') && ctx.flags.has('no-auto-grant-future')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Pass only one of --auto-grant-future and --no-auto-grant-future.'
+    )
+  }
   if (projectKeys.length === 0) {
     throw new RuntimeClientError('invalid_argument', 'Pass at least one --project <projectKey>')
   }
@@ -158,7 +164,12 @@ const grant: CommandHandler = async (ctx) => {
   try {
     response = await ctx.client.call<
       { pluginKey: string; status: string; projectScopes?: string[] }[]
-    >('plugins.grantProjects', { pluginKey, projectKeys })
+    >('plugins.grantProjects', {
+      pluginKey,
+      projectKeys,
+      ...(ctx.flags.has('auto-grant-future') ? { autoGrantFuture: true } : {}),
+      ...(ctx.flags.has('no-auto-grant-future') ? { autoGrantFuture: false } : {})
+    })
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(
