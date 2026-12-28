@@ -278,6 +278,9 @@ export async function openNewChat(
   await launcher.getByRole('button', { name: 'Done', exact: true }).click()
   const chat = visibleChat(page)
   await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
+  await expect(chat.getByRole('status').filter({ hasText: /^Ready$/ })).toBeVisible({
+    timeout: 30_000
+  })
   return chat
 }
 

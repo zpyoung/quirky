@@ -122,5 +122,12 @@ export function useComposerProfile({
     </>
   ) : null
 
-  return { permissionFixed, openPicker, runPickerCommand, cyclePermissionMode, profileControls }
+  return {
+    permissionFixed,
+    pickerOpen: openChip !== null,
+    openPicker,
+    runPickerCommand,
+    cyclePermissionMode,
+    profileControls
+  }
 }

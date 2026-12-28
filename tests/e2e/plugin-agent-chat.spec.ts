@@ -484,7 +484,7 @@ test.describe('plugin agent chats', () => {
       const page = await quirky.restart()
 
       await lookAtPiBolt(page, await openNewChat(page), async (open) => {
-        await expect(open).toContainText('isn’t installed on')
+        await expect(open).toContainText('Install Pi-Bolt on')
         await expect(piBoltRow(open)).toHaveAttribute('aria-disabled', 'true')
         await expect(piBoltRow(open).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
           ratio: 0.9
