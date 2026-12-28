@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "entries": [
     {
-      "id": "avatar-workspace",
-      "sourceSha": "96fb72795ad7af65b8a9e0c5dcd3ad9a255dd76e",
-      "runId": 52369334084,
-      "specs": ["tests/e2e/avatar-workspace.spec.ts"],
-      "artifacts": ["appearance-screenshots"]
-    },
-    {
       "id": "issues-duplicate-preview",
       "sourceSha": "11ab56d705cc0b6f226a6c5700a7c7221693617a",
       "runId": 51499013811,
       "specs": ["tests/e2e/issues-duplicate-preview.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-workspace",
+      "sourceSha": "96fb72795ad7af65b8a9e0c5dcd3ad9a255dd76e",
+      "runId": 52369334084,
+      "specs": ["tests/e2e/avatar-workspace.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
