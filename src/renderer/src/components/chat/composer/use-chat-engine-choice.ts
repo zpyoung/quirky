@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
@@ -13,7 +13,9 @@ import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-ses
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { useHostAgentRoster } from '@/runtime/use-switchable-harnesses'
 import { useAppStore } from '@/store'
-import type { ComposerEngineChoice } from './composer-types'
+import type { ComposerEngineChoice, ComposerHarnessChoices } from './composer-types'
+import { rememberPickerRoute } from './route-shortcuts-storage'
+import { modelChoice } from './picker-route'
 import { useHostHarnessCatalog } from './use-host-harness-catalog'
 
 const NO_ENGINES: readonly string[] = []
@@ -44,7 +46,10 @@ export function useChatEngineChoice(args: {
   const settings = useAppStore((state) => state.settings)
   const hasPlugins =
     useHostAgentRoster(target).registered?.some((row) => isPluginAgentId(row.agent)) === true
-  const catalog = useHostHarnessCatalog(target, { hold: draft && isVisible && hasPlugins })
+  const catalog = useHostHarnessCatalog(target, {
+    worktreeId,
+    hold: draft && isVisible && hasPlugins
+  })
   const executionHostId = executionHostIdForStructuredTarget(target)
   const ownPlugin = isPluginAgentId(agent)
   const listed = draft && inventoryKnown ? runnable : [agent]
@@ -71,6 +76,30 @@ export function useChatEngineChoice(args: {
       )
     : []
   const shown = [...new Set([...listed, ...blocked, ...(ownPlugin ? [agent] : [])])]
+  const { modelsOf, catalogSettled } = catalog
+  const choicesFor = useCallback(
+    function (choiceAgent: string): ComposerHarnessChoices {
+      const models = modelsOf(choiceAgent)
+      if (!models && !catalogSettled(choiceAgent)) {
+        return { state: 'loading' }
+      }
+      const listed = models?.map(modelChoice) ?? []
+      return {
+        state: 'ready',
+        choices:
+          listed.length !== 0
+            ? listed
+            : [
+                {
+                  id: 'default',
+                  label: translate('components.chat.composer.harnessDefaultModel', 'Default model'),
+                  lastUsed: false
+                }
+              ]
+      }
+    },
+    [catalogSettled, modelsOf]
+  )
   const engineChoice: ComposerEngineChoice = {
     engines: shown.map((id) => {
       const plugin = catalog.pluginAgent(id)
@@ -84,12 +113,26 @@ export function useChatEngineChoice(args: {
           })
         }
       : {}),
+    hostId: catalog.hostId,
     prepare,
+    choicesFor,
     current,
     locked: !draft,
-    onPick: (engine) => {
+    onPick(engine, options) {
       if (worktreeId) {
-        switchStructuredDraftEngine({ worktreeId, sessionId, engine })
+        const picked = switchStructuredDraftEngine({
+          worktreeId,
+          sessionId,
+          engine,
+          ...(options ? { options } : {})
+        })
+        if (picked && options?.model) {
+          rememberPickerRoute(catalog.hostId, {
+            agent: engine,
+            model: options.model,
+            ...(options.effort ? { effort: options.effort } : {})
+          })
+        }
       }
     }
   }

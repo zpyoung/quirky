@@ -29,7 +29,11 @@ export function useComposerProfile({
 }) {
   const [openChip, setOpenChip] = useState<'model' | 'mode' | null>(null)
   const [focusControl, setFocusControl] = useState<PickerCommandName | 'harness' | null>(null)
-  const picks = usePickerNotices(settings)
+  const picks = usePickerNotices(
+    settings,
+    harness?.hostId ?? engineChoice?.hostId,
+    harness?.harnesses.find((row) => row.isCurrent)?.agent ?? engineChoice?.current ?? undefined
+  )
   const permissionFixed = fixedPermissionLabel !== undefined
 
   const openPicker = useCallback((command: PickerCommandName | 'harness') => {
@@ -98,7 +102,7 @@ export function useComposerProfile({
           onOpenChange={(next) => changeChip('model', next)}
           focusControl={focusControl === 'mode' ? null : focusControl}
           notice={picks.modelNotice}
-          onPickModel={(value) => void picks.pickModel(value)}
+          onPickModel={(value, effort) => void picks.pickModel(value, effort)}
           onPickEffort={(value) => void picks.pickEffort(value)}
         />
       ) : null}

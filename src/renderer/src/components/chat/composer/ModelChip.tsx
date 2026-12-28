@@ -2,7 +2,8 @@ import { translate } from '@/i18n/i18n'
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ChevronDown, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { RoutePicker } from './RoutePicker'
+import { providerLabel } from './picker-route'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -12,7 +13,6 @@ import {
   effortPresentation,
   effortShortLabel,
   modelChipLabel,
-  pickerModelList,
   settingCaption
 } from '../../../../../shared/native-chat-picker-rules'
 import type { SessionOptionDescriptor } from '../../../../../shared/native-chat-session-options'
@@ -21,7 +21,6 @@ import type {
   ComposerHarnessSwitch,
   ComposerSettings
 } from './composer-types'
-import { HarnessSection } from './HarnessSection'
 import { pluginAgentModelsSummary } from './harness-row-summary'
 import { PluginAgentPickerDetails, PluginAgentTag } from './PluginAgentPickerDetails'
 import { pluginAgentStatusSummary } from '@/lib/plugin-agent-status'
@@ -258,7 +257,7 @@ export function ModelChip({
   /** The control a `/model`, `/effort` or `/switch` command wants focused on open. */
   focusControl: 'model' | 'effort' | 'harness' | null
   notice: string | null
-  onPickModel: (value: string) => void
+  onPickModel: (value: string, effort?: string) => void
   onPickEffort: (value: string) => void
 }): React.JSX.Element | null {
   const { surface } = settings
@@ -268,7 +267,6 @@ export function ModelChip({
   )
   const snapshot = useSyncExternalStore(subscribe, () => surface.getSnapshot())
   const content = useRef<HTMLDivElement>(null)
-  const [showMore, setShowMore] = useState(false)
 
   const modelLabel = modelChipLabel(snapshot)
   if (modelLabel === null && !engineChoice && !harness) {
@@ -277,10 +275,11 @@ export function ModelChip({
   const currentEngine =
     harness?.harnesses.find((row) => row.isCurrent)?.label ??
     (engineChoice ? engineLabel(engineChoice) : null)
-  const withEngine = (text: string | null): string =>
-    [currentEngine, text].filter((part): part is string => part !== null && part !== '').join(' · ')
   const { model, effort, extras, actions } = modelPopoverControls(snapshot)
-  const models = pickerModelList(snapshot)
+  const active = model && selectedChoice(model)
+  const provider = active && providerLabel(active.value, active.description)
+  const withEngine = (text: string | null): string =>
+    [currentEngine, provider, text].filter(Boolean).join(' · ')
   const fullSummary = [model, effort]
     .map((descriptor) => (descriptor ? selectedChoice(descriptor)?.label : undefined))
     .filter((part): part is string => part !== undefined)
@@ -290,21 +289,6 @@ export function ModelChip({
   const name = translate('components.chat.composer.modelChip', 'Model and effort: {{summary}}', {
     summary: fullLabel
   })
-  const modelSettable = model?.settable === true
-
-  const modelRows = (choices: typeof models.top, rovingStop: boolean) =>
-    choices.map((choice, index) => (
-      <PickerOptionRow
-        key={choice.value}
-        label={choice.label}
-        description={choice.description}
-        checked={choice.value === models.current}
-        tabbable={rovingStop && isTabStop(choices, models.current, index)}
-        disabled={!modelSettable}
-        onSelect={() => onPickModel(choice.value)}
-      />
-    ))
-
   return (
     <TooltipProvider delayDuration={400}>
       <Popover open={open} onOpenChange={onOpenChange}>
@@ -316,7 +300,7 @@ export function ModelChip({
                 variant="ghost"
                 size="xs"
                 aria-label={name}
-                className="max-w-56 min-w-0 shrink"
+                className="max-w-80 min-w-0 shrink"
               >
                 <span className="truncate">{label}</span>
                 <ChevronDown />
@@ -336,58 +320,19 @@ export function ModelChip({
               event.preventDefault()
             }
           }}
-          className="w-64"
+          className="@container w-[min(48rem,var(--radix-popover-content-available-width))] p-0"
           aria-label={translate('components.chat.composer.modelPopover', 'Model and effort')}
         >
-          <div className="scrollbar-sleek flex max-h-96 flex-col overflow-y-auto p-1.5">
-            {harness ? (
-              <HarnessSection harness={harness} onSwitched={() => onOpenChange(false)} />
-            ) : engineChoice ? (
-              <EngineSection choice={engineChoice} />
-            ) : null}
-            {model ? (
-              <div data-option="model" onKeyDown={moveRadioFocus}>
-                <SectionHeading>{model.label}</SectionHeading>
-                <div role="radiogroup" aria-label={model.label}>
-                  {modelRows(models.top, true)}
-                </div>
-                {models.more.length > 0 ? (
-                  <Collapsible open={showMore} onOpenChange={setShowMore}>
-                    <CollapsibleTrigger variant="row">
-                      <span>
-                        {showMore
-                          ? translate('components.chat.composer.fewerModels', 'Fewer models')
-                          : translate(
-                              'components.chat.composer.moreModels',
-                              'More models ({{count}})',
-                              {
-                                count: models.more.length
-                              }
-                            )}
-                      </span>
-                      <ChevronDown
-                        className={cn('size-3.5 transition-transform', showMore && 'rotate-180')}
-                        aria-hidden
-                      />
-                    </CollapsibleTrigger>
-                    <CollapsibleContent
-                      role="radiogroup"
-                      aria-label={translate('components.chat.composer.olderModels', 'Older models')}
-                    >
-                      {modelRows(models.more, false)}
-                    </CollapsibleContent>
-                  </Collapsible>
-                ) : null}
-                <PickerCaption descriptor={model} />
-              </div>
-            ) : null}
-            {effort ? (
-              <div data-option="effort" className="pt-1">
-                <SectionHeading>{effort.label}</SectionHeading>
-                <EffortControl descriptor={effort} onPick={onPickEffort} />
-                <PickerCaption descriptor={effort} />
-              </div>
-            ) : null}
+          <RoutePicker
+            key={harness?.hostId ?? engineChoice?.hostId}
+            model={model}
+            effort={effort}
+            harness={harness}
+            engineChoice={engineChoice}
+            onPickModel={onPickModel}
+            onPickEffort={onPickEffort}
+            close={() => onOpenChange(false)}
+          >
             {notice ? (
               <p
                 role="status"
@@ -419,7 +364,7 @@ export function ModelChip({
                 ))}
               </div>
             ) : null}
-          </div>
+          </RoutePicker>
         </PopoverContent>
       </Popover>
     </TooltipProvider>

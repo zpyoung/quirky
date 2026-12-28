@@ -3,6 +3,7 @@ import type { PluginAgentStatus } from '@/lib/plugin-agent-status'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { StructuredAgentSessionAttachment } from '../../../../../shared/structured-agent-session-send-mutation'
+import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
 import type {
   SessionOptionsSurface,
   SessionOptionValue
@@ -59,11 +60,16 @@ export type ComposerEngineChoice = {
   engines: { id: StructuredAgentId; label: string; plugin?: ComposerPluginAgent }[]
   /** Replaces the plain "Engine" heading, to name a remote host. */
   heading?: string
+  /** The stable execution host id the engines run on; absent where the host is not known. */
+  hostId?: string
   /** Starts reading a plugin agent's models; the picker calls it when one is shown. */
   prepare?: (engine: StructuredAgentId) => void
+  /** The models `agent` offers on this host, to browse before picking; absent where not offered. */
+  choicesFor?(agent: string): ComposerHarnessChoices
   current: StructuredAgentId | null
   locked: boolean
-  onPick: (engine: StructuredAgentId) => void
+  /** `options` carries an exact model (and effort, where supported) to seed the draft with. */
+  onPick(engine: StructuredAgentId, options?: Record<string, string>): void
 }
 
 /** One harness the picker lists. */
@@ -87,6 +93,8 @@ export type ComposerHarnessChoice = {
   label: string
   options?: Record<string, string>
   lastUsed: boolean
+  /** The host catalog entry this choice was listed from, when the host listed one. */
+  catalog?: AgentSessionModelOption
 }
 
 export type ComposerHarnessChoices =
@@ -100,6 +108,8 @@ export type ComposerHarnessChoices =
 export type ComposerHarnessSwitch = {
   /** "Engine", or "Harness on <host>" for a remote host. */
   heading: string
+  /** The stable execution host id the harnesses run on. */
+  hostId?: string
   harnesses: readonly ComposerHarnessRow[]
   choicesFor(agent: string): ComposerHarnessChoices
   /** The line under the list: when the switch lands, and a permission change it would make. */

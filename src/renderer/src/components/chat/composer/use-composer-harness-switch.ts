@@ -6,7 +6,7 @@ import {
   isAgentChatPermissionMode
 } from '../../../../../shared/agent-chat-permission-mode'
 import { AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
-import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
+import { modelChoice } from './picker-route'
 import type {
   AgentSessionSwitchBackgroundSummary,
   AgentSessionSwitchHarnessResult
@@ -31,6 +31,7 @@ import type {
   ComposerHarnessRow,
   ComposerHarnessSwitch
 } from './composer-types'
+import { rememberPickerRoute } from './route-shortcuts-storage'
 import { harnessUnavailableWords, useHostHarnessCatalog } from './use-host-harness-catalog'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
@@ -65,17 +66,6 @@ type Failure = {
   to: string
   reason: SwitchRefusal['reason'] | 'unknown'
   detail?: string
-}
-
-function modelChoice(model: AgentSessionModelOption): ComposerHarnessChoice {
-  const effort = model.efforts.find((candidate) => candidate.value === model.defaultEffort)
-  const effortLabel = effort?.label ?? model.defaultEffort
-  return {
-    id: model.id,
-    label: effortLabel ? `${model.label} · ${effortLabel}` : model.label,
-    options: { model: model.id, ...(model.defaultEffort ? { effort: model.defaultEffort } : {}) },
-    lastUsed: false
-  }
 }
 
 function promptWords(prompt: StructuredPromptItem): string {
@@ -189,20 +179,21 @@ export function useComposerHarnessSwitch(input: {
   /** The harness the chat is on now. */
   agent: string
   target: RuntimeClientTarget
+  worktreeId?: string
   isVisible: boolean
 }): {
   harness: ComposerHarnessSwitch | undefined
   confirm: SwitchConfirmDialogProps | null
   failure: ComposerHarnessSwitchFailure | null
 } {
-  const { controller, sessionId, agent, target, isVisible } = input
+  const { controller, sessionId, agent, target, worktreeId, isVisible } = input
   const executionHostId = executionHostIdForStructuredTarget(target)
   const served = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
   )
-  const { roster, switchedOff, hostLabel, modelsOf, catalogSettled, prepare, pluginAgent } =
-    useHostHarnessCatalog(target, { hold: isVisible && served })
+  const { roster, switchedOff, hostId, hostLabel, modelsOf, catalogSettled, prepare, pluginAgent } =
+    useHostHarnessCatalog(target, { worktreeId, hold: isVisible && served })
 
   const usedAgents = useMemo(() => {
     const used = new Set<string>()
@@ -282,6 +273,13 @@ export function useComposerHarnessSwitch(input: {
           return
         }
         setPending(null)
+        if (result.status === 'switched' && options?.model) {
+          rememberPickerRoute(executionHostId, {
+            agent: to,
+            model: options.model,
+            ...(options.effort ? { effort: options.effort } : {})
+          })
+        }
         // the shown failure clears itself once the live status reports a harness other than `from`
         if (result.status === 'unknown') {
           setFailure({ from: agent, to, reason: 'unknown' })
@@ -297,7 +295,7 @@ export function useComposerHarnessSwitch(input: {
         inFlight.current = false
       }
     },
-    [agent, sessionId, target]
+    [agent, executionHostId, sessionId, target]
   )
 
   const switchTo = useCallback(
@@ -392,6 +390,7 @@ export function useComposerHarnessSwitch(input: {
                 : translate('components.chat.composer.harnessHeadingHost', 'Engine on {{host}}', {
                     host: hostLabel
                   }),
+            hostId,
             harnesses: rows,
             choicesFor,
             footerFor,
@@ -399,7 +398,7 @@ export function useComposerHarnessSwitch(input: {
             switchTo
           }
         : undefined,
-    [choicesFor, footerFor, hostLabel, prepare, rows, served, switchTo, target.kind]
+    [choicesFor, footerFor, hostId, hostLabel, prepare, rows, served, switchTo, target.kind]
   )
 
   const confirm = useMemo<SwitchConfirmDialogProps | null>(

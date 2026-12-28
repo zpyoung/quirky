@@ -41,4 +41,4 @@ None.
 
 ## Status & amendments
 
-Design and mock v2 approved. Specification awaiting sign-off.
+Specification and mock v2 approved. [Technical contracts](tech.md) cover the multi-file composer change.

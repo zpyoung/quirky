@@ -284,7 +284,7 @@ export async function openNewChat(
 export async function openModelPicker(page: Page, chat: Locator): Promise<Locator> {
   const picker = page.getByRole('dialog', { name: 'Model and effort', exact: true })
   if (!(await picker.isVisible())) {
-    await chat.getByRole('button', { name: /^Model and effort/ }).click()
+    await chat.getByRole('button', { name: /^Model and effort:/ }).click()
   }
   await expect(picker).toBeVisible()
   return picker
@@ -293,8 +293,22 @@ export async function openModelPicker(page: Page, chat: Locator): Promise<Locato
 export const piBoltRow = (picker: Locator): Locator =>
   picker.getByRole('radio', { name: /^Pi-Bolt/ })
 
+/** Applies the picker's browsed draft: engine, model and effort change only now. */
+export async function applyModelPicker(picker: Locator) {
+  await picker.getByRole('button', { name: 'Apply', exact: true }).click()
+  await expect(picker).toBeHidden()
+}
+
+/** Discards the picker's browsed draft; the active route stays as it was. */
+export async function cancelModelPicker(picker: Locator) {
+  await picker.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(picker).toBeHidden()
+}
+
 /** Looks at Pi-Bolt in the picker until `shown` holds. A new chat focuses its composer once it is
- *  ready, which closes a picker opened before that. */
+ *  ready, which closes a picker opened before that. Clicking the engine row only stages it as
+ *  the draft; callers that want it selected apply the picker. An unavailable Pi-Bolt sits under
+ *  the collapsed Unavailable section, which this expands first. */
 export async function lookAtPiBolt(
   page: Page,
   chat: Locator,
@@ -302,6 +316,12 @@ export async function lookAtPiBolt(
 ): Promise<Locator> {
   await expect(async () => {
     const picker = await openModelPicker(page, chat)
+    if ((await piBoltRow(picker).count()) === 0) {
+      const unavailable = picker.getByRole('button', { name: 'Unavailable' })
+      if ((await unavailable.count()) > 0) {
+        await unavailable.first().click()
+      }
+    }
     // Forced: a row that is off still takes the click, which says what to do about it.
     await piBoltRow(picker).click({ force: true, timeout: 3_000 })
     await shown(await openModelPicker(page, chat))
@@ -315,13 +335,12 @@ export async function send(page: Page, chat: Locator, text: string): Promise<voi
   await page.keyboard.press('Enter')
 }
 
-/** Opens the picker and looks at Pi-Bolt, the proven way to select it in a new chat. */
+/** Opens the picker and looks at Pi-Bolt, then applies it: the proven way to select it in a new chat. */
 export async function lookForModels(page: Page, chat: Locator): Promise<void> {
   const picker = await lookAtPiBolt(page, chat, async (open) => {
     await expect(open.getByText('Stub Large').first()).toBeVisible()
   })
-  await page.keyboard.press('Escape')
-  await expect(picker).toBeHidden()
+  await applyModelPicker(picker)
 }
 
 export function countChatTabs(page: Page, worktreeId: string): Promise<number> {
