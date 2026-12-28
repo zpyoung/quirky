@@ -2242,8 +2242,8 @@
     },
     {
       "id": "ui-gallery",
-      "sourceSha": "d3186a40c5d42fcbe65b18c0a8b6cdbf2f725556",
-      "runId": 52377422156,
+      "sourceSha": "cf2a2e4721607f60f4fd4699430bbe08b5b0e420",
+      "runId": 52379993688,
       "specs": ["tests/e2e/app-theme-appearance.spec.ts", "tests/e2e/ui-gallery.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
