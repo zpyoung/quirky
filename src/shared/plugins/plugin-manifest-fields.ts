@@ -1,4 +1,4 @@
-import { workflowKey } from './plugin-workflows'
+import { workflowKey } from './workflow-key'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
 import { isSafePluginId } from './plugin-id-format'

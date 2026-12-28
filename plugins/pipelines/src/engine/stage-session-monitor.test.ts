@@ -21,6 +21,8 @@ import {
 import { PipelineRunStore } from './run-store'
 import { createFakeScopePort, ProviderUnavailableError } from './scope-port'
 import {
+  clearStageSessionMonitorEntries,
+  peekStageSessionMonitorEntry,
   primeStageSessionWaiting,
   tickStageSessionMonitors,
   type StageSessionMonitorDeps
@@ -92,6 +94,7 @@ function working(
 }
 
 async function setup(args: { interactive?: boolean } = {}) {
+  clearStageSessionMonitorEntries()
   const db = new PipelinesDb(':memory:', { inMemory: true })
   const runs = new PipelineRunStore(db)
   let now = T0
@@ -251,7 +254,9 @@ async function setup(args: { interactive?: boolean } = {}) {
     now += ms
   }
   const stored = () => runs.getRun(PROJECT, 'run_1')!
-  const entry = (sessionId: string) => stored().stages['build']!.monitor?.[sessionId]
+  // passive timers are worker-local now; tests read them from the monitor map.
+  const entry = (sessionId: string) =>
+    peekStageSessionMonitorEntry(PROJECT, 'run_1', 'build', sessionId)
   const reportsOfKind = (kind: string) => reports.filter((r) => r.kind === kind)
   const settlePending = (optionId: string) => {
     const current = stored()
@@ -641,7 +646,7 @@ describe('stage session monitor', () => {
       PROJECT,
       Date.now() + 120_000
     )
-    expect(env.stored().stages['build']!.monitor).toBeUndefined()
+    expect(env.entry('sess-1')).toBeUndefined()
     expect(env.reports).toHaveLength(0)
   })
 
@@ -650,7 +655,8 @@ describe('stage session monitor', () => {
     env.addSession(binding('sess-1'))
     env.setObserveError(new ProviderUnavailableError('not_enabled'))
     await expect(env.tick()).resolves.toBeUndefined()
-    expect(env.stored().stages['build']!.monitor).toBeUndefined()
+    expect(env.entry('sess-1')?.activeWorkingMs ?? 0).toBe(0)
+    expect(env.stored().revision).toBe(2)
   })
 
   it('freezes the clock while the worker cannot be observed', async () => {

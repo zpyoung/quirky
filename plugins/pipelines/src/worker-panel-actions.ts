@@ -84,16 +84,20 @@ export async function handlePanelAction(
     const projectKey = requireProject(approved, input.projectKey)
     const p = input.payload
     switch (input.action) {
-      case 'legacyHistory.import':
+      case 'legacyHistory.import': {
+        const catalog = await context.projects.catalog()
+        const project = catalog.projects.find(({ id }) => `project:${id}` === projectKey)
         return new LegacyHistoryStore(db.db).importLegacyExport(
           projectKey,
           z.string().parse(p.exportText),
           {
             optIn: p.confirmed === true,
+            sourceRepoIds: project?.sourceRepoIds,
             importedBy: caller.subject,
             now: new Date().toISOString()
           }
         )
+      }
       case 'definition.import':
         return library.importYaml(
           projectKey,

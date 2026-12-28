@@ -291,50 +291,6 @@ export type CastOverride = {
   decisionId: string
 }
 
-/**
- * One stage session's monitor timers, saved on the stage so a worker restart resumes the
- * same clock instead of starting it over. Absent on runs recorded before monitors existed,
- * and created on the first tick that observes the session. Times are epoch milliseconds.
- */
-export type StageSessionMonitorState = {
-  sessionId: string
-  activeWorkingMs: number
-  lastTickAt: number
-  lastActivityAt: number
-  lastFileChangeAt: number
-  lastTreeFingerprint: string | null
-  observedState: 'working' | 'attention' | 'idle' | 'ended' | null
-  seenWorking: boolean
-  waitingOnUser: boolean
-  waitingObservedAttention: boolean
-  waitingStartedAt: number | null
-  pendingQuestion: string | null
-  pendingOptions: { id: string; label: string }[]
-  unansweredQuestionFiled: boolean
-  unansweredDecisionId: string | null
-  softLimitNotified: boolean
-  hardLimitInterruptSucceeded: boolean
-  hardLimitDecisionFiled: boolean
-  hardLimitDecisionId: string | null
-  /** Raised each time the timers reset, so a later hard limit interrupts under a fresh operation. */
-  hardLimitEpoch: number
-  idleNotified: boolean
-  turnEndedIdleNotified: boolean
-  noProgressNotified: boolean
-  lastTurnId: string | null
-  consecutiveFails: { signature: string; count: number } | null
-  seenToolCallIds: string[]
-  /** The settled decision whose answer already reset these timers, so it is never applied twice. */
-  continueResetFor: string | null
-  relaunchResetFor: string | null
-  /** What the hard-limit interrupt actually did, when it succeeded. */
-  hardInterruptEffect: 'turn-cancelled' | 'session-stopped' | null
-  /** The settled relaunch decision already acted on (stopped + relaunched), so a crash retry is safe. */
-  relaunchActedFor: string | null
-  /** The settled unanswered-question decision whose answer was already forwarded to this worker. */
-  answerForwardedFor: string | null
-}
-
 export type StageRunState = {
   stageId: string
   status: StageStatus
@@ -349,8 +305,6 @@ export type StageRunState = {
   allowPromptOnly: boolean
   startingCommitByMember: Record<string, string>
   sessions: StageSessionBinding[]
-  /** Per-session monitor timers keyed by session ID; absent until a monitor observes this stage. */
-  monitor?: Record<string, StageSessionMonitorState>
   verdicts: StageVerdict[]
   lastFailFindingsSignature: string | null
   gateResults: MemberGateCheckResult[]

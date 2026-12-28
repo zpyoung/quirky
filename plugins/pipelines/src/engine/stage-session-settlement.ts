@@ -1,17 +1,13 @@
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import { sha256Hex } from '../store/pipelines-db'
 import {
-  createStageSessionMonitorState,
+  ensureStageSessionMonitorEntry,
+  peekStageSessionMonitorEntry,
   resetStageSessionMonitorTimers,
+  type StageSessionMonitorState,
   type StageSessionSettlementContext
 } from './stage-session-monitor-state'
-import type {
-  StageDecisionRecord,
-  StageSessionBinding,
-  StageRunState,
-  StageSessionMonitorState,
-  StageSessionRole
-} from './run-state'
+import type { StageDecisionRecord, StageSessionBinding, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { ProviderUnavailableError } from './scope-port'
 import type { StageLaunchResult } from './stage-launch'
@@ -45,14 +41,12 @@ function settlementOperationId(
   return `mon-settle_${sha256Hex(JSON.stringify([runId, stageId, sessionId, kind, decisionId])).slice(0, 96)}`
 }
 
-type LinkedEntry = StageSessionMonitorState
-
 function linkedDecisions(
-  state: StageRunState,
-  entry: LinkedEntry,
+  decisions: StageDecisionRecord[],
+  entry: StageSessionMonitorState,
   binding: StageSessionBinding
 ): StageDecisionRecord[] {
-  return state.decisions.filter(
+  return decisions.filter(
     (d) =>
       d.state === 'settled' &&
       (d.sessionId === binding.sessionId ||
@@ -99,13 +93,12 @@ export function createStageSessionSettlementReconciler(
   deps: StageSessionSettlementDeps
 ): (ctx: StageSessionSettlementContext) => Promise<void> {
   return async (ctx) => {
-    const { run, stage, state, binding, projectKey } = ctx
+    const { run, stage, decisions, entry, binding, projectKey } = ctx
     const nowMs = ctx.nowMs
-    const entry = state.monitor?.[binding.sessionId]
-    if (!entry || !run.lease || !binding.memberKey || !deps.workerObservation) {
-      if (entry && !deps.workerObservation) {
+    if (!run.lease || !binding.memberKey || !deps.workerObservation) {
+      if (!deps.workerObservation) {
         // older Workstreams: timers only, exactly as the monitor's own reset does.
-        for (const decision of linkedDecisions(state, entry, binding)) {
+        for (const decision of linkedDecisions(decisions, entry, binding)) {
           if (
             decision.kind === 'stuck-hard-limit' &&
             decision.optionId === 'continue' &&
@@ -119,7 +112,7 @@ export function createStageSessionSettlementReconciler(
       return
     }
     const lease = run.lease
-    for (const decision of linkedDecisions(state, entry, binding)) {
+    for (const decision of linkedDecisions(decisions, entry, binding)) {
       if (decision.kind === 'stuck-hard-limit' && decision.optionId === 'continue') {
         if (entry.continueResetFor === decision.decisionId) {
           continue
@@ -253,70 +246,39 @@ export async function applySettledStageSessionDecision(
   }
   const binding =
     state.sessions.find((s) => s.sessionId === decision.sessionId) ??
-    state.sessions.find(
-      (s) =>
-        state.monitor?.[s.sessionId]?.hardLimitDecisionId === decision.decisionId ||
-        state.monitor?.[s.sessionId]?.unansweredDecisionId === decision.decisionId
-    )
+    state.sessions.find((s) => {
+      const linked = peekStageSessionMonitorEntry(projectKey, run.runId, stage.id, s.sessionId)
+      return (
+        linked?.hardLimitDecisionId === decision.decisionId ||
+        linked?.unansweredDecisionId === decision.decisionId
+      )
+    })
   if (!binding) {
     return false
   }
   const nowMs = deps.nowMs?.() ?? Date.now()
-  state.monitor ??= {}
-  if (!state.monitor[binding.sessionId]) {
-    state.monitor[binding.sessionId] = createStageSessionMonitorState({
-      sessionId: binding.sessionId,
-      nowMs,
-      initialFingerprint: null
-    })
-    if (decision.kind === 'stuck-hard-limit') {
-      state.monitor[binding.sessionId].hardLimitDecisionFiled = true
-      state.monitor[binding.sessionId].hardLimitDecisionId = decision.decisionId
-    } else {
-      state.monitor[binding.sessionId].unansweredQuestionFiled = true
-      state.monitor[binding.sessionId].unansweredDecisionId = decision.decisionId
-    }
-  }
-  // an entry synthesized above links by decision ID; one the monitor made links the same way.
-  const entry = state.monitor[binding.sessionId]!
-  if (decision.kind === 'stuck-hard-limit' && entry.hardLimitDecisionId === null) {
+  const entry = ensureStageSessionMonitorEntry({
+    projectKey,
+    runId: run.runId,
+    stageId: stage.id,
+    sessionId: binding.sessionId,
+    nowMs
+  })
+  if (decision.kind === 'stuck-hard-limit') {
     entry.hardLimitDecisionFiled = true
     entry.hardLimitDecisionId = decision.decisionId
-  }
-  if (decision.kind === 'unanswered-question' && entry.unansweredDecisionId === null) {
+  } else {
     entry.unansweredQuestionFiled = true
     entry.unansweredDecisionId = decision.decisionId
   }
   await createStageSessionSettlementReconciler(deps)({
     run,
     stage,
-    state,
+    decisions: state.decisions,
+    entry,
     binding,
     projectKey,
     nowMs
   })
-  // a launch inside the reconciler already committed the run; carry the markers onto
-  // the newest saved copy instead of committing over it with a stale revision.
-  const latest = deps.runs.getRun(projectKey, run.runId) ?? run
-  const latestEntry = latest.stages[stage.id]?.monitor?.[binding.sessionId]
-  if (latestEntry && latest !== run) {
-    latestEntry.continueResetFor = entry.continueResetFor
-    latestEntry.relaunchActedFor = entry.relaunchActedFor
-    latestEntry.answerForwardedFor = entry.answerForwardedFor
-    latestEntry.hardInterruptEffect = entry.hardInterruptEffect
-    latestEntry.hardLimitDecisionFiled = entry.hardLimitDecisionFiled
-    latestEntry.hardLimitDecisionId = entry.hardLimitDecisionId
-    latestEntry.unansweredQuestionFiled = entry.unansweredQuestionFiled
-    latestEntry.unansweredDecisionId = entry.unansweredDecisionId
-  }
-  const expected = latest.revision
-  latest.revision += 1
-  latest.updatedAt = new Date(nowMs).toISOString()
-  try {
-    deps.runs.commitRun(latest, expected)
-  } catch (error) {
-    console.error('Could not save stage session settlement', run.runId, error)
-    return false
-  }
   return true
 }

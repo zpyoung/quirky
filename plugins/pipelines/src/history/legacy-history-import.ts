@@ -180,6 +180,7 @@ export function mergeLegacyRuns(
 
 export function planLegacyImport(input: {
   projectKey: string
+  sourceRepoIds?: readonly string[]
   exportText: string
   optIn: boolean
   existing: ReadonlyMap<string, LegacyExistingStream>
@@ -211,7 +212,8 @@ export function planLegacyImport(input: {
       summary.runsSkipped += ledger.runs.length
       summary.quarantined.push({ ledgerIndex: position, reason })
     }
-    if (ledger.projectId !== input.projectKey) {
+    // Native Git runs were keyed by anchor repo ID, not the durable project key.
+    if (ledger.projectId !== input.projectKey && !input.sourceRepoIds?.includes(ledger.projectId)) {
       skip('project_mismatch')
       return
     }

@@ -11,7 +11,10 @@ import {
   markStageSessionMonitorActivity,
   markStageSessionMonitorNeedsInput,
   markStageSessionMonitorResolved,
+  peekStageSessionMonitorEntry,
+  pruneStageSessionMonitorEntries,
   reconcileLostFilings,
+  storeStageSessionMonitorEntry,
   UNANSWERED_QUESTION_MS,
   type MonitorDecisionAction,
   type StageSessionMonitorDeps
@@ -20,7 +23,6 @@ import {
   fileMonitorDecision,
   inspectRepeatedFailingCommands,
   operationIdFor,
-  persistRun,
   readFingerprint,
   reportMonitorSignal,
   subjectFor
@@ -42,8 +44,7 @@ async function tickSession(args: {
   const { deps, run, stage, state, binding, member, gates, projectKey, nowMs } = args
   const workerObservation = deps.workerObservation!
   const lease = run.lease!
-  state.monitor ??= {}
-  let entry = state.monitor[binding.sessionId]
+  let entry = peekStageSessionMonitorEntry(projectKey, run.runId, stage.id, binding.sessionId)
   if (!entry) {
     const initialFingerprint =
       binding.role !== 'check' ? await readFingerprint(gates, member, projectKey) : null
@@ -52,12 +53,20 @@ async function tickSession(args: {
       nowMs,
       initialFingerprint
     })
-    state.monitor[binding.sessionId] = entry
+    storeStageSessionMonitorEntry(projectKey, run.runId, stage.id, entry)
   }
   reconcileLostFilings(state, entry)
   if (deps.reconcileSettlements) {
     try {
-      await deps.reconcileSettlements({ run, stage, state, binding, projectKey, nowMs })
+      await deps.reconcileSettlements({
+        run,
+        stage,
+        decisions: state.decisions,
+        entry,
+        binding,
+        projectKey,
+        nowMs
+      })
     } catch (error) {
       if (error instanceof ProviderUnavailableError) {
         throw error
@@ -334,7 +343,6 @@ async function tickRun(
   runId: string,
   deadline: number
 ): Promise<void> {
-  const nowMs = deps.nowMs?.() ?? Date.now()
   let run = deps.runs.getRun(projectKey, runId)
   if (!run || run.status !== 'running' || !run.currentStageId || !run.lease) {
     return
@@ -356,17 +364,14 @@ async function tickRun(
   }
   const members = new Map(fetched.snapshot.members.map((m) => [m.memberKey, m]))
   const gates = scopeGateExecution(run, deps.gates)
-  let expected = run.revision
-  let dirty = false
-  const live = new Set(state.sessions.filter((s) => s.endedAt === null).map((s) => s.sessionId))
-  if (state.monitor) {
-    for (const sessionId of Object.keys(state.monitor)) {
-      if (!live.has(sessionId)) {
-        delete state.monitor[sessionId]
-        dirty = true
-      }
-    }
-  }
+  const liveSessions = new Set(
+    state.sessions.filter((s) => s.endedAt === null).map((s) => s.sessionId)
+  )
+  pruneStageSessionMonitorEntries(
+    projectKey,
+    ({ runId: id, stageId, sessionId }) =>
+      id === runId && stageId === stage.id && liveSessions.has(sessionId)
+  )
   for (const binding of state.sessions) {
     if (Date.now() >= deadline) {
       break
@@ -387,62 +392,43 @@ async function tickRun(
       member,
       gates,
       projectKey,
-      nowMs: deps.nowMs?.() ?? nowMs
+      nowMs: deps.nowMs?.() ?? Date.now()
     })
-    dirty = true
-    if (!result.action) {
-      // a reconciliation launch commits the run itself; carry this session's markers
-      // onto the newest copy and tick on from there.
-      const latest = deps.runs.getRun(projectKey, runId)
-      if (latest && latest.revision !== run.revision) {
-        const acted = state.monitor?.[binding.sessionId]
-        run = latest
-        expected = run.revision
-        state = run.stages[stage.id]!
-        dirty = false
-        if (!state) {
-          return
-        }
-        const freshEntry = acted ? state.monitor?.[binding.sessionId] : undefined
-        if (acted && freshEntry) {
-          freshEntry.continueResetFor = acted.continueResetFor
-          freshEntry.relaunchActedFor = acted.relaunchActedFor
-          freshEntry.answerForwardedFor = acted.answerForwardedFor
-          freshEntry.hardInterruptEffect = acted.hardInterruptEffect
-          dirty = true
-        }
+    if (result.action) {
+      const entry = peekStageSessionMonitorEntry(projectKey, run.runId, stage.id, binding.sessionId)
+      if (entry) {
+        await fileMonitorDecision({
+          deps,
+          run,
+          stage,
+          action: result.action,
+          entry,
+          nowMs: deps.nowMs?.() ?? Date.now()
+        })
       }
     }
-    if (result.action) {
-      const filed = await fileMonitorDecision({
-        deps,
-        run,
-        expected,
-        stage,
-        action: result.action,
-        nowMs: deps.nowMs?.() ?? nowMs
-      })
-      run = filed.run
-      expected = filed.expected
-      const nextStage = run.definition.stages.find((s) => s.id === run!.currentStageId)
+    // filing a card or launching a replacement commits the run itself; the entries
+    // above stay in the worker map, so tick on from the newest saved copy.
+    const latest = deps.runs.getRun(projectKey, runId)
+    if (latest && latest.revision !== run.revision) {
+      run = latest
+      const nextStage = run.definition.stages.find((s2) => s2.id === run!.currentStageId)
       const nextState = nextStage ? run.stages[nextStage.id] : undefined
       if (!nextStage || !nextState || nextStage.id !== stage.id) {
         return
       }
       state = nextState
-      dirty = false
     }
-  }
-  if (dirty) {
-    persistRun(deps.runs, run, expected, deps.nowMs?.() ?? nowMs)
   }
 }
 
 /**
  * One monitor pass over a project's running runs: soft and hard limits, idle and
  * no-progress signals, unanswered-question escalation, per-session pauses and the
- * owner-continue timer reset, for the current stage's live sessions only. The pass is
- * a no-op without a worker-observation provider, so older Workstreams simply never tick.
+ * owner-continue timer reset, for the current stage's live sessions only. Passive
+ * timers live in this worker's memory and are never written to the run; only real
+ * changes (filed cards, launches) commit it. The pass is a no-op without a
+ * worker-observation provider, so older Workstreams simply never tick.
  */
 export async function tickStageSessionMonitors(
   deps: StageSessionMonitorDeps,
@@ -452,7 +438,10 @@ export async function tickStageSessionMonitors(
   if (!deps.workerObservation) {
     return
   }
-  for (const runId of deps.runs.listRunningRunIds(projectKey)) {
+  const runningIds = deps.runs.listRunningRunIds(projectKey)
+  const running = new Set(runningIds)
+  pruneStageSessionMonitorEntries(projectKey, ({ runId }) => running.has(runId))
+  for (const runId of runningIds) {
     if (Date.now() >= deadline) {
       return
     }

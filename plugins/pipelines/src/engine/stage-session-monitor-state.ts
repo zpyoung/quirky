@@ -3,9 +3,9 @@ import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type {
   PipelineRunRecord,
   StageDecisionKind,
+  StageDecisionRecord,
   StageRunState,
-  StageSessionBinding,
-  StageSessionMonitorState
+  StageSessionBinding
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -17,6 +17,46 @@ export const UNANSWERED_QUESTION_MS = 5 * 60_000
 export type MonitorPrompt = {
   question: string
   options: { id: string; label: string }[]
+}
+
+/**
+ * One stage session's passive monitor timers. Worker-local only: never saved on the run,
+ * so observing a session can never bump the run revision, touch its timestamps, or
+ * invalidate a check, gate or recovery read that shares the record. A worker restart
+ * resets the clocks, exactly as the native monitor's in-memory tracking did.
+ */
+export type StageSessionMonitorState = {
+  sessionId: string
+  activeWorkingMs: number
+  lastTickAt: number
+  lastActivityAt: number
+  lastFileChangeAt: number
+  lastTreeFingerprint: string | null
+  observedState: 'working' | 'attention' | 'idle' | 'ended' | null
+  seenWorking: boolean
+  waitingOnUser: boolean
+  waitingObservedAttention: boolean
+  waitingStartedAt: number | null
+  pendingQuestion: string | null
+  pendingOptions: { id: string; label: string }[]
+  unansweredQuestionFiled: boolean
+  unansweredDecisionId: string | null
+  softLimitNotified: boolean
+  hardLimitInterruptSucceeded: boolean
+  hardLimitDecisionFiled: boolean
+  hardLimitDecisionId: string | null
+  hardLimitEpoch: number
+  idleNotified: boolean
+  turnEndedIdleNotified: boolean
+  noProgressNotified: boolean
+  lastTurnId: string | null
+  consecutiveFails: { signature: string; count: number } | null
+  seenToolCallIds: string[]
+  continueResetFor: string | null
+  relaunchResetFor: string | null
+  hardInterruptEffect: 'turn-cancelled' | 'session-stopped' | null
+  relaunchActedFor: string | null
+  answerForwardedFor: string | null
 }
 
 export type StageSessionMonitorDeps = {
@@ -39,7 +79,8 @@ export type StageSessionMonitorDeps = {
 export type StageSessionSettlementContext = {
   run: PipelineRunRecord
   stage: PipelineStage
-  state: StageRunState
+  decisions: StageDecisionRecord[]
+  entry: StageSessionMonitorState
   binding: StageSessionBinding
   projectKey: string
   nowMs: number
@@ -157,10 +198,87 @@ export function resetStageSessionMonitorTimers(
   entry.seenToolCallIds = []
 }
 
+const monitorEntries = new Map<string, StageSessionMonitorState>()
+
+function monitorEntryKey(
+  projectKey: string,
+  runId: string,
+  stageId: string,
+  sessionId: string
+): string {
+  return [projectKey, runId, stageId, sessionId].join('\0')
+}
+
+/** The live entry for one session, when this worker has observed it. Tests read timers here. */
+export function peekStageSessionMonitorEntry(
+  projectKey: string,
+  runId: string,
+  stageId: string,
+  sessionId: string
+): StageSessionMonitorState | undefined {
+  return monitorEntries.get(monitorEntryKey(projectKey, runId, stageId, sessionId))
+}
+
+export function storeStageSessionMonitorEntry(
+  projectKey: string,
+  runId: string,
+  stageId: string,
+  entry: StageSessionMonitorState
+): void {
+  monitorEntries.set(monitorEntryKey(projectKey, runId, stageId, entry.sessionId), entry)
+}
+
+/** The entry for one session, creating a fresh one when this worker has not observed it yet. */
+export function ensureStageSessionMonitorEntry(args: {
+  projectKey: string
+  runId: string
+  stageId: string
+  sessionId: string
+  nowMs: number
+}): StageSessionMonitorState {
+  const existing = peekStageSessionMonitorEntry(
+    args.projectKey,
+    args.runId,
+    args.stageId,
+    args.sessionId
+  )
+  if (existing) {
+    return existing
+  }
+  const entry = createStageSessionMonitorState({
+    sessionId: args.sessionId,
+    nowMs: args.nowMs,
+    initialFingerprint: null
+  })
+  storeStageSessionMonitorEntry(args.projectKey, args.runId, args.stageId, entry)
+  return entry
+}
+
+/** Drops entries the keep predicate rejects; called each pass for ended sessions and runs. */
+export function pruneStageSessionMonitorEntries(
+  projectKey: string,
+  keep: (parts: { runId: string; stageId: string; sessionId: string }) => boolean
+): void {
+  for (const key of monitorEntries.keys()) {
+    const [keyProject, runId, stageId, sessionId] = key.split('\0')
+    if (
+      keyProject === projectKey &&
+      !keep({ runId: runId!, stageId: stageId!, sessionId: sessionId! })
+    ) {
+      monitorEntries.delete(key)
+    }
+  }
+}
+
+/** Forgets every entry; a worker restart does this by construction, tests do it explicitly. */
+export function clearStageSessionMonitorEntries(): void {
+  monitorEntries.clear()
+}
+
 /**
  * Records a `scope.worker.waiting` event before the next poll, so the five-minute
  * unanswered-question clock starts when the worker asked, not when a tick noticed.
- * Returns false when the run moved meanwhile; polling still catches the wait.
+ * Worker-local only: the run is read to name the stage, never written.
  */
 export async function primeStageSessionWaiting(
   runs: PipelineRunStore,
@@ -177,8 +295,8 @@ export async function primeStageSessionWaiting(
   if (!run) {
     return false
   }
-  for (const state of Object.values(run.stages)) {
-    const binding = state.sessions.find(
+  for (const [stageId, stageState] of Object.entries(run.stages)) {
+    const binding = stageState.sessions.find(
       (s) => s.sessionId === event.sessionId && s.endedAt === null
     )
     if (!binding) {
@@ -188,25 +306,14 @@ export async function primeStageSessionWaiting(
       question: event.question,
       options: event.options.map((o) => ({ id: o.id, label: o.label }))
     }
-    state.monitor ??= {}
-    const entry =
-      state.monitor[event.sessionId] ??
-      createStageSessionMonitorState({
-        sessionId: event.sessionId,
-        nowMs,
-        initialFingerprint: null,
-        pending: { at: nowMs, prompt }
-      })
-    state.monitor[event.sessionId] = entry
+    const entry = ensureStageSessionMonitorEntry({
+      projectKey,
+      runId: run.runId,
+      stageId,
+      sessionId: event.sessionId,
+      nowMs
+    })
     markStageSessionMonitorNeedsInput(entry, nowMs, prompt)
-    const expected = run.revision
-    run.revision += 1
-    run.updatedAt = new Date(nowMs).toISOString()
-    try {
-      runs.commitRun(run, expected)
-    } catch {
-      return false
-    }
     return true
   }
   return false

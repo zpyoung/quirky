@@ -101,6 +101,19 @@ function existingFrom(ledger: LegacyLedger): Map<string, LegacyExistingStream> {
 }
 
 describe('legacy export planning', () => {
+  it('accepts a native anchor repository only when it belongs to the selected project', () => {
+    const input = {
+      projectKey: PROJECT,
+      exportText: partText([makeLedger([makeRun('from-repo')], 1, 'repo-1')]),
+      optIn: true,
+      existing: new Map()
+    }
+    expect(planLegacyImport({ ...input, sourceRepoIds: ['other'] }).writes).toEqual([])
+    expect(
+      planLegacyImport({ ...input, sourceRepoIds: ['repo-1'] }).writes[0]?.runs[0]?.runId
+    ).toBe('from-repo')
+  })
+
   it('refuses to plan without explicit opt-in, and refuses oversized or malformed parts', () => {
     const text = partText([makeLedger([makeRun('r1')])])
     expect(() =>

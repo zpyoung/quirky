@@ -121,8 +121,11 @@ function panelContext(
 }
 
 function servicesWith(lifecycle: WorkstreamLifecycle): WorkstreamServices {
-  const services = { db: db as WorkstreamsDb, lifecycle }
-  return services as WorkstreamServices
+  if (!db) {
+    throw new Error('A workstream needs an open store')
+  }
+  // SAFETY: these panel actions only use lifecycle and db.
+  return { db, lifecycle } as WorkstreamServices
 }
 
 function fakeSessions(): Context['sessions'] {
@@ -156,7 +159,26 @@ const noProject = async function () {
 describe('panel pipeline wiring', function () {
   it('waits for the coordinator before applying at creation and never duplicates', async function () {
     db = new WorkstreamsDb(':memory:')
-    const lifecycle = new WorkstreamLifecycle(db, { sessions: fakeSessions() })
+    const workspaces: Context['workspaces'] = {
+      createFolder: async ({ name }) => ({
+        status: 'created',
+        workspaceId: `quirky.workstreams:folder:${name}`,
+        hostId: 'local',
+        path: `/work/${name}`,
+        createdFiles: ['brief.md', 'plan.md', 'log.md']
+      }),
+      inspect: vi.fn(),
+      deleteFolder: vi.fn(),
+      createWorktree: vi.fn(),
+      removeWorktree: vi.fn(),
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+      copyFile: vi.fn(),
+      createBareWorktree: vi.fn(),
+      discardPreview: vi.fn(),
+      discardWorktree: vi.fn()
+    }
+    const lifecycle = new WorkstreamLifecycle(db, { sessions: fakeSessions(), workspaces })
     const services = servicesWith(lifecycle)
     const seenAtControl: string[] = []
     const send = vi.fn(async function (_input: SentInput) {

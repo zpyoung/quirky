@@ -238,7 +238,12 @@ export class LegacyHistoryStore {
   importLegacyExport(
     projectKey: string,
     exportText: string,
-    opts: { optIn: boolean; importedBy?: string | null; now?: string }
+    opts: {
+      optIn: boolean
+      importedBy?: string | null
+      now?: string
+      sourceRepoIds?: readonly string[]
+    }
   ): LegacyImportSummary {
     if (!projectKey) {
       throw new Error('scope_denied')
@@ -247,7 +252,13 @@ export class LegacyHistoryStore {
     const existing = new Map<string, LegacyExistingStream>(
       rows.map((r) => [legacyStreamKey(r.ownerHostId, r.workstreamId), r])
     )
-    const plan = planLegacyImport({ projectKey, exportText, optIn: opts.optIn, existing })
+    const plan = planLegacyImport({
+      projectKey,
+      exportText,
+      optIn: opts.optIn,
+      sourceRepoIds: opts.sourceRepoIds,
+      existing
+    })
     if (!plan.writes.length) {
       return plan.summary
     }

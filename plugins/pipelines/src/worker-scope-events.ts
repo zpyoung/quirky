@@ -10,7 +10,6 @@ import {
   type StageSessionSettlementDeps
 } from './engine/stage-session-settlement'
 import type { WorkerObservationPort } from './engine/worker-observation-port'
-import { createRequestWorkerObservationPort } from './engine/worker-observation-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
@@ -38,6 +37,8 @@ export async function syncScopeEvents(
     /** Monitor ports; absent on older wiring, which skips timer ticks entirely. */
     gates?: GateExecutionPorts
     workerObservation?: WorkerObservationPort | null
+    /** Background job ticks only: reads that sync answers never tick or settle sessions. */
+    tickMonitors?: boolean
   },
   deadline: number
 ): Promise<void> {
@@ -53,18 +54,19 @@ export async function syncScopeEvents(
       deps.runs
     )
   }
-  const settlement: StageSessionSettlementDeps | undefined = deps.workerObservation
-    ? {
-        runs: deps.runs,
-        workerObservation: deps.workerObservation,
-        launchStageWorker: (pk, input) => deps.engine.launchStageWorker(pk, input)
-      }
-    : undefined
+  const settlement: StageSessionSettlementDeps | undefined =
+    deps.tickMonitors && deps.workerObservation
+      ? {
+          runs: deps.runs,
+          workerObservation: deps.workerObservation,
+          launchStageWorker: (pk, input) => deps.engine.launchStageWorker(pk, input)
+        }
+      : undefined
   await afterEarlierDelivery(projectKey, deadline, () =>
     deliverScopeEvents(projectKey, { ...deps, settlement }, deadline)
   )
   // after the events, so answers and endings are already on the runs being timed.
-  if (deps.workerObservation && deps.gates && Date.now() < deadline) {
+  if (deps.tickMonitors && deps.workerObservation && deps.gates && Date.now() < deadline) {
     await tickStageSessionMonitors(
       {
         runs: deps.runs,
@@ -176,18 +178,9 @@ export async function syncScopeEventsBeforeAnswer(
   }
   try {
     const { runs } = opened
-    const { engine, scope, gates } = buildRuntimeCoordinators(bounded, opened)
-    await syncScopeEvents(
-      projectKey,
-      {
-        runs,
-        engine,
-        scope,
-        gates,
-        workerObservation: createRequestWorkerObservationPort(bounded)
-      },
-      deadline
-    )
+    const { engine, scope } = buildRuntimeCoordinators(bounded, opened)
+    // reads never tick monitors or apply settlement side effects; the background job does.
+    await syncScopeEvents(projectKey, { runs, engine, scope }, deadline)
   } catch (error) {
     console.error('Could not apply pipeline scope events before answering', projectKey, error)
   }

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { PipelineRunStore } from './engine/run-store'
 import { stageCatalogReader } from './engine/stage-catalog'
 import { createRequestWorkerObservationPort } from './engine/worker-observation-port'
+import { clearStageSessionMonitorEntries } from './engine/stage-session-monitor'
 import { LegacyHistoryStore } from './history/legacy-history-store'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
@@ -333,7 +334,7 @@ export default definePlugin({
                   try {
                     await syncScopeEvents(
                       projectKey,
-                      { runs, engine, scope, gates, workerObservation },
+                      { runs, engine, scope, gates, workerObservation, tickMonitors: true },
                       deadline
                     )
                   } catch (error) {
@@ -391,5 +392,6 @@ export default definePlugin({
   },
   dispose() {
     disposed = true
+    clearStageSessionMonitorEntries()
   }
 })

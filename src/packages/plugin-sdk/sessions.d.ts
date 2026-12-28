@@ -73,7 +73,7 @@ export type SessionsContext = SessionChatsContext & {
    * this method exists before calling. `turnId` fences the cancel to that turn only.
    * Repeating the same `operationId` answers the recorded outcome.
    */
-  cancelTurn(input: {
+  cancelTurn?(input: {
     operationId: string
     projectKey: string
     sessionId: string

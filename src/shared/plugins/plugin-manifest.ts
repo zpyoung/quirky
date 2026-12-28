@@ -1,5 +1,5 @@
 import { chatContribution, chatScopes } from './chat-workflow'
-import { workflowKey } from './plugin-workflows'
+import { workflowKey } from './workflow-key'
 import { z } from 'zod'
 import {
   hostCapabilities,
