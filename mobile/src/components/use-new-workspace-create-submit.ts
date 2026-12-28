@@ -102,16 +102,14 @@ export function useNewWorkspaceCreateSubmit(args: {
         // The runtime validates the same setting before spawning.
       }
       const isPiBolt = args.selectedAgent.id === 'pi-bolt'
-      if (isPiBolt && !piBoltProviderEnabled(latestRuntimeSettings ?? {})) {
-        args.setError(
-          'Pi-Bolt is switched off for chat. Turn it on in Chat engines before creating.'
-        )
-        return
-      }
       if (
-        args.selectedAgent.id !== '__blank__' &&
-        args.selectedAgent.id !== 'pi-bolt' &&
-        !isMobileTuiAgentEnabled(args.selectedAgent.id, latestRuntimeSettings?.disabledTuiAgents)
+        args.selectedAgent.id === 'pi-bolt'
+          ? !piBoltProviderEnabled(latestRuntimeSettings ?? {})
+          : args.selectedAgent.id !== '__blank__' &&
+            !isMobileTuiAgentEnabled(
+              args.selectedAgent.id,
+              latestRuntimeSettings?.disabledTuiAgents
+            )
       ) {
         args.setSelectedAgent(
           pickPreferredNewWorktreeAgent(latestRuntimeSettings, args.detectedAgentIds)

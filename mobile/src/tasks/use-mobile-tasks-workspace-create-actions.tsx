@@ -96,31 +96,19 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           // Best-effort refresh; the runtime still validates agent availability before spawning.
         }
         const piBoltAvailable = !!workspacePiBolt && !targetRepo.connectionId
+        const unavailable =
+          agentOverride === 'pi-bolt'
+            ? !piBoltAvailable || !piBoltProviderEnabled(latestRuntimeTaskSettings)
+            : agentOverride &&
+              agentOverride !== 'blank' &&
+              !isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents)
         const selectedAgent =
-          agentOverride &&
-          (agentOverride === 'blank' ||
-            agentOverride === 'pi-bolt' ||
-            isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents))
+          agentOverride && !unavailable
             ? agentOverride
             : pickWorkspaceAgent(latestRuntimeTaskSettings, workspaceDetectedAgentIds, {
                 piBoltAvailable
               })
-        if (
-          agentOverride === 'pi-bolt' &&
-          (!piBoltAvailable || !piBoltProviderEnabled(latestRuntimeTaskSettings))
-        ) {
-          setWorkspaceAgent(selectedAgent === 'pi-bolt' ? null : selectedAgent)
-          setWorkspaceAgentOverridden(false)
-          throw new Error(
-            'Pi-Bolt is unavailable or switched off for chat. Choose another agent before creating.'
-          )
-        }
-        if (
-          agentOverride &&
-          agentOverride !== 'blank' &&
-          agentOverride !== 'pi-bolt' &&
-          !isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents)
-        ) {
+        if (unavailable) {
           setWorkspaceAgent(selectedAgent)
           setWorkspaceAgentOverridden(false)
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')

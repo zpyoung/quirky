@@ -19731,7 +19731,7 @@
       "failed": "説明から概要を生成できませんでした。"
     },
     "newWorkspace": {
-      "piBoltUnavailable": "このホストでは Pi-Bolt を利用できません。別のエージェントを選ぶか、プラグインを確認してください。",
+      "piBoltUnavailable": "このホストでは Pi-Bolt を利用できません。別の Agent を選ぶか、プラグインを確認してください。",
       "agentOptional": "Agent [オプション]",
       "createDescription": "プロジェクトとワークスペース名を選択します。開始する場合は Agent を選択してください。"
     },

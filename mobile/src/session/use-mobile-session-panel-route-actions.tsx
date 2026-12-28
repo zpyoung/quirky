@@ -119,145 +119,104 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     disabled: true,
     onPress: () => {}
   }
+  const unavailableActions = (hint: string) => {
+    switch (createTabAgentLoadState) {
+      case 'loading':
+        return [{ ...noEnabledAgentsRow, label: 'Detecting Agents', loading: true }]
+      case 'loaded':
+        return [noEnabledAgentsRow]
+      case 'other-runtime':
+        return [otherRuntimeAgentRow]
+      case 'error':
+        return [{ ...noEnabledAgentsRow, label: 'Agent Presets Unavailable', hint }]
+      default:
+        return []
+    }
+  }
   const createTabAgentActions =
-    createTabAgentLoadState === 'loading'
+    createTabAgentLoadState !== 'loading' && createTabAgentOptions.length > 0
       ? [
-          {
-            label: 'Detecting Agents',
-            icon: Bot,
-            disabled: true,
-            loading: true,
-            onPress: () => {}
-          }
-        ]
-      : createTabAgentOptions.length > 0
-        ? [
-            ...chatActions,
-            ...(agentOptions.length > 0
-              ? agentOptions.map((option) => {
-                  const entry = {
-                    label: option.label,
-                    renderIcon: () => <MobileAgentIcon agentId={option.agent} size={16} />
-                  }
-                  if (option.kind === 'pi-bolt') {
-                    const reason = newChatUnavailableMessage(option, hostCapabilities)
-                    return {
-                      ...entry,
-                      hint: reason ?? option.sessionOptions?.model,
-                      disabled: !!reason,
-                      onPress: () => {
-                        setShowCreateTabDrawer(false)
-                        void handleCreateTerminal(option.agent, {
-                          chat: { prompt: '', sessionOptions: option.sessionOptions }
-                        })
-                      }
-                    }
-                  }
-                  const canOpenChat =
-                    launchSurface === 'chat' &&
-                    unavailableChatReason === null &&
-                    chatOption?.engines.includes(option.agent)
-                  const supportsOptions =
-                    !canOpenChat &&
-                    !option.ssh &&
-                    getAgentSessionOptionLaunchCatalog(option.agent) !== null
-                  const opensPicker = supportsOptions && canPickTerminalOptions
+          ...chatActions,
+          ...(agentOptions.length > 0
+            ? agentOptions.map((option) => {
+                const entry = {
+                  label: option.label,
+                  renderIcon: () => <MobileAgentIcon agentId={option.agent} size={16} />
+                }
+                if (option.kind === 'pi-bolt') {
+                  const reason = newChatUnavailableMessage(option, hostCapabilities)
                   return {
                     ...entry,
-                    ...(opensPicker
-                      ? { closeBeforePress: true }
-                      : supportsOptions && { hint: `Update Quirky on ${hostName} to pick models` }),
+                    hint: reason ?? option.sessionOptions?.model,
+                    disabled: !!reason,
                     onPress: () => {
-                      if (opensPicker) {
-                        setTerminalLaunchDraft({ client, worktreeId, option })
-                        return
-                      }
                       setShowCreateTabDrawer(false)
-                      void handleCreateTerminal(
-                        option.agent,
-                        canOpenChat ? { chat: { prompt: '' } } : undefined
-                      )
+                      void handleCreateTerminal(option.agent, {
+                        chat: { prompt: '', sessionOptions: option.sessionOptions }
+                      })
                     }
                   }
-                })
-              : [noEnabledAgentsRow])
-          ]
-        : createTabAgentLoadState === 'loaded'
-          ? [noEnabledAgentsRow]
-          : createTabAgentLoadState === 'other-runtime'
-            ? [otherRuntimeAgentRow]
-            : createTabAgentLoadState === 'error'
-              ? [
-                  {
-                    label: 'Agent Presets Unavailable',
-                    hint: 'Check the host connection',
-                    icon: Bot,
-                    disabled: true,
-                    onPress: () => {}
+                }
+                const canOpenChat =
+                  launchSurface === 'chat' &&
+                  unavailableChatReason === null &&
+                  chatOption?.engines.includes(option.agent)
+                const supportsOptions =
+                  !canOpenChat &&
+                  !option.ssh &&
+                  getAgentSessionOptionLaunchCatalog(option.agent) !== null
+                const opensPicker = supportsOptions && canPickTerminalOptions
+                return {
+                  ...entry,
+                  ...(opensPicker
+                    ? { closeBeforePress: true }
+                    : supportsOptions && { hint: `Update Quirky on ${hostName} to pick models` }),
+                  onPress: () => {
+                    if (opensPicker) {
+                      setTerminalLaunchDraft({ client, worktreeId, option })
+                      return
+                    }
+                    setShowCreateTabDrawer(false)
+                    void handleCreateTerminal(
+                      option.agent,
+                      canOpenChat ? { chat: { prompt: '' } } : undefined
+                    )
                   }
-                ]
-              : []
+                }
+              })
+            : [noEnabledAgentsRow])
+        ]
+      : unavailableActions('Check the host connection')
   const sendDiffNotesAgentActions =
     pendingDiffNotesDelivery === null
       ? []
-      : createTabAgentLoadState === 'loading'
-        ? [
-            {
-              label: 'Detecting Agents',
+      : createTabAgentLoadState !== 'loading' && agentOptions.length > 0
+        ? agentOptions.map((option) => {
+            const reason =
+              option.kind === 'pi-bolt' && newChatUnavailableMessage(option, hostCapabilities)
+            return {
+              label: option.label,
+              hint: reason || 'New agent session',
+              disabled: !!reason,
               icon: Bot,
-              disabled: true,
-              loading: true,
-              onPress: () => {}
-            }
-          ]
-        : agentOptions.length > 0
-          ? agentOptions.map((option) => {
-              const reason =
-                option.kind === 'pi-bolt' && newChatUnavailableMessage(option, hostCapabilities)
-              return {
-                label: option.label,
-                hint: reason || 'New agent session',
-                disabled: !!reason,
-                icon: Bot,
-                onPress: () => {
-                  const delivery = pendingDiffNotesDelivery
-                  setPendingDiffNotesDelivery(null)
-                  void sendDiffNotesToNewAgent(delivery, async () => {
-                    await handleCreateTerminal(option.agent, {
-                      ...(option.kind === 'pi-bolt'
-                        ? {
-                            chat: { prompt: delivery.prompt, sessionOptions: option.sessionOptions }
-                          }
-                        : {}),
-                      initialPrompt: delivery.prompt,
-                      onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
-                    })
+              onPress: () => {
+                const delivery = pendingDiffNotesDelivery
+                setPendingDiffNotesDelivery(null)
+                void sendDiffNotesToNewAgent(delivery, async () => {
+                  await handleCreateTerminal(option.agent, {
+                    ...(option.kind === 'pi-bolt'
+                      ? {
+                          chat: { prompt: delivery.prompt, sessionOptions: option.sessionOptions }
+                        }
+                      : {}),
+                    initialPrompt: delivery.prompt,
+                    onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                   })
-                }
+                })
               }
-            })
-          : createTabAgentLoadState === 'loaded'
-            ? [
-                {
-                  label: 'No Enabled Agents',
-                  icon: Bot,
-                  disabled: true,
-                  onPress: () => {}
-                }
-              ]
-            : createTabAgentLoadState === 'other-runtime'
-              ? [otherRuntimeAgentRow]
-              : createTabAgentLoadState === 'error'
-                ? [
-                    {
-                      label: 'Agent Presets Unavailable',
-                      hint: 'Copy notes instead',
-                      icon: Bot,
-                      disabled: true,
-                      onPress: () => {}
-                    }
-                  ]
-                : []
+            }
+          })
+        : unavailableActions('Copy notes instead')
 
   // Panel-icon taps route through the dock-vs-push decision (U1): dock-capable rows dock, constrained rows push.
   const handleSessionContentRowLayout = useCallback((event: LayoutChangeEvent) => {
