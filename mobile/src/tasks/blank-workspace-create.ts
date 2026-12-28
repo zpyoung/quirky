@@ -19,7 +19,7 @@ export async function createBlankWorkspace(args: {
   baseName: string
   createdWithAgentId: TuiAgent | undefined
   /** The canonical Pi-Bolt chat: launched through agent.launch as a chat, never a terminal. */
-  piBolt?: { sessionOptions?: Record<string, string> }
+  piBolt?: boolean
   comment: string | undefined
   tags?: readonly string[]
   setupDecision: WorkspaceCreateSetupDecision
@@ -34,7 +34,6 @@ export async function createBlankWorkspace(args: {
     ? {
         agent: PI_BOLT_AGENT_ID,
         surface: 'chat',
-        ...(args.piBolt.sessionOptions ? { sessionOptions: args.piBolt.sessionOptions } : {}),
         supported: args.agentLaunchSupported
       }
     : args.createdWithAgentId

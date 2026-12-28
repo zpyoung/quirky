@@ -28,13 +28,13 @@ export function hostStartsChatFromPhone(
 
 /** Why the Chat entry can't open the composer, or null when it can. */
 export function newChatUnavailableMessage(
-  option: MobileNewTabChatOption,
+  option: MobileNewTabChatOption | MobileNewTabPiBoltOption,
   hostCapabilities: readonly string[] | null | undefined
 ): string | null {
   if (option.unavailable === 'ssh') {
     return NEW_CHAT_SSH_MESSAGE
   }
-  if (option.unavailable === 'no-engine' || option.engine === null) {
+  if (option.kind === 'chat' && option.engine === null) {
     return NEW_CHAT_NO_ENGINE_MESSAGE
   }
   return hostStartsChatFromPhone(hostCapabilities) ? null : NEW_CHAT_HOST_UPDATE_MESSAGE
@@ -49,23 +49,6 @@ export function newChatStartHint(option: MobileNewTabChatOption): string | undef
     option.pluginAgents?.find((plugin) => plugin.agent === option.engine)?.name ??
     formatAgentTypeLabel(option.engine)
   return option.model ? `${engine} · ${option.model}` : engine
-}
-
-/** Why the direct Pi-Bolt entry can't open its composer, or null when it can. A host that
- *  cannot start a chat refuses here, so the tile never falls back to a terminal. */
-export function piBoltUnavailableMessage(
-  option: MobileNewTabPiBoltOption,
-  hostCapabilities: readonly string[] | null | undefined
-): string | null {
-  if (option.unavailable === 'ssh') {
-    return NEW_CHAT_SSH_MESSAGE
-  }
-  return hostStartsChatFromPhone(hostCapabilities) ? null : NEW_CHAT_HOST_UPDATE_MESSAGE
-}
-
-/** The name and saved model hint on the direct Pi-Bolt entry, e.g. "Pi-Bolt · opus". */
-export function piBoltStartHint(option: MobileNewTabPiBoltOption): string {
-  return option.model ? `${option.label} · ${option.model}` : option.label
 }
 
 /** The ids for one submission of a chat on `engine`. */

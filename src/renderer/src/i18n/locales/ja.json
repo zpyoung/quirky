@@ -19718,6 +19718,7 @@
       "chatHostUpdate": "チャットの自動化を保存するには、このホスト上のQuirkyを更新してください。",
       "runChatNotOpen": "この実行のチャットはすでに閉じています。",
       "launchPicksFreshSession": "これらのオプションは、新しいセッションを開始するときに適用されます。",
+      "piBoltChatOnly": "Pi-Bolt の自動化はチャットで実行されます。",
       "runTerminalUnavailable": "実行ターミナルを利用できません。"
     },
     "jiraIssueTitleField": {

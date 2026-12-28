@@ -1,7 +1,5 @@
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
-import { narrowStructuredLaunchSeedOptions } from '../../../src/shared/native-chat-session-option-defaults'
-import { normalizeAgentLaunchDefault } from '../../../src/shared/agent-launch-picker-defaults'
 import {
   filterEnabledMobileTuiAgents,
   isMobileTuiAgent,
@@ -11,9 +9,6 @@ import {
   pickMobileTuiAgent
 } from './mobile-tui-agents'
 
-/** The direct Pi-Bolt pick. A sentinel, never a wire id: launches map it to the canonical plugin agent. */
-export const PI_BOLT_WORKSPACE_CHOICE = 'pi-bolt'
-
 export type WorkspaceAgentChoice = TuiAgent | 'blank' | 'pi-bolt'
 
 type WorkspaceAgentSettings = {
@@ -22,31 +17,11 @@ type WorkspaceAgentSettings = {
   newChatEngine?: unknown
   defaultAgentOpensChat?: unknown
   nativeChatProviders?: Record<string, unknown>
-  agentLaunchDefaults?: Record<string, unknown>
 }
 
 /** Whether the owner's Chat engines setting leaves Pi-Bolt on. */
 export function piBoltProviderEnabled(settings: WorkspaceAgentSettings): boolean {
   return settings.nativeChatProviders?.[PI_BOLT_AGENT_ID] !== false
-}
-
-/** Pi-Bolt's chat seed for older hosts: only its normalized saved launch-picker model and
- *  effort. Nothing else is ever sent as an explicit pick. */
-export type PiBoltLaunchSeedSettings = {
-  agentLaunchDefaults?: Record<string, unknown>
-}
-
-export function piBoltLaunchSeed(
-  settings: PiBoltLaunchSeedSettings
-): Record<string, string> | undefined {
-  const selection = normalizeAgentLaunchDefault(settings.agentLaunchDefaults?.[PI_BOLT_AGENT_ID])
-  if (!selection?.model) {
-    return undefined
-  }
-  return narrowStructuredLaunchSeedOptions({
-    model: selection.model,
-    effort: selection.optionValues?.effort
-  })
 }
 
 /** Pi-Bolt is the default pick when the owner chose it for new chats and chats open by default. */

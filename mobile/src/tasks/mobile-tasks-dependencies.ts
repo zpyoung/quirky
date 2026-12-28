@@ -94,7 +94,6 @@ export {
   filterWorkspaceAgents,
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent,
-  piBoltLaunchSeed,
   piBoltProviderEnabled,
   resolveWorkspaceAgentSelection,
   workspaceAgentLabel

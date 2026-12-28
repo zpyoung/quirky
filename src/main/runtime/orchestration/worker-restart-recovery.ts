@@ -1,5 +1,6 @@
 import { chatAssigneeSessionId, observeChatAssignee } from './chat-assignee'
 import { isStructuredWorkerHandle } from '../../../shared/structured-worker-handle'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { holdStructuredWorker, observeStructuredSession } from '../structured-worker-authority'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { resolveStructuredWorkerForDispatch } from '../rpc/methods/orchestration-structured-worker-lifecycle'
@@ -64,7 +65,11 @@ export async function resumeProvenLostWorker(
   const { dispatchId, processIncarnation } = candidate
   const runtimeEpoch = runtime.getRuntimeId()
   const worker = db.getWorkerDispatch(dispatchId)
-  if (!worker || !claimWorkerRestartResume(db, dispatchId, processIncarnation, runtimeEpoch)) {
+  const agent = worker && recordedWorkerLaunch(worker)?.agent
+  if (
+    !isTuiAgent(agent) ||
+    !claimWorkerRestartResume(db, dispatchId, processIncarnation, runtimeEpoch)
+  ) {
     return false
   }
   let handle: string | undefined
@@ -72,10 +77,6 @@ export async function resumeProvenLostWorker(
   try {
     handle = (await launch()).handle
     const authority = requireWorkerAuthority(runtime, handle)
-    const agent = recordedWorkerLaunch(worker)?.agent ?? undefined
-    if (!agent) {
-      return false
-    }
     const readiness = await waitForWorkerAgentReady(runtime, handle, {
       agent,
       reusesTerminal: false,

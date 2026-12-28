@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RpcResponse } from '../transport/types'
 import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { createWorkspaceFromComposerSource } from './source-workspace-create'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 import type { MobileComposerCreateSelection } from './mobile-composer-source-types'
 import { WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS } from './worktree-create-idempotency-policy'
 
@@ -66,6 +67,25 @@ async function create(
 }
 
 describe('createWorkspaceFromComposerSource', () => {
+  it('leaves a work item URL unsent in the Pi-Bolt chat and requests no startup terminal', async () => {
+    const { methods, params } = await create(
+      github('issue', 7),
+      {
+        agent: { choice: 'pi-bolt' },
+        agentLaunchSupported: { replay: false, surface: true }
+      },
+      [launched()]
+    )
+    expect(methods).toEqual(['agent.launch'])
+    expect(params[0]).toMatchObject({
+      agent: PI_BOLT_AGENT_ID,
+      surface: 'chat',
+      prompt: { text: 'u', delivery: 'draft' }
+    })
+    expect(params[0]).not.toHaveProperty(['target', 'create', 'startupAgent'])
+    expect(params[0]).not.toHaveProperty(['target', 'create', 'createdWithAgent'])
+  })
+
   it.each<{
     title: string
     selection: Selection

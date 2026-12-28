@@ -22,8 +22,6 @@ import type { WorktreeCreateIdempotencyProbe } from './worktree-create-idempoten
 // host applies the agent's launch args (permission flags) and shell quoting.
 export type WorkspaceCreateAgentBundle = {
   choice: WorkspaceAgentChoice
-  /** Pi-Bolt's saved model and effort, seeded on its chat launch. */
-  piBoltSessionOptions?: Record<string, string>
 }
 
 export type CreateWorkspaceFromComposerArgs = {
@@ -65,9 +63,6 @@ function resolveComposerAgentLaunch(
     return {
       agent: PI_BOLT_AGENT_ID,
       surface: 'chat',
-      ...(args.agent.piBoltSessionOptions
-        ? { sessionOptions: args.agent.piBoltSessionOptions }
-        : {}),
       supported: args.agentLaunchSupported
     }
   }
@@ -166,31 +161,21 @@ async function createWorkItemWorkspace(
   // buildTaskWorkspaceCreateParams computes the name; reuse it as the retry base
   // so collisions still append -2, -3, ... like the blank path does.
   const baseName = String(params.name)
-  // Deliberately NOT routed through `agent.launch`: an agent-carrying work-item create pre-fills
-  // the issue/PR URL as an unsent `startupDraft`, and a structured session has nowhere to put one
-  // — routing it would submit the URL as the first turn. Keep the terminal until drafts land.
-  if (agent.choice === 'pi-bolt') {
-    // Pi-Bolt has no terminal to hold the draft, so its chat carries the URL as a draft prompt.
-    return createWorktreeWithNameRetry({
-      client,
-      baseName,
-      tags: args.tags,
-      worktreeCreateIdempotency: args.worktreeCreateIdempotency,
-      agentLaunch: {
-        agent: PI_BOLT_AGENT_ID,
-        surface: 'chat',
-        prompt: { text: item.url, delivery: 'draft' },
-        ...(agent.piBoltSessionOptions ? { sessionOptions: agent.piBoltSessionOptions } : {}),
-        supported: args.agentLaunchSupported
-      },
-      buildParams: (name) => ({ ...params, name })
-    })
-  }
+  // Terminal agents keep their startup draft. Pi-Bolt carries the same URL as an unsent chat draft.
   return createWorktreeWithNameRetry({
     client,
     baseName,
     tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
+    agentLaunch:
+      agent.choice === 'pi-bolt'
+        ? {
+            agent: PI_BOLT_AGENT_ID,
+            surface: 'chat',
+            prompt: { text: item.url, delivery: 'draft' },
+            supported: args.agentLaunchSupported
+          }
+        : undefined,
     buildParams: (name) => ({ ...params, name })
   })
 }

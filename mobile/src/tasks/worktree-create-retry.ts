@@ -152,31 +152,19 @@ export async function createWorktreeWithNameRetry(
   return { error: lastError ?? 'Failed to create workspace' }
 }
 
-async function resolveAgentLaunchRoute(launch: WorktreeCreateAgentLaunch | undefined): Promise<{
-  agent: string
-  replay: boolean
-  surface?: 'chat'
-  sessionOptions?: Record<string, string>
-  prompt?: { text: string; delivery: 'submit' | 'draft' }
-} | null> {
+type CreateLaunch = Omit<WorktreeCreateAgentLaunch, 'supported'> & { replay: boolean }
+
+async function resolveAgentLaunchRoute(
+  launch: WorktreeCreateAgentLaunch | undefined
+): Promise<CreateLaunch | null> {
   if (!launch) {
     return null
   }
-  const support = await launch.supported
-  if (!support) {
-    return null
-  }
-  // A chat-only launch needs a host that reads `surface`; anything less cannot promise a chat.
-  if (launch.surface === 'chat' && support.surface !== true) {
-    return null
-  }
-  return {
-    agent: launch.agent,
-    replay: support.replay,
-    ...(launch.surface ? { surface: launch.surface } : {}),
-    ...(launch.sessionOptions ? { sessionOptions: launch.sessionOptions } : {}),
-    ...(launch.prompt ? { prompt: launch.prompt } : {})
-  }
+  const { supported, ...request } = launch
+  const support = await supported
+  return support && (!request.surface || support.surface)
+    ? { ...request, replay: support.replay }
+    : null
 }
 
 // A launch receipt carries no display name, so the candidate stands in; the session route
@@ -222,12 +210,7 @@ function readCreateResult(
 // A definite failure (never sent, or a server error response) is returned to the caller untouched.
 function sendWorktreeCreateResilient(
   client: RpcClient,
-  launchAgent: {
-    agent: string
-    surface?: 'chat'
-    sessionOptions?: Record<string, string>
-    prompt?: { text: string; delivery: 'submit' | 'draft' }
-  } | null,
+  launchAgent: CreateLaunch | null,
   launchOperationId: string | null,
   params: WorkspaceCreateParams,
   worktreeCreateIdempotency: WorktreeCreateIdempotencySupport | false

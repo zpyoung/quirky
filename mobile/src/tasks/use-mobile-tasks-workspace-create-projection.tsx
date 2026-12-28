@@ -1,4 +1,5 @@
 import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
+import { useWorkspacePiBolt } from '../components/use-new-workspace-agent-selection'
 import {
   type BaseRefSearchResult,
   MOBILE_TUI_AGENT_AUTO_PICK_ORDER,
@@ -10,7 +11,6 @@ import {
   filterWorkspaceAgents,
   isWorkspaceAgentEnabled,
   parseSparsePresetDirectories,
-  piBoltProviderEnabled,
   resolveComposerBranchSelection,
   useCallback,
   useMemo,
@@ -54,7 +54,6 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     setWorkspaceSparseReloadKey,
     setWorkspaceSparseSaving,
     workspaceAgent,
-    workspacePiBolt,
     workspaceBranchAutoName,
     workspaceBranchNameOverride,
     workspaceCreateDraft,
@@ -140,6 +139,11 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     !workspaceSparseDraftError &&
     workspaceSparseDraftParsed !== null
 
+  const workspacePiBolt = useWorkspacePiBolt(
+    model.client,
+    workspaceCreateTargetRepo,
+    runtimeTaskSettings
+  )
   const workspaceAgentOptions = useMemo<PickerOption<WorkspaceAgentChoice>[]>(() => {
     const enabledAgents = filterWorkspaceAgents(
       MOBILE_TUI_AGENT_AUTO_PICK_ORDER,
@@ -159,27 +163,12 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
       availableAgents.add(workspaceAgent)
     }
     const agents = MOBILE_TUI_AGENT_AUTO_PICK_ORDER.filter((agent) => availableAgents.has(agent))
-    const piBoltEntry =
-      workspacePiBolt !== null &&
-      !workspaceCreateTargetConnectionId &&
-      piBoltProviderEnabled(runtimeTaskSettings)
-        ? [
-            {
-              value: 'pi-bolt' as const,
-              label: workspacePiBolt.label,
-              subtitle: 'Chat',
-              renderIcon: () => (
-                <MobileAgentIcon agentId={workspaceAgentIconId('pi-bolt')} size={18} />
-              )
-            }
-          ]
-        : []
+    const choices: WorkspaceAgentChoice[] = workspacePiBolt ? ['pi-bolt', ...agents] : agents
     return [
-      ...piBoltEntry,
-      ...agents.map((agent) => ({
+      ...choices.map((agent) => ({
         value: agent,
         label: workspaceAgentLabel(agent),
-        subtitle: agent,
+        subtitle: agent === 'pi-bolt' ? 'Chat' : agent,
         renderIcon: () => <MobileAgentIcon agentId={workspaceAgentIconId(agent)} size={18} />
       })),
       {
@@ -189,13 +178,7 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
         renderIcon: () => <MobileAgentIcon agentId="__blank__" size={18} />
       }
     ]
-  }, [
-    runtimeTaskSettings,
-    workspaceAgent,
-    workspaceCreateTargetConnectionId,
-    workspaceDetectedAgentIds,
-    workspacePiBolt
-  ])
+  }, [runtimeTaskSettings, workspaceAgent, workspaceDetectedAgentIds, workspacePiBolt])
   const openWorkspaceCreate = useCallback((item: ActionableTaskItem, repoIdOverride?: string) => {
     const suggestedName = taskWorkspaceSuggestedName(item)
     setWorkspaceCreateDraft({ item, ...(repoIdOverride ? { repoIdOverride } : {}) })
@@ -274,6 +257,7 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     setShowWorkspaceBaseBranchPicker(false)
   }, [])
   return Object.assign(model, {
+    workspacePiBolt,
     getWorkspaceTargetRepo,
     workspaceCreateTargetRepo,
     workspaceCreateTargetConnectionId,

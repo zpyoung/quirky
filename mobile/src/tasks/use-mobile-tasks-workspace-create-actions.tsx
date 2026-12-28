@@ -1,6 +1,6 @@
 import { hostNewWorktreeSessionRoute } from '../host-route-action-state'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
-import { taskRepoServer } from './task-repo-host-routing'
+import { taskRepoClient, taskRepoServer } from './task-repo-host-routing'
 import { settingsRead } from '../transport/settings-read-operations'
 import type { WorkspaceSshStateModel } from './use-mobile-tasks-workspace-ssh-state'
 import {
@@ -10,7 +10,6 @@ import {
   isSetupHookTrusted,
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent,
-  piBoltLaunchSeed,
   piBoltProviderEnabled,
   shouldResolveHostedReviewStartPoint,
   useCallback,
@@ -22,14 +21,13 @@ import type {
   RuntimeTaskSettings,
   SetupDecision
 } from './mobile-tasks-legacy-foundation'
-import type { WorkspaceCreateParams } from './workspace-create-params'
 import {
   worktreeCreateRun,
   worktreeMrBaseResolve,
   worktreePrBaseResolve
 } from './mobile-workspace-create-operations'
 import { createWorktreeWithNameRetry } from './worktree-create-retry'
-import { useNewWorktreeRuntimeCapabilities } from './worktree-create-capability'
+import { readNewWorktreeRuntimeCapabilities } from './worktree-create-capability'
 import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 
 export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateModel) {
@@ -57,8 +55,6 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
     workspaceLastAutoName,
     workspacePiBolt
   } = model
-  const { getWorktreeCreateCutoverSupport, getAgentLaunchSupport } =
-    useNewWorktreeRuntimeCapabilities(client, tasksSupported)
   const createWorkspace = useCallback(
     async (
       item: ActionableTaskItem,
@@ -99,7 +95,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         } catch {
           // Best-effort refresh; the runtime still validates agent availability before spawning.
         }
-        const piBoltAvailable = workspacePiBolt !== null && !targetRepo.connectionId
+        const piBoltAvailable = !!workspacePiBolt && !targetRepo.connectionId
         const selectedAgent =
           agentOverride &&
           (agentOverride === 'blank' ||
@@ -185,10 +181,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         const trimmedWorkspaceName = workspaceNameOverride?.trim() ?? ''
         const nameIsAutoManaged =
           !trimmedWorkspaceName || trimmedWorkspaceName === workspaceLastAutoName
-        let params: WorkspaceCreateParams
+        let hostedStartPoint: { baseBranch: string; pushTarget?: GitPushTarget } | undefined
         if (item.provider === 'github') {
           const source = item.source
-          let prStartPoint: { baseBranch: string; pushTarget?: GitPushTarget } | undefined
           if (
             shouldResolveHostedReviewStartPoint({
               type: source.type,
@@ -212,24 +207,10 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
               throw new Error(result.error)
             }
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolved arm requires `baseBranch` and passes the rest of the start point through, because the create params spread the record and the host reads what it recognises.
-            prStartPoint = result as { baseBranch: string; pushTarget?: GitPushTarget }
+            hostedStartPoint = result as { baseBranch: string; pushTarget?: GitPushTarget }
           }
-          params = buildTaskWorkspaceCreateParams({
-            item,
-            targetRepoId: targetRepo.id,
-            setupDecision,
-            agent: selectedAgent,
-            workspaceName: workspaceNameOverride,
-            note: comment,
-            baseBranch: baseBranchOverride,
-            branchNameOverride,
-            sparseCheckout: sparseCheckoutOverride,
-            hostedStartPoint: prStartPoint,
-            nameIsAutoManaged
-          })
         } else if (item.provider === 'gitlab') {
           const source = item.source
-          let mrStartPoint: { baseBranch: string; pushTarget?: GitPushTarget } | undefined
           if (
             shouldResolveHostedReviewStartPoint({
               type: source.type,
@@ -253,90 +234,63 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
               throw new Error(result.error)
             }
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as the PR arm above.
-            mrStartPoint = result as { baseBranch: string; pushTarget?: GitPushTarget }
+            hostedStartPoint = result as { baseBranch: string; pushTarget?: GitPushTarget }
           }
-          params = buildTaskWorkspaceCreateParams({
-            item,
-            targetRepoId: targetRepo.id,
-            setupDecision,
-            agent: selectedAgent,
-            workspaceName: workspaceNameOverride,
-            note: comment,
-            baseBranch: baseBranchOverride,
-            branchNameOverride,
-            sparseCheckout: sparseCheckoutOverride,
-            hostedStartPoint: mrStartPoint,
-            nameIsAutoManaged
-          })
-        } else {
-          params = buildTaskWorkspaceCreateParams({
-            item,
-            targetRepoId: targetRepo.id,
-            setupDecision,
-            agent: selectedAgent,
-            workspaceName: workspaceNameOverride,
-            note: comment,
-            baseBranch: baseBranchOverride,
-            branchNameOverride,
-            sparseCheckout: sparseCheckoutOverride,
-            nameIsAutoManaged
-          })
         }
+        const params = buildTaskWorkspaceCreateParams({
+          item,
+          targetRepoId: targetRepo.id,
+          setupDecision,
+          agent: selectedAgent,
+          workspaceName: workspaceNameOverride,
+          note: comment,
+          baseBranch: baseBranchOverride,
+          branchNameOverride,
+          sparseCheckout: sparseCheckoutOverride,
+          hostedStartPoint,
+          nameIsAutoManaged
+        })
+        let destination
         if (selectedAgent === 'pi-bolt') {
-          // Pi-Bolt only ever starts as a chat: agent.launch carries the task URL as a draft.
-          const sessionOptions = piBoltLaunchSeed(latestRuntimeTaskSettings)
+          const owner = taskRepoClient(client, targetRepo)
+          const support = await readNewWorktreeRuntimeCapabilities(owner)
           const created = await createWorktreeWithNameRetry({
-            client,
+            client: owner,
             baseName: String(params.name),
-            worktreeCreateIdempotency: getWorktreeCreateCutoverSupport(),
+            worktreeCreateIdempotency: support.worktreeCreateIdempotency,
             agentLaunch: {
               agent: PI_BOLT_AGENT_ID,
               surface: 'chat',
               prompt: { text: item.source.url, delivery: 'draft' },
-              ...(sessionOptions ? { sessionOptions } : {}),
-              supported: getAgentLaunchSupport()
+              supported: support.agentLaunch
             },
             buildParams: (name) => ({ ...params, name })
           })
           if ('error' in created) {
             throw new Error(created.error)
           }
-          setActionItem(null)
-          setWorkspaceCreateDraft(null)
-          setSetupPrompt(null)
-          router.push(
-            workspaceRouteHref(
-              hostNewWorktreeSessionRoute(
-                hostId,
-                created.worktreeId,
-                created.name,
-                created.warning
-              ),
-              taskRepoServer(targetRepo)
-            )
+          destination = hostNewWorktreeSessionRoute(
+            hostId,
+            created.worktreeId,
+            created.name,
+            created.warning
           )
-          return
+        } else {
+          const reply = await worktreeCreateRun.request(client, params, {
+            timeoutMs: WORKTREE_CREATE_TIMEOUT_MS
+          })
+          const { worktree, warning } = worktreeCreateRun.interpret(reply)
+          destination = hostNewWorktreeSessionRoute(
+            hostId,
+            worktree.id,
+            worktree.displayName ?? item.title,
+            warning
+          )
         }
-        const createReply = await worktreeCreateRun.request(client, params, {
-          timeoutMs: WORKTREE_CREATE_TIMEOUT_MS
-        })
-        const result = worktreeCreateRun.interpret(createReply)
         setActionItem(null)
         setWorkspaceCreateDraft(null)
         setSetupPrompt(null)
-        // The shared builder, not a template: it encodes the host id, which this did not, and a
-        // host id carrying `/`, `#` or whitespace reaches the wire as an href the bridge refuses.
-        router.push(
-          workspaceRouteHref(
-            hostNewWorktreeSessionRoute(
-              hostId,
-              result.worktree.id,
-              result.worktree.displayName ?? item.title,
-              result.warning
-            ),
-            taskRepoServer(targetRepo)
-          )
-        )
+        router.push(workspaceRouteHref(destination, taskRepoServer(targetRepo)))
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to create workspace')
       } finally {
@@ -356,9 +310,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       trustedQuirkyHooks,
       workspaceDetectedAgentIds,
       workspaceLastAutoName,
-      workspacePiBolt,
-      getWorktreeCreateCutoverSupport,
-      getAgentLaunchSupport
+      workspacePiBolt
     ]
   )
   return Object.assign(model, { createWorkspace })

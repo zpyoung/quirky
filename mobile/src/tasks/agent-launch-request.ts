@@ -49,7 +49,7 @@ export function readAgentLaunchSupport(
   }
   return {
     replay: capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY),
-    surface: hostReadsAgentLaunchSurface(capabilities)
+    ...(hostReadsAgentLaunchSurface(capabilities) ? { surface: true } : {})
   }
 }
 
@@ -64,8 +64,7 @@ export type WorktreeCreateAgentLaunch = {
   agent: string
   /** A chat-only launch (Pi-Bolt): the host must settle it as a chat or the create fails. */
   surface?: 'chat'
-  sessionOptions?: Record<string, string>
-  prompt?: { text: string; delivery: 'submit' | 'draft' }
+  prompt?: AgentLaunchPrompt
   supported: AgentLaunchSupport | false | Promise<AgentLaunchSupport | false>
 }
 
@@ -80,17 +79,12 @@ export function agentLaunchCreateParams(
   agent: string,
   create: WorkspaceCreateParams,
   operationId?: string | null,
-  extras?: {
-    surface?: 'chat'
-    sessionOptions?: Record<string, string>
-    prompt?: { text: string; delivery: 'submit' | 'draft' }
-  }
+  extras?: Pick<WorktreeCreateAgentLaunch, 'surface' | 'prompt'>
 ): RpcSendParams<'agent.launch'> {
   return {
     agent,
     ...(operationId ? { operationId } : {}),
     ...(extras?.surface ? { surface: extras.surface } : {}),
-    ...(extras?.sessionOptions ? { sessionOptions: extras.sessionOptions } : {}),
     ...(extras?.prompt ? { prompt: extras.prompt } : {}),
     target: { kind: 'create-worktree', create: withoutReservedAgentCreateFields(create) }
   }

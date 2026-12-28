@@ -224,10 +224,7 @@ describe('the direct Pi-Bolt entry', () => {
       kind: 'pi-bolt',
       agent: PI_BOLT_AGENT_ID,
       label: 'Pi-Bolt',
-      model: 'opus',
-      effort: 'high',
-      sessionOptions: { model: 'opus', effort: 'high' },
-      opensByDefault: true
+      sessionOptions: { model: 'opus', effort: 'high' }
     })
     const options = buildMobileNewTabOptions(settings, ['claude'], { registeredAgents: roster })
     expect(options.map((option) => option.kind)).toEqual(['chat', 'pi-bolt', 'agent'])

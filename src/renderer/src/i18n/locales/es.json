@@ -19719,6 +19719,7 @@
       "chatHostUpdate": "Actualiza Quirky en este host para guardar una automatización de chat.",
       "runChatNotOpen": "El chat de la ejecución ya no está abierto.",
       "launchPicksFreshSession": "Estas opciones se aplican al iniciar una sesión nueva.",
+      "piBoltChatOnly": "Las automatizaciones de Pi-Bolt se ejecutan en el chat.",
       "runTerminalUnavailable": "La terminal de ejecución no está disponible."
     },
     "jiraIssueTitleField": {

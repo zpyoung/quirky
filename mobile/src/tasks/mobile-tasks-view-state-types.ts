@@ -57,7 +57,6 @@ export type RuntimeTaskSettings = {
   newChatEngine?: unknown
   defaultAgentOpensChat?: unknown
   nativeChatProviders?: Record<string, unknown>
-  agentLaunchDefaults?: Record<string, unknown>
   agentCmdOverrides?: Record<string, string>
   defaultTaskSource?: TaskProvider
   defaultTaskViewPreset?: GitHubPreset | 'all'

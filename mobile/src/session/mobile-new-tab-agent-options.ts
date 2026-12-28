@@ -3,7 +3,7 @@ import { resolveNewChatEngine } from '../../../src/shared/chat-provider'
 import type { AgentSessionRegisteredAgent } from '../../../src/shared/agent-session-registered-agents'
 import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
 import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
-import { piBoltLaunchSeed } from '../tasks/workspace-agent-selection'
+import { narrowStructuredLaunchSeedOptions } from '../../../src/shared/native-chat-session-option-defaults'
 import { structuredChatEngineCapability } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import {
@@ -65,11 +65,8 @@ export type MobileNewTabPiBoltOption = {
   kind: 'pi-bolt'
   label: string
   agent: string
-  model?: string
-  effort?: string
   sessionOptions?: Record<string, string>
   unavailable?: 'ssh'
-  opensByDefault?: true
 }
 
 export type MobileNewTabOption =
@@ -131,39 +128,6 @@ export function mobileNewTabChatEngines(
   // Pi-Bolt is not a generic Chat engine: it has its own New tab entry below.
   return [...detected, ...(registeredAgentIds ?? []).filter(isPluginAgentId)].filter(
     (agent) => agent !== PI_BOLT_AGENT_ID && switchedOff[agent] !== false
-  )
-}
-
-/** Whether the owner's Chat engines setting switches Pi-Bolt off. */
-export function piBoltProviderEnabled(
-  settings: MobileNewTabAgentSettings | null | undefined
-): boolean {
-  return readNativeChatProviders(settings?.nativeChatProviders)[PI_BOLT_AGENT_ID] !== false
-}
-
-/** Pi-Bolt's normalized saved launch model and effort, from the one launch-defaults record. */
-export function piBoltLaunchDefault(settings: MobileNewTabAgentSettings | null | undefined): {
-  model?: string
-  effort?: string
-} {
-  const selection = normalizeAgentLaunchDefault(settings?.agentLaunchDefaults?.[PI_BOLT_AGENT_ID])
-  if (!selection?.model) {
-    return {}
-  }
-  const effort = selection.optionValues?.effort
-  return {
-    model: selection.model,
-    ...(typeof effort === 'string' && effort !== '' ? { effort } : {})
-  }
-}
-
-/** Pi-Bolt is the default chat when the owner chose it as the new-chat engine and chats open by default. */
-export function piBoltOpensByDefault(
-  settings: MobileNewTabAgentSettings | null | undefined
-): boolean {
-  return (
-    settings?.defaultAgentOpensChat === true &&
-    readNewChatEngineSetting(settings?.newChatEngine)?.agent === PI_BOLT_AGENT_ID
   )
 }
 
@@ -267,21 +231,18 @@ export function buildMobileNewTabPiBoltOption(
   options: MobileNewTabHostFacts = {}
 ): MobileNewTabPiBoltOption | null {
   const row = options.registeredAgents?.find((candidate) => candidate.agent === PI_BOLT_AGENT_ID)
-  if (!row || !piBoltProviderEnabled(settings)) {
+  if (!row || readNativeChatProviders(settings?.nativeChatProviders)[PI_BOLT_AGENT_ID] === false) {
     return null
   }
-  const name = row.displayName ?? 'Pi-Bolt'
-  const launchDefault = piBoltLaunchDefault(settings)
-  const sessionOptions = piBoltLaunchSeed(settings ?? {})
+  const saved = normalizeAgentLaunchDefault(settings?.agentLaunchDefaults?.[PI_BOLT_AGENT_ID])
   return {
     kind: 'pi-bolt',
-    label: name,
+    label: row.displayName ?? 'Pi-Bolt',
     agent: PI_BOLT_AGENT_ID,
-    ...(launchDefault.model ? { model: launchDefault.model } : {}),
-    ...(launchDefault.effort ? { effort: launchDefault.effort } : {}),
-    ...(sessionOptions ? { sessionOptions } : {}),
-    ...(options.ssh ? { unavailable: 'ssh' as const } : {}),
-    ...(piBoltOpensByDefault(settings) ? { opensByDefault: true as const } : {})
+    sessionOptions:
+      saved &&
+      narrowStructuredLaunchSeedOptions({ model: saved.model, effort: saved.optionValues?.effort }),
+    ...(options.ssh ? { unavailable: 'ssh' as const } : {})
   }
 }
 
@@ -316,12 +277,10 @@ export function openChatEngines(
   selected: string | null
 ): readonly string[] {
   if (!listed) {
-    return start.engines.filter((agent) => agent !== PI_BOLT_AGENT_ID)
+    return start.engines
   }
   const kept = start.engines.filter(
-    (agent) =>
-      agent !== PI_BOLT_AGENT_ID &&
-      (agent === selected || !isPluginAgentId(agent) || listed.has(agent))
+    (agent) => agent === selected || !isPluginAgentId(agent) || listed.has(agent)
   )
   const gained = [...listed.keys()].filter(
     (agent) =>
@@ -331,7 +290,5 @@ export function openChatEngines(
       !start.switchedOffPluginAgents?.includes(agent)
   )
   const engines = [...kept, ...gained]
-  return selected && selected !== PI_BOLT_AGENT_ID && !engines.includes(selected)
-    ? [...engines, selected]
-    : engines
+  return selected && !engines.includes(selected) ? [...engines, selected] : engines
 }

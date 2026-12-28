@@ -18,8 +18,6 @@ import { jiraConnectionStatusProbe } from '../tasks/mobile-jira-operations'
 import { useMobileJiraConnectionState } from '../tasks/use-mobile-jira-connection-state'
 import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
 import { newWorkspaceUiStateRead } from './new-workspace-operations'
-import { registeredAgentsRead } from '../session/mobile-registered-agents-operations'
-import type { AgentSessionRegisteredAgent } from '../../../src/shared/agent-session-registered-agents'
 
 /** One member off a probe payload the drawer only re-typed, keeping its optional-chaining read. */
 function readProbeMember(payload: unknown, key: string): unknown {
@@ -41,8 +39,7 @@ function settledValue(
 export function useNewWorkspaceRuntimeContext(
   client: RpcClient | null,
   visible: boolean,
-  hostId?: string,
-  registeredAgentsSupported?: boolean
+  hostId?: string
 ): {
   runtimeSettings: NewWorktreeRuntimeSettings | null
   setRuntimeSettings: (settings: NewWorktreeRuntimeSettings) => void
@@ -50,14 +47,10 @@ export function useNewWorkspaceRuntimeContext(
   setTrustedQuirkyHooks: (trust: PersistedTrustedQuirkyHooks) => void
   availableProviders: TaskProvider[]
   jiraConnection: MobileJiraConnection
-  registeredAgents: AgentSessionRegisteredAgent[] | null
 } {
   const [runtimeSettings, setRuntimeSettings] = useState<NewWorktreeRuntimeSettings | null>(null)
   const [trustedQuirkyHooks, setTrustedQuirkyHooks] = useState<PersistedTrustedQuirkyHooks>({})
   const [availableProviders, setAvailableProviders] = useState<TaskProvider[]>([])
-  const [registeredAgents, setRegisteredAgents] = useState<AgentSessionRegisteredAgent[] | null>(
-    null
-  )
   // Tasks can offer Jira setup; the composer requires a connected site.
   const [jiraConnection, setJiraConnection] = useMobileJiraConnectionState(
     client,
@@ -132,37 +125,12 @@ export function useNewWorkspaceRuntimeContext(
     }
   }, [visible, client, hostId])
 
-  useEffect(() => {
-    if (!visible || !client || registeredAgentsSupported !== true) {
-      setRegisteredAgents(null)
-      return
-    }
-    let stale = false
-    void registeredAgentsRead
-      .request(client)
-      .then((reply) => {
-        if (!stale) {
-          const verdict = registeredAgentsRead.interpret(reply)
-          setRegisteredAgents(verdict.accepted ? verdict.value : null)
-        }
-      })
-      .catch(() => {
-        if (!stale) {
-          setRegisteredAgents(null)
-        }
-      })
-    return () => {
-      stale = true
-    }
-  }, [visible, client, registeredAgentsSupported])
-
   return {
     runtimeSettings,
     setRuntimeSettings,
     trustedQuirkyHooks,
     setTrustedQuirkyHooks,
     availableProviders,
-    jiraConnection,
-    registeredAgents
+    jiraConnection
   }
 }

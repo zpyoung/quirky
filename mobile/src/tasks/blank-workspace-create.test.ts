@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RpcResponse } from '../transport/types'
 import { rpcFail, rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { createBlankWorkspace } from './blank-workspace-create'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 import { WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS } from './worktree-create-idempotency-policy'
 
 const IDEMPOTENT_CREATE_SUPPORT = {
@@ -49,6 +50,19 @@ async function createBlank(
 }
 
 describe('createBlankWorkspace', () => {
+  it('never starts a terminal when a Pi-Bolt create is unsupported or refused', async () => {
+    const old = await createBlank([], { piBolt: true, agentLaunchSupported: { replay: false } })
+    expect(old.methods).toEqual([])
+    await expect(old.result).resolves.toHaveProperty('error')
+    const refused = await createBlank([rpcFail('unsupported', 'method_not_found')], {
+      piBolt: true,
+      agentLaunchSupported: { replay: false, surface: true }
+    })
+    expect(refused.methods).toEqual(['agent.launch'])
+    expect(refused.params[0]).toMatchObject({ agent: PI_BOLT_AGENT_ID, surface: 'chat' })
+    await expect(refused.result).resolves.toHaveProperty('error')
+  })
+
   it('pins a manually entered blank-workspace name and sends no agent-launch fields', async () => {
     const { result, methods, params } = await createBlank([created('wt-1')])
 

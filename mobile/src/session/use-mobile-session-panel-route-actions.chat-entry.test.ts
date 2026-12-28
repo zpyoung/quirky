@@ -132,14 +132,12 @@ describe('the New tab menu on an updated phone', () => {
         kind: 'pi-bolt',
         label: 'Pi-Bolt',
         agent: 'pi-bolt-p6bbc767439',
-        model: 'opus',
-        effort: 'high',
         sessionOptions: { model: 'opus', effort: 'high' }
       },
       { kind: 'agent', agent: 'claude', label: 'Claude' }
     ])
     expect(actions().map((action) => action.label)).toEqual(['Chat', 'Pi-Bolt', 'Claude'])
-    expect(actions()[1]).toMatchObject({ hint: 'Pi-Bolt · opus', disabled: false })
+    expect(actions()[1]).toMatchObject({ hint: 'opus', disabled: false })
     actions()[1]!.onPress()
     expect(scope.handleCreateTerminal).toHaveBeenCalledExactlyOnceWith('pi-bolt-p6bbc767439', {
       chat: { prompt: '', sessionOptions: { model: 'opus', effort: 'high' } }
