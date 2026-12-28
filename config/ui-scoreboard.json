@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "pipeline-plugin-editor-launch-and-history",
+      "sourceSha": "32b69592eba99b0421b07a7679272345e9b942b8",
+      "runId": 52380792784,
+      "specs": [
+        "tests/e2e/pipeline-editor.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/project-resources-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-duplicate-preview",
       "sourceSha": "11ab56d705cc0b6f226a6c5700a7c7221693617a",
       "runId": 51499013811,
