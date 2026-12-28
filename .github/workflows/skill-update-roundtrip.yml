@@ -24,8 +24,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   roundtrip:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: mac_admission
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +43,9 @@ jobs:
           - os: ubuntu-latest
             skills-cli: latest
     continue-on-error: ${{ matrix.skills-cli == 'latest' }}
+    concurrency:
+      group: pr-macos-${{ startsWith(matrix.os, 'macos-') && github.event.pull_request.number || format('run-{0}-{1}', github.run_id, strategy.job-index) }}
+      queue: max
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

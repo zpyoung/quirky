@@ -27,8 +27,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   mac-native-owner-smoke:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: mac_admission
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-mac-native-owner-smoke', github.run_id) }}
+      queue: max
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     permissions:
       actions: read
       contents: read

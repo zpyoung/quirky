@@ -51,6 +51,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   glibc_slot:
     # A draft carries no verdict; readiness re-triggers this workflow.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
@@ -213,7 +219,11 @@ jobs:
   # as the runner user with PATH cut to the toolchain shims and /usr/bin:/bin, so Homebrew's node
   # and npm are unreachable; see ssh-hostile-host-local-sshd.ts for what SIP keeps in /usr/bin.
   macos_hosts:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
+    needs: mac_admission
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-macos_hosts', github.run_id) }}
+      queue: max
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 40
     env:

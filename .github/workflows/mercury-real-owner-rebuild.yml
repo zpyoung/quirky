@@ -17,6 +17,12 @@ concurrency:
   group: mercury-real-owner-rebuild-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   scope:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
@@ -39,8 +45,11 @@ jobs:
         run: node config/scripts/mercury-real-owner-rebuild-scope.mjs
 
   rebuild:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-rebuild-{1}', github.run_id, strategy.job-index) }}
+      queue: max
     name: pinned ${{ matrix.generation }} gateway rebuilds from source to the same digests
-    needs: scope
+    needs: [scope, mac_admission]
     if: >-
       ${{ !cancelled() && needs.scope.outputs.reuse != 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}

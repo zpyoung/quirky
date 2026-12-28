@@ -159,7 +159,12 @@ export default class UnitTimingReporter {
         ])
       )
     })
-    if (reason === 'passed' && process.env.QUIRKY_UNIT_EXPECTED_MODE) {
+    // Retries report only the retried subset, verified against the failed files.
+    if (
+      reason === 'passed' &&
+      process.env.QUIRKY_UNIT_EXPECTED_MODE &&
+      process.env.QUIRKY_UNIT_FAILED_FILE_RETRY_ATTEMPT !== '1'
+    ) {
       const assignment = JSON.parse(
         readFileSync(process.env.QUIRKY_SHARD_MANIFEST ?? 'ci-shards/unit-assignment.json', 'utf8')
       )

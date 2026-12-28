@@ -132,6 +132,19 @@ it.each([
   }
 )
 
+it.each([
+  ['true', 'false'],
+  ['false', 'true'],
+  ['true', 'true'],
+  ['false', 'false']
+])('shares the Mac checkout for units=%s and Rust=%s', (darwin, rust_native) => {
+  const context = { needs: { code_paths: { outputs: { darwin, rust_native } } } }
+  const job = pr.jobs.darwin
+  expect(value(job.if, context)).toBe(String(darwin === 'true' || rust_native === 'true'))
+  expect(value(job.with.units, context)).toBe(darwin)
+  expect(value(job.with.rust, context)).toBe(rust_native)
+})
+
 it('runs Darwin-only suites once per nightly and never inside the unit matrix', () => {
   const callers = Object.entries(nightly.jobs).filter(
     ([, job]) => job.uses === './.github/workflows/unit-darwin.yml'

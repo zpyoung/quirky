@@ -32,8 +32,15 @@ env:
   FIXTURE_SHA256: 1cff9440a10e99553c76883003bc214ebdedfc6beb9833f914b0cff08e5d9a43
 
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   gate:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: mac_admission
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -148,6 +155,9 @@ jobs:
           fi
 
   build:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-build', github.run_id) }}
+      queue: max
     needs: gate
     # No secrets, no caches and no Quirky code: this job runs fork code.
     runs-on: macos-15
@@ -187,6 +197,9 @@ jobs:
           retention-days: 7
 
   rehearse:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-rehearse', github.run_id) }}
+      queue: max
     needs: [gate, build]
     if: github.event_name == 'pull_request'
     runs-on: macos-15

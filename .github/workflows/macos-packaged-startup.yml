@@ -86,6 +86,9 @@ jobs:
       part: companion
 
   packaged-startup:
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-packaged-startup-{1}', github.run_id, strategy.job-index) }}
+      queue: max
     name: packaged-startup${{ inputs.module_experiment && format(' ({0})', matrix.lane.name) || '' }}
     needs: [stock-javascript, companion-javascript]
     if: ${{ !cancelled() && !failure() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}

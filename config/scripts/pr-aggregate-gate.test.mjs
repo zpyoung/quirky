@@ -24,7 +24,9 @@ describe('explicit PR aggregate result', () => {
       [
         'code_paths',
         'preflight',
-        ...aggregateSelectors.filter((job) => job !== 'static_analysis' && job !== 'typecheck')
+        ...aggregateSelectors.filter(
+          (job) => !['static_analysis', 'typecheck', 'rust_native'].includes(job)
+        )
       ].sort()
     )
     for (const job of ['e2e', 'terminal_ime_native', 'unit_selection_evidence']) {

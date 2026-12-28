@@ -43,6 +43,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   changes:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
@@ -68,7 +74,10 @@ jobs:
           fi
 
   updater:
-    needs: changes
+    concurrency:
+      group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-updater', github.run_id) }}
+      queue: max
+    needs: [changes, mac_admission]
     if: >-
       ${{ !cancelled() && needs.changes.outputs.should_run != 'false' &&
       (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}

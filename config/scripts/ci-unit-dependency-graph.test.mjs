@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   buildUnitDependencyGraph,
   collectUnitDependencyGraph,
-  unitConsumers
+  unitConsumers,
+  unitSourceReaders
 } from './ci-unit-dependency-graph.mjs'
 import { selectUnitFiles } from './ci-unit-selection.mjs'
 
@@ -273,6 +274,43 @@ describe('unit graph import resolution', () => {
     ])
     expect(selectFixture(sources, ['src/cli/one.ts'])).toEqual(['src/shared/choice.test.ts'])
     expect(selectFixture(sources, ['src/cli/target.ts'])).toEqual(['src/cli/target.test.ts'])
+  })
+
+  it('tracks documentation path reads without parsing markdown as code', () => {
+    const sources = new Map([
+      ['README.md', '# Title\nimport ghost from "./ghost"'],
+      ['docs/guide.md', '# Guide'],
+      [
+        'config/scripts/check-docs.mjs',
+        "import { readFileSync } from 'node:fs'; readFileSync('README.md', 'utf8'); readFileSync('docs/guide.md', 'utf8')"
+      ],
+      ['config/scripts/check-docs.test.mjs', "import './check-docs.mjs'"],
+      ['src/unrelated.test.ts', 'export const unrelated = true']
+    ])
+    const graph = buildUnitDependencyGraph(sources)
+    expect(unitSourceReaders('README.md', graph.pathReaders)).toEqual(
+      new Set(['config/scripts/check-docs.mjs'])
+    )
+    expect(unitSourceReaders('docs/guide.md', graph.pathReaders)).toEqual(
+      new Set(['config/scripts/check-docs.mjs'])
+    )
+    expect(graph.unresolved.has('README.md')).toBe(false)
+  })
+
+  it('collects root and docs markdown as graph nodes', () => {
+    const graph = collectUnitDependencyGraph(
+      fixture({
+        'README.md': '# Title',
+        'docs/guide.md': '# Guide',
+        'src/docs-reader.test.ts':
+          "import { readFileSync } from 'node:fs'; readFileSync('docs/guide.md', 'utf8')"
+      })
+    )
+    expect(graph.files.has('README.md')).toBe(true)
+    expect(graph.files.has('docs/guide.md')).toBe(true)
+    expect(unitSourceReaders('docs/guide.md', graph.pathReaders)).toEqual(
+      new Set(['src/docs-reader.test.ts'])
+    )
   })
 
   it('keeps consumers that import the edited source through a tracked link', () => {

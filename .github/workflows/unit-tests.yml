@@ -160,6 +160,9 @@ jobs:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/quirky-node-compile-cache-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.node }}-${{ matrix.shard.index }}
           QUIRKY_BALANCE_UNIT_SHARDS: '1'
           QUIRKY_BACKGROUND_LAUNCH: '1'
+          # PR shards only: run-vitest retries failed files once in a fresh
+          # process and preserves the original failure for every other error.
+          QUIRKY_UNIT_FAILED_FILE_RETRY: ${{ github.event_name == 'pull_request' && inputs.artifact_prefix == 'unit' && '1' || '0' }}
           QUIRKY_UNIT_PHASE_REPORT: ${{ inputs.phase_diagnostics && 'ci-shards/unit-phases.json' || '' }}
           UNIT_PLAN_ARTIFACT_ID: ${{ inputs.plan_artifact_id }}
           UNIT_PLAN_SOURCE_SHA: ${{ inputs.plan_source_sha }}

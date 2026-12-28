@@ -38,6 +38,7 @@ it('separates occupancy, queueing, cancellations and zero-job observations', () 
 it('weights each workflow/outcome stratum back to the full inventory', () => {
   const runs = Array.from({ length: 20 }, (_, index) => ({
     ...run,
+    path: '.github/workflows/e2e.yml',
     id: index,
     conclusion: index < 10 ? 'success' : 'failure'
   }))
@@ -78,10 +79,36 @@ it('refuses to publish a silently truncated inventory', async () => {
   ).rejects.toThrow('API limit')
 })
 
+it('counts reruns to required green without charging later advisory jobs', () => {
+  const revision = { ...run, created_at: job.created_at, run_attempt: 2 }
+  const gate = {
+    ...job,
+    name: 'PR checks passed',
+    conclusion: 'success',
+    started_at: '2026-09-27T00:19:00Z',
+    completed_at: '2026-09-27T00:20:00Z'
+  }
+  const jobs = [
+    { ...job, name: 'test / shard 3' },
+    gate,
+    {
+      ...gate,
+      name: 'unit_selection_evidence / selection_evidence',
+      completed_at: '2026-09-27T00:21:00Z'
+    }
+  ]
+  const report = runnerDemand([revision], [{ run: revision, jobs, weight: 1 }])
+  expect(report.gateLatency).toMatchObject({
+    count: 1,
+    p95: 20,
+    slow: [{ attempts: 2, lastJob: 'test / shard 3', queue: 3, execution: 5, gateWait: 11 }]
+  })
+})
+
 it('groups ref-qualified paths under the stable workflow ID', () => {
   const runs = [
-    { ...run, id: 1, workflow_id: 42, path: '.github/workflows/pr.yml@main' },
-    { ...run, id: 2, workflow_id: 42, path: '.github/workflows/pr.yml@feature' }
+    { ...run, id: 1, workflow_id: 42, path: '.github/workflows/e2e.yml@main' },
+    { ...run, id: 2, workflow_id: 42, path: '.github/workflows/e2e.yml@feature' }
   ]
   const sample = sampleWorkflowRuns(runs, 1, () => 0.5)
   expect(sample).toHaveLength(1)
@@ -91,5 +118,5 @@ it('groups ref-qualified paths under the stable workflow ID', () => {
       runs,
       sample.map((row) => ({ ...row, jobs: [job] }))
     ).workflows
-  ).toMatchObject([{ workflow: '.github/workflows/pr.yml', runs: 2, runnerMinutes: 10 }])
+  ).toMatchObject([{ workflow: '.github/workflows/e2e.yml', runs: 2, runnerMinutes: 10 }])
 })
