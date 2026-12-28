@@ -3,7 +3,7 @@ import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
 import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
-import { AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS } from '@/components/automations/AutomationEditorDialog'
+import { PICKER_TRIGGER_CLASS } from '@/components/ui/button'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   Field
@@ -201,7 +201,7 @@ export function LoopSetupSettingsSidebar({
           }}
           defaultAgent={defaultAgent}
           allowBlankTerminal={false}
-          triggerClassName={`h-9 w-full min-w-0 ${AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS}`}
+          triggerClassName={`h-9 w-full min-w-0 ${PICKER_TRIGGER_CLASS}`}
         />
       </Field>
       <LoopModeField

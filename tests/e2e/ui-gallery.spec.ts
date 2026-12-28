@@ -116,10 +116,10 @@ test.describe('UI gallery', () => {
     })
     await expect(page.getByRole('heading', { name: 'UI gallery' })).toBeVisible()
     for (const label of ['Theme', 'Width', 'Content']) {
-      await expect(page.getByLabel(label).first()).toBeVisible()
+      await expect(page.getByLabel(label, { exact: true })).toBeVisible()
     }
-    await expect(page.getByLabel('Theme')).toHaveValue('light')
-    await expect(page.getByLabel('Content')).toHaveValue('populated')
+    await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('light')
+    await expect(page.getByLabel('Content', { exact: true })).toHaveValue('populated')
     const backgroundOf = (locator: Locator): Promise<string> =>
       locator.evaluate((element) => {
         for (let node: Element | null = element; node !== null; node = node.parentElement) {
@@ -133,7 +133,7 @@ test.describe('UI gallery', () => {
     const regularBox = await desktop.boundingBox()
     const lightBackground = await backgroundOf(desktop)
     await openGallery(page, { theme: 'dark', width: 'regular', state: 'populated' })
-    await expect(page.getByLabel('Theme')).toHaveValue('dark')
+    await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('dark')
     expect(
       await backgroundOf(desktop),
       'theme=dark deep link did not repaint the desktop preview'
@@ -158,6 +158,9 @@ test.describe('UI gallery', () => {
       'phone preview is not stacked below the desktop preview on a narrow host'
     ).toBeGreaterThanOrEqual((desktopBox?.y ?? 0) + (desktopBox?.height ?? 0) - 1)
     await assertPreviewWellFormed(page, stacked.mobile)
+    const approval = stacked.mobile.getByText('Trust approval', { exact: true })
+    await page.keyboard.press('End')
+    await expect(approval).toBeInViewport()
   })
 
   test('loading state shows busy regions in both previews instead of populated content', async ({

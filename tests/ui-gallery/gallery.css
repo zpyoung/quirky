@@ -5,9 +5,14 @@
 @source not '../../src/renderer/src/**/*.spec.{ts,tsx}';
 @source './**/*.{ts,tsx}';
 
+/* The desktop shell clips #root to the native window. Gallery pages scroll as documents. */
 html,
-body {
-  overflow: auto;
+body,
+#root {
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
   user-select: text;
 }
 

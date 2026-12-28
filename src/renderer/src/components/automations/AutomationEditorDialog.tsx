@@ -29,8 +29,7 @@ import { AutomationEditorPromptSection } from './AutomationEditorPromptSection'
 import { AutomationEditorSettingsSidebar } from './AutomationEditorSettingsSidebar'
 import { getAutomationTemplates, type AutomationTemplate } from './automation-templates'
 
-export const AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS =
-  'border-input bg-input/30 shadow-xs hover:bg-accent/60 dark:bg-input/30 dark:hover:bg-input/50'
+import { PICKER_TRIGGER_CLASS } from '@/components/ui/button'
 
 export const AUTOMATION_EDITOR_SEGMENTED_GROUP_CLASS =
   'grid w-full grid-cols-2 rounded-md bg-muted p-0.5'
@@ -246,7 +245,7 @@ export function AutomationEditorDialog({
             launchOverridesGate={launchOverridesGate}
             agentTarget={agentTarget}
             allowChat={allowChat}
-            pickerTriggerClassName={AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS}
+            pickerTriggerClassName={PICKER_TRIGGER_CLASS}
             segmentedGroupClassName={AUTOMATION_EDITOR_SEGMENTED_GROUP_CLASS}
             segmentedItemClassName={AUTOMATION_EDITOR_SEGMENTED_ITEM_CLASS}
             onProjectChange={handleProjectChange}

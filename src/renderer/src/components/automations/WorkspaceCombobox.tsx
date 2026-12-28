@@ -7,12 +7,10 @@ import { translate } from '@/i18n/i18n'
 export function WorkspaceCombobox({
   worktrees,
   value,
-  triggerClassName,
   onValueChange
 }: {
   worktrees: Worktree[]
   value: string
-  triggerClassName?: string
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
   return (
@@ -23,7 +21,6 @@ export function WorkspaceCombobox({
       }))}
       value={value}
       onValueChange={onValueChange}
-      triggerClassName={triggerClassName}
       placeholderLabel={translate(
         'auto.components.automations.WorkspaceCombobox.66a0cd9628',
         'Select workspace'

@@ -13,7 +13,11 @@
       "prefix": "gallery-desktop",
       "platform": "desktop",
       "spec": "tests/e2e/ui-gallery.spec.ts",
-      "sources": ["tests/ui-gallery/", "src/renderer/src/components/"]
+      "sources": [
+        "tests/ui-gallery/",
+        "src/renderer/src/components/",
+        "src/renderer/src/fork-loops/LoopSetupSettingsSidebar.tsx"
+      ]
     },
     {
       "prefix": "gallery-mobile",

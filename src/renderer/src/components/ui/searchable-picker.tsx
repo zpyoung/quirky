@@ -31,8 +31,6 @@ export type SearchablePickerProps = {
   searchPlaceholder?: string
   searchAriaLabel?: string
   emptyLabel?: React.ReactNode
-  triggerClassName?: string
-  contentClassName?: string
 }
 
 /**
@@ -48,9 +46,7 @@ export function SearchablePicker({
   placeholderLabel,
   searchPlaceholder,
   searchAriaLabel,
-  emptyLabel,
-  triggerClassName,
-  contentClassName
+  emptyLabel
 }: SearchablePickerProps): React.JSX.Element {
   const [open, setOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
@@ -99,12 +95,12 @@ export function SearchablePicker({
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant="picker-field"
           role="combobox"
           aria-expanded={open}
           aria-label={ariaLabel}
           data-slot="searchable-picker-trigger"
-          className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
+          className="w-full min-w-0 justify-between"
         >
           <span
             className={cn(
@@ -120,7 +116,7 @@ export function SearchablePicker({
       <PopoverContent
         data-slot="searchable-picker-content"
         align="start"
-        className={cn('w-[var(--radix-popover-trigger-width)] min-w-[18rem] p-0', contentClassName)}
+        className="w-[var(--radix-popover-trigger-width)] min-w-[18rem]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           focusSearchInput()

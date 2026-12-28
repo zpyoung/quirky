@@ -104,7 +104,8 @@ function connectionFor(state: MobilePreviewProps['state']): {
   }
 }
 
-export function MobilePreview({ theme, width, state }: MobilePreviewProps) {
+export function MobilePreview({ theme, width, state: initialState }: MobilePreviewProps) {
+  const [state, setState] = useState(initialState)
   useMobileColorScheme()
   useLayoutEffect(() => {
     applyMobileColorScheme(theme)
@@ -130,7 +131,6 @@ export function MobilePreview({ theme, width, state }: MobilePreviewProps) {
   const [removeNotice, setRemoveNotice] = useState<string | null>(null)
   const confirmFiredRef = useRef(false)
   const [trustOutcome, setTrustOutcome] = useState<string | null>(null)
-  const [retryNotice, setRetryNotice] = useState<string | null>(null)
 
   const allWorkspaces = state === 'empty' ? [] : state === 'long' ? LONG_WORKSPACES : WORKSPACES
   const needle = query.trim().toLowerCase()
@@ -143,7 +143,7 @@ export function MobilePreview({ theme, width, state }: MobilePreviewProps) {
   const baseAgents = state === 'empty' ? [] : state === 'long' ? LONG_AGENTS : POPULATED_AGENTS
   const agents =
     state === 'disconnected'
-      ? baseAgents.map((agent) => ({ ...agent, dot: 'unverifiable' as AgentDotState }))
+      ? baseAgents.map((agent) => ({ ...agent, dot: 'unverifiable' as const }))
       : baseAgents
 
   const appearanceLabel =
@@ -163,15 +163,12 @@ export function MobilePreview({ theme, width, state }: MobilePreviewProps) {
 
       {state === 'disconnected' ? (
         <View style={styles.banner} accessibilityRole="alert">
-          <Text style={styles.bannerText}>
-            Disconnected — showing last known activity. Nothing here has exited.
-          </Text>
+          <Text style={styles.bannerText}>Disconnected. Showing the last known activity.</Text>
           <NeedsYouButton
             label="Retry connection"
             tone="primary"
-            onPress={() => setRetryNotice('Reconnecting to your Mac…')}
+            onPress={() => setState('populated')}
           />
-          {retryNotice ? <Text style={styles.outcome}>{retryNotice}</Text> : null}
         </View>
       ) : null}
 
@@ -254,9 +251,8 @@ export function MobilePreview({ theme, width, state }: MobilePreviewProps) {
           <View>
             <MobileLoadErrorState
               message="Couldn't load your workspaces."
-              onRetry={() => setRetryNotice('Retrying…')}
+              onRetry={() => setState('populated')}
             />
-            {retryNotice ? <Text style={styles.outcome}>{retryNotice}</Text> : null}
           </View>
         ) : (
           <View>
@@ -277,14 +273,14 @@ export function MobilePreview({ theme, width, state }: MobilePreviewProps) {
                   <NeedsYouButton
                     label="Create workspace"
                     tone="primary"
-                    onPress={() =>
-                      setRetryNotice('Workspace creation is not part of this preview.')
-                    }
+                    onPress={() => {
+                      setQuery('')
+                      setState('populated')
+                    }}
                   />
                 ) : (
                   <NeedsYouButton label="Clear search" onPress={() => setQuery('')} />
                 )}
-                {retryNotice ? <Text style={styles.outcome}>{retryNotice}</Text> : null}
               </View>
             ) : null}
           </View>
@@ -378,9 +374,9 @@ export function MobilePreview({ theme, width, state }: MobilePreviewProps) {
         <SetupHookTrustContent
           prompt={state === 'long' ? { ...TRUST_PROMPT, previouslyApproved: true } : TRUST_PROMPT}
           busy={false}
-          onRunOnce={() => setTrustOutcome('Running setup hooks once.')}
-          onAlwaysTrust={() => setTrustOutcome('Always trusting this setup script.')}
-          onDontRun={() => setTrustOutcome("Setup won't run.")}
+          onRunOnce={() => setTrustOutcome('Preview choice: run once.')}
+          onAlwaysTrust={() => setTrustOutcome('Preview choice: always trust this script.')}
+          onDontRun={() => setTrustOutcome('Preview choice: skip setup.')}
         />
         {trustOutcome ? (
           <Text style={styles.outcome} accessibilityLiveRegion="polite">
