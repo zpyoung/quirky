@@ -396,7 +396,10 @@ it('adds, moves, duplicates and deletes stages on the canvas, and blocks an inva
   byLabel('Move stage earlier')!.click()
   await vi.waitFor(() => expect(byLabel('Stage name')).toBeTruthy())
   const panel = [...document.querySelectorAll('.pipeline-stage-panel')]
-  expect(panel.at(-2)?.getAttribute('data-stage-id')).toBe('stage-7')
+  expect(panel.slice(0, 2).map((node) => node.getAttribute('data-stage-id'))).toEqual([
+    'stage-7',
+    'discovery'
+  ])
   byLabel('Duplicate stage')!.click()
   await vi.waitFor(() => expect(page()).toContain('copy'))
   byLabel('Delete stage')!.click()
@@ -412,7 +415,7 @@ it('adds, moves, duplicates and deletes stages on the canvas, and blocks an inva
   const stages =
     parsePipelineYaml('feature', (await f.read('feature')).rawYaml).definition?.stages ?? []
   expect(stages.map((s) => s.id)).not.toContain('stage-7-copy')
-  expect(stages.at(-2)).toMatchObject({ id: 'stage-7', prompt: 'Write release notes.' })
+  expect(stages[0]).toMatchObject({ id: 'stage-7', prompt: 'Write release notes.' })
   expect(stages.find((s) => s.id === 'discovery')?.prompt).toBe('Explore requirements and design.')
 })
 

@@ -13,6 +13,10 @@
   --agent-question: var(--warning-action);
 }
 
+.pipelines-shell [hidden] {
+  display: none;
+}
+
 .pipelines-shell,
 .pipelines-shell * {
   box-sizing: border-box;

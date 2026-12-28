@@ -8,9 +8,7 @@ import {
   peEmptyRoundSide
 } from './pipeline-editor-model.js'
 
-// Stage inspector: the seven tabs from the native editor. Text fields update the draft
-// silently on `input` and re-render on `change`, so typing never loses focus or caret;
-// selects, checkboxes and buttons re-render at once.
+// Replacing inputs on blur detaches the control the user is about to click.
 
 let piSeq = 0
 function piListId(prefix) {
@@ -65,7 +63,6 @@ function piText(el, opts) {
   })
   control.value = opts.value ?? ''
   control.addEventListener('input', () => opts.onValue(control.value, false))
-  control.addEventListener('change', () => opts.onValue(control.value, true))
   return control
 }
 
@@ -82,7 +79,6 @@ function piNumber(el, opts) {
     return Number.isFinite(n) ? n : 0
   }
   control.addEventListener('input', () => opts.onValue(read(), false))
-  control.addEventListener('change', () => opts.onValue(read(), true))
   return piField(el, opts.label, control, opts.hint)
 }
 
@@ -283,7 +279,6 @@ export function renderCastField(view) {
         piButton(
           el,
           {
-            'aria-label': 'Customize cast',
             disabled,
             onClick: () =>
               view.onChange(
@@ -989,12 +984,12 @@ function piHandoffTab(view) {
 
 function piSkipTab(view) {
   const { el, stage, disabled } = view
-  const edit = (patch) => view.onChange({ ...stage, ...patch })
+  const edit = (patch, rerender = true) => view.onChange({ ...stage, ...patch }, rerender)
   const rows = (stage.skipConditions || []).map((cond, idx) => {
-    const setCond = (next) => {
+    const setCond = (next, rerender = true) => {
       const all = [...stage.skipConditions]
       all[idx] = next
-      edit({ skipConditions: all })
+      edit({ skipConditions: all }, rerender)
     }
     const valueControl =
       cond.kind === 'diff-lines-lt'
@@ -1003,7 +998,7 @@ function piSkipTab(view) {
             ariaLabel: `Skip condition ${idx + 1} lines`,
             disabled,
             value: cond.lines,
-            onValue: (v) => setCond({ kind: 'diff-lines-lt', lines: v })
+            onValue: (v) => setCond({ kind: 'diff-lines-lt', lines: v }, false)
           })
         : cond.kind === 'changed-files-match'
           ? piField(
@@ -1015,7 +1010,7 @@ function piSkipTab(view) {
                 disabled,
                 value: cond.glob,
                 placeholder: '**/*.md',
-                onValue: (v) => setCond({ kind: 'changed-files-match', glob: v })
+                onValue: (v) => setCond({ kind: 'changed-files-match', glob: v }, false)
               })
             )
           : cond.kind === 'workspace-kind'
@@ -1029,7 +1024,7 @@ function piSkipTab(view) {
                   disabled,
                   value: cond.command,
                   placeholder: 'git diff --quiet',
-                  onValue: (v) => setCond({ kind: 'shell', command: v })
+                  onValue: (v) => setCond({ kind: 'shell', command: v }, false)
                 })
               )
     return el('div', { className: 'pi-output-row' }, [
@@ -1169,6 +1164,7 @@ export function renderStageInspector(view) {
         role: 'tab',
         text: tab.label,
         'aria-selected': activeTab === tab.id ? 'true' : 'false',
+        'data-section': tab.id,
         'data-error': hasError ? 'true' : undefined,
         'aria-label': hasError ? `${tab.label} has an error` : undefined,
         onClick: () => view.onTabChange(tab.id)

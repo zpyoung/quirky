@@ -25,7 +25,7 @@ import { followRunRecovery, isAccessLost } from './run-recovery-follow.js'
 import { createStageCopies } from './stage-exact-copies.js'
 import { renderStageHandoffs, usesHandoffs } from './stage-handoff-view.js'
 import { renderTestCommands } from './test-commands-view.js'
-import { renderPipelineCanvas } from './pipeline-canvas-view.js'
+import { refreshCanvasStage, renderPipelineCanvas } from './pipeline-canvas-view.js'
 import {
   peClone,
   peCleanTierOverrides,
@@ -215,6 +215,11 @@ async function loadOverview() {
   state.runs = data.runs?.runs || []
   state.runsCursor = data.runs?.cursor ?? null
   state.workstreams = data.workstreams || { available: false }
+  if (state.tierProject !== projectKey) {
+    state.tierProject = projectKey
+    state.tierDraft = null
+    state.tierError = ''
+  }
   state.tierOverrides = data.tierOverrides || {}
   state.replayContent = data.replayContent || null
   if (!selectedDefinition() && state.definitions.length > 0) {
@@ -720,6 +725,26 @@ function renderLaunch(selected) {
   return form
 }
 
+// The current controls close over these draft objects until a structural edit rebuilds them.
+function updateDraftFields(draft, next) {
+  for (const key of Object.keys(draft)) {
+    if (!Object.hasOwn(next, key)) {
+      delete draft[key]
+    }
+  }
+  for (const [key, value] of Object.entries(next)) {
+    const before = draft[key]
+    if (before === value) {
+      continue
+    }
+    if (before && value && typeof before === 'object' && typeof value === 'object') {
+      updateDraftFields(before, value)
+    } else {
+      draft[key] = value
+    }
+  }
+}
+
 function renderLibrary() {
   const selected = selectedDefinition()
   const readOnly = Boolean(state.paired)
@@ -764,23 +789,19 @@ function renderLibrary() {
     if (!editor) {
       return
     }
-    editor.def = peNormalizeDefinition(next)
     editor.switchError = ''
     if (rerender) {
+      editor.def = peNormalizeDefinition(next)
       render()
+    } else {
+      updateDraftFields(editor.def, next)
+      refreshValidation()
     }
   }
-  function applyStage(nextStage, rerender = true) {
-    if (!editor || !editor.def) {
-      return
-    }
-    const stages = [...editor.def.stages]
-    const idx = stages.findIndex((s) => s.id === editor.selectedStageId)
-    if (idx !== -1) {
-      stages[idx] = nextStage
-    } else {
-      stages.push(nextStage)
-    }
+  let canvasView
+  function applyStage(idx, nextStage, rerender = true) {
+    const stages = editor.def.stages
+    const current = stages[idx]
     const prevId = editor.selectedStageId
     if (nextStage.id !== prevId) {
       editor.selectedStageId = nextStage.id
@@ -796,7 +817,26 @@ function renderLibrary() {
         }
       }
     }
-    applyDefinition({ ...editor.def, stages }, rerender)
+    if (rerender) {
+      stages[idx] = nextStage
+      render()
+    } else {
+      const redraw =
+        current.name !== nextStage.name ||
+        current.id !== nextStage.id ||
+        current.cast !== nextStage.cast ||
+        current.skill !== nextStage.skill ||
+        current.rounds !== nextStage.rounds ||
+        current.gate !== nextStage.gate ||
+        current.skipConditions !== nextStage.skipConditions
+      const previousErrors = editorIssuesByStage.get(current.id)?.length || 0
+      updateDraftFields(current, nextStage)
+      refreshValidation()
+      const errors = editorIssuesByStage.get(current.id) || []
+      if (redraw || previousErrors !== errors.length) {
+        refreshCanvasStage(canvasView, idx, current, errors)
+      }
+    }
   }
   function moveStage(index, dir) {
     if (!editor || !editor.def) {
@@ -881,14 +921,80 @@ function renderLibrary() {
     editor.switchError = ''
     render()
   }
-  const editorIssues =
-    editor && editor.def
-      ? peValidateDefinition(
-          editor.def,
-          state.definitions.filter((d) => d.id !== selected.id && !d.archivedAt)
-        )
-      : []
-  const editorIssuesByStage = peIssuesByStage(editorIssues)
+  const otherDefinitions = state.definitions.filter((d) => d.id !== selected?.id && !d.archivedAt)
+  let editorIssuesByStage
+  const save = el('button', {
+    type: 'button',
+    className: 'primary-action',
+    text: 'Save',
+    onClick: () => void saveVisual()
+  })
+  const discard = el('button', {
+    type: 'button',
+    text: 'Discard changes',
+    disabled: state.busy,
+    onClick: discardVisual
+  })
+  const problems = el('div', { className: 'notice-banner pipeline-problems', role: 'alert' })
+  function refreshValidation() {
+    const issues = peValidateDefinition(editor.def, otherDefinitions)
+    editorIssuesByStage = peIssuesByStage(issues)
+    save.hidden = discard.hidden = !editorDirty()
+    save.disabled =
+      save.hidden ||
+      state.busy ||
+      readOnly ||
+      editor.stale ||
+      issues.length > 0 ||
+      Boolean(selected.archivedAt)
+    problems.hidden = issues.length === 0
+    if (issues.length) {
+      problems.replaceChildren(
+        el('strong', {
+          text: `${selected.id}.yaml has ${issues.length}${issues.length === 1 ? ' error.' : ' errors.'}`
+        }),
+        el(
+          'ul',
+          {},
+          issues.map((issue) =>
+            el('li', {
+              text: `${issue.stageId ? `${issue.stageId} · ` : ''}${issue.tab}: ${issue.message}`
+            })
+          )
+        ),
+        el('p', {
+          text: 'Fix these errors before saving. Running workstreams keep their own copy.'
+        })
+      )
+    } else {
+      problems.replaceChildren()
+    }
+    if (!problems.isConnected || !editor.inspectorOpen) {
+      return
+    }
+    const activeIssues = editorIssuesByStage.get(editor.selectedStageId) || []
+    for (const tab of viewRoot.querySelectorAll('.pi-tabs [data-section]')) {
+      const invalid = activeIssues.some((issue) => issue.tab === tab.dataset.section)
+      if (invalid) {
+        tab.setAttribute('data-error', 'true')
+        tab.setAttribute('aria-label', `${tab.textContent} has an error`)
+      } else {
+        tab.removeAttribute('data-error')
+        tab.removeAttribute('aria-label')
+      }
+    }
+    const hint = viewRoot.querySelector('.pi-tab .pi-issues')
+    if (hint) {
+      hint.textContent = activeIssues
+        .filter((issue) => issue.tab === editor.tab)
+        .map((issue) => issue.message)
+        .join(' ')
+      hint.hidden = !hint.textContent
+    }
+  }
+  if (editor?.def && state.editorMode === 'visual') {
+    refreshValidation()
+  }
   if (!state.newPipeline) {
     state.newPipeline = {
       open: false,
@@ -1160,29 +1266,7 @@ function renderLibrary() {
             render()
           }
         }),
-        state.editorMode === 'visual' && editorDirty()
-          ? el('button', {
-              type: 'button',
-              className: 'primary-action',
-              text: 'Save',
-              disabled:
-                state.busy ||
-                readOnly ||
-                editor.stale ||
-                editorIssues.length > 0 ||
-                selected.archivedAt ||
-                undefined,
-              onClick: () => void saveVisual()
-            })
-          : null,
-        state.editorMode === 'visual' && editorDirty()
-          ? el('button', {
-              type: 'button',
-              text: 'Discard changes',
-              disabled: state.busy || undefined,
-              onClick: discardVisual
-            })
-          : null,
+        ...(state.editorMode === 'visual' && editor?.def ? [save, discard] : []),
         el('button', {
           type: 'button',
           text: t.revisions,
@@ -1254,28 +1338,44 @@ function renderLibrary() {
       if (editor && editor.def) {
         const def = editor.def
         const stageIndex = def.stages.findIndex((s) => s.id === editor.selectedStageId)
-        if (editorIssues.length > 0) {
-          detailChildren.push(
-            el('div', { className: 'notice-banner pipeline-problems' }, [
-              el('strong', {
-                text: `${selected.id}.yaml has ${editorIssues.length}${editorIssues.length === 1 ? ' error.' : ' errors.'}`
-              }),
-              el(
-                'ul',
-                {},
-                editorIssues.map((i) =>
-                  el('li', {
-                    text: `${i.stageId ? `${i.stageId} · ` : ''}${i.tab}: ${i.message}`
-                  })
-                )
-              ),
-              el('p', {
-                text: "This pipeline can't be picked for new workstreams until it's fixed. Running workstreams keep their own copy and aren't affected."
-              })
-            ])
-          )
+        canvasView = {
+          el,
+          stages: def.stages,
+          selectedStageId: editor.selectedStageId,
+          issuesByStage: editorIssuesByStage,
+          busy: state.busy,
+          disabled: editDisabled,
+          onSelectStage: (stageId, tab) => {
+            editor.selectedStageId = stageId
+            editor.tab = tab
+            editor.inspectorOpen = true
+            render()
+          },
+          onAddStage: () => {
+            const fresh = peCreateEmptyStage(def.stages)
+            const at = stageIndex !== -1 ? stageIndex + 1 : def.stages.length
+            editor.selectedStageId = fresh.id
+            editor.tab = 'instructions'
+            editor.inspectorOpen = true
+            applyDefinition({
+              ...def,
+              stages: [...def.stages.slice(0, at), fresh, ...def.stages.slice(at)]
+            })
+          },
+          onMoveStage: (dir) => {
+            if (stageIndex !== -1) {
+              moveStage(stageIndex, dir)
+            }
+          },
+          onRemoveStage: () => {
+            if (stageIndex !== -1) {
+              deleteStage(stageIndex)
+            }
+          }
         }
+        canvasView.canvas = renderPipelineCanvas(canvasView)
         detailChildren.push(
+          problems,
           renderPipelineMetadata({
             el,
             definition: def,
@@ -1283,41 +1383,7 @@ function renderLibrary() {
             disabled: editDisabled,
             onChange: applyDefinition
           }),
-          renderPipelineCanvas({
-            el,
-            stages: def.stages,
-            selectedStageId: editor.selectedStageId,
-            issuesByStage: editorIssuesByStage,
-            busy: state.busy,
-            disabled: editDisabled,
-            onSelectStage: (stageId, tab) => {
-              editor.selectedStageId = stageId
-              editor.tab = tab
-              editor.inspectorOpen = true
-              render()
-            },
-            onAddStage: () => {
-              const fresh = peCreateEmptyStage(def.stages)
-              const at = stageIndex !== -1 ? stageIndex + 1 : def.stages.length
-              editor.selectedStageId = fresh.id
-              editor.tab = 'instructions'
-              editor.inspectorOpen = true
-              applyDefinition({
-                ...def,
-                stages: [...def.stages.slice(0, at), fresh, ...def.stages.slice(at)]
-              })
-            },
-            onMoveStage: (dir) => {
-              if (stageIndex !== -1) {
-                moveStage(stageIndex, dir)
-              }
-            },
-            onRemoveStage: () => {
-              if (stageIndex !== -1) {
-                deleteStage(stageIndex)
-              }
-            }
-          })
+          canvasView.canvas
         )
         if (editor.inspectorOpen && stageIndex !== -1) {
           const stage = def.stages[stageIndex]
@@ -1336,7 +1402,7 @@ function renderLibrary() {
                 editor.tab = tab
                 render()
               },
-              onChange: applyStage,
+              onChange: (stage, rerender) => applyStage(stageIndex, stage, rerender),
               onMove: (dir) => moveStage(stageIndex, dir),
               onDuplicate: () => duplicateStage(stageIndex),
               onDelete: () => deleteStage(stageIndex),
@@ -1542,21 +1608,21 @@ function renderLibrary() {
             }
             render()
           },
-          onName: (value, rerender) => {
+          onName: (value) => {
             newDraft.name = value
             if (!newDraft.idEdited) {
               newDraft.id = peSlugifyPipelineId(value)
-            }
-            if (rerender) {
-              render()
+              viewRoot.querySelector('.new-pipeline-names [aria-label="File ID"]').value =
+                newDraft.id
+              viewRoot.querySelector('.new-pipeline-names .pipeline-meta-file').textContent =
+                `${newDraft.id || 'untitled'}.yaml`
             }
           },
-          onId: (value, rerender) => {
+          onId: (value) => {
             newDraft.id = value
             newDraft.idEdited = true
-            if (rerender) {
-              render()
-            }
+            viewRoot.querySelector('.new-pipeline-names .pipeline-meta-file').textContent =
+              `${value.trim() || 'untitled'}.yaml`
           },
           onFile: (file) => void importFileIntoDialog(file),
           onCancel: () => {
@@ -1956,6 +2022,11 @@ function renderSettings() {
           state.tierDraft = tiers
           if (rerender) {
             render()
+          } else {
+            viewRoot.querySelector('.tier-editor .primary-action').disabled =
+              readOnly ||
+              state.busy ||
+              JSON.stringify(peCleanTierOverrides(tiers)) === state.tierDraftBase
           }
         },
         onSave: () => void saveTiers()

@@ -1,7 +1,6 @@
 import { PE_EFFORTS, PE_ISSUE_KINDS } from './pipeline-editor-model.js'
 
 // Library-level views: pipeline metadata, the New pipeline dialog, and tier overrides.
-// Text fields update drafts silently on `input` and re-render on `change` (see inspector).
 
 let lvSeq = 0
 function lvListId(prefix) {
@@ -22,7 +21,6 @@ function lvText(el, opts) {
     control.setAttribute('list', opts.listId)
   }
   control.addEventListener('input', () => opts.onValue(control.value, false))
-  control.addEventListener('change', () => opts.onValue(control.value, true))
   return control
 }
 
@@ -203,7 +201,7 @@ export function renderNewPipelineDialog(view) {
               ariaLabel: 'Name',
               disabled: busy,
               value: draft.name,
-              onValue: (v, rerender) => view.onName(v, rerender)
+              onValue: view.onName
             })
           ]),
           el('label', { className: 'pi-field' }, [
@@ -212,7 +210,7 @@ export function renderNewPipelineDialog(view) {
               ariaLabel: 'File ID',
               disabled: busy,
               value: draft.id,
-              onValue: (v, rerender) => view.onId(v, rerender)
+              onValue: view.onId
             }),
             el('span', {
               className: 'pipeline-meta-file',
@@ -256,12 +254,9 @@ function lvTierRow(view, tier, row, index) {
   const agentListId = lvListId('tier-agents')
   const modelListId = lvListId('tier-models')
   const effortListId = lvListId('tier-efforts')
-  const patch = (next, rerender = true) => {
-    const all = { ...tiers }
-    const list = [...(all[tier] || [])]
-    list[index] = next
-    all[tier] = list
-    view.onChange(all, rerender)
+  const patch = (key, value) => {
+    row[key] = value
+    view.onChange(tiers, false)
   }
   const remove = () => {
     const all = { ...tiers }
@@ -274,7 +269,7 @@ function lvTierRow(view, tier, row, index) {
     value: row.agent || '',
     placeholder: 'Agent',
     listId: agentListId,
-    onValue: (v, rerender) => patch({ ...row, agent: v }, rerender)
+    onValue: (v) => patch('agent', v)
   })
   const modelInput = lvText(el, {
     ariaLabel: `${tier} candidate ${index + 1} model`,
@@ -282,7 +277,7 @@ function lvTierRow(view, tier, row, index) {
     value: row.model || '',
     placeholder: 'Agent default',
     listId: modelListId,
-    onValue: (v, rerender) => patch({ ...row, model: v }, rerender)
+    onValue: (v) => patch('model', v)
   })
   const effortInput = lvText(el, {
     ariaLabel: `${tier} candidate ${index + 1} effort`,
@@ -290,7 +285,7 @@ function lvTierRow(view, tier, row, index) {
     value: row.effort || '',
     placeholder: 'Default',
     listId: effortListId,
-    onValue: (v, rerender) => patch({ ...row, effort: v }, rerender)
+    onValue: (v) => patch('effort', v)
   })
   return el('div', { className: 'tier-row' }, [
     lvDatalist(
@@ -341,7 +336,7 @@ export function renderTierOverridesEditor(view) {
     ])
   })
   return el('div', { className: 'tier-editor' }, [
-    el('strong', { text: 'Model Tier Overrides (plugin-owned)' }),
+    el('strong', { text: 'Model tier overrides' }),
     el('p', {
       className: 'pi-field-hint',
       text: 'Ordered candidates Quirky tries for a tier before falling back to its built-in defaults. Leave a tier empty to use the defaults.'

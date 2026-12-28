@@ -208,6 +208,12 @@ export function renderPipelineCanvas(view) {
     })
   ])
 }
+
+export function refreshCanvasStage(view, index, stage, issues) {
+  const current = view.canvas.querySelectorAll('.pipeline-stage-slot')[index]
+  current.replaceWith(pcStagePanel({ ...view, selectedStageId: stage.id }, stage, index, issues))
+}
+
 function pcStagePanel(view, stage, index, issues) {
   const { el, selectedStageId, disabled, onSelectStage } = view
   const rounds = stage.rounds
