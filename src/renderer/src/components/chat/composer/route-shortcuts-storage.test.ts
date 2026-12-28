@@ -34,7 +34,7 @@ describe('rememberPickerRoute', () => {
 
   it('reports quota failures without replacing the previous route', () => {
     rememberPickerRoute('host-a', piRoute)
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+    vi.spyOn(window.localStorage, 'setItem').mockImplementationOnce(() => {
       throw new Error('quota exceeded')
     })
     expect(savePickerRouteShortcuts('host-a', { lastUsed: [ompRoute], presets: [] })).toBe(false)
