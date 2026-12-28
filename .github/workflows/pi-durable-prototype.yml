@@ -34,8 +34,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   qualify:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: mac_admission
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     name: qualify (${{ matrix.os }})
     strategy:
       fail-fast: false

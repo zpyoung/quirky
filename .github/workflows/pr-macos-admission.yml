@@ -1,0 +1,52 @@
+name: PR Mac queue admission
+on:
+  workflow_call:
+
+permissions:
+  actions: read
+
+jobs:
+  admit:
+    # Only one lightweight runner per PR needs to wait for routing, never a Mac.
+    concurrency:
+      group: pr-macos-admission-${{ github.event.pull_request.number }}
+      queue: max
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    steps:
+      - name: Let required jobs enter the Mac queue first
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const pr = context.payload.pull_request
+            let runId
+            try {
+              const { data: caller } = await github.rest.actions.getWorkflowRun({
+                ...context.repo, run_id: context.runId
+              })
+              // Bound the whole queue's grace period, not each waiter in sequence.
+              const deadline = Date.parse(caller.created_at) + 90_000
+              if (Date.now() >= deadline) return
+              while (Date.now() < deadline) {
+                if (!runId) {
+                  const { data } = await github.rest.actions.listWorkflowRuns({
+                    ...context.repo, workflow_id: 'pr.yml', event: 'pull_request', head_sha: pr.head.sha
+                  })
+                  runId = data.workflow_runs.find(run => run.display_title === `PR ${pr.number} | source ${context.sha}`)?.id
+                }
+                if (runId) {
+                  const { data } = await github.rest.actions.listJobsForWorkflowRun({
+                    ...context.repo, run_id: runId, per_page: 100
+                  })
+                  // The planner and required Mac jobs are siblings of the same routing job.
+                  if (data.jobs.some(job =>
+                    job.name.startsWith('static analysis and typecheck') ||
+                    job.name === 'PR checks passed'
+                  )) return
+                }
+                await new Promise(resolve => setTimeout(resolve, 3000))
+              }
+              core.warning('PR routing has not settled; joining the Mac queue without priority.')
+            } catch (error) {
+              core.warning(`Cannot read PR routing; joining the Mac queue: ${error.message}`)
+            }

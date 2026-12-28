@@ -19,11 +19,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   compile:
+    needs: mac_admission
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-compile', github.run_id) }}
       queue: max
-    if: github.event.pull_request.draft != true
+    if: ${{ !cancelled() && (github.event.pull_request.draft != true) }}
     runs-on: macos-26
     timeout-minutes: 45
     env:

@@ -18,11 +18,18 @@ env:
   MERCURY_UPSTREAM: https://github.com/itsflownium/mercury-hermes-rust-rewrite.git
   HERMES_REF: 56b897886c4709c56b915c6e8b3bf90654052fca
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   build:
+    needs: mac_admission
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-build', github.run_id) }}
       queue: max
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -137,10 +144,11 @@ jobs:
           retention-days: 90
 
   upstream-tests:
+    needs: mac_admission
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-upstream-tests', github.run_id) }}
       queue: max
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -178,10 +186,11 @@ jobs:
           retention-days: 90
 
   stock-hermes:
+    needs: mac_admission
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-stock-hermes', github.run_id) }}
       queue: max
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:

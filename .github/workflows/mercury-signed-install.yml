@@ -21,12 +21,19 @@ concurrency:
   group: mercury-signed-install-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  mac_admission:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    permissions:
+      actions: read
+    uses: ./.github/workflows/pr-macos-admission.yml
+
   signed-install:
+    needs: mac_admission
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-signed-install', github.run_id) }}
       queue: max
     name: the pinned signed release installs, launches and rolls back on macOS arm64
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
