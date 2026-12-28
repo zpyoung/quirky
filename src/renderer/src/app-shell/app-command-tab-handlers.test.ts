@@ -55,6 +55,11 @@ vi.mock('../components/agent-tab-launch-context', () => ({
 }))
 
 import { TAB_COMMAND_FACTORIES } from './app-command-tab-handlers'
+import {
+  closeChatUnavailableDialog,
+  getChatUnavailableDialogState,
+  startRefusedChatInTerminal
+} from '../components/chat-plugin/chat-unavailable-dialog-store'
 
 function context(floatingWorkspaceFocused = false): TabCommandContext {
   return {
@@ -197,13 +202,19 @@ describe('the new agent tab chord', () => {
 
     expect(runNewAgentChord('tab.newPiBolt')).toBe(true)
 
-    await vi.waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('refused: runtime-capability')
-    )
-    expect(mocks.launchChat).toHaveBeenCalledWith(
-      expect.objectContaining({ engine: PI_BOLT_AGENT_ID })
-    )
-    expect(mocks.launchAgent).not.toHaveBeenCalled()
+    try {
+      await vi.waitFor(() =>
+        expect(getChatUnavailableDialogState()).toMatchObject({
+          status: 'error',
+          request: { engine: PI_BOLT_AGENT_ID, worktreeId: 'wt-1' }
+        })
+      )
+      await startRefusedChatInTerminal()
+      expect(mocks.launchChat).toHaveBeenCalledTimes(1)
+      expect(mocks.launchAgent).not.toHaveBeenCalled()
+    } finally {
+      closeChatUnavailableDialog()
+    }
   })
 
   it("keeps a per-agent chord on that agent's terminal even when Chat is the default", () => {

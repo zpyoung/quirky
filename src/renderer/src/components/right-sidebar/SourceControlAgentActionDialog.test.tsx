@@ -417,10 +417,19 @@ describe('SourceControlAgentActionDialog', () => {
       tabId: 'chat-1',
       launch: { surface: { kind: 'local-chat', tabId: 'chat-1' } }
     })
-    resetStore(
-      settingsWithGlobalRecipe({ agentId: 'claude', commandInputTemplate: '{basePrompt}' })
-    )
-    renderControlledDialog({ worktreeId: 'repo-1::wt-1', groupId: 'repo-1::wt-1' })
+    const worktreeId = 'repo-1::wt-1'
+    resetStore(settingsWithGlobalRecipe(null), [
+      { ...repoWithSavedRecipe(), sourceControlAi: undefined }
+    ])
+    useAppStore.setState({
+      worktreesByRepo: { 'repo-1': [makeWorktree({ id: worktreeId, repoId: 'repo-1' })] }
+    })
+    renderControlledDialog({
+      worktreeId,
+      groupId: worktreeId,
+      repoId: 'repo-1',
+      connectionId: null
+    })
     await vi.waitFor(() => expect(container.textContent).toContain('Launch agent'))
 
     const pickButton = container.querySelector('[data-pi-bolt-pick]')
@@ -439,8 +448,9 @@ describe('SourceControlAgentActionDialog', () => {
     const startButton = Array.from(container.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Start agent')
     )
+    await vi.waitFor(() => expect(startButton?.disabled).toBe(false))
     await act(async () => {
-      startButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      startButton?.click()
     })
 
     await vi.waitFor(() => expect(mocks.launchChatInNewTab).toHaveBeenCalledTimes(1))
