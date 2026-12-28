@@ -4,10 +4,19 @@ First-party API 2 plugin owning Pipeline definitions, visual and YAML editors, r
 
 ## Breaking Upgrade Notes
 
-- Native Pipelines, one-off runs, and run history are removed with **no backward compatibility** or automatic migration.
-- Finish or stop active native runs and export any valuable custom YAML definitions before upgrading.
-- Existing native files and user workspaces are left untouched.
-- You may explicitly open/import a YAML file through the editor to validate it against the new schema. Imported text is never auto-executed.
+Finish or stop active native runs before upgrading. The plugin never resumes them, scans old folders, or changes the originals. Review the new plugin permissions under **Settings → Plugins**.
+
+- To bring a custom pipeline into a project, open **Library**, choose **New pipeline** and select its YAML file. Check the ID and defaults before importing. To update a definition you already have, open its YAML editor, load the file, validate it and save a new revision. Importing a file starts no work.
+- To bring over history, run `node plugins/pipelines/src/history/legacy-history-export.ts /path/to/history/pipelines.sqlite /path/to/export` with Node 24 from the checkout. Select the resulting JSON file or numbered parts in **Run History** on the desktop. Review the destination project before confirming. Imported runs are read-only, separate from live runs. Treat the exported files as private.
+- New Bug fix pipelines include Simplify between Fix and Review. Existing definitions stay on their saved revision. Create a copy from the Bug fix starter to compare it with yours.
+
+## Building and running a pipeline
+
+Select a stage, gate or skip path on the canvas to edit it. Use the inspector to choose the agent, model, effort, skill and fallbacks for each side of a round. The **YAML** view edits the same draft. Saving changes the next run, not the one already in progress.
+
+Choose a pipeline when creating a workstream, or apply one to an existing workstream. **Start at stage** lets you begin partway through. Check which stages and handoffs carry over before switching: the switch stops the old run's workers. In a workspace, **Run pipeline…** starts a one-off. A default agent selected in Run options applies only to stages without their own cast.
+
+Workstreams and Pipelines need access to the same project to run together. The host supplies the eligible agents and skills. Older hosts without discovery keep their former default. If the host cannot inspect a workspace, an automatic skip that depends on that information does not fire. The paired view shows stage progress and handoffs; edit definitions and start or switch runs on the desktop.
 
 ## Live Runs
 

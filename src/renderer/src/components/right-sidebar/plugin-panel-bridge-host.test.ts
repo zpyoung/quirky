@@ -113,6 +113,85 @@ describe('createPanelBridgeMessageHandler', () => {
     expect(JSON.stringify(answers)).not.toContain('secret')
   })
 
+  it('answers an agent-session open from this window, and never passes it to the plugin', async () => {
+    const panelWindow = createFakePanelWindow()
+    const callPanelAction = vi.fn()
+    const open = vi.fn(async () => true)
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction,
+      agentSessions: { open }
+    })
+    const params = { projectKey: 'project:one', sessionId: 'chat-1' }
+    handler(messageEvent({ ...VALID_DATA, action: 'agentSessions.open', params }, panelWindow))
+    await flush()
+
+    expect(open).toHaveBeenCalledWith(params)
+    expect(callPanelAction).not.toHaveBeenCalled()
+    expect(panelWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'quirky-panel-action-result', requestId: 'req-1', ok: true, value: true },
+      '*'
+    )
+  })
+
+  it('answers false when this window could not open the session', async () => {
+    const panelWindow = createFakePanelWindow()
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction: vi.fn(),
+      agentSessions: { open: vi.fn(async () => false) }
+    })
+
+    handler(
+      messageEvent(
+        {
+          ...VALID_DATA,
+          action: 'agentSessions.open',
+          params: { projectKey: 'project:one', sessionId: 'gone' }
+        },
+        panelWindow
+      )
+    )
+    await flush()
+
+    expect(panelWindow.postMessage).toHaveBeenCalledWith(
+      { type: 'quirky-panel-action-result', requestId: 'req-1', ok: true, value: false },
+      '*'
+    )
+  })
+
+  it('sanitizes a refused agent-session open', async () => {
+    const panelWindow = createFakePanelWindow()
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction: vi.fn(),
+      agentSessions: {
+        open: vi.fn(async () => {
+          throw new Error('no click behind project:secret-session')
+        })
+      }
+    })
+
+    handler(
+      messageEvent(
+        {
+          ...VALID_DATA,
+          action: 'agentSessions.open',
+          params: { projectKey: 'project:one', sessionId: 'chat-1' }
+        },
+        panelWindow
+      )
+    )
+    await flush()
+
+    const answers = panelWindow.postMessage.mock.calls.map(([message]) => message)
+    expect(answers).toEqual([expect.objectContaining({ ok: false, errorCode: 'action_failed' })])
+    expect(JSON.stringify(answers)).not.toContain('secret')
+  })
+
   it('ignores messages whose source is not the panel iframe window', async () => {
     const panelWindow = createFakePanelWindow()
     const { handler, callPanelAction } = createHandler(panelWindow)

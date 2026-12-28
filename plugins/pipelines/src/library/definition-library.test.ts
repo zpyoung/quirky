@@ -33,6 +33,35 @@ function refusal(work: () => unknown): string | null {
 }
 
 describe('DefinitionLibrary (#1014 revisions, comments, external edits)', () => {
+  it('imports native YAML without rewriting it, replacing a file or stealing a default', () => {
+    const db = new PipelinesDb(tempProfile())
+    try {
+      const library = new DefinitionLibrary(db)
+      const bug = library.get(project, 'bug-fix')!
+      expect(bug.definition?.stages.map((stage) => stage.id)).toEqual([
+        'reproduce',
+        'fix',
+        'simplify',
+        'review',
+        'draft-pr'
+      ])
+      const text =
+        '# My workflow\nid: old\nname: Old\nstages:\n  - id: ship\n    name: Ship\n    prompt: Open a PR\n    gate: {kind: approval}\n'
+      expect(
+        refusal(() => library.importYaml(project, 'old', `${text}defaultFor: [bug]\n`, 'owner'))
+      ).toBe('invalid_definition')
+      expect(library.get(project, 'old')).toBeNull()
+      const imported = library.importYaml(project, 'old', text, 'owner')
+      expect(imported.rawYaml).toBe(text)
+      expect(refusal(() => library.importYaml(project, 'old', text, 'owner'))).toBe(
+        'already_exists'
+      )
+      expect(readFileSync(library.yamlPath(project, 'old'), 'utf8')).toBe(text)
+    } finally {
+      db.close()
+    }
+  })
+
   it('seeds starters once, preserves YAML comments across form edits, and supports revision diffs + restore', () => {
     const dir = tempProfile()
     const db = new PipelinesDb(dir)

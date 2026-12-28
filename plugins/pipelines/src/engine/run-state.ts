@@ -196,6 +196,10 @@ export type StageDecisionRecord = {
   /** What was written with the answer; absent when nothing was, and on older records. */
   reply?: string
   settledBy?: Extract<ScopeEvent, { kind: 'scope.decision.settled' }>['settledBy']
+  /** The worker session a monitor card was about; absent on stage-level cards and older records. */
+  sessionId?: string
+  /** The choices a worker itself offered, when its question was escalated with them. */
+  options?: { id: string; label: string; description?: string }[]
   /** How many sessions the stage had when this was answered; absent on older records. */
   sessionsWhenSettled?: number
   /** The start that wasn't confirmed yet when this was answered, so it is about that agent's work. */
@@ -218,6 +222,8 @@ export type StageDecisionFiling = {
     gone?: string[]
     ownerOnly?: boolean
     startAsked?: StartAsked
+    sessionId?: string
+    options?: { id: string; label: string; description?: string }[]
   }
 }
 
@@ -311,6 +317,7 @@ export type StageRunState = {
   /** One per member and hand-over; absent on runs older than it. */
   outputSnapshots?: StageOutputSnapshot[]
   handoffNote: string | null
+  pendingHandoff?: true
   decisions: StageDecisionRecord[]
   filing?: StageDecisionFiling | null
   applicability?: Record<string, StageApplicability>
@@ -368,6 +375,7 @@ export type GivenUpStart = {
 }
 
 export type OneOffMetadata = {
+  defaultAgent?: { agent: string; model?: string; effort?: string }
   workspaceId: string
   hostId: string
   workspaceLabel: string

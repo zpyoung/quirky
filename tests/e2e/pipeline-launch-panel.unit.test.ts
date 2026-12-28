@@ -63,7 +63,7 @@ beforeEach(() => {
           definition: {
             stages: (id === 'feature'
               ? ['Discovery', 'Tech spec', 'Implement', 'Simplify', 'Review', 'Draft PR']
-              : ['Reproduce', 'Fix', 'Review', 'Draft PR']
+              : ['Reproduce', 'Fix', 'Simplify', 'Review', 'Draft PR']
             ).map((name) => ({
               name,
               gate: { kind: name === 'Discovery' ? 'approval' : 'evidence' }

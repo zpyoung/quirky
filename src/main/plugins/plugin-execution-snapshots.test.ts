@@ -88,6 +88,40 @@ function probePlugin(projectScopes: string[]) {
 afterEach(removeTempDirs)
 
 describe('executionSnapshots@1', () => {
+  it('runs a pipelines-style marked git diff in an isolated snapshot', async () => {
+    const profileDir = await makeTempDir('quirky-snap-profile-')
+    const { repoDir } = await createRepo()
+    await git(repoDir, ['checkout', '-b', 'feat/test'])
+    await writeFile(join(repoDir, 'app.txt'), 'v1\nv2\n', 'utf8')
+    await writeFile(join(repoDir, 'notes.txt'), 'hello\n', 'utf8')
+    await git(repoDir, ['add', '.'])
+    await git(repoDir, ['commit', '-m', 'change'])
+    const host = createExecutionSnapshotsHost({
+      profileDirectory: profileDir,
+      async resolveWorkspace(id) {
+        return id === 'worktree:wt-1' ? { kind: 'git', path: repoDir, remote: false } : null
+      },
+      countActiveSessions: () => 0
+    })
+    const diff = `git diff --no-color --no-ext-diff --no-textconv --numstat 'main...HEAD'`
+    const request = {
+      operationId: 'abc123_skip_numstat_repo-a',
+      projectKey: 'project:p1',
+      workspaceId: 'worktree:wt-1',
+      command: `${diff} || exit 1; ${diff} | wc -l | tr -d ' ' | sed 's/^/__QUIRKY_SKIP_LINES__ /'`,
+      timeoutSeconds: 30
+    }
+    expect(() => executionSnapshotRunParams.parse(request)).not.toThrow()
+    const result = await host.run('lab.snapshot-probe', request, new AbortController().signal)
+    expect(result.status).toBe('completed')
+    if (result.status === 'completed') {
+      expect(result.exitCode).toBe(0)
+      expect(result.sourceChanged).toBe(false)
+      expect(result.stdout).toContain('app.txt')
+      expect(result.stdout).toContain('__QUIRKY_SKIP_LINES__ 2')
+    }
+  })
+
   it('runs write-capable checks in an isolated snapshot without mutating user edits or staged index', async () => {
     const profileDir = await makeTempDir('quirky-snap-profile-')
     const { repoDir, initialHead } = await createRepo()

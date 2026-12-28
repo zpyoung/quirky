@@ -19,6 +19,8 @@ import {
 import { retryOwedWorkerStops } from './providers/scope-worker-stop'
 import { listWorkstreamSummaries, resolveWorkstreamCapture } from './providers/workstream-directory'
 import { readScopeDecisionStatus } from './providers/decision-status-provider'
+import { readScopeAgentCatalog } from './providers/scope-agent-catalog'
+import { ScopeWorkerObservationProvider } from './providers/scope-worker-observation'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
   WorkstreamsWorkStartProvider,
@@ -321,6 +323,28 @@ export default definePlugin({
         }
       })
       return { ok: true }
+    })
+
+    for (const [name, method] of [
+      ['scope.observeWorker', 'observe'],
+      ['scope.interruptWorker', 'interrupt'],
+      ['scope.answerWorker', 'answer']
+    ] as const) {
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, 1, raw)
+        return withServices(context, async ({ db }) => {
+          const provider = new ScopeWorkerObservationProvider(db, {
+            sessions: context.sessions,
+            contracts: context.contracts
+          })
+          return provider[method](req.projectKey, req.input)
+        })
+      })
+    }
+
+    registry.command('provide.scope.agentCatalog', async (context, raw) => {
+      const req = await verifyConsumerRequest(context, 'scope.agentCatalog', 1, raw)
+      return readScopeAgentCatalog(context, req.projectKey, req.input)
     })
 
     registry.command('provide.scope.list', async (context, raw) => {

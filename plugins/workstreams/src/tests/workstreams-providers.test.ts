@@ -289,15 +289,22 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
       expect(await f.acquireOneOff('acq-next')).toMatchObject({ status: 'acquired' })
     })
 
-    it.each([
-      ['one-off', 'finished'],
-      ['attached', 'stopped']
-    ] as const)('leaves the agent of an %s scope running when it is %s', async (mode, outcome) => {
-      const f = await startAgent(mode)
-      expect(await f.release(outcome)).toMatchObject({ status: 'released' })
-      expect([...f.live]).toEqual(['sess-1'])
-      expect(f.worker()).toMatchObject({ stoppedAt: null })
+    it('stops the pipeline worker on an attached scope when the run stops', async () => {
+      const f = await startAgent('attached')
+      expect(await f.release('stopped')).toMatchObject({ status: 'released' })
+      expect(f.live.size).toBe(0)
+      expect(f.worker()).toMatchObject({ sessionId: 'sess-1', stoppedAt: expect.any(String) })
     })
+
+    it.each(['one-off', 'attached'] as const)(
+      'keeps the last agent of a finished %s scope',
+      async (mode) => {
+        const f = await startAgent(mode)
+        expect(await f.release('finished')).toMatchObject({ status: 'released' })
+        expect([...f.live]).toEqual(['sess-1'])
+        expect(f.worker()).toMatchObject({ stoppedAt: null })
+      }
+    )
   })
 
   it('keeps no lease when building the acquire reply fails, so the next Run pipeline is not refused', async () => {

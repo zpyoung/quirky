@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { invoke, panelSlot, registerView, shownHandlers } = vi.hoisted(() => ({
+const { invoke, openAgentSession, panelSlot, registerView, shownHandlers } = vi.hoisted(() => ({
   invoke: vi.fn(),
+  openAgentSession: vi.fn(async function () {
+    return true
+  }),
   panelSlot: { handler: null },
   registerView: vi.fn(),
   shownHandlers: []
 }))
 vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke,
+  openAgentSession,
   registerView,
   onPanelSlot: (handler) => {
     panelSlot.handler = handler
@@ -115,7 +119,12 @@ async function openPanel({
   homeWorkspaceId = 'folder:home',
   projects = [{ key: 'folder:p1', label: 'Project' }],
   activeByProject = null,
-  targetDuringProjects = null
+  targetDuringProjects = null,
+  catalog = null,
+  initialPipelineRun = null,
+  canControlOption = true,
+  createPipelineResult = undefined,
+  controlResultOption = null
 } = {}) {
   vi.resetModules()
   vi.useFakeTimers()
@@ -163,6 +172,10 @@ async function openPanel({
   let createDelay = null
   let overviewDelay = null
   let creates = 0
+  let pipelineRun = initialPipelineRun
+  let controlResult = controlResultOption
+  let createCalls = 0
+  openAgentSession.mockReset().mockResolvedValue(true)
   invoke.mockReset().mockImplementation(async (command, input) => {
     if (command === 'panel.projects') {
       if (targetDuringProjects) {
@@ -183,6 +196,18 @@ async function openPanel({
       if (input.action === 'close.preview') {
         return { ok: true, preview: { previewId: 'preview', members: [] } }
       }
+      if (input.action === 'pipeline.control') {
+        if (controlResult) {
+          if (typeof controlResult === 'function') {
+            return controlResult(input)
+          }
+          return controlResult
+        }
+        return { ok: true }
+      }
+      if (input.action === 'workstream.create') {
+        createCalls += 1
+      }
       creates += 1
       const delay = createDelay
       createDelay = null
@@ -190,7 +215,7 @@ async function openPanel({
         await delay
       }
       created = true
-      return { status: 'created', workstream }
+      return { status: 'created', workstream, pipeline: createPipelineResult }
     }
     if (input.view === 'detail') {
       const other = others.find((ws) => ws.id === input.workstreamId)
@@ -207,7 +232,12 @@ async function openPanel({
         return result
       }
       workstream = { ...workstream, ...detailUpdate }
-      const result = { workstream, progress }
+      const result = {
+        workstream,
+        progress,
+        pipeline: { available: Boolean(catalog), run: pipelineRun },
+        canControl: canControlOption
+      }
       const delay = detailDelays.get(workstream.id)
       detailDelays.delete(workstream.id)
       if (delay) {
@@ -219,6 +249,10 @@ async function openPanel({
       active: [...(created && workstream.status !== 'archived' ? [workstream] : []), ...others],
       archived: created && workstream.status === 'archived' ? [workstream] : []
     }
+    overview.pipelineCatalog = catalog
+      ? { available: true, definitions: catalog }
+      : { available: false, definitions: [] }
+    overview.canControl = canControlOption
     const delay = overviewDelay
     overviewDelay = null
     if (delay) {
@@ -321,6 +355,42 @@ async function openPanel({
       return () => release()
     },
     creates: () => creates,
+    createCalls: function () {
+      return createCalls
+    },
+    setPipelineRun: function (value) {
+      pipelineRun = value
+    },
+    setControlResult: function (value) {
+      controlResult = value
+    },
+    setOpenSession: function (value) {
+      openAgentSession.mockResolvedValue(value)
+    },
+    openSessionCalls: function () {
+      return openAgentSession.mock.calls
+    },
+    selectByLabel: async function (label, value) {
+      const node = root.find(function (item) {
+        return item.tagName === 'select' && item.getAttribute('aria-label') === label
+      })
+      node.value = value
+      node.listeners.get('change')({ target: node })
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    selectValue: function (label) {
+      const node = root.find(function (item) {
+        return item.tagName === 'select' && item.getAttribute('aria-label') === label
+      })
+      return node ? node.value : null
+    },
+    typeByLabel: function (label, value) {
+      const node = root.find(function (item) {
+        return item.getAttribute('aria-label') === label
+      })
+      node.value = value
+      node.listeners.get('input')({ target: node })
+    },
     showTabAgain: async () => {
       shownHandlers.forEach((handler) => handler())
       await vi.advanceTimersByTimeAsync(0)
@@ -1380,4 +1450,232 @@ it.each([
   await vi.advanceTimersByTimeAsync(0)
   expect(panel.creates()).toBe(1)
   expect(panel.button('Create').disabled).toBeFalsy()
+})
+
+const PIPELINE_CATALOG = [
+  {
+    id: 'feature',
+    name: 'Feature',
+    defaultFor: ['task'],
+    stages: [
+      { id: 'build', name: 'Build', inputs: [] },
+      { id: 'review', name: 'Review', inputs: [{ stageId: 'build', output: 'code' }] }
+    ]
+  },
+  {
+    id: 'fix',
+    name: 'Fix',
+    defaultFor: ['bug'],
+    stages: [
+      { id: 'triage', name: 'Triage', inputs: [] },
+      { id: 'ship', name: 'Ship', inputs: [{ stageId: 'triage', output: 'plan' }] }
+    ]
+  }
+]
+
+const PIPELINE_RUN = {
+  runId: 'run1',
+  pipelineId: 'feature',
+  pipelineName: 'Feature',
+  status: 'running',
+  revision: 3,
+  currentStageId: 'review',
+  stages: [
+    {
+      id: 'build',
+      name: 'Build',
+      status: 'passed',
+      gate: 'tests',
+      round: 1,
+      attempts: 1,
+      handoffNote: 'Build handoff text',
+      sessions: [{ sessionId: 's-build', role: 'work', endedAt: '2026-01-01T00:00:00Z' }],
+      interactive: false,
+      outputs: { code: 'src/x.js' },
+      pendingDecisions: [],
+      checks: ['tests: pass']
+    },
+    {
+      id: 'review',
+      name: 'Review',
+      status: 'running',
+      gate: 'approval',
+      round: 2,
+      attempts: 3,
+      handoffNote: null,
+      sessions: [{ sessionId: 's-review', role: 'work', endedAt: null }],
+      interactive: true,
+      outputs: {},
+      pendingDecisions: ['Approve review?'],
+      checks: []
+    },
+    {
+      id: 'merge',
+      name: 'Merge',
+      status: 'pending',
+      gate: 'approval',
+      round: 0,
+      attempts: 0,
+      handoffNote: null,
+      sessions: [],
+      interactive: false,
+      outputs: {},
+      pendingDecisions: [],
+      checks: []
+    }
+  ]
+}
+
+function pipelineControlCalls() {
+  return invoke.mock.calls.filter(function (call) {
+    return call[1] ? call[1].action === 'pipeline.control' : false
+  })
+}
+
+it('offers an optional pipeline at creation and sends a stable operation id', async function () {
+  const panel = await openPanel({ catalog: PIPELINE_CATALOG })
+  expect(panel.selectValue('Pipeline for new workstream')).toBe('__none__')
+  expect(panel.text()).toContain('No pipeline. The orchestrator works as it does today.')
+  await panel.selectByLabel('Pipeline for new workstream', 'feature')
+  expect(panel.text()).toContain('Build → Review')
+  await panel.create()
+  const createCall = invoke.mock.calls.find(function (call) {
+    return call[1] ? call[1].action === 'workstream.create' : false
+  })
+  expect(createCall[1].payload.pipelineId).toBe('feature')
+  expect(typeof createCall[1].payload.operationId).toBe('string')
+  expect(createCall[1].payload.operationId.length).toBeGreaterThan(0)
+  expect(typeof createCall[1].payload.pipelineOperationId).toBe('string')
+  expect(panel.createCalls()).toBe(1)
+})
+
+it('does not create a second workstream when applying the chosen pipeline fails', async function () {
+  const panel = await openPanel({
+    catalog: PIPELINE_CATALOG,
+    createPipelineResult: { ok: false, message: 'Gate host refused the pipeline.' }
+  })
+  await panel.selectByLabel('Pipeline for new workstream', 'feature')
+  await panel.create()
+  expect(panel.createCalls()).toBe(1)
+  expect(panel.text()).toContain('Gate host refused the pipeline.')
+  await panel.click('Apply pipeline')
+  expect(panel.createCalls()).toBe(1)
+  expect(pipelineControlCalls()).toHaveLength(1)
+  expect(pipelineControlCalls()[0][1].payload.controlAction).toBe('apply')
+  expect(pipelineControlCalls()[0][1].payload.pipelineId).toBe('feature')
+})
+
+it('shows the current stage, summary and an expandable handoff note', async function () {
+  const panel = await openPanel({
+    existing: true,
+    catalog: PIPELINE_CATALOG,
+    initialPipelineRun: PIPELINE_RUN
+  })
+  expect(panel.text()).toContain('Pipeline · Feature')
+  expect(panel.text()).toContain('Stage 2 of 3')
+  expect(panel.text()).toContain('1 passed')
+  expect(panel.text()).toContain('Approve review?')
+  expect(panel.text()).toContain('tests: pass')
+  expect(panel.text()).not.toContain('Build handoff text')
+  await panel.click('Show handoff note')
+  expect(panel.text()).toContain('Build handoff text')
+  expect(panel.row()).toContain('Pipeline: Review')
+})
+
+it('opens the interactive worker from a real click and explains when it cannot', async function () {
+  const panel = await openPanel({
+    existing: true,
+    catalog: PIPELINE_CATALOG,
+    initialPipelineRun: PIPELINE_RUN
+  })
+  await panel.click('Open interactive worker')
+  expect(panel.openSessionCalls()).toEqual([[{ projectKey: 'folder:p1', sessionId: 's-review' }]])
+  panel.setOpenSession(false)
+  await panel.click('Open interactive worker')
+  expect(panel.text()).toContain('s-review')
+  expect(panel.text()).toContain('switch to that workspace tab')
+})
+
+it('advances the interactive stage with its handoff note and shows gate failures', async function () {
+  const panel = await openPanel({
+    existing: true,
+    catalog: PIPELINE_CATALOG,
+    initialPipelineRun: PIPELINE_RUN
+  })
+  panel.typeByLabel('Handoff note', 'Ready to merge')
+  await panel.click('Ask to advance')
+  expect(pipelineControlCalls()).toHaveLength(1)
+  const payload = pipelineControlCalls()[0][1].payload
+  expect(payload.controlAction).toBe('advance')
+  expect(payload.stageId).toBe('review')
+  expect(payload.handoffNote).toBe('Ready to merge')
+  expect(payload.expectedRevision).toBe(3)
+  panel.setControlResult({ ok: false, message: 'Gate did not pass yet.' })
+  await panel.click('Ask to advance')
+  expect(panel.text()).toContain('Gate did not pass yet.')
+})
+
+it('previews switch skips and missing inputs before sending the switch', async function () {
+  const panel = await openPanel({
+    existing: true,
+    catalog: PIPELINE_CATALOG,
+    initialPipelineRun: PIPELINE_RUN
+  })
+  await panel.selectByLabel('Start at', 'ship')
+  expect(panel.text()).toContain('Skipped: Triage')
+  expect(panel.text()).toContain('needs outputs from skipped stages')
+  expect(panel.text()).toContain('sessions are still running')
+  await panel.click('Switch pipeline')
+  const payload = pipelineControlCalls().at(-1)[1].payload
+  expect(payload.controlAction).toBe('switch')
+  expect(payload.pipelineId).toBe('fix')
+  expect(payload.startStageId).toBe('ship')
+  expect(payload.runId).toBe('run1')
+  expect(payload.expectedRevision).toBe(3)
+})
+
+it('asks before stopping and sends nothing until confirmed', async function () {
+  const panel = await openPanel({
+    existing: true,
+    catalog: PIPELINE_CATALOG,
+    initialPipelineRun: PIPELINE_RUN
+  })
+  await panel.click('Stop pipeline')
+  expect(pipelineControlCalls()).toHaveLength(0)
+  expect(panel.text()).toContain('Stopping ends this pipeline run.')
+  await panel.click('Confirm stop')
+  expect(pipelineControlCalls()).toHaveLength(1)
+  const payload = pipelineControlCalls()[0][1].payload
+  expect(payload.controlAction).toBe('stop')
+  expect(payload.runId).toBe('run1')
+  expect(payload.expectedRevision).toBe(3)
+})
+
+it('defaults the apply picker from the workstream tracker', async function () {
+  const panel = await openPanel({ existing: true, catalog: PIPELINE_CATALOG })
+  panel.update({
+    tracker: {
+      namespace: 'quirky.issues',
+      projectKey: 'folder:p1',
+      uid: 'issue-1',
+      id: 'OPS-1',
+      revision: 1
+    }
+  })
+  await panel.refresh()
+  expect(panel.selectValue('Pipeline')).toBe('feature')
+  expect(panel.text()).toContain('default for task issues')
+})
+
+it('keeps pipeline controls off a read-only device', async function () {
+  const panel = await openPanel({
+    existing: true,
+    catalog: PIPELINE_CATALOG,
+    initialPipelineRun: PIPELINE_RUN,
+    canControlOption: false
+  })
+  expect(panel.text()).toContain('Pipeline · Feature')
+  expect(panel.button('Ask to advance')).toBeNull()
+  expect(panel.button('Switch pipeline')).toBeNull()
+  expect(panel.button('Stop pipeline')).toBeNull()
 })

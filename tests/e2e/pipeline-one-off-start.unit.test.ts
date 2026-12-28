@@ -297,7 +297,7 @@ it('stops the run and says why when an older Issues cannot let Pipelines start t
     result: {
       status: 'refused',
       operationId: host.operationId,
-      reason: expect.stringContaining('Claude could not start on Discovery')
+      reason: expect.stringContaining('The agent could not start on Discovery')
     }
   })
   expect(JSON.stringify(response)).not.toContain('scope_denied')

@@ -235,6 +235,7 @@ export function createPluginWorkerRuntime(
             inspect: method('sessions.inspect'),
             setTitle: method('sessions.setTitle'),
             agents: method('sessions.agents'),
+            cancelTurn: method('sessions.cancelTurn'),
             list: method('sessions.list'),
             send: method('sessions.send'),
             startChat: method('sessions.startChat'),

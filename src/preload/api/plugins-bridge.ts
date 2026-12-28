@@ -114,6 +114,7 @@ export const pluginsApi = {
   },
   offerCapture: (args) => ipcRenderer.invoke('plugins:offerCapture', args),
   offerPanelCapture: (args) => ipcRenderer.invoke('plugins:offerPanelCapture', args),
+  openPanelAgentSession: (args) => ipcRenderer.invoke('plugins:openPanelAgentSession', args),
   discardCapture: (captureId: string) => ipcRenderer.invoke('plugins:discardCapture', captureId),
   onOpenCaptureSource: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, target: CaptureWindowTarget): void =>

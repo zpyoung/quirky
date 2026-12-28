@@ -387,6 +387,7 @@ describe('inputs that cannot be confirmed', () => {
     f.dirty.add('service')
     await f.advance(runId, 'fix')
     expect(f.completion(runId, 'fix')).toEqual({ kind: 'inputs-unknown' })
+    await f.advance(runId, 'simplify')
     f.dirty.clear()
     f.moveTo(B)
     await f.review(runId)

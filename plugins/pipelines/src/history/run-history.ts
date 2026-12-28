@@ -196,6 +196,8 @@ export class RunHistoryStore {
     query?: {
       status?: 'running' | 'completed' | 'stopped'
       scopeId?: string
+      /** One-off runs started in this workspace. The row has no workspace column; the metadata does. */
+      workspaceId?: string
       oneOffOnly?: boolean
       cursor?: string
       limit?: number
@@ -212,7 +214,10 @@ export class RunHistoryStore {
       conditions.push('scope_id = ?')
       values.push(query.scopeId)
     }
-    if (query?.oneOffOnly) {
+    if (query?.workspaceId) {
+      conditions.push('one_off = 1', "json_extract(one_off_json, '$.workspaceId') = ?")
+      values.push(query.workspaceId)
+    } else if (query?.oneOffOnly) {
       conditions.push('one_off = 1')
     }
     const rows = this.store.db

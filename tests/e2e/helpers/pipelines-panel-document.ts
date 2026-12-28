@@ -21,6 +21,14 @@ export function openPipelinesPanel(
     'stage-exact-copies',
     'stage-handoff-view',
     'stage-wait-view',
+    'run-detail-locales',
+    'run-export',
+    'run-history-paging',
+    'legacy-history',
+    'pipeline-editor-model',
+    'pipeline-canvas-view',
+    'pipeline-inspector-view',
+    'pipeline-library-views',
     'run-detail-view',
     'run-recovery-locales',
     'run-recovery-view',
@@ -43,6 +51,7 @@ export function openPipelinesPanel(
     'onPanelSlot',
     'registerView',
     'onPanelShown',
+    'openAgentSession',
     source
   )(
     invoke,
@@ -54,7 +63,8 @@ export function openPipelinesPanel(
     (_version: number, _capture: () => unknown, handler: Restore) => {
       restore = handler
     },
-    () => {}
+    () => {},
+    async () => false
   )
   return { navigate, restore }
 }

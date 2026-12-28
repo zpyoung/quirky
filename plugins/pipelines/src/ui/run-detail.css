@@ -1,0 +1,176 @@
+/* Run History detail. Loaded after pipelines.css; parent inlines this file
+   next to it in pipelines.html. */
+
+.run-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.run-filters select {
+  padding: 6px 8px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.run-list-meta {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.run-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.run-goal {
+  white-space: pre-wrap;
+}
+
+.run-stage-head {
+  font-weight: 600;
+}
+
+.run-stage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.run-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+
+.run-round {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 4px;
+}
+
+.run-round-title {
+  font-weight: 600;
+}
+
+.run-handoff-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  margin: 0;
+}
+
+.run-session {
+  align-items: flex-start;
+}
+
+.run-session-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.run-cast-reason {
+  color: var(--muted-foreground);
+}
+
+.run-tainted {
+  color: var(--destructive);
+}
+
+.run-export-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.run-export-json {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 8px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.run-advance {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.run-advance label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.run-advance textarea {
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.run-advance button {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 10px 14px;
+}
+
+.run-check-command {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .run-filters select,
+  .run-filters button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  .run-advance button {
+    align-self: stretch;
+    width: 100%;
+  }
+
+  .run-stage {
+    font-size: 13px;
+  }
+}
+
+.run-load-more {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+}
+
+.run-workspace-meta {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}

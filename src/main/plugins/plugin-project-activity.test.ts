@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { ProjectActivityWindowTarget } from '../../shared/plugins/project-activity'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import {
   PluginProjectActivity,
@@ -57,6 +58,18 @@ const session: ActiveSession = {
   state: 'idle',
   target: { kind: 'session', workspaceId: 'main', surface: { kind: 'chat', sessionId: 'chat-1' } }
 }
+const launchedSession: ActiveSession = {
+  id: 'term-1',
+  title: 'Agent',
+  agent: 'claude',
+  workspaceName: 'notes',
+  state: 'idle',
+  target: {
+    kind: 'session',
+    workspaceId: FLOATING_TERMINAL_WORKTREE_ID,
+    surface: { kind: 'terminal', tabId: 'tab-1', leafId: 'leaf-1' }
+  }
+}
 const decision = (id: string, place: PendingDecision['place']): PendingDecision => ({
   id,
   title: `Question ${id}`,
@@ -85,7 +98,10 @@ function activityHost() {
     show: vi.fn((target: ProjectActivityWindowTarget) => {
       shown.push(target)
       return true
-    })
+    }),
+    launchedSessions: vi.fn(async (pluginKey: string, projectKey: string) =>
+      pluginKey === 'lab.home' && projectKey === PROJECT ? [launchedSession] : []
+    )
   }
   const activity = new PluginProjectActivity({
     port,
@@ -112,7 +128,7 @@ function activityHost() {
     activity.dispatch(as, `projectActivity.${method}`, input, () => {})
   const open = (kind: 'session' | 'decision', id: string, projectKey = PROJECT) =>
     call('open', { projectKey, item: { kind, id } })
-  return { grants, asked, shown, port, call, open }
+  return { grants, asked, shown, port, call, open, activity, caller }
 }
 
 it('lists what one project or folder has, without saying where it is', async () => {
@@ -180,4 +196,86 @@ it('refuses a plugin that never asked for it, and says when this host has none',
       () => {}
     )
   ).rejects.toThrow('unsupported_contract')
+})
+
+it('opens a granted project session for a panel, without the worker projectActivity contract', async () => {
+  const { asked, shown, activity } = activityHost()
+  const panelPlugin = plugin(['projects:read'])
+
+  await expect(
+    activity.openAgentSessionForPanel(panelPlugin, { projectKey: PROJECT, sessionId: 'chat-1' })
+  ).resolves.toBe(true)
+  expect(shown).toEqual([session.target])
+  expect(asked).toEqual([['worktree:main']])
+})
+
+it('refuses a panel session outside the granted project, and one that is gone', async () => {
+  const { port, activity, caller } = activityHost()
+
+  await expect(
+    activity.openAgentSessionForPanel(caller, { projectKey: 'project:other', sessionId: 'chat-1' })
+  ).resolves.toBe(false)
+  expect(port.sessions).not.toHaveBeenCalled()
+
+  await expect(
+    activity.openAgentSessionForPanel(caller, { projectKey: PROJECT, sessionId: 'chat-2' })
+  ).resolves.toBe(false)
+  expect(port.show).not.toHaveBeenCalled()
+
+  await expect(
+    new PluginProjectActivity().openAgentSessionForPanel(caller, {
+      projectKey: PROJECT,
+      sessionId: 'chat-1'
+    })
+  ).resolves.toBe(false)
+})
+
+it('tells nothing once the project is taken away while a panel session is being listed', async () => {
+  const { grants, port, activity, caller } = activityHost()
+  port.sessions.mockImplementation(async () => {
+    grants['lab.home'] = [FOLDER]
+    return [session]
+  })
+
+  await expect(
+    activity.openAgentSessionForPanel(caller, { projectKey: PROJECT, sessionId: 'chat-1' })
+  ).resolves.toBe(false)
+  expect(port.show).not.toHaveBeenCalled()
+})
+
+it('opens a receipt-matched session this plugin launched in its own folder', async () => {
+  const { port, shown, activity, caller } = activityHost()
+
+  await expect(
+    activity.openAgentSessionForPanel(caller, { projectKey: PROJECT, sessionId: 'term-1' })
+  ).resolves.toBe(true)
+  expect(port.launchedSessions).toHaveBeenCalledWith('lab.home', PROJECT, ['worktree:main'])
+  expect(shown).toEqual([launchedSession.target])
+})
+
+it('never asks for launched sessions outside the granted project, or another plugin session', async () => {
+  const { port, activity, caller } = activityHost()
+
+  await expect(
+    activity.openAgentSessionForPanel(caller, { projectKey: 'project:other', sessionId: 'term-1' })
+  ).resolves.toBe(false)
+  expect(port.launchedSessions).not.toHaveBeenCalled()
+
+  await expect(
+    activity.openAgentSessionForPanel(caller, { projectKey: PROJECT, sessionId: 'term-other' })
+  ).resolves.toBe(false)
+  expect(port.show).not.toHaveBeenCalled()
+})
+
+it('tells nothing once the project is taken away while launched sessions are being listed', async () => {
+  const { grants, port, activity, caller } = activityHost()
+  port.launchedSessions.mockImplementation(async () => {
+    grants['lab.home'] = [FOLDER]
+    return [launchedSession]
+  })
+
+  await expect(
+    activity.openAgentSessionForPanel(caller, { projectKey: PROJECT, sessionId: 'term-1' })
+  ).resolves.toBe(false)
+  expect(port.show).not.toHaveBeenCalled()
 })

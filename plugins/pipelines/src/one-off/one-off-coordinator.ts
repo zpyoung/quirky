@@ -6,7 +6,7 @@ import type { DefinitionLibrary } from '../library/definition-library'
 import type { RunLaunchContext } from '../replay/run-evidence'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineEngine } from '../engine/pipeline-engine'
-import type { PipelineRunRecord } from '../engine/run-state'
+import type { OneOffMetadata, PipelineRunRecord } from '../engine/run-state'
 import { pipelineRunId, type PipelineRunStore } from '../engine/run-store'
 import { ProviderUnavailableError, type WorkstreamsScopePort } from '../engine/scope-port'
 import type { SkipFacts } from '../engine/skip-evaluator'
@@ -22,6 +22,8 @@ type OneOffStartInput = {
   hostId?: string
   workspaceLabel: string
   pipelineId: string
+  startStageId?: string
+  defaultAgent?: OneOffMetadata['defaultAgent']
   goal: string
   startedBy: 'user' | 'agent' | 'plugin'
   trackerRef?: Record<string, unknown> | null
@@ -37,7 +39,14 @@ type OneOffStartResult =
 
 type StartRequest = Pick<
   OneOffStartInput,
-  'workspaceId' | 'hostId' | 'pipelineId' | 'goal' | 'trackerRef' | 'launchContext'
+  | 'workspaceId'
+  | 'hostId'
+  | 'pipelineId'
+  | 'goal'
+  | 'trackerRef'
+  | 'launchContext'
+  | 'startStageId'
+  | 'defaultAgent'
 >
 
 /**
@@ -50,7 +59,9 @@ function startDigests(input: StartRequest): { inputDigest: string; requestDigest
     hostId: input.hostId ?? 'local',
     goal: input.goal,
     trackerRef: input.trackerRef ?? null,
-    launchContext: input.launchContext ?? {}
+    launchContext: input.launchContext ?? {},
+    ...(input.startStageId ? { startStageId: input.startStageId } : {}),
+    ...(input.defaultAgent ? { defaultAgent: input.defaultAgent } : {})
   }
   return {
     inputDigest: sha256Hex(canonicalEffectInput({ ...request, pipelineId: input.pipelineId })),
@@ -292,6 +303,9 @@ export class OneOffCoordinator {
         'Pipeline definition is invalid or unavailable.'
       )
     }
+    if (input.startStageId && !def.definition.stages.some(({ id }) => id === input.startStageId)) {
+      return refuse('unknown_start_stage', 'The selected start stage no longer exists.')
+    }
     if (input.workspaceId.startsWith('folder:') && pipelineNeedsGit(def.definition)) {
       return refuse('one_off_pipeline_unavailable', 'Selected pipeline requires a Git workspace.')
     }
@@ -339,10 +353,12 @@ export class OneOffCoordinator {
         // the version checked above, whatever is saved while the workspace is taken.
         definition: def,
         operationId: applyOperationId,
+        startStageId: input.startStageId,
         skipFacts: input.skipFacts,
         launchContext: input.launchContext,
         oneOff: {
           workspaceId: input.workspaceId,
+          ...(input.defaultAgent ? { defaultAgent: input.defaultAgent } : {}),
           hostId,
           workspaceLabel: input.workspaceLabel,
           goal: input.goal,

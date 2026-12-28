@@ -178,8 +178,11 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     projectActivity: new PluginProjectActivity({
       catalog: ownerOptions.projectCatalog,
       projectGrants: ownerOptions.projectGrants,
-      port: projectActivityOwner(runtime, store, (target) =>
-        sendToPluginWindow('plugins:openProjectActivity', target)
+      port: projectActivityOwner(
+        runtime,
+        store,
+        (target) => sendToPluginWindow('plugins:openProjectActivity', target),
+        profileDirectory
       )
     }),
     loopStarts: loopStartsOwner(runtime, (target) =>

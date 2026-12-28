@@ -1,4 +1,10 @@
-import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelShown,
+  onPanelSlot,
+  openAgentSession,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import { createLinkedResources } from './linked-resources.js'
 import { pickLocale } from './locales.js'
 
@@ -21,12 +27,31 @@ const state = {
   closePreview: null,
   liaisonPolicy: null,
   progress: null,
-  progressStatus: 'loading'
+  progressStatus: 'loading',
+  draftPipelinePicked: undefined,
+  pipelineCatalog: { available: false, definitions: [] },
+  canControl: true,
+  pipelineRun: null,
+  pipelineAvailable: false,
+  pipelinePick: undefined,
+  pipelineStartStageId: undefined,
+  handoffDraft: '',
+  pipelineConfirmStop: false,
+  pipelinePending: false,
+  pipelineError: '',
+  pipelineNotice: '',
+  pipelineOps: {},
+  createOperationId: '',
+  createPipelineOperationId: '',
+  pendingPipelineApply: null,
+  openHandoffs: {},
+  sessionNotice: ''
 }
 
 let loadSequence = 0
 const progressVersions = new Map()
 const rowProgressById = new Map()
+const rowPipelineById = new Map()
 const pendingActions = new Map()
 const actionErrors = new Map()
 const answerNotices = new Map()
@@ -117,6 +142,206 @@ function el(tag, attrs = {}, children = []) {
 
 const linkedResources = createLinkedResources(t.resources, el)
 
+const NONE_PIPELINE_OPTION = '__none__'
+
+function fmt(text, values) {
+  let out = String(text || '')
+  for (const [k, v] of Object.entries(values || {})) {
+    out = out.split(`{${k}}`).join(String(v))
+  }
+  return out
+}
+
+function randomId(prefix) {
+  const uuid =
+    globalThis.crypto?.randomUUID?.() ?? `${Date.now()}_${Math.random().toString(36).slice(2)}`
+  return `${prefix}${uuid}`
+}
+
+function inferTrackerKind(tracker) {
+  if (!tracker || !tracker.namespace) {
+    return null
+  }
+  const ns = String(tracker.namespace).toLowerCase()
+  if (ns.includes('quirky')) {
+    return tracker.quirkyKind || 'task'
+  }
+  if (ns.includes('jira')) {
+    return 'task'
+  }
+  return 'task'
+}
+
+function pipelineDefinitions() {
+  return state.pipelineCatalog ? state.pipelineCatalog.definitions || [] : []
+}
+
+function resolvePipelineSelection(definitions, picked, inferredKind) {
+  if (picked === NONE_PIPELINE_OPTION) {
+    return { value: NONE_PIPELINE_OPTION, definition: null }
+  }
+  const byId = function (d) {
+    return d.id === picked
+  }
+  const chosen = picked ? definitions.find(byId) : null
+  if (chosen) {
+    return { value: chosen.id, definition: chosen }
+  }
+  const isDefault = function (d) {
+    return (d.defaultFor || []).includes(inferredKind)
+  }
+  const fallback = inferredKind ? definitions.find(isDefault) : null
+  return fallback
+    ? { value: fallback.id, definition: fallback }
+    : { value: NONE_PIPELINE_OPTION, definition: null }
+}
+
+function previewSwitch(definition, run, startStageId) {
+  const stages = definition ? definition.stages || [] : []
+  const byId = function (s) {
+    return s.id === startStageId
+  }
+  const startStage = stages.find(byId) || stages[0] || null
+  const startIndex = startStage ? stages.indexOf(startStage) : -1
+  const priorStages = startIndex === 0 ? [] : stages.slice(0, Math.max(0, startIndex))
+  const passedNames = (run ? run.stages || [] : [])
+    .filter(function (s) {
+      return s.status === 'passed'
+    })
+    .map(function (s) {
+      return s.name
+    })
+  const preservedNames = []
+  const skippedNames = []
+  const skippedIds = []
+  for (const stage of priorStages) {
+    if (passedNames.includes(stage.name)) {
+      preservedNames.push(stage.name)
+    } else {
+      skippedNames.push(stage.name)
+      skippedIds.push(stage.id)
+    }
+  }
+  const needsSkipped = function (i) {
+    return skippedIds.includes(i.stageId)
+  }
+  const missingInputs = startStage ? (startStage.inputs || []).some(needsSkipped) : false
+  return { startStage, priorStages, preservedNames, skippedNames, missingInputs }
+}
+
+function summarizeRun(run) {
+  if (!run) {
+    return {
+      currentStage: null,
+      currentIndex: -1,
+      passedCount: 0,
+      totalStages: 0,
+      runningSessions: 0,
+      pendingDecisions: []
+    }
+  }
+  let runningSessions = 0
+  const pendingDecisions = []
+  for (const stage of run.stages || []) {
+    runningSessions += (stage.sessions || []).filter(function (s) {
+      return s.endedAt === null
+    }).length
+    for (const d of stage.pendingDecisions || []) {
+      if (!pendingDecisions.includes(d)) {
+        pendingDecisions.push(d)
+      }
+    }
+  }
+  const isCurrent = function (s) {
+    return s.id === run.currentStageId
+  }
+  const isRunning = function (s) {
+    return s.status === 'running' ? true : s.status === 'waiting-on-you'
+  }
+  const currentIndex = run.currentStageId
+    ? (run.stages || []).findIndex(isCurrent)
+    : (run.stages || []).findIndex(isRunning)
+  return {
+    currentStage: currentIndex === -1 ? null : (run.stages || [])[currentIndex] || null,
+    currentIndex,
+    passedCount: (run.stages || []).filter(function (s) {
+      return s.status === 'passed'
+    }).length,
+    totalStages: (run.stages || []).length,
+    runningSessions,
+    pendingDecisions
+  }
+}
+
+function resetPipelineDrafts() {
+  state.pipelinePick = undefined
+  state.pipelineStartStageId = undefined
+  state.handoffDraft = ''
+  state.pipelineConfirmStop = false
+  state.pipelineError = ''
+  state.pipelineNotice = ''
+  state.sessionNotice = ''
+  state.openHandoffs = {}
+}
+
+function pipelineOperationIdFor(key) {
+  if (!state.pipelineOps[key]) {
+    state.pipelineOps[key] = randomId('pipeline_')
+  }
+  return state.pipelineOps[key]
+}
+
+async function pipelineControl(ws, payload, opKey) {
+  if (state.pipelinePending) {
+    return { ok: false }
+  }
+  state.pipelinePending = true
+  state.pipelineError = ''
+  state.pipelineNotice = ''
+  render()
+  try {
+    const operationId = payload.operationId || pipelineOperationIdFor(opKey)
+    const res = await invoke('panel.action', {
+      projectKey: state.projectKey,
+      action: 'pipeline.control',
+      payload: { ...payload, workstreamId: ws.id, operationId }
+    })
+    if (res ? res.ok === false : true) {
+      state.pipelineError = res ? res.message || t.pipelines.failed : t.pipelines.failed
+      return res || { ok: false }
+    }
+    delete state.pipelineOps[opKey]
+    if (res ? res.message : null) {
+      state.pipelineNotice = res.message
+    }
+    return res
+  } catch (error) {
+    state.pipelineError = error instanceof Error ? error.message : String(error)
+    return { ok: false }
+  } finally {
+    state.pipelinePending = false
+  }
+}
+
+async function openInteractiveSession(session) {
+  state.sessionNotice = ''
+  let opened = false
+  try {
+    opened = await openAgentSession({
+      projectKey: state.projectKey,
+      sessionId: session.sessionId
+    })
+  } catch {
+    opened = false
+  }
+  if (!opened) {
+    state.sessionNotice = fmt(t.pipelines.openSessionUnavailable, {
+      sessionId: session.sessionId
+    })
+  }
+  render()
+}
+
 registerView(
   1,
   () => ({
@@ -127,7 +352,8 @@ registerView(
     draftName: state.draftName,
     draftGoal: state.draftGoal,
     draftTodo: state.draftTodo,
-    draftRule: state.draftRule
+    draftRule: state.draftRule,
+    draftPipelinePicked: state.draftPipelinePicked
   }),
   (saved) => {
     if (!saved || typeof saved !== 'object') {
@@ -154,6 +380,7 @@ async function loadData({ inPlace = false } = {}) {
     state.progress = null
     state.progressStatus = 'loading'
     rowProgressById.clear()
+    rowPipelineById.clear()
   }
   if (!state.projectKey) {
     statusEl.textContent = 'No approved projects granted to Workstreams.'
@@ -175,6 +402,10 @@ async function loadData({ inPlace = false } = {}) {
   state.active = data.active || []
   state.archived = data.archived || []
   state.liaisonPolicy = data.liaisonPolicy || null
+  state.pipelineCatalog = data.pipelineCatalog || { available: false, definitions: [] }
+  if (typeof data.canControl === 'boolean') {
+    state.canControl = data.canControl
+  }
   const shownId = state.selectedId
   selectTargetWorkstream()
   if (!state.selectedId || !state.active.some((ws) => ws.id === state.selectedId)) {
@@ -184,6 +415,9 @@ async function loadData({ inPlace = false } = {}) {
     state.closePreview = null
     state.progress = null
     state.progressStatus = 'loading'
+    state.pipelineRun = null
+    state.pipelineAvailable = false
+    resetPipelineDrafts()
   }
   updateCounts()
   const scroller = document.scrollingElement
@@ -285,6 +519,11 @@ function applyDetail(data, workstreamId) {
     progress: data.progress ?? null,
     status: data.progress ? 'checked' : 'unavailable'
   })
+  const pipelineRun = data.pipeline ? data.pipeline.run || null : null
+  rowPipelineById.set(workstreamId, pipelineRun)
+  if (typeof data.canControl === 'boolean') {
+    state.canControl = data.canControl
+  }
   if (data.workstream?.id === workstreamId && data.workstream.status === 'archived') {
     state.active = state.active.filter((ws) => ws.id !== workstreamId)
     state.archived = [data.workstream, ...state.archived.filter((ws) => ws.id !== workstreamId)]
@@ -310,6 +549,8 @@ function applyDetail(data, workstreamId) {
   if (selected) {
     state.progress = data.progress ?? null
     state.progressStatus = data.progress ? 'checked' : 'unavailable'
+    state.pipelineRun = pipelineRun
+    state.pipelineAvailable = data.pipeline ? Boolean(data.pipeline.available) : false
   }
   if (changed) {
     render()
@@ -340,6 +581,13 @@ function updateProgress() {
   const section = document.getElementById('ws-progress')
   if (ws && section) {
     section.replaceWith(renderProgress(ws))
+  }
+  const pipelineSection = document.getElementById('ws-pipeline')
+  const focusInPipeline = pipelineSection ? pipelineSection.contains(document.activeElement) : false
+  if (ws ? pipelineSection : null) {
+    if (!focusInPipeline) {
+      pipelineSection.replaceWith(renderPipelineCard(ws))
+    }
   }
   if (ws) {
     updateRowProgress(ws)
@@ -373,7 +621,10 @@ function lastReport(ws) {
 }
 
 function rowProgress(ws) {
-  return `${currentStep(ws)} · ${lastReport(ws)}`
+  const run = ws.id === state.selectedId ? state.pipelineRun : rowPipelineById.get(ws.id)
+  const summary = summarizeRun(run)
+  const stagePart = summary.currentStage ? `${t.pipelines.title}: ${summary.currentStage.name}` : ''
+  return [currentStep(ws), lastReport(ws), stagePart].filter(Boolean).join(' · ')
 }
 
 /** True when a task or decision changed after the coordinator last reported. */
@@ -426,6 +677,473 @@ function nextStep(ws, pending) {
     ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
     ws.todos.find((todo) => todo.state === 'open')?.text ||
     p.noNext
+  )
+}
+
+function renderPipelinePicker({ label, definitions, value, inferredKind, allowNone, onChange }) {
+  const optionFor = function (def) {
+    const isDefault = inferredKind ? (def.defaultFor || []).includes(inferredKind) : false
+    const suffix = isDefault ? ` (${fmt(t.pipelines.defaultFor, { kind: inferredKind })})` : ''
+    return el('option', { value: def.id, text: `${def.name}${suffix}` })
+  }
+  const options = definitions.map(optionFor)
+  if (allowNone) {
+    options.push(el('option', { value: NONE_PIPELINE_OPTION, text: t.pipelines.none }))
+  }
+  const select = el(
+    'select',
+    {
+      className: 'ws-input ws-select',
+      'aria-label': label,
+      onChange: function (event) {
+        onChange(event.target.value)
+      }
+    },
+    options
+  )
+  select.value = value
+  const selected =
+    definitions.find(function (d) {
+      return d.id === value
+    }) || null
+  const preview = selected
+    ? el('p', {
+        className: 'ws-meta ws-pipeline-preview',
+        text: (selected.stages || [])
+          .map(function (s) {
+            return s.name
+          })
+          .join(' → ')
+      })
+    : el('p', { className: 'ws-meta', text: t.pipelines.noPipelineHint })
+  return el('div', { className: 'ws-pipeline-picker' }, [
+    el('label', { className: 'ws-meta', text: label }),
+    select,
+    preview
+  ])
+}
+
+function renderStartAtSelect(label, definition, value, onChange) {
+  const stageFor = function (stage) {
+    return el('option', { value: stage.id, text: stage.name })
+  }
+  const select = el(
+    'select',
+    {
+      className: 'ws-input ws-select',
+      'aria-label': label,
+      onChange: function (event) {
+        onChange(event.target.value)
+      }
+    },
+    (definition ? definition.stages || [] : []).map(stageFor)
+  )
+  select.value = value
+  return el('div', { className: 'ws-pipeline-picker' }, [
+    el('label', { className: 'ws-meta', text: label }),
+    select
+  ])
+}
+
+function renderPipelineStage(stage, isCurrent) {
+  const p = t.pipelines
+  const rows = []
+  const meta = [
+    `${p.gate}: ${stage.gate}`,
+    fmt(p.round, { round: Math.max(1, stage.round) }),
+    fmt(p.attempts, { count: stage.attempts })
+  ].join(' · ')
+  rows.push(el('strong', { text: stage.name }))
+  rows.push(el('span', { text: meta }))
+  const showsHandoff = Boolean(state.openHandoffs[stage.id])
+  if (stage.handoffNote) {
+    rows.push(
+      el('button', {
+        type: 'button',
+        text: showsHandoff ? p.hideHandoff : p.showHandoff,
+        'aria-expanded': String(showsHandoff),
+        onClick: function () {
+          state.openHandoffs[stage.id] = !showsHandoff
+          render()
+        }
+      })
+    )
+    if (showsHandoff) {
+      rows.push(el('p', { className: 'ws-handoff', text: stage.handoffNote }))
+    }
+  } else {
+    rows.push(el('span', { className: 'ws-meta', text: p.noHandoff }))
+  }
+  if (stage.pendingDecisions ? stage.pendingDecisions.length : 0) {
+    rows.push(
+      el('p', {
+        className: 'ws-wait',
+        text: `${p.pendingDecisions}: ${stage.pendingDecisions.join('; ')}`
+      })
+    )
+  }
+  if (stage.checks ? stage.checks.length : 0) {
+    rows.push(el('p', { className: 'ws-meta', text: `${p.checks}: ${stage.checks.join(' · ')}` }))
+  }
+  const outputKeys = Object.keys(stage.outputs || {})
+  if (outputKeys.length) {
+    rows.push(
+      el(
+        'ul',
+        { className: 'ws-outputs' },
+        outputKeys.map(function (key) {
+          return el('li', { className: 'ws-literal', text: `${key}: ${stage.outputs[key]}` })
+        })
+      )
+    )
+  }
+  const liveSessions = (stage.sessions || []).filter(function (s) {
+    return s.endedAt === null
+  })
+  if (liveSessions.length) {
+    rows.push(
+      el('p', {
+        className: 'ws-meta',
+        text: liveSessions
+          .map(function (s) {
+            return `${s.role} · ${s.sessionId}`
+          })
+          .join(' · ')
+      })
+    )
+  }
+  return el(
+    'li',
+    {
+      className: isCurrent ? 'ws-stage ws-stage-current' : 'ws-stage',
+      'aria-current': isCurrent ? 'step' : null
+    },
+    rows
+  )
+}
+
+function renderCurrentStageControls(ws, run, stage) {
+  const p = t.pipelines
+  if (!stage) {
+    return null
+  }
+  const liveWork = (stage.sessions || []).find((session) => session.endedAt === null)
+  const interactiveSession = stage.interactive
+    ? (stage.sessions || []).findLast(
+        (session) => session.role === 'work' && session.endedAt === null
+      ) ||
+      liveWork ||
+      null
+    : null
+  const canControl = state.canControl
+  const disabled = state.pipelinePending ? { disabled: '' } : {}
+  const children = []
+  if (stage.interactive) {
+    children.push(el('p', { className: 'ws-meta', text: p.interactiveWaiting }))
+    if (interactiveSession) {
+      children.push(
+        el('div', { className: 'ws-row ws-pipeline-actions' }, [
+          el('button', {
+            type: 'button',
+            text: p.openSession,
+            'aria-label': `${p.openSession}: ${interactiveSession.sessionId}`,
+            onClick: function () {
+              void openInteractiveSession(interactiveSession)
+            }
+          }),
+          el('span', { className: 'ws-meta ws-literal', text: interactiveSession.sessionId })
+        ])
+      )
+    }
+  }
+  if (canControl) {
+    const note = state.handoffDraft
+    const textarea = el(
+      'textarea',
+      {
+        className: 'ws-input ws-textarea',
+        'aria-label': p.advanceNoteLabel,
+        placeholder: p.advanceNotePlaceholder,
+        rows: '3'
+      },
+      []
+    )
+    textarea.value = note
+    textarea.addEventListener('input', function (event) {
+      state.handoffDraft = event.target.value
+    })
+    children.push(textarea)
+    children.push(
+      el('button', {
+        type: 'button',
+        text: state.pipelinePending ? p.advancing : p.askAdvance,
+        ...disabled,
+        onClick: async function () {
+          const res = await pipelineControl(
+            ws,
+            {
+              controlAction: 'advance',
+              stageId: stage.id,
+              runId: run.runId,
+              expectedRevision: run.revision,
+              handoffNote: state.handoffDraft.trim() || undefined
+            },
+            `advance:${stage.id}`
+          )
+          if (res ? res.ok : false) {
+            state.handoffDraft = ''
+            await loadData()
+          } else {
+            render()
+          }
+        }
+      })
+    )
+  }
+  return children.length ? el('div', { className: 'ws-current-stage' }, children) : null
+}
+
+function renderPipelineApplyForm(ws, run, summary, isSwitch) {
+  const p = t.pipelines
+  const definitions = pipelineDefinitions()
+  const inferredKind = inferTrackerKind(ws.tracker)
+  let definition = null
+  if (isSwitch) {
+    const picked =
+      definitions.find(function (d) {
+        return d.id === state.pipelinePick
+      }) || null
+    const alternative =
+      definitions.find(function (d) {
+        return d.id !== run.pipelineId
+      }) || null
+    definition = picked || alternative || definitions[0] || null
+  } else {
+    definition = resolvePipelineSelection(definitions, state.pipelinePick, inferredKind).definition
+  }
+  const preview = previewSwitch(definition, run, state.pipelineStartStageId)
+  const startStageId = preview.startStage ? preview.startStage.id : ''
+  const disabled = state.pipelinePending ? { disabled: '' } : {}
+  const children = []
+  children.push(
+    renderPipelinePicker({
+      label: p.title,
+      definitions,
+      value: definition ? definition.id : NONE_PIPELINE_OPTION,
+      inferredKind,
+      allowNone: !isSwitch,
+      onChange: function (value) {
+        state.pipelinePick = value
+        state.pipelineStartStageId = undefined
+        render()
+      }
+    })
+  )
+  if (definition) {
+    children.push(
+      renderStartAtSelect(p.startAt, definition, startStageId, function (value) {
+        state.pipelineStartStageId = value
+        render()
+      })
+    )
+  }
+  if (isSwitch) {
+    if (preview.preservedNames.length) {
+      children.push(
+        el('p', {
+          className: 'ws-meta',
+          text: `${p.preserved} ${preview.preservedNames.join(', ')}`
+        })
+      )
+    }
+    if (preview.skippedNames.length) {
+      children.push(
+        el('p', { className: 'ws-meta', text: `${p.skipped} ${preview.skippedNames.join(', ')}` })
+      )
+    }
+    if (preview.missingInputs) {
+      children.push(el('p', { className: 'ws-wait', role: 'alert', text: p.missingInputs }))
+    }
+    const danger = summary.runningSessions > 0 || summary.pendingDecisions.length > 0
+    if (danger) {
+      children.push(
+        el('p', {
+          className: 'ws-wait',
+          text: fmt(p.runningWarning, {
+            sessions: summary.runningSessions,
+            decisions: summary.pendingDecisions.length
+          })
+        })
+      )
+    }
+  }
+  const canSubmit = definition ? Boolean(startStageId) : false
+  children.push(
+    el('button', {
+      type: 'button',
+      className: 'ws-pipeline-primary',
+      text: state.pipelinePending ? p.applying : isSwitch ? p.switchPipeline : p.apply,
+      ...(canSubmit ? {} : { disabled: '' }),
+      ...disabled,
+      onClick: async function () {
+        if (!definition) {
+          return
+        }
+        const res = await pipelineControl(
+          ws,
+          {
+            controlAction: isSwitch ? 'switch' : 'apply',
+            pipelineId: definition.id,
+            startStageId,
+            runId: run ? run.runId : undefined,
+            expectedRevision: run ? run.revision : undefined
+          },
+          isSwitch ? 'switch' : 'apply'
+        )
+        if (res ? res.ok : false) {
+          state.pipelinePick = undefined
+          state.pipelineStartStageId = undefined
+          state.pendingPipelineApply = null
+          state.pipelineConfirmStop = false
+          await loadData()
+        } else {
+          render()
+        }
+      }
+    })
+  )
+  return el('div', { className: 'ws-pipeline-form' }, children)
+}
+
+function renderPipelineCard(ws) {
+  const p = t.pipelines
+  const available = state.pipelineAvailable ? true : Boolean(state.pipelineCatalog.available)
+  const run = state.pipelineRun
+  const summary = summarizeRun(run)
+  const children = []
+  children.push(el('h3', { text: run ? `${p.title} · ${run.pipelineName}` : p.title }))
+  if (!available) {
+    children.push(el('p', { className: 'ws-meta', text: p.unavailable }))
+    return el(
+      'section',
+      { id: 'ws-pipeline', className: 'ws-pipeline', 'aria-label': p.title },
+      children
+    )
+  }
+  if (state.pipelineError) {
+    children.push(
+      el('p', { role: 'alert', className: 'ws-pipeline-error', text: state.pipelineError })
+    )
+  }
+  if (state.pipelineNotice) {
+    children.push(el('p', { role: 'status', className: 'ws-meta', text: state.pipelineNotice }))
+  }
+  if (state.sessionNotice) {
+    children.push(el('p', { role: 'alert', className: 'ws-wait', text: state.sessionNotice }))
+  }
+  if (!state.canControl) {
+    children.push(el('p', { className: 'ws-meta', text: p.readOnly }))
+  }
+  if (!run) {
+    children.push(el('p', { text: p.noPipelineRunning }))
+    if (state.pendingPipelineApply) {
+      children.push(el('p', { className: 'ws-wait', text: p.createdPipelineFailed }))
+    }
+    if (state.canControl) {
+      children.push(renderPipelineApplyForm(ws, null, summary, false))
+    }
+    return el(
+      'section',
+      { id: 'ws-pipeline', className: 'ws-pipeline', 'aria-label': p.title },
+      children
+    )
+  }
+  const stageLine = summary.currentStage
+    ? fmt(p.stageOf, { current: summary.currentIndex + 1, total: summary.totalStages })
+    : ''
+  const passedLine = fmt(p.passed, { count: summary.passedCount })
+  children.push(
+    el('p', {
+      className: 'ws-meta',
+      text: [`${p.title}: ${run.status}`, stageLine, passedLine].filter(Boolean).join(' · ')
+    })
+  )
+  children.push(
+    el(
+      'ol',
+      { className: 'ws-stages' },
+      (run.stages || []).map(function (stage) {
+        return renderPipelineStage(
+          stage,
+          summary.currentStage ? stage.id === summary.currentStage.id : false
+        )
+      })
+    )
+  )
+  const currentControls = renderCurrentStageControls(ws, run, summary.currentStage)
+  if (currentControls) {
+    children.push(currentControls)
+  }
+  if (state.canControl) {
+    children.push(el('h4', { text: p.changePipeline }))
+    children.push(renderPipelineApplyForm(ws, run, summary, true))
+    if (run.status === 'running') {
+      if (state.pipelineConfirmStop) {
+        children.push(el('p', { className: 'ws-wait', role: 'alert', text: p.stopWarning }))
+        children.push(
+          el('div', { className: 'ws-row ws-pipeline-actions' }, [
+            el('button', {
+              type: 'button',
+              className: 'ws-pipeline-danger',
+              text: p.confirmStop,
+              ...(state.pipelinePending ? { disabled: '' } : {}),
+              onClick: async function () {
+                const res = await pipelineControl(
+                  ws,
+                  {
+                    controlAction: 'stop',
+                    runId: run.runId,
+                    expectedRevision: run.revision
+                  },
+                  'stop'
+                )
+                if (res ? res.ok : false) {
+                  state.pipelineConfirmStop = false
+                  await loadData()
+                } else {
+                  render()
+                }
+              }
+            }),
+            el('button', {
+              type: 'button',
+              text: p.cancel,
+              onClick: function () {
+                state.pipelineConfirmStop = false
+                render()
+              }
+            })
+          ])
+        )
+      } else {
+        children.push(
+          el('button', {
+            type: 'button',
+            text: p.stopPipeline,
+            ...(state.pipelinePending ? { disabled: '' } : {}),
+            onClick: function () {
+              state.pipelineConfirmStop = true
+              render()
+            }
+          })
+        )
+      }
+    }
+  }
+  return el(
+    'section',
+    { id: 'ws-pipeline', className: 'ws-pipeline', 'aria-label': p.title },
+    children
   )
 }
 
@@ -686,6 +1404,20 @@ function renderActiveTab() {
       })
       return inp
     })(),
+    state.pipelineCatalog.available
+      ? renderPipelinePicker({
+          label: t.pipelines.createLabel,
+          definitions: pipelineDefinitions(),
+          value: resolvePipelineSelection(pipelineDefinitions(), state.draftPipelinePicked, null)
+            .value,
+          inferredKind: null,
+          allowNone: true,
+          onChange: function (value) {
+            state.draftPipelinePicked = value
+            render()
+          }
+        })
+      : null,
     el('button', {
       type: 'button',
       text: t.create,
@@ -696,11 +1428,31 @@ function renderActiveTab() {
         const button = event.currentTarget
         button.disabled = true
         creating = true
+        if (!state.createOperationId) {
+          state.createOperationId = randomId('create_')
+        }
+        const pipelineSelection = resolvePipelineSelection(
+          pipelineDefinitions(),
+          state.draftPipelinePicked,
+          null
+        )
+        const pipelineId = pipelineSelection.definition ? pipelineSelection.definition.id : null
+        if (pipelineId) {
+          if (!state.createPipelineOperationId) {
+            state.createPipelineOperationId = randomId('pipeline_create_')
+          }
+        }
         try {
           const res = await invoke('panel.action', {
             projectKey: state.projectKey,
             action: 'workstream.create',
-            payload: { name: state.draftName.trim(), goal: state.draftGoal.trim() }
+            payload: {
+              name: state.draftName.trim(),
+              goal: state.draftGoal.trim(),
+              operationId: state.createOperationId,
+              pipelineId: pipelineId || undefined,
+              pipelineOperationId: pipelineId ? state.createPipelineOperationId : undefined
+            }
           })
           creating = false
           if (res.status === 'created') {
@@ -714,11 +1466,32 @@ function renderActiveTab() {
             }
             state.draftName = ''
             state.draftGoal = ''
+            state.createOperationId = ''
+            state.draftPipelinePicked = undefined
+            if (res.pipeline) {
+              if (res.pipeline.ok) {
+                state.createPipelineOperationId = ''
+                state.pendingPipelineApply = null
+              } else {
+                state.pendingPipelineApply = { pipelineId }
+                state.pipelinePick = pipelineId
+                state.pipelineError = res.pipeline.message || t.pipelines.createdPipelineFailed
+                if (state.createPipelineOperationId) {
+                  state.pipelineOps.apply = state.createPipelineOperationId
+                }
+                state.createPipelineOperationId = ''
+              }
+            } else {
+              state.createPipelineOperationId = ''
+            }
             await loadData()
           } else {
+            state.createOperationId = ''
+            state.createPipelineOperationId = ''
             statusEl.textContent = res.reason || 'The workstream could not be created.'
           }
         } catch (error) {
+          // Keep createOperationId: a retry replays the same create instead of duplicating it.
           statusEl.textContent = `Could not create workstream: ${error instanceof Error ? error.message : String(error)}`
         } finally {
           creating = false
@@ -742,6 +1515,9 @@ function renderActiveTab() {
                 state.closePreview = null
                 state.progress = null
                 state.progressStatus = 'loading'
+                state.pipelineRun = null
+                state.pipelineAvailable = false
+                resetPipelineDrafts()
                 render()
                 void loadProgress()
               }
@@ -879,6 +1655,7 @@ function renderDetail(ws) {
         })
       : null,
     renderProgress(ws),
+    renderPipelineCard(ws),
     el('p', { text: ws.goal || 'No goal specified.' }),
     el('p', {
       role: 'status',
@@ -1126,7 +1903,7 @@ function render() {
     }
   }
   if (focusLabel) {
-    const input = Array.from(rootEl.querySelectorAll('input')).find(
+    const input = Array.from(rootEl.querySelectorAll('input, textarea, select')).find(
       (node) => node.getAttribute('aria-label') === focusLabel
     )
     input?.focus({ preventScroll: true })

@@ -319,6 +319,13 @@ export type PluginsApi = {
     sessionToken: string
     offer: unknown
   }) => Promise<{ captureId: string }>
+  /** Opens one granted-project session in this window for a mounted panel, on the user's click. */
+  openPanelAgentSession?: (args: {
+    pluginKey: string
+    sessionToken: string
+    projectKey: string
+    sessionId: string
+  }) => Promise<boolean>
   discardCapture?: (captureId: string) => Promise<void>
   /** Fires when the owner opens a saved chat or a saved record of a plugin. */
   onOpenCaptureSource?: (callback: (target: CaptureWindowTarget) => void) => () => void

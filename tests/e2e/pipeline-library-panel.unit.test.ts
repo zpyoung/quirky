@@ -303,3 +303,305 @@ it('saves what new agents inherit for one stage, and changes nothing else in the
   await vi.waitFor(() => expect(shown(/^Feature \(r4\)$/)).toBeTruthy())
   expect((await f.read('feature')).rawYaml).toBe(commented)
 })
+function byLabel<T extends HTMLElement = HTMLElement>(label: string): T | null {
+  return document.querySelector<T>(`[aria-label="${label.replaceAll('"', '')}"]`)
+}
+
+function setText(input: HTMLElement, value: string) {
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
+    throw new Error('Expected a text input')
+  }
+  input.focus()
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+  input.dispatchEvent(new Event('change'))
+}
+
+function choose(select: HTMLElement, value: string) {
+  if (!(select instanceof HTMLSelectElement)) {
+    throw new Error('Expected a dropdown')
+  }
+  select.value = value
+  select.dispatchEvent(new Event('change'))
+}
+
+function inspectorTab(label: string) {
+  const tabs = document.querySelector('.pi-tabs')
+  return [...(tabs?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label)
+}
+
+async function openInspector(tab = 'Instructions') {
+  const title = document.querySelector<HTMLButtonElement>(
+    '[data-stage-id="discovery"] .pipeline-stage-title'
+  )
+  expect(title, 'discovery stage node').toBeTruthy()
+  title!.click()
+  await vi.waitFor(() => expect(inspectorTab(tab)).toBeTruthy())
+  if (inspectorTab(tab)?.getAttribute('aria-selected') !== 'true') {
+    inspectorTab(tab)!.click()
+  }
+  await vi.waitFor(() => expect(inspectorTab(tab)?.getAttribute('aria-selected')).toBe('true'))
+}
+
+it('saves visual edits, keeps the file comment, and keeps exact copies with a new handoff policy', async () => {
+  const f = await open()
+  await f.act('definition.setHandoff', {
+    id: 'feature',
+    stageId: 'discovery',
+    side: 'stage',
+    policy: 'clean',
+    expectedRevision: 1
+  })
+  const copy = {
+    provider: 'quirky.project-resources',
+    id: 'copy-1',
+    revision: 'git:1',
+    digest: 'd'.repeat(64),
+    required: true
+  }
+  await f.act('definition.setHandoffCopies', {
+    id: 'feature',
+    stageId: 'discovery',
+    side: 'stage',
+    expectedRevision: 2,
+    resources: [copy]
+  })
+  const commented = (await f.read('feature')).rawYaml.replace('stages:', '# team note\nstages:')
+  await f.act('definition.saveYaml', { id: 'feature', rawYaml: commented, expectedRevision: 3 })
+  await press(/^Refresh$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r4\)$/)).toBeTruthy())
+  await openInspector('Instructions')
+  setText(byLabel('Prompt')!, 'Explore requirements and verify the design.')
+  await vi.waitFor(() => expect(shown(/^Save$/)).toBeTruthy())
+  inspectorTab('Handoff')!.click()
+  await vi.waitFor(() => expect(byLabel('Discovery: stage handoff policy')).toBeTruthy())
+  choose(byLabel('Discovery: stage handoff policy')!, 'evidence-only')
+  await press(/^Save$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r5\)$/)).toBeTruthy())
+  const raw = (await f.read('feature')).rawYaml
+  expect(raw).toContain('# team note')
+  const stage = parsePipelineYaml('feature', raw).definition?.stages.find(
+    (s) => s.id === 'discovery'
+  )
+  expect(stage?.prompt).toBe('Explore requirements and verify the design.')
+  expect(stage?.handoff).toEqual({ policy: 'evidence-only', resources: [copy] })
+})
+
+it('adds, moves, duplicates and deletes stages on the canvas, and blocks an invalid save', async () => {
+  const f = await open()
+  await openInspector('Instructions')
+  byLabel('Add stage')!.click()
+  await vi.waitFor(() => expect(document.querySelector('[data-stage-id="stage-7"]')).toBeTruthy())
+  setText(byLabel('Prompt')!, 'Write release notes.')
+  byLabel('Move stage earlier')!.click()
+  await vi.waitFor(() => expect(byLabel('Stage name')).toBeTruthy())
+  const panel = [...document.querySelectorAll('.pipeline-stage-panel')]
+  expect(panel.slice(0, 2).map((node) => node.getAttribute('data-stage-id'))).toEqual([
+    'stage-7',
+    'discovery'
+  ])
+  byLabel('Duplicate stage')!.click()
+  await vi.waitFor(() => expect(page()).toContain('copy'))
+  byLabel('Delete stage')!.click()
+  await vi.waitFor(() => expect(document.querySelector('.stage-inspector')).toBeFalsy())
+  // An empty prompt with no skill is invalid: Save stays disabled and says why.
+  await openInspector('Instructions')
+  setText(byLabel('Prompt')!, '')
+  await vi.waitFor(() => expect(page()).toContain('Stage must specify a skill or prompt.'))
+  expect(shown(/^Save$/)?.disabled ?? true).toBe(true)
+  setText(byLabel('Prompt')!, 'Explore requirements and design.')
+  await press(/^Save$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r2\)$/)).toBeTruthy())
+  const stages =
+    parsePipelineYaml('feature', (await f.read('feature')).rawYaml).definition?.stages ?? []
+  expect(stages.map((s) => s.id)).not.toContain('stage-7-copy')
+  expect(stages[0]).toMatchObject({ id: 'stage-7', prompt: 'Write release notes.' })
+  expect(stages.find((s) => s.id === 'discovery')?.prompt).toBe('Explore requirements and design.')
+})
+
+it('warns when a refetch moves the pipeline under unsaved visual edits, and never saves over it unasked', async () => {
+  const f = await open()
+  await openInspector('Instructions')
+  setText(byLabel('Prompt')!, 'My visual edit.')
+  await vi.waitFor(() => expect(shown(/^Save$/)).toBeTruthy())
+  const original = (await f.read('feature')).rawYaml
+  await f.act('definition.saveYaml', {
+    id: 'feature',
+    rawYaml: original.replace('name: Feature', 'name: Theirs'),
+    expectedRevision: 1
+  })
+  await press(/^Refresh$/)
+  await vi.waitFor(() => expect(page()).toContain('Your unsaved visual edits started from r1'))
+  expect(page()).toContain('now at r2')
+  expect(shown(/^Save$/)!.disabled).toBe(true)
+  expect((await f.read('feature')).name).toBe('Theirs')
+  shown(/^Keep my edits$/)!.click()
+  await vi.waitFor(() => expect(shown(/^Save$/)!.disabled).toBe(false))
+  await press(/^Save$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r3\)$/)).toBeTruthy())
+  const saved = parsePipelineYaml('feature', (await f.read('feature')).rawYaml).definition
+  expect(saved?.stages.find((s) => s.id === 'discovery')?.prompt).toBe('My visual edit.')
+})
+
+it('edits cast fallbacks, rounds, inputs, outputs and limits, then saves them all', async () => {
+  const f = await open()
+  await openInspector('Instructions')
+  byLabel('Customize cast')!.click()
+  await vi.waitFor(() => expect(byLabel('Cast 1 agent')).toBeTruthy())
+  setText(byLabel('Cast 1 agent')!, 'codex')
+  setText(byLabel('Cast 1 effort')!, 'high')
+  const addFallback = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Add fallback')
+  )
+  addFallback!.click()
+  await vi.waitFor(() => expect(byLabel('Cast 2 agent')).toBeTruthy())
+  setText(byLabel('Cast 2 agent')!, 'gemini')
+  inspectorTab('Rounds')!.click()
+  await vi.waitFor(() => expect(byLabel('Run in rounds')).toBeTruthy())
+  const roundsBox = byLabel<HTMLInputElement>('Run in rounds')!
+  roundsBox.checked = true
+  roundsBox.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(byLabel('Max rounds')).toBeTruthy())
+  setText(byLabel('Max rounds')!, '4')
+  inspectorTab('Inputs & outputs')!.click()
+  await vi.waitFor(() => expect(page()).toContain('Declared outputs'))
+  const addOutput = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Add output')
+  )
+  addOutput!.click()
+  await vi.waitFor(() => expect(byLabel('Output 2 key')).toBeTruthy())
+  setText(byLabel('Output 2 key')!, 'notes')
+  setText(byLabel('Output 2 path')!, 'notes.md')
+  inspectorTab('Limits')!.click()
+  await vi.waitFor(() => expect(byLabel('Soft limit (minutes)')).toBeTruthy())
+  setText(byLabel('Soft limit (minutes)')!, '45')
+  await press(/^Save$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r2\)$/)).toBeTruthy())
+  const stage = parsePipelineYaml(
+    'feature',
+    (await f.read('feature')).rawYaml
+  ).definition?.stages.find((s) => s.id === 'discovery')
+  expect(stage?.rounds?.max).toBe(4)
+  expect(stage?.outputs).toContainEqual({ key: 'notes', path: 'notes.md' })
+  expect(stage?.limits.softMinutes).toBe(45)
+  expect(stage?.cast?.primary).toMatchObject({ kind: 'agent', agent: 'codex', effort: 'high' })
+  expect(stage?.cast?.fallbacks).toEqual([{ kind: 'agent', agent: 'gemini' }])
+})
+
+it('creates a pipeline from the New dialog starter, and refuses a bad id without closing', async () => {
+  const f = await open()
+  await press(/^New pipeline$/)
+  await vi.waitFor(() => expect(byLabel('File ID')).toBeTruthy())
+  document.querySelector<HTMLButtonElement>('[data-starter="blank"]')!.click()
+  const name = () =>
+    document.querySelector<HTMLInputElement>('[role="dialog"] [aria-label="Name"]')!
+  await vi.waitFor(() => expect(name().value).toBe('Custom'))
+  setText(name(), 'Triage Flow')
+  await vi.waitFor(() => expect(page()).toContain('triage-flow.yaml'))
+  setText(byLabel('File ID')!, 'Not Valid!')
+  await press(/^Create pipeline$/)
+  await vi.waitFor(() => expect(page()).toContain('ID must start with'))
+  expect(document.querySelector('[role="dialog"]')).toBeTruthy()
+  setText(byLabel('File ID')!, 'triage-flow')
+  await press(/^Create pipeline$/)
+  await vi.waitFor(() => expect(shown(/^Triage Flow \(r1\)$/)).toBeTruthy())
+  const created = await f.read('triage-flow')
+  expect(created.name).toBe('Triage Flow')
+  expect(
+    parsePipelineYaml('triage-flow', created.rawYaml).definition?.stages.map((s) => s.id)
+  ).toEqual(['work'])
+})
+
+async function chooseFile(input: HTMLInputElement, file: File) {
+  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  input.dispatchEvent(new Event('change'))
+}
+
+it('imports a YAML file into the editor only after choosing it, and cannot save it before validation', async () => {
+  const f = await open()
+  const original = (await f.read('feature')).rawYaml
+  await press(/^YAML$/)
+  const imported = original.replace('name: Feature', 'name: Imported')
+  const file = new File([imported], 'imported.yaml', { type: 'text/yaml' })
+  const input = byLabel<HTMLInputElement>('Import a YAML file')!
+  expect(input).toBeTruthy()
+  await chooseFile(input, file)
+  await vi.waitFor(() => expect(editor().value).toContain('name: Imported'))
+  expect(shown(/^Save YAML$/)!.disabled).toBe(true)
+  await press(/^Validate YAML$/)
+  await vi.waitFor(() => expect(shown(/^Save YAML$/)!.disabled).toBe(false))
+  await press(/^Save YAML$/)
+  await vi.waitFor(() => expect(shown(/^Imported \(r2\)$/)).toBeTruthy())
+  expect((await f.read('feature')).rawYaml).toBe(imported)
+})
+
+it('creates a pipeline from an imported YAML file only after it validates', async () => {
+  const f = await open()
+  const original = (await f.read('feature')).rawYaml
+  const imported = original
+    .replace('id: feature', 'id: imported-flow')
+    .replace('name: Feature', 'name: Imported Flow')
+    .replace('defaultFor:\n  - task', 'defaultFor: []')
+  await press(/^New pipeline$/)
+  await vi.waitFor(() => expect(byLabel('File ID')).toBeTruthy())
+  const input = document.querySelector<HTMLInputElement>(
+    '[role="dialog"] [aria-label="Import a YAML file"]'
+  )!
+  await chooseFile(input, new File([imported], 'imported.yaml', { type: 'text/yaml' }))
+  await vi.waitFor(() => expect(page()).toContain('YAML valid. Creating uses this file.'))
+  await vi.waitFor(() => expect(byLabel<HTMLInputElement>('File ID')!.value).toBe('imported-flow'))
+  await press(/^Create pipeline$/)
+  await vi.waitFor(() => expect(shown(/^Imported Flow \(r1\)$/)).toBeTruthy())
+  expect((await f.read('imported-flow')).name).toBe('Imported Flow')
+})
+
+it('saves tier overrides for this project and shows them again after leaving Settings', async () => {
+  const f = await open()
+  const settingsTab = document.querySelector<HTMLButtonElement>('[data-tab="settings"]')!
+  settingsTab.click()
+  await vi.waitFor(() => expect(page()).toContain('Cheap tier'))
+  const addCheap = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Add cheap candidate')
+  )
+  addCheap!.click()
+  await vi.waitFor(() => expect(byLabel('cheap candidate 1 agent')).toBeTruthy())
+  setText(byLabel('cheap candidate 1 agent')!, 'claude')
+  setText(byLabel('cheap candidate 1 model')!, 'haiku')
+  await press(/^Save tier overrides$/)
+  const overview = await f.fromPhone('panel.read', { view: 'overview' })
+  expect(overview).toMatchObject({
+    tierOverrides: { cheap: [{ agent: 'claude', model: 'haiku' }] }
+  })
+  const libraryTab = document.querySelector<HTMLButtonElement>('[data-tab="library"]')!
+  libraryTab.click()
+  await vi.waitFor(() => expect(page()).toContain('Feature'))
+  settingsTab.click()
+  await vi.waitFor(() =>
+    expect(byLabel<HTMLInputElement>('cheap candidate 1 agent')!.value).toBe('claude')
+  )
+})
+
+it('previews visual edits into YAML without saving, then saves them from the form', async () => {
+  const f = await open()
+  const original = (await f.read('feature')).rawYaml
+  const commented = original.replace('stages:', '# keep this comment\nstages:')
+  await f.act('definition.saveYaml', { id: 'feature', rawYaml: commented, expectedRevision: 1 })
+  await press(/^Refresh$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r2\)$/)).toBeTruthy())
+  await openInspector('Instructions')
+  setText(byLabel('Prompt')!, 'A prompt only seen in YAML first.')
+  await vi.waitFor(() => expect(shown(/^Save$/)).toBeTruthy())
+  await press(/^YAML$/)
+  await vi.waitFor(() => expect(editor().value).toContain('A prompt only seen in YAML first.'))
+  expect(editor().value).toContain('# keep this comment')
+  expect((await f.read('feature')).revision).toBe(2)
+  await press(/^Visual$/)
+  await vi.waitFor(() => expect(page()).toContain('Discovery'))
+  await press(/^Save$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r3\)$/)).toBeTruthy())
+  const raw = (await f.read('feature')).rawYaml
+  expect(raw).toContain('# keep this comment')
+  expect(
+    parsePipelineYaml('feature', raw).definition?.stages.find((s) => s.id === 'discovery')?.prompt
+  ).toBe('A prompt only seen in YAML first.')
+})

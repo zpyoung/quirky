@@ -10,6 +10,7 @@ import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { agentLaunchOperationCallerKey } from '../runtime/rpc/methods/agent-launch-replay'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
 import { closeStructuredAgentSessionChild } from '../runtime/structured-agent-session-close'
+import { chatActivityFromSnapshot, type ChatActivity } from './plugin-session-activity'
 
 export type PluginSessionCallResult =
   | { ok: true; result: unknown }
@@ -23,6 +24,8 @@ export type PluginChatSession = {
   open: boolean
   /** Its agent works, holds the chat, or may still run. A chat without a tab is told by this. */
   running: boolean
+  /** The runtime fence a `agentSession.cancel` envelope must name. Absent on older hosts. */
+  runtimeFence?: number
   state: 'active' | 'idle' | 'waiting'
 }
 
@@ -36,6 +39,8 @@ export type PluginLaunchOutcome =
 export type PluginSessionRuntime = {
   call(method: string, params: unknown, requestId?: string): Promise<PluginSessionCallResult>
   chats(): Promise<PluginChatSession[]>
+  /** Journal-derived activity for a chat, when this host can read it. Absent means unknown. */
+  chatActivity?(sessionId: string): Promise<ChatActivity | undefined>
   /** Why this host cannot run agents in a worktree or `folder:` workspace, or null when it can. */
   unservedReason(workspaceKey: string): Promise<string | null>
   paneHandle(paneKey: string): string | null
@@ -99,7 +104,8 @@ export function pluginSessionRuntime(runtime: QuirkyRuntimeService): PluginSessi
             open: !visible?.present || visible.sessionIds.includes(record.sessionId),
             // Not `attention`: a last reply that asks something does so long after its agent ended.
             running: status === 'working' || !agentSessionLeaseIsReleased(record.lease),
-            state: status === 'working' ? 'active' : status === 'attention' ? 'waiting' : 'idle'
+            state: status === 'working' ? 'active' : status === 'attention' ? 'waiting' : 'idle',
+            runtimeFence: record.lease.runtimeFence
           }
         })
     },
@@ -141,6 +147,14 @@ export function pluginSessionRuntime(runtime: QuirkyRuntimeService): PluginSessi
       const outcome = await closeStructuredAgentSessionChild(sessionId, { runtime })
       if (!outcome.stopped) {
         throw new Error(outcome.reason ?? 'The chat could not be stopped.')
+      }
+    },
+    async chatActivity(sessionId) {
+      try {
+        const host = await requireChatHost(runtime)
+        return chatActivityFromSnapshot(await host.journalSnapshot(sessionId))
+      } catch {
+        return undefined
       }
     },
     async launchOutcome(launchId) {

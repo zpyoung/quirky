@@ -11,6 +11,8 @@ import {
 } from './contracts/pipelines-exports-v1'
 import { runsStartParamsV2 } from './contracts/pipelines-exports-v2'
 import { PipelineEngine } from './engine/pipeline-engine'
+import { stageCatalogReader } from './engine/stage-catalog'
+import { registerWorkstreamPanel } from './workstream-panel-provider'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
 import type { GateExecutionPorts } from './gates/gate-evaluator'
@@ -61,6 +63,7 @@ export function buildRuntimeCoordinators(context: Context, opened: OpenedPluginC
     scope,
     gates,
     handoffs: createFrozenInputs(context),
+    readCatalog: stageCatalogReader(context),
     checkScopeProject: (projectKey, snapshot) =>
       checkPipelineScopeProject(context, projectKey, snapshot)
   })
@@ -98,6 +101,7 @@ export function registerProviderCommands(
 
   registerCapturedRecordProviders(registry, { openContextDb: deps.openContextDb, singleProject })
   registerDefinitionProviders(registry, deps.openContextDb, singleProject)
+  registerWorkstreamPanel(registry, deps.openContextDb)
   registerReplayProviders(registry, { ...deps, singleProject })
 
   registry.command('provide.workflows.catalog', async (context) => {

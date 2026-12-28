@@ -136,8 +136,8 @@ export function bindStageSession(
     })
     if (start) {
       settleStart(start)
-      state.relaunches += intent.relaunchOf ? 1 : 0
     }
+    state.relaunches += intent.relaunchOf ? 1 : 0
     recordAuthor(fresh, intent, sessionId)
     const expectedRevision = fresh.revision
     fresh.revision += 1

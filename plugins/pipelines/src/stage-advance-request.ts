@@ -17,7 +17,8 @@ export async function advanceStageFromRequest(
   runs: PipelineRunStore,
   { engine, scope, gates }: ReturnType<typeof buildRuntimeCoordinators>,
   projectKey: string,
-  rawInput: unknown
+  rawInput: unknown,
+  askedByPerson = false
 ) {
   const request = stageAdvanceRequest.parse(rawInput)
   return engine.advanceStage(projectKey, {
@@ -26,6 +27,7 @@ export async function advanceStageFromRequest(
     handoffNote: request.handoffNote,
     handoffId: request.handoffId,
     expectedRevision: request.expectedRevision,
+    ...(askedByPerson ? { askedByPerson: true } : {}),
     ...(await readDeclaredTest({ runs, scope, gates }, projectKey, request))
   })
 }

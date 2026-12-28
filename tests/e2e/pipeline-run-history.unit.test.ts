@@ -408,7 +408,7 @@ it('keeps every attempt of a retried one-off, and what its agents cost, after it
     [...document.querySelectorAll('button')].find((node) => text.test(node.textContent ?? ''))
   await vi.waitFor(() => expect(shown(/^Ship \(r2\)$/)).toBeTruthy())
   shown(/^Run History$/)!.click()
-  shown(/^Ship · stopped · USD 0\.8000 \(reported\)$/)!.click()
+  shown(/^Ship · stopped · one-off · .* · USD 0\.8000 \(reported\)$/)!.click()
   const page = () => document.getElementById('view-root')!.textContent
   await vi.waitFor(() => expect(page()).toContain('Session sess-1'))
   expect(page()).toContain('Attempt 1 · claude / sonnet')

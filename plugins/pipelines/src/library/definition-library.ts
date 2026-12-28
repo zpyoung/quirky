@@ -31,6 +31,7 @@ import {
   type DefinitionRevisionEntry
 } from './definition-revisions'
 import { LibraryError } from './library-error'
+import { validated } from './definition-change'
 import { newDefinitionYaml, type NewDefinition } from './new-definition-yaml'
 import { TestCommandOverrides } from './test-command-overrides'
 import { readTierOverrides, saveTierOverrides } from './tier-overrides'
@@ -157,19 +158,32 @@ export class DefinitionLibrary {
     if (!PIPELINE_ID_REGEX.test(input.id)) {
       throw new LibraryError('invalid_id', `Invalid pipeline id "${input.id}".`)
     }
-    const rawYaml = newDefinitionYaml(input)
+    return this.createFromYaml(projectKey, input.id, newDefinitionYaml(input), input.actor)
+  }
 
+  importYaml(projectKey: string, id: string, rawYaml: string, actor: string): StoredDefinition {
+    this.ensureSeeded(projectKey)
+    validated(this, projectKey, id, rawYaml)
+    return this.createFromYaml(projectKey, id, rawYaml, actor)
+  }
+
+  private createFromYaml(
+    projectKey: string,
+    id: string,
+    rawYaml: string,
+    actor: string
+  ): StoredDefinition {
     return this.store.transaction(() => {
       const existing = this.store.db
         .prepare('SELECT id FROM definitions WHERE project_key = ? AND id = ?')
-        .get(projectKey, input.id)
+        .get(projectKey, id)
       if (existing) {
-        throw new LibraryError('already_exists', `Pipeline "${input.id}" already exists.`)
+        throw new LibraryError('already_exists', `Pipeline "${id}" already exists.`)
       }
-      this.requireUnusedFile(projectKey, input.id)
+      this.requireUnusedFile(projectKey, id)
       const now = this.nowMs()
-      this.insertInitialDefinition(projectKey, input.id, rawYaml, 'create', input.actor, now)
-      return this.get(projectKey, input.id)!
+      this.insertInitialDefinition(projectKey, id, rawYaml, 'create', actor, now)
+      return this.get(projectKey, id)!
     })
   }
 
@@ -246,17 +260,16 @@ export class DefinitionLibrary {
           projectKey,
           input.id
         )
-      this.recordRevision(
-        projectKey,
-        input.id,
-        nextRevision,
+      insertDefinitionRevision(this.store, projectKey, {
+        id: input.id,
+        revision: nextRevision,
         digest,
-        input.rawYaml,
-        'edit',
-        input.actor,
-        input.summary ?? 'Updated pipeline YAML',
-        now
-      )
+        rawYaml: input.rawYaml,
+        action: 'edit',
+        actor: input.actor,
+        summary: input.summary ?? 'Updated pipeline YAML',
+        createdAt: now
+      })
       return this.get(projectKey, input.id)!
     })
   }
@@ -266,6 +279,7 @@ export class DefinitionLibrary {
     projectKey: string,
     input: {
       definition: PipelineDefinition
+      baseYaml?: string
       expectedRevision: number
       actor: string
       summary?: string
@@ -275,13 +289,11 @@ export class DefinitionLibrary {
     if (!current) {
       throw new LibraryError('not_found', `Pipeline "${input.definition.id}" not found.`)
     }
-    const patchedYaml = applyPipelinePatchToYaml(current.rawYaml, input.definition)
-    const { definition, issues } = parsePipelineYaml(input.definition.id, patchedYaml)
-    if (!definition || issues.length > 0) {
-      throw new LibraryError('invalid_definition', issues[0]?.message ?? 'Invalid definition', {
-        issues
-      })
-    }
+    const patchedYaml = applyPipelinePatchToYaml(
+      input.baseYaml ?? current.rawYaml,
+      input.definition
+    )
+    validated(this, projectKey, input.definition.id, patchedYaml)
     return this.saveYaml(projectKey, {
       id: input.definition.id,
       rawYaml: patchedYaml,
@@ -340,17 +352,16 @@ export class DefinitionLibrary {
           'UPDATE definitions SET revision = ?, archived_at = ?, updated_at = ? WHERE project_key = ? AND id = ?'
         )
         .run(nextRevision, now, now, projectKey, input.id)
-      this.recordRevision(
-        projectKey,
-        input.id,
-        nextRevision,
-        row.digest,
-        row.raw_yaml,
-        'archive',
-        input.actor,
-        'Archived pipeline',
-        now
-      )
+      insertDefinitionRevision(this.store, projectKey, {
+        id: input.id,
+        revision: nextRevision,
+        digest: row.digest,
+        rawYaml: row.raw_yaml,
+        action: 'archive',
+        actor: input.actor,
+        summary: 'Archived pipeline',
+        createdAt: now
+      })
       return this.get(projectKey, input.id)!
     })
   }
@@ -461,43 +472,20 @@ export class DefinitionLibrary {
         JSON.stringify(issues),
         now
       )
-    this.recordRevision(
-      projectKey,
-      id,
-      1,
-      digest,
-      rawYaml,
-      action,
-      actor,
-      file.status === 'read'
-        ? 'Kept the existing file'
-        : action === 'seed'
-          ? 'Seeded built-in starter'
-          : 'Created pipeline',
-      now
-    )
-  }
-
-  private recordRevision(
-    projectKey: string,
-    id: string,
-    revision: number,
-    digest: string,
-    rawYaml: string,
-    action: DefinitionRevisionEntry['action'],
-    actor: string,
-    summary: string,
-    createdAt: number
-  ): void {
     insertDefinitionRevision(this.store, projectKey, {
       id,
-      revision,
+      revision: 1,
       digest,
       rawYaml,
       action,
       actor,
-      summary,
-      createdAt
+      summary:
+        file.status === 'read'
+          ? 'Kept the existing file'
+          : action === 'seed'
+            ? 'Seeded built-in starter'
+            : 'Created pipeline',
+      createdAt: now
     })
   }
 

@@ -323,6 +323,8 @@ export function validateApi2HostContracts(
     ['sourceSnapshots.pinned', 'sourceSnapshots'],
     ['approvedRequirements.verdicts', 'approvedRequirements'],
     ['sessions.directory', 'sessions'],
+    ['sessions.catalog', 'sessions'],
+    ['sessions.turnControl', 'sessions'],
     ['sessions.reviewedStart', 'sessions'],
     ['sessions.children', 'sessions'],
     ['sessions.chats', 'sessions'],

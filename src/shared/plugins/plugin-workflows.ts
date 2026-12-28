@@ -41,6 +41,8 @@ import {
 import {
   sessionAgentsParams,
   sessionAgentsResult,
+  sessionCancelTurnParams,
+  sessionCancelTurnResult,
   sessionDraftLoopParams,
   sessionDraftLoopResult,
   sessionInspectParams,
@@ -230,6 +232,13 @@ export const workflowMethods = [
     sessionSetTitleResult
   ),
   method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
+  method(
+    'sessions.cancelTurn',
+    'sessions:manage',
+    true,
+    sessionCancelTurnParams,
+    sessionCancelTurnResult
+  ),
   method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
   method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
   ...sessionChatMethods,

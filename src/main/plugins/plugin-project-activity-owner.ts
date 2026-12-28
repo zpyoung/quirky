@@ -7,6 +7,7 @@ import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { redactPathsAndSecrets } from './paired-resource-redaction'
 import type { PendingDecision, ProjectActivityPort } from './plugin-project-activity'
+import { launchedPanelSessions } from './plugin-panel-session-reader'
 import { openSessions, type OpenSession } from './plugin-session-inventory'
 import { pluginSessionRuntime } from './plugin-session-runtime'
 import { rawWorkspaceId } from './plugin-session-workspaces'
@@ -47,7 +48,8 @@ function surfaceOf({
 export function projectActivityOwner(
   runtime: QuirkyRuntimeService,
   store: Store,
-  showInWindow: (target: ProjectActivityWindowTarget) => boolean
+  showInWindow: (target: ProjectActivityWindowTarget) => boolean,
+  profileDirectory?: string
 ): ProjectActivityPort {
   const host = pluginSessionRuntime(runtime)
   return {
@@ -73,6 +75,17 @@ export function projectActivityOwner(
           }
         }
       })
+    },
+    async launchedSessions(pluginKey, projectKey, workspaceIds) {
+      if (!profileDirectory) {
+        return []
+      }
+      const folders = workspaceIds.filter((id) => id.startsWith('folder:'))
+      const scope = {
+        worktreeIds: workspaceIds.filter((id) => !id.startsWith('folder:')).map(rawWorkspaceId),
+        folderIds: folders.map(rawWorkspaceId)
+      }
+      return launchedPanelSessions(host, store, profileDirectory, pluginKey, projectKey, scope)
     },
     decisions: () =>
       (getNeedsYouLedger()?.snapshot() ?? [])

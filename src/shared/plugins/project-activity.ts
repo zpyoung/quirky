@@ -51,6 +51,10 @@ export const projectActivityOpenResult = z.strictObject({
 })
 export type ProjectActivityOpenResult = z.infer<typeof projectActivityOpenResult>
 
+/** What a panel names to open one of its granted project's sessions. Where it lives never leaves the host. */
+export const agentSessionOpenParams = z.strictObject({ projectKey, sessionId: id })
+export type AgentSessionOpenTarget = z.infer<typeof agentSessionOpenParams>
+
 /** What the app's own window shows. It holds workspace IDs, so no plugin ever receives it. */
 export type ProjectActivityWindowTarget =
   | { kind: 'decision'; itemId: string }

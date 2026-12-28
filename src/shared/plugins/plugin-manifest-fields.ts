@@ -1,4 +1,4 @@
-import { workflowKey } from './plugin-workflows'
+import { workflowKey } from './workflow-key'
 import { z } from 'zod'
 import { isSafePluginRelativePath } from './plugin-path-safety'
 import { isSafePluginId } from './plugin-id-format'
@@ -180,6 +180,8 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['workspaces.discard', 1],
   ['sessions', 1],
   ['sessions.directory', 1],
+  ['sessions.catalog', 1],
+  ['sessions.turnControl', 1],
   ['sessions.reviewedStart', 1],
   ['sessions.children', 1],
   ['sessions.chats', 1],

@@ -110,7 +110,7 @@ function changeInput<Input>(schema: z.ZodType<Input>, input: unknown): Input {
 }
 
 /** Applies the checks a saved pipeline must pass, including that no other pipeline holds its defaults. */
-function validated(
+export function validated(
   library: DefinitionLibrary,
   projectKey: string,
   id: string,

@@ -551,6 +551,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pipeline-plugin-editor-launch-and-history",
+      "sourceSha": "32b69592eba99b0421b07a7679272345e9b942b8",
+      "runId": 52380792784,
+      "specs": [
+        "tests/e2e/pipeline-editor.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/project-resources-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pipeline-launch",
       "sourceSha": "f0efa6ee63f57f7217ee804f44688d7fffa8f8e2",
       "runId": 51512613141,

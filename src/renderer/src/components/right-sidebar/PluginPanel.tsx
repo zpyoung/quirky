@@ -20,7 +20,7 @@ import {
 import { capturePanelView, type PanelView } from './plugin-panel-view'
 import type { PluginPanelDialogFrame } from '@/store/plugin-panel-dialog'
 import { attachPanelNavigation } from '@/lib/plugin-panel-navigation'
-import { panelCaptures } from '@/lib/plugin-capture-offer'
+import { panelAgentSessions, panelCaptures } from '@/lib/plugin-capture-offer'
 import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
 import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
@@ -138,6 +138,11 @@ export function PluginPanelSurface({
       captures:
         pluginKey && client === window.api?.plugins
           ? panelCaptures(pluginKey, sessionToken)
+          : undefined,
+      // Only this Mac can open a session in its own window.
+      agentSessions:
+        pluginKey && client === window.api?.plugins
+          ? panelAgentSessions(pluginKey, sessionToken)
           : undefined
     })
     window.addEventListener('message', handler)
