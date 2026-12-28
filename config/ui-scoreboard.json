@@ -2239,6 +2239,13 @@
       "runId": 52129259044,
       "specs": ["tests/e2e/evaluations-loops.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "ui-gallery",
+      "sourceSha": "d3186a40c5d42fcbe65b18c0a8b6cdbf2f725556",
+      "runId": 52377422156,
+      "specs": ["tests/e2e/app-theme-appearance.spec.ts", "tests/e2e/ui-gallery.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
