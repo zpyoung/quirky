@@ -55,7 +55,7 @@ export function PickerListContent<T extends PickerListItem>({
               <View style={styles.itemCopy}>
                 <Text
                   style={[styles.itemText, selected && styles.itemTextSelected]}
-                  numberOfLines={1}
+                  numberOfLines={2}
                 >
                   {item.label}
                 </Text>

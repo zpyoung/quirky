@@ -86,7 +86,7 @@ const styles = themedStyleSheet(() => ({
   },
   button: {
     flexGrow: 1,
-    flexBasis: 136,
+    flexBasis: 160,
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
@@ -95,6 +95,7 @@ const styles = themedStyleSheet(() => ({
     alignItems: 'center'
   },
   cancelButton: {
+    flexBasis: 116,
     backgroundColor: colors.bgPanel
   },
   confirmButton: {
