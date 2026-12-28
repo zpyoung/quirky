@@ -136,16 +136,22 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const lastQuery = useRef('')
   const setNotice = useCallback((next: string | null) => setNoticeText(next), [])
   const chatSettings: ComposerSettings | undefined = chat ? settings : undefined
-  const { permissionFixed, openPicker, runPickerCommand, cyclePermissionMode, profileControls } =
-    useComposerProfile({
-      chat,
-      settings: chatSettings,
-      fixedPermissionLabel,
-      engineChoice,
-      harness,
-      planModeAvailable,
-      setNotice
-    })
+  const {
+    permissionFixed,
+    pickerOpen,
+    openPicker,
+    runPickerCommand,
+    cyclePermissionMode,
+    profileControls
+  } = useComposerProfile({
+    chat,
+    settings: chatSettings,
+    fixedPermissionLabel,
+    engineChoice,
+    harness,
+    planModeAvailable,
+    setNotice
+  })
 
   const replaceText = useCallback(
     (next: string) => {
@@ -190,10 +196,15 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => editor.current?.focus(),
+      focus: () => {
+        // A late reveal request must not dismiss the picker's portaled draft.
+        if (!pickerOpen) {
+          editor.current?.focus()
+        }
+      },
       openHarnessPicker: () => openPicker('harness')
     }),
-    [openPicker]
+    [openPicker, pickerOpen]
   )
 
   useEffect(() => {

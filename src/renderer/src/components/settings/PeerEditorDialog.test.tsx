@@ -14,6 +14,7 @@ const OMP_CATALOG: HostHarnessCatalog = {
   roster: [{ agent: 'omp', state: 'available', reason: null, capabilities: null }],
   harnesses: [{ agent: 'omp', state: 'available', reason: null, capabilities: null }],
   switchedOff: () => false,
+  hostId: 'local',
   hostLabel: 'This Mac',
   modelsOf: () => null,
   catalogSettled: () => true,

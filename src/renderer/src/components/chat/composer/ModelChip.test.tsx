@@ -96,21 +96,25 @@ describe('ModelChip', () => {
     expect(chip).toHaveTextContent('Opus 5.5 · High')
   })
 
-  it('shows the newest model per family and keeps the rest behind More models', () => {
-    const { onPickModel } = renderChip(baseSnapshot())
-    expect(screen.getAllByRole('radio', { name: /^(Opus|Fable|Sonnet|Haiku) \d/ })).toHaveLength(4)
-    expect(screen.queryByRole('radio', { name: 'Fable 5.1' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'More models (4)' }))
-    expect(screen.getByRole('button', { name: 'Fewer models' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('radio', { name: 'Fable 5.1' }))
-    expect(onPickModel).toHaveBeenCalledWith('fable-51')
+  it('stages the exact provider-qualified model until Apply', () => {
+    const { onPickModel } = renderChip([
+      select('model', 'Model', 'openai/gpt-5.5', [
+        ['openai/gpt-5.5', 'GPT-5.5'],
+        ['openai-codex/gpt-5.5', 'GPT-5.5'],
+        ['openrouter/openai/gpt-5.5', 'GPT-5.5']
+      ])
+    ])
+    fireEvent.click(screen.getByRole('radio', { name: /GPT-5.5.*OpenRouter/i }))
+    expect(onPickModel).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(onPickModel).toHaveBeenCalledWith('openrouter/openai/gpt-5.5')
   })
 
-  it('picks effort from the segmented control by its short labels', () => {
+  it('stages effort without writing until Apply', () => {
     const { onPickEffort } = renderChip(baseSnapshot())
-    expect(screen.getByText('Med')).toBeTruthy()
     fireEvent.click(screen.getByRole('radio', { name: 'Medium' }))
+    expect(onPickEffort).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(onPickEffort).toHaveBeenCalledWith('medium')
   })
 
@@ -120,6 +124,7 @@ describe('ModelChip', () => {
     )
     const { onPickEffort } = renderChip([select('effort', 'Effort', 'low', levels)])
     fireEvent.click(screen.getByRole('radio', { name: 'Level max' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(onPickEffort).toHaveBeenCalledWith('max')
   })
 
@@ -128,7 +133,7 @@ describe('ModelChip', () => {
     const first = screen.getByRole('radio', { name: 'Opus 5.5' })
     first.focus()
     fireEvent.keyDown(first, { key: 'ArrowDown' })
-    expect(screen.getByRole('radio', { name: 'Fable 5.2' })).toHaveFocus()
+    expect(first).not.toHaveFocus()
     fireEvent.keyDown(document.activeElement ?? first, { key: 'ArrowUp' })
     expect(first).toHaveFocus()
   })
@@ -279,6 +284,8 @@ describe('ModelChip engine choice', () => {
     expect(groups.slice(0, 3)).toEqual(['Engine', 'Model', 'Effort'])
     expect(screen.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('radio', { name: 'Codex' }))
+    expect(engineChoice.onPick).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(engineChoice.onPick).toHaveBeenCalledWith('codex')
   })
 
@@ -378,8 +385,6 @@ describe('ModelChip harness section', () => {
       group.compareDocumentPosition(screen.getByRole('radiogroup', { name: 'Model' })) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
-    expect(screen.getByText('last used in this chat')).toBeTruthy()
-    expect(screen.getByText('default model')).toBeTruthy()
   })
 
   it('prefixes the chip with the current harness', () => {
@@ -396,7 +401,9 @@ describe('ModelChip harness section', () => {
     expect(
       screen.getByText('Switches now; codex gets the handoff with your next message.')
     ).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /gpt-6 · high/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /gpt-6 · high/ }))
+    expect(harness.switchTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(harness.switchTo).toHaveBeenCalledWith('codex', { model: 'gpt-6', effort: 'high' })
     expect(settings.setOption).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
@@ -406,7 +413,8 @@ describe('ModelChip harness section', () => {
     const harness = harnessOf()
     renderWithHarness(harness)
     fireEvent.click(screen.getByRole('radio', { name: /^Codex/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Last used model/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Last used model/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(harness.switchTo).toHaveBeenCalledWith('codex', undefined)
   })
 
@@ -419,6 +427,7 @@ describe('ModelChip harness section', () => {
   it('shows a harness the host cannot run with its reason and does not let it be picked', () => {
     const harness = harnessOf()
     renderWithHarness(harness)
+    fireEvent.click(screen.getByText(/Unavailable/))
     const omp = screen.getByRole('radio', { name: /^omp/ })
     expect(omp).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('not installed on build-box')).toBeTruthy()

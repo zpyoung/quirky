@@ -167,6 +167,7 @@ const ComposerBody = forwardRef<ComposerHandle, ComposerBodyProps>(
       sessionId,
       agent,
       target,
+      worktreeId,
       isVisible
     })
     const canPickMessageAgent = useStructuredAgentSessionHostCapability(

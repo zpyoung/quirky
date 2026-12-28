@@ -27,6 +27,7 @@ import {
   expectIdle,
   expectReply,
   lookAtPiBolt,
+  applyModelPicker,
   openNewChat,
   openPluginSettings,
   packPlugin,
@@ -200,8 +201,7 @@ test('managed Pi request carries only permitted resource text, across revocation
             const picker = await lookAtPiBolt(page, chat, async function (open) {
               await expect(open.getByText('Stub Large').first()).toBeVisible()
             })
-            await page.keyboard.press('Escape')
-            await expect(picker).toBeHidden()
+            await applyModelPicker(picker)
             return chat
           }
 

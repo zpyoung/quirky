@@ -19,7 +19,12 @@ import { addStructuredLaunchCaller } from '@/lib/structured-agent-session-launch
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import { stageStructuredLaunchPrompt } from '@/lib/structured-agent-session-launch-prompt'
 import { trackStructuredLaunchPromptOutcome } from '@/lib/structured-agent-session-launch-prompt-outcome'
-import { releaseStructuredLaunchCreateGate } from '@/lib/structured-agent-session-launch-registry'
+import {
+  getStructuredLaunchStateBySessionId,
+  notifyStructuredLaunchListeners,
+  releaseStructuredLaunchCreateGate
+} from '@/lib/structured-agent-session-launch-registry'
+import { writeStructuredAgentLaunchDraftPicks } from '@/lib/structured-agent-session-launch-persistence'
 import type { StructuredAgentSessionSendInput } from '@/components/native-chat/structured-agent-session-send-slot'
 
 /**
@@ -78,8 +83,10 @@ export function switchStructuredDraftEngine(args: {
   worktreeId: string
   sessionId: string
   engine: StructuredAgentId
+  /** Exact model/effort held for the replacement draft and applied before it publishes. */
+  options?: Record<string, string>
 }): { sessionId: string } | null {
-  const { worktreeId, sessionId, engine } = args
+  const { worktreeId, sessionId, engine, options } = args
   if (!isChatEngineId(engine)) {
     return null
   }
@@ -113,6 +120,15 @@ export function switchStructuredDraftEngine(args: {
   const handle = plan.begin({ activate: false })
   if (!handle) {
     return null
+  }
+  if (options) {
+    const launchState = getStructuredLaunchStateBySessionId(handle.sessionId)
+    if (launchState) {
+      const held = { ...launchState.selection.held, ...options }
+      launchState.selection = { ...launchState.selection, held }
+      writeStructuredAgentLaunchDraftPicks(handle.sessionId, held)
+      notifyStructuredLaunchListeners()
+    }
   }
   const replacement = openStructuredAgentSessionProvisionalTab({
     worktreeId,

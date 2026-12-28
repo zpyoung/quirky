@@ -581,7 +581,7 @@ describe('Composer picker commands', () => {
     const chip = screen.getByRole('button', { name: /^Model and effort:/ })
     fireEvent.click(chip)
     fireEvent.click(screen.getByRole('radio', { name: 'Haiku 5.5' }))
-    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     release()
     await settle()
