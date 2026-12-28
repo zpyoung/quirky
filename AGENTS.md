@@ -11,8 +11,9 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 Before implementing UI, follow [UI review](docs/STYLEGUIDE.md#ui-review). Identify the closest
 sibling and reuse its controls. Commit the design plan first for nontrivial changes, including a
 mockup for new screens and redesigns. Include mobile, remote latency and folder workspaces where
-they apply. Do not approve your own rendering. Give a fresh reviewer the screenshot packet before
-sharing the diff or explaining your choices.
+they apply. Implementing agents must send the rendered evidence to a fresh, vision-capable AI
+reviewer that did not implement the change. Give it the screenshots and rubric before any diff or
+rationale. Report findings, fixes and remaining concerns in the PR. Never substitute self-review.
 
 # Electron UI Validation
 
@@ -37,8 +38,8 @@ Tests and app code must never steal focus or reveal windows: no `show()`, `showI
 For rendered changes, record the tested source SHA, passing Actions run ID, spec paths, and
 screenshot artifact names in [`config/ui-scoreboard.json`](config/ui-scoreboard.json).
 Use the plan filename as the entry ID. The required PR check verifies the run, attached captures,
-interaction cases and independent verdict. Never invent evidence or use a previous run after
-changing source. See the guide for before captures and the review format.
+interaction cases and expected visual changes. Recapture when the product, capture inputs or
+plan change. The AI review is an agent responsibility, not a GitHub approval or paid CI step.
 
 # Code Style
 

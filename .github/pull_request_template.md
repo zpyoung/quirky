@@ -21,7 +21,7 @@ Fixes #
 
 <!-- For rendered changes, link the design plan, sibling, and UI review packet. Name the
      primary task, keyboard path, states covered and any intentional pixel differences.
-     Have a separate reviewer follow docs/STYLEGUIDE.md#ui-review before reading the diff. -->
+     See docs/STYLEGUIDE.md#ui-review for the screenshot-first review process. -->
 
 <!-- REQUIRED for UI / behavior changes. Please attach a BEFORE and AFTER that can easily tabbed/switched. Use videos for when appropriate over screenshots -->
 <!-- If there is truly no visual or interaction change, write exactly: `N/A` and briefly say why. -->
@@ -39,6 +39,9 @@ Fixes #
 <!-- Which AI model if anyone was used, please state the details -->
 
 ## Review
+
+<!-- For agent-implemented UI changes: summarize the fresh AI review of the screenshots.
+     List findings, fixes and unresolved concerns. If none, name the screens compared. -->
 
 ## Agent skill upstream boundary
 

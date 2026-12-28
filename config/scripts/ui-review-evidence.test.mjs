@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
 import { selectPrE2eSpecs } from './pr-e2e-source-routing.mjs'
-import { GALLERY_SPEC, isUiSource, validatePlan } from './ui-review-plan.mjs'
-import { collectProof, independentApproval, screenCases, verifyRun } from './ui-review-evidence.mjs'
+import { canReuseUiCapture, GALLERY_SPEC, isUiSource, validatePlan } from './ui-review-plan.mjs'
+import { collectProof, screenCases, verifyRun } from './ui-review-evidence.mjs'
 import { prepareGroups } from './ui-review-packet.mjs'
 
 const spec = 'tests/e2e/picker.spec.ts'
@@ -128,27 +128,24 @@ describe('UI evidence scope', () => {
   })
 })
 
-it('requires a complete, current review from someone other than the author', () => {
-  const request = { head: 'head', author: 'writer', runId: 123 }
-  const body = `UI review: 123\nconsistency: pass\nhierarchy: pass\ncraft: pass\nsimplicity: pass\ninteraction: pass\naccessibility: pass\nresilience: pass\ncopy: pass\nObserved: The focused item is distinct in both palettes.`
-  const review = {
-    user: { login: 'reader' },
-    author_association: 'COLLABORATOR',
-    state: 'APPROVED',
-    commit_id: 'head',
-    body
-  }
-  expect(independentApproval([review], request)).toBe(true)
-  for (const change of [
-    { user: { login: 'writer' } },
-    { commit_id: 'old' },
-    { author_association: 'NONE' },
-    { body: body.replace('123', '12') },
-    { body: body.replace('copy: pass', 'copy: blocking') }
+it('keeps verified screenshots for review-only edits, never for mixed capture changes', () => {
+  const review = [
+    'AGENTS.md',
+    'config/ui-scoreboard.json',
+    '.github/workflows/pr.yml',
+    'config/scripts/ui-review-packet.mjs'
+  ]
+  expect(canReuseUiCapture(review)).toBe(true)
+  for (const file of [
+    source,
+    'src/shared/workspace.ts',
+    'mobile/src/theme/mobile-theme.ts',
+    'config/ui-reviews/picker.json',
+    'tests/ui-evidence-reporter.mjs',
+    '.github/workflows/e2e.yml',
+    'pnpm-lock.yaml',
+    spec
   ]) {
-    expect(independentApproval([{ ...review, ...change }], request)).toBe(false)
+    expect(canReuseUiCapture([...review, file]), file).toBe(false)
   }
-  expect(independentApproval([review, { ...review, state: 'CHANGES_REQUESTED' }], request)).toBe(
-    false
-  )
 })

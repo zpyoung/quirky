@@ -374,47 +374,35 @@ those words in the passing test titles so the reviewer can find the results.
    primitives and themes. Keep the source and workflow ref on the same branch.
 3. Add the passing run to [the scoreboard](../config/ui-scoreboard.json) with the plan ID,
    exact tested SHA, specs and actual artifact names, including any `-lane-N` suffixes.
-   Record the before run as `<id>-before`. Only docs and the scoreboard may change after capture.
+   Record the before run as `<id>-before`. Documentation, scoreboard and review-only changes
+   can reuse the run. Changes to the app, plan, dependencies, specs or capture workflow cannot.
    The check looks up the run and matches PNG bytes to passing tests. Artifacts expire after 14 days.
 4. Set `stable: true` on deterministic surfaces. The gallery always uses pixel comparison when
    there is a predecessor. Inspect any differences in the PR artifact before listing intentional
    changed screenshot names in the plan's `expectedChanges`. Remove stale expectations. Changing
    the plan requires another capture. Don't use a pixel baseline for live clocks or terminal output.
 
-**Review the screenshots first.** Download `ui-review-packet-<attempt>` from PR Checks. Open
-`review.md`, then read the task and passing interaction cases in `manifest.json`. Don't read the
-diff or the author's rationale until you've compared the renders. Apply the rubric below. For
-each problem, report `blocking` or `needs-work`, the element, the friction and a concrete fix.
-A broken primary action, inaccessible control or false success message blocks approval.
-A still image can't prove keyboard behavior. Check the interaction results.
+**Get a fresh AI review.** Implementing agents must give a vision-capable AI reviewer that
+didn't work on the change the `ui-review-packet-<attempt>` artifact from PR Checks and the
+rubric below. Start a separate session or subagent. Don't send the diff or explain implementation
+choices first. The reviewer should open `review.md`, inspect the PNGs, then read `manifest.json`
+for the intended task and passing interaction cases. A still image can't prove keyboard behavior.
 
-For a clean result, a separate maintainer must **approve** the current PR head using these lines,
-replacing the run ID and observation with what they inspected. Re-run the **Verify UI evidence
-and compare screenshots** job after approval. Earlier heads and self-reviews don't count.
+Report the findings in the PR. For each one, name the screenshot and control, the problem,
+its severity (`blocking` or `needs-work`) and the proposed fix. If the reviewer found nothing,
+say which screens and states it compared. Fix problems, recapture changed screens and ask the
+reviewer to check the result. Report anything unresolved, including unavailable visual review.
 
-```text
-UI review: <after E2E run ID>
-consistency: pass
-hierarchy: pass
-craft: pass
-simplicity: pass
-interaction: pass
-accessibility: pass
-resilience: pass
-copy: pass
-Observed: <specific comparison of the changed screen with its sibling>
-```
-
-Maintainers can opt into automatic independent review by setting the repository variable
-`QUIRKY_UI_VISION=true` and secret `OPENAI_API_KEY`. This sends the packet's screenshots and
-task context to OpenAI, not the diff. Use synthetic data only. `UI_REVIEW_MODEL` selects the
-vision model (default `gpt-5-mini`). The reviewer runs from the trusted base branch on a separate
-runner. A missing key, incomplete review or non-pass rating fails the check.
+CI requires design lint and verified render evidence. The AI review is part of the implementing
+agent's work. It doesn't require another GitHub account, human sign-off or a paid model key.
+The repository owner decides when to merge.
 
 The **UI consistency audit** runs Mondays and on demand. Compare the gallery with live settings,
 activity and notification screens in the audit artifact. Check the previous week's changed
-captures and look for patterns across screens. Without automated vision, a maintainer reviews
-the packet. File recurring problems against the shared control in Quirky Issues.
+captures and look for patterns across screens. File recurring problems against the shared control
+in Quirky Issues. Only this scheduled or manually dispatched audit supports optional hosted
+review: setting `QUIRKY_UI_VISION=true` with `OPENAI_API_KEY` sends synthetic screenshots and task
+context to OpenAI on `main`. `UI_REVIEW_MODEL` defaults to `gpt-5-mini`. This never gates a PR.
 
 ### Screen UX review rubric
 

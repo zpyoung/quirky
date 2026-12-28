@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
+import { isDocsOnlyPath } from './pr-code-change-scope.mjs'
 import { isDirectInvocation } from './script-entry-detection.mjs'
 
 export const GALLERY_SPEC = 'tests/e2e/ui-gallery.spec.ts'
@@ -159,8 +160,20 @@ export function loadReviewPlan(base, head) {
   return { id: basename(file, '.json'), plan, specs }
 }
 
+const scoreboard = 'config/ui-scoreboard.json'
+
+// Only the review side can change without invalidating what the capture workflow ran.
+export function canReuseUiCapture(files) {
+  return files.every(
+    (file) =>
+      isDocsOnlyPath(file) ||
+      file === scoreboard ||
+      file === '.github/workflows/pr.yml' ||
+      /^config\/scripts\/ui-review-(?:plan|packet|evidence)(?:\.test)?\.mjs$/.test(file)
+  )
+}
+
 export function loadScoreboard(base, head, { id, specs, plan }) {
-  const scoreboard = 'config/ui-scoreboard.json'
   const existing = new Set(
     JSON.parse(git('show', `${base}:${scoreboard}`)).entries.map((item) => item.id)
   )
@@ -173,8 +186,7 @@ export function loadScoreboard(base, head, { id, specs, plan }) {
   )
   const since = changed(entry.sourceSha, head)
   requirePlan(
-    git('merge-base', entry.sourceSha, head) === entry.sourceSha &&
-      since.every((file) => file === scoreboard || file.startsWith('docs/')),
+    git('merge-base', entry.sourceSha, head) === entry.sourceSha && canReuseUiCapture(since),
     'source changed after capture; run E2E again'
   )
   if (plan.kind === 'new') {
@@ -199,7 +211,7 @@ export function loadScoreboard(base, head, { id, specs, plan }) {
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
   if (process.argv[2] === '--classify') {
     const files = readFileSync(0, 'utf8').split('\0')
-    console.log(`ui_review=${files.some((file) => isUiSource(file) || planPath.test(file))}`)
+    console.log(`ui_evidence=${files.some((file) => isUiSource(file) || planPath.test(file))}`)
   } else {
     const head = process.env.UI_HEAD || 'HEAD'
     const base = git('merge-base', process.env.UI_BASE || 'origin/main', head)

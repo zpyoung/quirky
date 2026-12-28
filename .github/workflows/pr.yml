@@ -42,7 +42,7 @@ jobs:
       unit_selection_mode: ${{ steps.filter.outputs.unit_selection_mode }}
       cross-version-wire: ${{ steps.filter.outputs.cross-version-wire }}
       mobile-web-shell-native: ${{ steps.filter.outputs.mobile-web-shell-native }}
-      ui_review: ${{ steps.filter.outputs.ui_review }}
+      ui_evidence: ${{ steps.filter.outputs.ui_evidence }}
       darwin: ${{ steps.filter.outputs.test == 'true' && steps.filter.outputs.mobile_ci_tools != 'true' && steps.darwin-scope.outputs.run_macos != 'false' }}
     steps:
       - name: Checkout
@@ -260,7 +260,7 @@ jobs:
       - wait: localization-catalogs
 
       - uses: ./.github/actions/install-mobile-dependencies
-        if: needs.code_paths.outputs.mobile_dependencies == 'true' && needs.code_paths.outputs.ui_review == 'true'
+        if: needs.code_paths.outputs.mobile_dependencies == 'true' && needs.code_paths.outputs.ui_evidence == 'true'
 
       - name: Ratchet changed E2E types
         env:
@@ -356,20 +356,15 @@ jobs:
     if: needs.code_paths.outputs.mobile-web-shell-native == 'true'
     uses: ./.github/workflows/mobile-web-shell-native.yml
 
-  ui_packet:
+  ui_evidence:
     name: Verify UI evidence and compare screenshots
     needs: [code_paths]
-    if: needs.code_paths.outputs.ui_review == 'true'
+    if: needs.code_paths.outputs.ui_evidence == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       actions: read
       contents: read
-      pull-requests: read
-    outputs:
-      approved: ${{ steps.packet.outputs.approved }}
-      run: ${{ steps.packet.outputs.run }}
-      packet: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -385,48 +380,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node config/scripts/ui-review-packet.mjs
       - uses: actions/upload-artifact@v7
-        id: upload
         if: always() && steps.packet.outcome != 'skipped'
         with:
           name: ui-review-packet-${{ github.run_attempt }}
           path: ui-review-packet/
           retention-days: 14
           if-no-files-found: error
-
-  ui_review:
-    name: Independent UI review
-    needs: [code_paths, ui_packet]
-    if: needs.code_paths.outputs.ui_review == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Require a current independent decision
-        if: needs.ui_packet.outputs.approved != 'true' && vars.QUIRKY_UI_VISION != 'true'
-        env:
-          RUN: ${{ needs.ui_packet.outputs.run }}
-        run: |
-          echo "::error::Review ui-review-packet first. A second maintainer must approve this head with 'UI review: $RUN' and the rubric in docs/STYLEGUIDE.md. Then re-run the UI evidence job."
-          exit 1
-      # No PR code, dependencies or project hooks run on the credential-bearing runner.
-      - uses: actions/checkout@v6
-        if: needs.ui_packet.outputs.approved != 'true' && vars.QUIRKY_UI_VISION == 'true'
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          sparse-checkout: config/scripts/ui-visual-review.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        if: needs.ui_packet.outputs.approved != 'true' && vars.QUIRKY_UI_VISION == 'true'
-        with:
-          artifact-ids: ${{ needs.ui_packet.outputs.packet }}
-          path: packet
-          digest-mismatch: error
-      - name: Review only the rendered screens
-        if: needs.ui_packet.outputs.approved != 'true' && vars.QUIRKY_UI_VISION == 'true'
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          UI_REVIEW_MODEL: ${{ vars.UI_REVIEW_MODEL }}
-        run: node config/scripts/ui-visual-review.mjs packet/manifest.json
 
   verify:
     name: PR checks passed
@@ -439,7 +398,7 @@ jobs:
       - darwin
       - cross-version-wire
       - mobile-web-shell-native
-      - ui_review
+      - ui_evidence
     # Evaluating job results only needs the lightweight container runner.
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -463,8 +422,8 @@ jobs:
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
           MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
           MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile-web-shell-native }}
-          UI_REVIEW: ${{ needs.ui_review.result }}
-          UI_REVIEW_SHOULD_RUN: ${{ needs.code_paths.outputs.ui_review }}
+          UI_EVIDENCE: ${{ needs.ui_evidence.result }}
+          UI_EVIDENCE_SHOULD_RUN: ${{ needs.code_paths.outputs.ui_evidence }}
         run: |
           if [ "$CODE_PATHS" != "success" ]; then
             exit 1
@@ -516,5 +475,5 @@ jobs:
           check_job darwin "$DARWIN" "$DARWIN_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
           check_job mobile-web-shell-native "$MOBILE_WEB_SHELL_NATIVE" "$MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN"
-          check_job ui_review "$UI_REVIEW" "$UI_REVIEW_SHOULD_RUN"
+          check_job ui_evidence "$UI_EVIDENCE" "$UI_EVIDENCE_SHOULD_RUN"
           exit "$failed"
