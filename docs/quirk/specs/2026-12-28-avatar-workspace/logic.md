@@ -2,7 +2,7 @@
 
 ## Status & amendments
 
-**Status:** Design approved. Markdown spec in review.
+**Status:** Approved 2026-12-28.
 
 **Amendments:** None.
 
