@@ -2,7 +2,7 @@
 
 ## Status & amendments
 
-**Status:** Approved 2026-12-28.
+**Status:** Approved 2026-12-28. [Tech spec](tech.md): desktop chat, workspace and shell integration.
 
 **Amendments:** None.
 
