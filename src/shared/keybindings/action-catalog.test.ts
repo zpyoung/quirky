@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ACTION_CATALOG, isCatalogedActionId } from './action-catalog'
-import { KEYBINDING_DEFINITIONS } from './definitions'
+import { KEYBINDING_DEFINITIONS, PI_BOLT_TAB_ACTION_ID } from './definitions'
 
 const catalogEntries = Object.entries(ACTION_CATALOG)
 
@@ -13,6 +13,17 @@ describe('action catalog', () => {
     expect(
       KEYBINDING_DEFINITIONS.some((definition) => definition.id.startsWith('tab.newAgent.'))
     ).toBe(true)
+  })
+
+  it('catalogs the dedicated Pi-Bolt tab action as a Pi-Bolt chat, not a terminal', () => {
+    expect(PI_BOLT_TAB_ACTION_ID).toBe('tab.newPiBolt')
+    expect(
+      KEYBINDING_DEFINITIONS.find((definition) => definition.id === PI_BOLT_TAB_ACTION_ID)
+    ).toMatchObject({ title: 'New Pi-Bolt tab', scope: 'tabs', group: 'Agents' })
+    expect(ACTION_CATALOG[PI_BOLT_TAB_ACTION_ID]).toEqual({
+      description: 'Open a new Pi-Bolt chat tab.',
+      dispatch: 'rpc'
+    })
   })
 
   it('has no entry for an action that does not exist', () => {

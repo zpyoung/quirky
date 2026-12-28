@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { isChatProviderAgent, type ChatProviderId } from '../../../shared/chat-provider'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { useAppStore } from '../store'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { createBrowserUuid } from '@/lib/browser-uuid'
@@ -66,7 +67,11 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
   }, [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType])
 
   const handleNewAgentTab = useCallback(
-    (agent: TuiAgent | ChatProviderId, context?: AgentTabLaunchContext) => {
+    (
+      agent: TuiAgent | ChatProviderId,
+      context?: AgentTabLaunchContext,
+      chatEngine?: StructuredAgentId
+    ) => {
       if (!activeWorktreeId) {
         return
       }
@@ -76,7 +81,8 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
           worktreeId: activeWorktreeId,
           groupId,
           focusIntent,
-          launchSource: 'shortcut'
+          launchSource: 'shortcut',
+          ...(chatEngine ? { engine: chatEngine } : {})
         }
         void launchChatInNewTab(request).then((outcome) => {
           if (outcome.kind === 'refused') {

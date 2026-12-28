@@ -258,13 +258,16 @@ export const visibleChat = (page: Page): Locator =>
 
 export async function openNewChat(
   page: Page,
+  choice?: 'Pi-Bolt',
   beforeDone?: (launcher: Locator) => Promise<void>
 ): Promise<Locator> {
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
   const trigger = page.getByRole('menuitem', { name: 'New agent', exact: true })
   await trigger.click()
   const launcher = page.locator('[data-agent-launch-picker]')
-  const chatChoice = launcher.getByRole('button', { name: 'Chat', exact: true })
+  const chatChoice = launcher
+    .getByRole('button', { name: choice ?? /^(Chat|Pi-Bolt)$/, exact: true })
+    .first()
   await expect(chatChoice).toBeVisible()
   const [from, to] = [await trigger.boundingBox(), await launcher.boundingBox()]
   if (!from || !to) {

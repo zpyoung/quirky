@@ -12,6 +12,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon, ChatProviderIcon, getAgentLabel } from '@/lib/agent-catalog'
+import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
 import { cn } from '@/lib/utils'
 import { EffortControl } from '@/components/chat/composer/ModelChip'
 import { ModeIcon, PermissionModeRows } from '@/components/chat/composer/ModeChip'
@@ -34,6 +37,9 @@ export function LaunchPickerIcon({
   engine,
   executionHostId
 }: Pick<AgentLaunchPick, 'agent' | 'engine'> & { executionHostId?: string }) {
+  if (agent === 'chat' && engine === PI_BOLT_AGENT_ID) {
+    return <PluginAgentIcon agent={engine} executionHostId={executionHostId} />
+  }
   return agent === 'chat' ? (
     <ChatProviderIcon engine={engine} executionHostId={executionHostId} />
   ) : agent === 'custom' || agent === null ? (
@@ -82,6 +88,54 @@ export function LaunchPickerSummary({
       )}
       <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </>
+  )
+}
+
+export function LaunchPickerSignIn({
+  agent,
+  executionHostId,
+  hostLabel,
+  refresh,
+  openAccounts
+}: {
+  agent: StructuredAgentId
+  executionHostId: string
+  hostLabel: string
+  refresh: (agent: string) => void
+  openAccounts: () => void
+}) {
+  const plugin = isPluginAgentId(agent)
+  return (
+    <p className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-status-warning-foreground">
+      {plugin ? (
+        translate(
+          'components.chat.pluginAgent.signedOut',
+          '{{agent}} has no signed-in provider. Sign in to {{agent}} in a terminal, then check again.',
+          { agent: launchPickerEngineLabel(agent, executionHostId) }
+        )
+      ) : (
+        <>
+          {translate(
+            'auto.components.agent.AgentLaunchPickerPane.82097ade86',
+            'The agent needs a sign-in on '
+          )}
+          {hostLabel}.
+        </>
+      )}
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        onClick={plugin ? () => refresh(agent) : openAccounts}
+      >
+        {plugin
+          ? translate('components.chat.pluginAgent.checkAgain', 'Check again')
+          : translate(
+              'auto.components.agent.AgentLaunchPickerPane.d86f7e51c8',
+              'Accounts settings'
+            )}
+      </Button>
+    </p>
   )
 }
 

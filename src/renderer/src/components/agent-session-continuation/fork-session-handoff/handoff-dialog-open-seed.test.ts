@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionContinuationRequest } from '@/lib/agent-session-continuation'
 import { DEFAULT_FORK_SESSION_HANDOFF_INCLUDE_TOGGLES } from '../../../../../shared/fork-session-handoff/handoff-settings-types'
+import { PI_BOLT_AGENT_ID } from '../../../../../shared/plugins/pi-bolt-agent-id'
 
 const mocks = vi.hoisted(() => ({
   getState: vi.fn(),
@@ -101,5 +102,53 @@ describe('buildHandoffDialogOpenSeed', () => {
     })
 
     expect(build().targetWorktreeId).toBe('wt-a')
+  })
+
+  it('seeds Pi-Bolt from saved lastAgent', () => {
+    mocks.getState.mockReturnValue({
+      settings: { forkSessionHandoff: { lastAgent: PI_BOLT_AGENT_ID } }
+    })
+
+    expect(build().selectedAgent).toBe(PI_BOLT_AGENT_ID)
+  })
+
+  it('seeds Pi-Bolt from the chat default when nothing was saved', () => {
+    mocks.getState.mockReturnValue({
+      settings: {
+        defaultAgentOpensChat: true,
+        newChatEngine: { agent: PI_BOLT_AGENT_ID }
+      }
+    })
+
+    expect(build().selectedAgent).toBe(PI_BOLT_AGENT_ID)
+  })
+
+  it('does not seed Pi-Bolt from the chat default when the target starts in a subdirectory', () => {
+    mocks.getState.mockReturnValue({
+      settings: {
+        defaultAgentOpensChat: true,
+        newChatEngine: { agent: PI_BOLT_AGENT_ID }
+      }
+    })
+    mocks.resolveHandoffTarget.mockReturnValue({
+      worktreeId: 'wt-a',
+      workspacePath: '/repo',
+      initialCwd: '/repo/packages/app'
+    })
+
+    expect(build().selectedAgent).toBe('codex')
+  })
+
+  it('drops a stale draft agent instead of reseeding it', () => {
+    preserveHandoffDraft(identity, {
+      steeringNote: '',
+      includeToggles: DEFAULT_FORK_SESSION_HANDOFF_INCLUDE_TOGGLES,
+      templateId: null,
+      selectedAgent: 'some-other-plugin-p0123456789',
+      targetWorktreeId: 'wt-a',
+      preview: { phase: 'attached' }
+    })
+
+    expect(build().selectedAgent).toBe('codex')
   })
 })

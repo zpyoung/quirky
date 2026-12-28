@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../shared/plugins/pi-bolt-agent-id'
 import { listBoundAgentTabActions, resolveDefaultAgentForNewTab } from './agent-tab-shortcuts'
 
 describe('listBoundAgentTabActions', () => {
@@ -30,6 +31,41 @@ describe('listBoundAgentTabActions', () => {
   it('returns nothing without overrides', () => {
     expect(listBoundAgentTabActions(undefined, [])).toEqual([])
     expect(listBoundAgentTabActions({}, null)).toEqual([])
+  })
+})
+
+describe('piBoltIsDefault', () => {
+  it('is true only when Chat is the default agent on Pi-Bolt', () => {
+    expect(
+      piBoltIsDefault({ defaultAgentOpensChat: true, newChatEngine: { agent: PI_BOLT_AGENT_ID } })
+    ).toBe(true)
+  })
+
+  it('is false for another engine, a non-chat default, or no settings', () => {
+    expect(
+      piBoltIsDefault({ defaultAgentOpensChat: true, newChatEngine: { agent: 'claude' } })
+    ).toBe(false)
+    expect(
+      piBoltIsDefault({
+        defaultAgentOpensChat: false,
+        newChatEngine: { agent: PI_BOLT_AGENT_ID }
+      })
+    ).toBe(false)
+    expect(piBoltIsDefault({ defaultAgentOpensChat: true })).toBe(false)
+    expect(piBoltIsDefault(null)).toBe(false)
+    expect(piBoltIsDefault(undefined)).toBe(false)
+  })
+
+  it('does not treat a stock Pi title or id as Pi-Bolt', () => {
+    expect(piBoltIsDefault({ defaultAgentOpensChat: true, newChatEngine: { agent: 'pi' } })).toBe(
+      false
+    )
+    expect(
+      piBoltIsDefault({
+        defaultAgentOpensChat: true,
+        newChatEngine: { agent: 'pi-bolt-p0123456789' }
+      })
+    ).toBe(false)
   })
 })
 

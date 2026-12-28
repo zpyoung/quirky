@@ -4,9 +4,12 @@
  * terminal in its place.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from '../../quirky-runtime'
 import { OrchestrationDb } from '../../orchestration/db'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { structuredAgentRoster } from '../../structured-agent-roster'
+import { testPluginRegistration } from '../../structured-agent-roster.test-support'
 import { ORCHESTRATION_METHODS } from './orchestration'
 
 const STRUCTURED_HANDLE = 'structworker_abc'
@@ -367,5 +370,128 @@ describe('worker-start honours the request', () => {
       mode: { mode: 'terminal', preferred: 'terminal', reason: 'user_default' }
     })
     expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
+  })
+
+  describe('canonical Pi-Bolt, a direct chat-only worker', () => {
+    // A host that supports Pi-Bolt has its plugin agent registered; the outer suite's host
+    // answers create-support for it like any other structured agent.
+    beforeAll(() => structuredAgentRoster.add(testPluginRegistration(PI_BOLT_AGENT_ID)))
+    afterAll(async () => {
+      await structuredAgentRoster.remove(PI_BOLT_AGENT_ID)
+    })
+    beforeEach(() => {
+      vi.spyOn(runtime, 'requireStore').mockImplementation(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the chat-provider settings reader is reached.
+        () => ({ getSettings: () => ({}) }) as never
+      )
+    })
+
+    it.each([
+      ['--agent pi-bolt', { agent: 'pi-bolt' }],
+      ['--agent registered-id', { agent: PI_BOLT_AGENT_ID }],
+      ['--agent chat --engine pi-bolt', { agent: 'chat', engine: 'pi-bolt' }],
+      ['--agent chat --engine registered-id', { agent: 'chat', engine: PI_BOLT_AGENT_ID }]
+    ])('starts a structured Pi-Bolt worker for %s', async (_label, overrides) => {
+      const result = await startWorker(overrides)
+
+      expect(result).toMatchObject({
+        state: 'ready',
+        mode: { mode: 'structured', preferred: 'structured', reason: 'requested' }
+      })
+      expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({ agent: PI_BOLT_AGENT_ID })
+      )
+      expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
+      expect(runtime.sendTerminalAgentPrompt).not.toHaveBeenCalled()
+    })
+
+    it('creates a new worktree with no terminal agent recorded and gives it a Pi-Bolt session', async () => {
+      const created = mockWorktreeCreation()
+
+      const result = await startWorker({
+        agent: 'pi-bolt',
+        worktree: 'new-child',
+        name: 'worker-child'
+      })
+
+      expect(result).toMatchObject({ state: 'ready', mode: { mode: 'structured' } })
+      expect(created).toHaveBeenCalledWith(
+        expect.not.objectContaining({ startupAgent: expect.anything() })
+      )
+      expect(created).toHaveBeenCalledWith(
+        expect.not.objectContaining({ createdWithAgent: expect.anything() })
+      )
+      expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({ agent: PI_BOLT_AGENT_ID, worktreeId: 'repo::child' })
+      )
+      expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
+    })
+
+    it('seeds --model and --effort into the Pi-Bolt session', async () => {
+      const result = await startWorker({
+        agent: 'pi-bolt',
+        model: 'provider/model-x',
+        effort: 'high'
+      })
+
+      expect(result).toMatchObject({ state: 'ready', mode: { mode: 'structured' } })
+      expect(createStructuredWorkerSessionForWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agent: PI_BOLT_AGENT_ID,
+          launchPreferences: { model: 'provider/model-x', effort: 'high' }
+        })
+      )
+      expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
+    })
+
+    it('refuses Pi-Bolt when the host cannot create a chat there, starting no terminal', async () => {
+      vi.mocked(runtime.getStructuredAgentSessionCreateSupport).mockResolvedValue({
+        supported: false,
+        reason: 'wsl'
+      })
+
+      await expect(startWorker({ agent: 'pi-bolt' })).rejects.toMatchObject({
+        code: 'agent_launch_surface_unavailable',
+        message: "Chat can't start here: this workspace runs under WSL."
+      })
+      expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
+      expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
+    })
+
+    it('refuses a remote Pi-Bolt dispatch, which can only be a terminal agent', async () => {
+      await expect(
+        startWorker({ agent: PI_BOLT_AGENT_ID, on: 'server-1', worktree: 'repo::remote' })
+      ).rejects.toThrow("Chat can't start here: this worker runs on a remote execution host.")
+      expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
+      expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
+    })
+
+    it('refuses Pi-Bolt reusing a terminal', async () => {
+      await expect(startWorker({ agent: 'pi-bolt', terminal: TERMINAL_HANDLE })).rejects.toThrow(
+        "Chat can't start here: --terminal reuses a running terminal agent."
+      )
+      expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
+      expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        'its native chat provider is switched off',
+        { nativeChatProviders: { [PI_BOLT_AGENT_ID]: false } }
+      ],
+      ['the chat plugin switch is off', { chatPluginEnabled: false }]
+    ])('refuses Pi-Bolt when %s, before creating anything', async (_label, settings) => {
+      vi.spyOn(runtime, 'requireStore').mockImplementation(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the chat-provider settings reader is reached.
+        () => ({ getSettings: () => settings }) as never
+      )
+
+      await expect(startWorker({ agent: 'pi-bolt' })).rejects.toMatchObject({
+        code: 'agent_unconfigured',
+        message: 'Agent pi-bolt is disabled. Choose an enabled agent.'
+      })
+      expect(createStructuredWorkerSessionForWorktree).not.toHaveBeenCalled()
+      expect(createExistingWorktreeWorkerTerminal).not.toHaveBeenCalled()
+    })
   })
 })

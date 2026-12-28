@@ -1,5 +1,7 @@
 import { toast } from 'sonner'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { isPiBoltAutomationAgentId } from '../../../../shared/automation-agent-id'
 import { isValidAutomationSchedule } from '../../../../shared/automation-schedule-parsing'
 import { translate } from '@/i18n/i18n'
 import { acceptsAutomationDraftSchedule } from './automation-schedule-input-gate'
@@ -56,8 +58,17 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       )
       return
     }
+    // Pi-Bolt is a structured chat engine, not a TUI agent: the picker already applies
+    // the host's chat-provider availability, and a terminal Pi-Bolt must never save.
+    if (isPiBoltAutomationAgentId(draft.agentId) && draft.launchSurface !== 'chat') {
+      toast.error(
+        translate('components.automations.piBoltChatOnly', 'Pi-Bolt automations run as chat.')
+      )
+      return
+    }
     if (
       editingAutomationId === null &&
+      isTuiAgent(draft.agentId) &&
       !isTuiAgentEnabled(draft.agentId, settings?.disabledTuiAgents)
     ) {
       toast.error(

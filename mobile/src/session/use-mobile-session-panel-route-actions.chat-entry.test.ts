@@ -125,6 +125,46 @@ describe('the New tab menu on an updated phone', () => {
     expect(actions()[0]).toMatchObject({ disabled: true, hint: NEW_CHAT_HOST_UPDATE_MESSAGE })
   })
 
+  it('starts a blank Pi-Bolt chat directly from its tile, whatever the toggle', async () => {
+    const { scope, actions } = await mountMenu(CHAT_HOST, [
+      OPTIONS[0]!,
+      {
+        kind: 'pi-bolt',
+        label: 'Pi-Bolt',
+        agent: 'pi-bolt-p6bbc767439',
+        model: 'opus',
+        effort: 'high',
+        sessionOptions: { model: 'opus', effort: 'high' }
+      },
+      { kind: 'agent', agent: 'claude', label: 'Claude' }
+    ])
+    expect(actions().map((action) => action.label)).toEqual(['Chat', 'Pi-Bolt', 'Claude'])
+    expect(actions()[1]).toMatchObject({ hint: 'Pi-Bolt · opus', disabled: false })
+    actions()[1]!.onPress()
+    expect(scope.handleCreateTerminal).toHaveBeenCalledExactlyOnceWith('pi-bolt-p6bbc767439', {
+      chat: { prompt: '', sessionOptions: { model: 'opus', effort: 'high' } }
+    })
+    expect(scope.setNewChatComposerStart).not.toHaveBeenCalled()
+  })
+
+  it('disables the Pi-Bolt tile with the reason on a host that cannot start a chat', async () => {
+    const { actions } = await mountMenu(
+      [AGENT_LAUNCH_RUNTIME_CAPABILITY],
+      [
+        {
+          kind: 'pi-bolt',
+          label: 'Pi-Bolt',
+          agent: 'pi-bolt-p6bbc767439'
+        }
+      ]
+    )
+    expect(actions()[0]).toMatchObject({
+      label: 'Pi-Bolt',
+      disabled: true,
+      hint: NEW_CHAT_HOST_UPDATE_MESSAGE
+    })
+  })
+
   it('keeps Chat and says no agents are enabled when only Chat is offered', async () => {
     const { actions } = await mountMenu(CHAT_HOST, [OPTIONS[0]!])
 

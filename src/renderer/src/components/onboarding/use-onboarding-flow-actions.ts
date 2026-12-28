@@ -4,7 +4,7 @@ import { applyDocumentTheme } from '@/lib/document-theme'
 import { translate } from '@/i18n/i18n'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { OnboardingState } from '../../../../shared/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { OnboardingAgentSelection } from './onboarding-agent-selection'
 import { persistStep, type PersistCurrentStepResult } from './use-onboarding-flow-persistence'
 import { STEPS } from './use-onboarding-flow-types'
 import {
@@ -28,7 +28,8 @@ type OnboardingFlowActionsArgs = {
   onOnboardingChange: (state: OnboardingState) => void
   stepIndex: number
   setStepIndex: Dispatch<SetStateAction<number>>
-  selectedAgent: TuiAgent | null
+  selectedAgent: OnboardingAgentSelection | null
+  piBoltAvailable: boolean
   themeStepEntryThemeRef: { current: GlobalSettings['theme'] | null }
   setTheme: Dispatch<SetStateAction<GlobalSettings['theme']>>
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -49,6 +50,7 @@ export function useOnboardingFlowActions({
   stepIndex,
   setStepIndex,
   selectedAgent,
+  piBoltAvailable,
   themeStepEntryThemeRef,
   setTheme,
   updateSettings,
@@ -130,7 +132,9 @@ export function useOnboardingFlowActions({
       currentStepId: currentStep.id,
       themeBeforePreview: themeStepEntryThemeRef.current,
       settingsTheme: settings?.theme,
+      settings,
       selectedAgent,
+      piBoltAvailable,
       setTheme,
       applyTheme: applyDocumentTheme,
       updateSettings,
@@ -156,9 +160,8 @@ export function useOnboardingFlowActions({
     busyLabel,
     closeWith,
     currentStep.id,
-    currentStep.stepNumber,
-    currentStep.valueKind,
     openModal,
+    piBoltAvailable,
     selectedAgent,
     settings,
     updateSettings,

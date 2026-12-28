@@ -4,12 +4,14 @@
  */
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { RuntimeClientError, RuntimeRpcFailureError } from './runtime/types'
+import type { RuntimeClient } from './runtime/client'
 import { useWorktreeAwarenessEnvironment } from './index-test-harness'
 import { main } from './index'
 import { buildWorktree, okFixture } from './test-fixtures'
 
 const mocks = vi.hoisted(() => ({
   callMock: vi.fn(),
+  streamMock: vi.fn<RuntimeClient['stream']>(async () => undefined),
   runtimeClientConstructorMock: vi.fn(),
   serveQuirkyAppMock: vi.fn(),
   getDefaultUserDataPathMock: vi.fn(() => '/tmp/quirky-user-data'),
@@ -37,6 +39,7 @@ vi.mock('child_process', async () => {
 
 export const {
   callMock,
+  streamMock,
   runtimeClientConstructorMock,
   serveQuirkyAppMock,
   addEnvironmentFromPairingCodeMock,
@@ -50,6 +53,9 @@ export function useCli(): void {
   useWorktreeAwarenessEnvironment(mocks)
   beforeEach(() => {
     process.exitCode = undefined
+    streamMock.mockClear()
+    streamMock.mockReset()
+    streamMock.mockResolvedValue(undefined)
     runtimeClientConstructorMock.mockClear()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})

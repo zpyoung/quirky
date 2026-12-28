@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ReactModule from 'react'
 import { toast } from 'sonner'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { resolveStructuredNativeChatSupport } from '../../../../shared/structured-native-chat-launch-route'
 import {
   closeChatUnavailableDialog,
@@ -270,6 +271,26 @@ describe('FloatingTerminalWindowControls when Chat is the default agent', () => 
     clickChat()
 
     expect(mocks.launchChatInNewTab).toHaveBeenCalledExactlyOnceWith({
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      launchSource: 'shortcut'
+    })
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+  })
+
+  it('launches a named Pi-Bolt default rather than a terminal or an unspecified chat', () => {
+    storeBox.state = storeStateWith({
+      defaultTuiAgent: 'pi',
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID }
+    })
+    const element = FloatingTerminalWindowControls({
+      maximized: false,
+      onToggleMaximized: vi.fn(),
+      onMinimize: vi.fn()
+    })
+    findOnClickByAriaLabel(element, 'Open Pi-Bolt in floating workspace')()
+    expect(mocks.launchChatInNewTab).toHaveBeenCalledExactlyOnceWith({
+      engine: PI_BOLT_AGENT_ID,
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       launchSource: 'shortcut'
     })

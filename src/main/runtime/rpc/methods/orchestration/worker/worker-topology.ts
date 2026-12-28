@@ -1,5 +1,6 @@
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session-host-authority'
 import { narrowStructuredLaunchSeedOptions } from '../../../../../../shared/native-chat-session-option-defaults'
+import type { StructuredAgentId } from '../../../../../../shared/agent-session-provider-handle'
 import type { TuiAgent } from '../../../../../../shared/tui-agent'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
@@ -98,7 +99,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
 export async function createStructuredWorkerSessionForWorktree(args: {
   runtime: QuirkyRuntimeService
   worktreeId: string
-  agent: TuiAgent
+  agent: StructuredAgentId
   dispatchId: string
   /** `--model`/`--effort`; the session seeds them exactly as a saved selection is seeded. */
   launchPreferences?: AgentLaunchPreferences

@@ -10,6 +10,7 @@ import {
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
 import { WorkerStartParams } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
+import { PI_BOLT_AGENT_ID } from '../../../../../../shared/plugins/pi-bolt-agent-id'
 
 describe('orchestration worker launch preferences', () => {
   it('passes a discovered OMP model through the existing launch arguments and receipt', () => {
@@ -364,5 +365,77 @@ describe('orchestration worker launch preferences', () => {
     expect(
       WorkerStartParams.safeParse({ spec: 'new work', agent: 'codex', from: 'term_coord' }).success
     ).toBe(true)
+  })
+
+  it.each([
+    [{ agent: 'pi-bolt' }],
+    [{ agent: PI_BOLT_AGENT_ID }],
+    [{ agent: 'chat', engine: 'pi-bolt' }],
+    [{ agent: 'chat', engine: PI_BOLT_AGENT_ID }]
+  ])('reads %j as the canonical Pi-Bolt chat worker', (agent) => {
+    const parsed = WorkerStartParams.parse({ task: 'task_1', from: 'term_coord', ...agent })
+    expect(parsed).toMatchObject({ agent: PI_BOLT_AGENT_ID, surface: 'chat' })
+    expect(parsed).not.toHaveProperty('engine')
+  })
+
+  it('does not canonicalize stock Pi or a third-party plugin agent as Pi-Bolt', () => {
+    expect(
+      WorkerStartParams.parse({ task: 'task_1', agent: 'pi', from: 'term_coord' })
+    ).toMatchObject({ agent: 'pi' })
+    expect(
+      WorkerStartParams.parse({ task: 'task_1', agent: 'pi', from: 'term_coord' }).surface
+    ).toBeUndefined()
+    expect(
+      WorkerStartParams.parse({ task: 'task_1', agent: 'other-p0123456789', from: 'term_coord' })
+    ).toMatchObject({ agent: 'other-p0123456789' })
+    expect(
+      WorkerStartParams.parse({ task: 'task_1', agent: 'other-p0123456789', from: 'term_coord' })
+        .surface
+    ).toBeUndefined()
+    expect(
+      WorkerStartParams.parse({
+        task: 'task_1',
+        agent: 'chat',
+        engine: 'other-p0123456789',
+        from: 'term_coord'
+      })
+    ).toMatchObject({ agent: 'other-p0123456789', surface: 'chat' })
+  })
+
+  it('refuses --engine beside a directly named Pi-Bolt', () => {
+    expect(
+      WorkerStartParams.safeParse({
+        task: 'task_1',
+        agent: 'pi-bolt',
+        engine: 'claude',
+        from: 'term_coord'
+      }).success
+    ).toBe(false)
+  })
+
+  it('passes a Pi-Bolt model and Pi thinking level through, recorded under the registered id', () => {
+    const resolved = resolveWorkerLaunchPreferences({
+      agent: PI_BOLT_AGENT_ID,
+      model: 'provider/model-x',
+      effort: 'high'
+    })
+    expect(resolved.preferences).toEqual({ model: 'provider/model-x', effort: 'high' })
+    expect(resolved.receipt).toEqual({
+      requested: { agent: PI_BOLT_AGENT_ID, model: 'provider/model-x', effort: 'high' },
+      effective: { agent: PI_BOLT_AGENT_ID, model: 'provider/model-x', effort: 'high' }
+    })
+  })
+
+  it('refuses Pi-Bolt effort without a model and outside Pi thinking levels', () => {
+    expect(() => resolveWorkerLaunchPreferences({ agent: 'pi-bolt', effort: 'high' })).toThrow(
+      '--effort requires --model.'
+    )
+    expect(() =>
+      resolveWorkerLaunchPreferences({
+        agent: PI_BOLT_AGENT_ID,
+        model: 'provider/model-x',
+        effort: 'turbo'
+      })
+    ).toThrow('Agent pi-bolt model provider/model-x does not support effort turbo.')
   })
 })

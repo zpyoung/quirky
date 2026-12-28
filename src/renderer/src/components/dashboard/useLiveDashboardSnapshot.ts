@@ -1,9 +1,11 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { getAgentStatusEpochNow } from '@/lib/agent-status-epoch-clock'
 import type { DashboardSnapshot } from '../../../../shared/dashboard-snapshot'
 import { buildDashboardSnapshot } from './build-dashboard-snapshot'
 import { createWorktreeAgentRowsCache } from './worktree-agent-rows-cache'
+import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
+import { subscribeHostStructuredAgentAvailability } from '@/runtime/host-structured-agent-availability'
 
 /**
  * Builds the dashboard snapshot directly from the live renderer store for the
@@ -14,6 +16,15 @@ import { createWorktreeAgentRowsCache } from './worktree-agent-rows-cache'
 export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const rowsCacheRef = useRef<ReturnType<typeof createWorktreeAgentRowsCache>>(undefined!)
   rowsCacheRef.current ??= createWorktreeAgentRowsCache()
+  // Pi-Bolt eligibility reads host agent/availability caches outside the
+  // store; an approval publishing there rebuilds the snapshot with them.
+  const hostAgentsVersion = useHostStructuredAgentsVersion()
+  const [hostAvailabilityTick, setHostAvailabilityTick] = useState(0)
+  useEffect(
+    () =>
+      subscribeHostStructuredAgentAvailability(() => setHostAvailabilityTick((tick) => tick + 1)),
+    []
+  )
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
@@ -56,6 +67,8 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
   const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const paneForegroundAgentByPaneKey = useAppStore((s) => s.paneForegroundAgentByPaneKey)
   const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
   const remoteDetectedAgentIds = useAppStore((s) => s.remoteDetectedAgentIds)
@@ -96,6 +109,8 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           runtimeEnvironments,
           runtimeEnvironmentCatalogHydrated,
           removedRuntimeEnvironmentIds,
+          activeWorktreeId,
+          activeWorkspaceExecutionHostId,
           paneForegroundAgentByPaneKey,
           detectedAgentIds,
           remoteDetectedAgentIds,
@@ -135,11 +150,15 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       runtimeEnvironments,
       runtimeEnvironmentCatalogHydrated,
       removedRuntimeEnvironmentIds,
+      activeWorktreeId,
+      activeWorkspaceExecutionHostId,
       paneForegroundAgentByPaneKey,
       detectedAgentIds,
       remoteDetectedAgentIds,
       runtimeDetectedAgentIds,
-      agentStatusEpoch
+      agentStatusEpoch,
+      hostAgentsVersion,
+      hostAvailabilityTick
     ]
   )
 }

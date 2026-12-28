@@ -283,6 +283,9 @@ export function AgentKanbanBoard({
   const availableAgents = dialogCard
     ? snapshot.launchableAgentsByWorktreeId?.[dialogCard.worktreeId]
     : undefined
+  const piBoltLaunchable = dialogCard
+    ? snapshot.piBoltLaunchableByWorktreeId?.[dialogCard.worktreeId] === true
+    : false
   return (
     // Why: the pop-out is its own React root with no app-level provider, and the
     // card's repo tooltip needs one in both hosts. Nesting inside the main
@@ -355,10 +358,11 @@ export function AgentKanbanBoard({
           onOpenChange={handleDialogOpenChange}
           onReveal={onRevealAgent}
           actions={
-            dialogCard && availableAgents?.length ? (
+            dialogCard && (availableAgents?.length || piBoltLaunchable) ? (
               <DashboardAgentLaunchPicker
                 card={dialogCard}
-                available={availableAgents}
+                available={availableAgents ?? []}
+                piBoltLaunchable={piBoltLaunchable}
                 onLaunch={(args) => {
                   onLaunchAgent(args)
                   handleDialogOpenChange(false)

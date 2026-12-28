@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_TUI_AGENTS } from '../../../../shared/tui-agent-display-names'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
 import { getAgentCatalog, getAgentLabel } from '../../lib/agent-catalog'
 import { agentKindForAgentType, agentTypeToIconAgent } from '../../lib/agent-status'
@@ -139,6 +140,23 @@ it('finds the Chat row by name and launches it for the engine it names', () => {
     kind: 'chat',
     engine: 'codex'
   })
+})
+
+it('finds Pi-Bolt separately from Pi and Chat, but never as a terminal', () => {
+  const direct = { kind: 'chat', engine: PI_BOLT_AGENT_ID, direct: true } as const
+  const options = buildTabAgentLaunchOptionsFromRows([
+    { kind: 'chat', engine: 'codex' },
+    direct,
+    { kind: 'terminal', agent: 'pi' }
+  ])
+  for (const query of ['pi-bolt', 'pibolt', 'pi bolt']) {
+    expect(findMatchingTabAgentLaunchOptions(query, options)[0]?.row).toEqual(direct)
+  }
+  expect(findMatchingTabAgentLaunchOptions('pi', options)[0]?.row).toEqual({
+    kind: 'terminal',
+    agent: 'pi'
+  })
+  expect(findMatchingTabAgentLaunchOptions('chat', options)[0]?.agent).toBe('codex')
 })
 
 describe("the Chat row of a plugin's agent", () => {

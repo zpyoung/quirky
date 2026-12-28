@@ -16,8 +16,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { AgentIcon, getAgentCatalog } from '@/lib/agent-catalog'
+import { getAgentCatalog } from '@/lib/agent-catalog'
 import { searchAgentPickerEntries } from '@/lib/agent-picker-search'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { AutomationAgentIcon } from './automation-page-parts'
 import { translate } from '@/i18n/i18n'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
@@ -100,7 +103,11 @@ export function AutomationListFilterPills({
           : null
   const agentValueLabel = filter.agentIds.length
     ? filter.agentIds
-        .map((agentId) => getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId)
+        .map(
+          (agentId) =>
+            getAgentCatalog().find((agent) => agent.id === agentId)?.label ??
+            structuredAgentLabel(agentId)
+        )
         .join(', ')
     : null
   const hostPillLabel = onClearHost ? (hostLabel ?? null) : null
@@ -179,12 +186,15 @@ function AutomationHostFilterRows({
 export function AutomationListFilterMenu({
   filter,
   onChange,
-  hostEntries
+  hostEntries,
+  piBoltApplies
 }: {
   filter: AutomationListFilter
   onChange: (next: AutomationListFilter) => void
   /** Reuses the host catalog so this menu can never disagree with the row data. */
   hostEntries?: readonly AutomationHostCatalogEntry[]
+  /** Offer Pi-Bolt only when a listed automation uses it (or it is already selected). */
+  piBoltApplies?: boolean
 }): React.JSX.Element {
   const activeCount = countAutomationListFilters(filter)
   const selectedHostKeys = filter.hostStableKeys ?? []
@@ -204,12 +214,21 @@ export function AutomationListFilterMenu({
     'auto.components.automations.AutomationListFilterMenu.agent',
     'Agent'
   )
-  const agents = getAgentCatalog()
   const selectedAgentIds = filter.agentIds
   const [agentQuery, setAgentQuery] = React.useState('')
-  const filteredAgents = searchAgentPickerEntries(agents, agentQuery)
+  const piBoltLabel = structuredAgentLabel(PI_BOLT_AGENT_ID)
+  const piBoltQuery = agentQuery.trim().toLowerCase()
+  const piBoltMatches =
+    (piBoltApplies === true || selectedAgentIds.includes(PI_BOLT_AGENT_ID)) &&
+    (!piBoltQuery ||
+      piBoltLabel.toLowerCase().includes(piBoltQuery) ||
+      PI_BOLT_AGENT_ID.includes(piBoltQuery))
+  const filteredAgents = [
+    ...searchAgentPickerEntries(getAgentCatalog(), agentQuery),
+    ...(piBoltMatches ? [{ id: PI_BOLT_AGENT_ID, label: piBoltLabel }] : [])
+  ]
 
-  const toggleAgent = (agentId: (typeof agents)[number]['id']): void => {
+  const toggleAgent = (agentId: string): void => {
     const nextAgentIds = selectedAgentIds.includes(agentId)
       ? selectedAgentIds.filter((selectedId) => selectedId !== agentId)
       : [...selectedAgentIds, agentId]
@@ -351,7 +370,7 @@ export function AutomationListFilterMenu({
                 onSelect={(event) => event.preventDefault()}
               >
                 <span className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!">
-                  <AgentIcon agent={agent.id} size={14} />
+                  <AutomationAgentIcon agentId={agent.id} size={14} />
                 </span>
                 {agent.label}
               </DropdownMenuCheckboxItem>

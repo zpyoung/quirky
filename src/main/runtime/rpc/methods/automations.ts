@@ -8,6 +8,7 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/tui-agent-launch-defaults'
 import { AUTO_TUI_AGENT_ARGS } from '../../../../shared/tui-agent-permissions'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
@@ -72,6 +73,9 @@ function assertMobileAutomationLaunch(
   assertRpcLaunchPermissionMode(context, mode ?? fallback)
   if (automation.launchSurface === 'chat') {
     return
+  }
+  if (!isTuiAgent(agentId)) {
+    throw new InvalidArgumentError('Run or enable this automation on the desktop.')
   }
   const args = resolveTuiAgentLaunchArgs(agentId, settings.agentDefaultArgs).trim()
   const env = resolveTuiAgentLaunchEnv(agentId, settings.agentDefaultEnv)

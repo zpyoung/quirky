@@ -92,16 +92,21 @@ export function buildTabAgentLaunchOptionsFromRows(
   return rows.map((row) => {
     const agent = rowAgent(row)
     const executionHostId = row.kind === 'chat-unavailable' ? undefined : row.executionHostId
+    const direct = row.kind === 'chat' && row.direct
     const base = buildTabAgentLaunchOptions([agent], commandOverrides, executionHostId)[0]
     return {
       ...base,
       agent,
-      aliases: row.kind === 'terminal' ? (base?.aliases ?? []) : ['chat'],
-      label: rowLabel(row),
+      aliases: direct
+        ? ['pi-bolt', 'pibolt']
+        : row.kind === 'terminal'
+          ? (base?.aliases ?? [])
+          : ['chat'],
+      label: direct ? structuredAgentLabel(agent, executionHostId) : rowLabel(row),
       disabled: row.kind === 'chat-unavailable',
       reason: row.kind === 'chat-unavailable' ? chatUnavailableLabel(row.reason) : undefined,
       row,
-      id: row.kind === 'terminal' ? `agent:${row.agent}` : rowId(row)
+      id: direct ? 'agent:pi-bolt' : row.kind === 'terminal' ? `agent:${row.agent}` : rowId(row)
     }
   })
 }

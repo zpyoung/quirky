@@ -16,8 +16,10 @@ import {
   formatAgentLaunch,
   hasLaunchModelFlags,
   getAgentLaunchCapabilities,
+  isPiBoltLaunch,
   type CliAgentLaunch,
   CHAT_UNSUPPORTED_MESSAGE,
+  PI_BOLT_UNSUPPORTED_MESSAGE,
   SURFACE_UNSUPPORTED_MESSAGE
 } from '../agent-launch-request'
 import { formatWorktreeShow, printResult } from '../format'
@@ -63,6 +65,11 @@ export async function createWorktreeWithAgent(args: {
         'incompatible_runtime',
         'This Quirky host cannot start an agent on a chosen model or effort. Update Quirky on the execution host, or omit --model and --effort.'
       )
+    }
+    // Pi-Bolt (and every chat) refuses here rather than falling back to the startup terminal
+    // below: the fallback can only start a terminal agent, which Pi-Bolt never is.
+    if (isPiBoltLaunch(launch)) {
+      throw new RuntimeClientError('incompatible_runtime', PI_BOLT_UNSUPPORTED_MESSAGE)
     }
     if (launch.agent === CHAT_PROVIDER_ID) {
       throw new RuntimeClientError('incompatible_runtime', CHAT_UNSUPPORTED_MESSAGE)

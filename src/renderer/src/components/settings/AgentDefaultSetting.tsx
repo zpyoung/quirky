@@ -2,6 +2,8 @@ import { Check } from 'lucide-react'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
 import { AgentIcon, ChatProviderIcon } from '@/lib/agent-catalog'
+import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
@@ -42,6 +44,7 @@ export function AgentDefaultSetting({
   catalog,
   description,
   chat,
+  piBolt,
   onSetDefault
 }: {
   defaultAgent: TuiAgent | 'blank' | null
@@ -51,13 +54,14 @@ export function AgentDefaultSetting({
   description: string
   /** Offered where Chat can be the default agent; selecting it leaves the stored agent alone. */
   chat?: { selected: boolean; onSelect: () => void }
+  piBolt?: { selected: boolean; onSelect: () => void }
   onSetDefault: (agent: TuiAgent | 'blank' | null) => void
 }): React.JSX.Element {
   const storedDefaultAgent =
     defaultAgent !== null && defaultAgent !== 'blank'
       ? catalog.find((agent) => agent.id === defaultAgent)
       : undefined
-  const chatSelected = chat?.selected === true
+  const chatSelected = chat?.selected === true || piBolt?.selected === true
   const autoActive = !chatSelected && defaultAgent === null
   const defaultAgentPills =
     storedDefaultAgent && !enabledDetectedAgents.some((agent) => agent.id === storedDefaultAgent.id)
@@ -80,12 +84,19 @@ export function AgentDefaultSetting({
           {translate('auto.components.settings.AgentsPane.92033495ff', 'Auto')}
         </DefaultAgentPill>
         {chat ? (
-          <DefaultAgentPill active={chatSelected} onClick={chat.onSelect}>
+          <DefaultAgentPill active={chat.selected} onClick={chat.onSelect}>
             <ChatProviderIcon engine={null} size={14} />
             {translate('settings.agents.defaultChat', 'Chat')}
-            {chatSelected && <Check className="size-3.5" />}
+            {chat.selected && <Check className="size-3.5" />}
           </DefaultAgentPill>
         ) : null}
+        {piBolt && (
+          <DefaultAgentPill active={piBolt.selected} onClick={piBolt.onSelect}>
+            <PluginAgentIcon agent={PI_BOLT_AGENT_ID} executionHostId="local" />
+            Pi-Bolt
+            {piBolt.selected && <Check className="size-3.5" />}
+          </DefaultAgentPill>
+        )}
         {defaultAgentPills.map((agent) => {
           const isActive = !chatSelected && defaultAgent === agent.id
           const isUndetected = detectedIds !== null && !detectedIds.has(agent.id)

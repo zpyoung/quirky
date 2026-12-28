@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AgentLaunchOptionSelectionParam } from './agent-launch-option-selection'
+import { isAutomationAgentId, isPiBoltAutomationAgentId } from '../automation-agent-id'
 import { isTuiAgent } from '../tui-agent-config'
 import {
   OptionalBoolean,
@@ -23,6 +24,29 @@ import {
 export const TuiAgent = requiredString('Missing provider').refine(isTuiAgent, {
   message: 'Unknown provider'
 })
+
+/** A stored automation agent: a TUI agent, or Pi-Bolt's plugin id (chat only, checked below). */
+export const AutomationAgent = requiredString('Missing provider').refine(isAutomationAgentId, {
+  message: 'Unknown provider'
+})
+
+function refinePiBoltChatSurface(
+  value: { agentId?: string; launchSurface?: string },
+  ctx: z.RefinementCtx,
+  path: string[]
+): void {
+  if (
+    isPiBoltAutomationAgentId(value.agentId) &&
+    value.launchSurface !== undefined &&
+    value.launchSurface !== 'chat'
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [...path, 'agentId'],
+      message: 'Pi-Bolt automations run as chat.'
+    })
+  }
+}
 
 export const AutomationWorkspaceMode = z.enum(['existing', 'new_per_run']).optional()
 
@@ -239,56 +263,73 @@ export const AutomationRuns = z.object({
 const ExtraAgentArgs = z.string({ message: 'Extra agent arguments must be text.' }).optional()
 const ApprovedSetupHash = z.string().regex(/^[a-f0-9]{64}$/)
 
-export const AutomationCreate = z.object({
-  creationKey: OptionalString,
-  name: requiredString('Missing automation name'),
-  prompt: requiredString('Missing automation prompt'),
-  precheck: AutomationPrecheck,
-  agentId: TuiAgent,
-  launchSurface: z.enum(['terminal', 'chat']).optional(),
-  extraAgentArgs: ExtraAgentArgs,
-  launchOverrides: LaunchOverrides,
-  runContext: WorkspaceRunContext,
-  sourceContext: TaskSourceContext,
-  repo: OptionalString,
-  workspace: OptionalString,
-  workspaceMode: AutomationWorkspaceMode,
-  baseBranch: OptionalPlainString,
-  setupDecision: SetupDecision,
-  approvedSetupHash: ApprovedSetupHash.optional(),
-  reuseSession: OptionalBoolean,
-  timezone: AutomationTimeZone,
-  rrule: AutomationSchedule,
-  dtstart: requiredNumber('Missing trigger start time'),
-  enabled: OptionalBoolean,
-  missedRunGraceMinutes: OptionalPositiveInt,
-  destination: Destination
-})
+export const AutomationCreate = z
+  .object({
+    creationKey: OptionalString,
+    name: requiredString('Missing automation name'),
+    prompt: requiredString('Missing automation prompt'),
+    precheck: AutomationPrecheck,
+    agentId: AutomationAgent,
+    launchSurface: z.enum(['terminal', 'chat']).optional(),
+    extraAgentArgs: ExtraAgentArgs,
+    launchOverrides: LaunchOverrides,
+    runContext: WorkspaceRunContext,
+    sourceContext: TaskSourceContext,
+    repo: OptionalString,
+    workspace: OptionalString,
+    workspaceMode: AutomationWorkspaceMode,
+    baseBranch: OptionalPlainString,
+    setupDecision: SetupDecision,
+    approvedSetupHash: ApprovedSetupHash.optional(),
+    reuseSession: OptionalBoolean,
+    timezone: AutomationTimeZone,
+    rrule: AutomationSchedule,
+    dtstart: requiredNumber('Missing trigger start time'),
+    enabled: OptionalBoolean,
+    missedRunGraceMinutes: OptionalPositiveInt,
+    destination: Destination
+  })
+  .superRefine((value, ctx) => {
+    // Why fail closed here: an older host's TUI-only schema rejects Pi-Bolt instead of
+    // stripping it to a terminal agent, and this host refuses a terminal Pi-Bolt outright.
+    if (isPiBoltAutomationAgentId(value.agentId) && value.launchSurface !== 'chat') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['agentId'],
+        message: 'Pi-Bolt automations run as chat.'
+      })
+    }
+  })
 
-export const AutomationUpdateFields = z.object({
-  name: OptionalString,
-  prompt: OptionalString,
-  precheck: AutomationPrecheck,
-  agentId: TuiAgent.optional(),
-  launchSurface: z.enum(['terminal', 'chat']).optional(),
-  extraAgentArgs: ExtraAgentArgs,
-  launchOverrides: LaunchOverrides,
-  runContext: WorkspaceRunContext,
-  sourceContext: TaskSourceContext,
-  repo: OptionalString,
-  workspace: OptionalString,
-  workspaceMode: AutomationWorkspaceMode,
-  // Why: update patches distinguish omitted from null so callers can clear a saved base branch.
-  baseBranch: OptionalNullablePlainString,
-  setupDecision: SetupDecision,
-  approvedSetupHash: ApprovedSetupHash.nullable().optional(),
-  reuseSession: OptionalBoolean,
-  timezone: OptionalString,
-  rrule: RunnableAutomationSchedule.optional(),
-  dtstart: requiredNumber('Missing trigger start time').optional(),
-  enabled: OptionalBoolean,
-  missedRunGraceMinutes: OptionalPositiveInt
-})
+export const AutomationUpdateFields = z
+  .object({
+    name: OptionalString,
+    prompt: OptionalString,
+    precheck: AutomationPrecheck,
+    agentId: AutomationAgent.optional(),
+    launchSurface: z.enum(['terminal', 'chat']).optional(),
+    extraAgentArgs: ExtraAgentArgs,
+    launchOverrides: LaunchOverrides,
+    runContext: WorkspaceRunContext,
+    sourceContext: TaskSourceContext,
+    repo: OptionalString,
+    workspace: OptionalString,
+    workspaceMode: AutomationWorkspaceMode,
+    // Why: update patches distinguish omitted from null so callers can clear a saved base branch.
+    baseBranch: OptionalNullablePlainString,
+    setupDecision: SetupDecision,
+    approvedSetupHash: ApprovedSetupHash.nullable().optional(),
+    reuseSession: OptionalBoolean,
+    timezone: OptionalString,
+    rrule: RunnableAutomationSchedule.optional(),
+    dtstart: requiredNumber('Missing trigger start time').optional(),
+    enabled: OptionalBoolean,
+    missedRunGraceMinutes: OptionalPositiveInt
+  })
+  .superRefine((value, ctx) => {
+    // An omitted surface preserves the stored one; persistence validates the merged record.
+    refinePiBoltChatSurface(value, ctx, [])
+  })
 
 export const AutomationUpdate = z.object({
   id: requiredString('Missing automation id'),

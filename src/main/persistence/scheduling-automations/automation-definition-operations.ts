@@ -20,6 +20,7 @@ import {
   assertAutomationExtraAgentArgs,
   storedExtraAgentArgs
 } from '../../../shared/automation-extra-agent-args-record'
+import { hasValidAutomationAgentSurface } from '../../../shared/automation-agent-id'
 import { nextAutomationOccurrenceAfter } from '../../../shared/automation-schedule-occurrences'
 import {
   applyAutomationExecutionTarget,
@@ -94,6 +95,13 @@ function rememberSetupApproval(
     }
   }
   return true
+}
+
+/** Pi-Bolt is a structured chat engine only; a terminal Pi-Bolt record must never persist. */
+function assertValidAutomationAgentSurface(automation: Automation): void {
+  if (!hasValidAutomationAgentSurface(automation)) {
+    throw new Error('Pi-Bolt automations run as chat.')
+  }
 }
 
 function approvedSetupHashFor(
@@ -201,6 +209,7 @@ export function createAutomation(
     automation.approvedSetupHash = approvedSetupHash
   }
   assertAutomationExtraAgentArgs(automation)
+  assertValidAutomationAgentSurface(automation)
   operations.state.automations = [...(operations.state.automations ?? []), automation]
   const repoApprovalsChanged = Boolean(
     approvedSetupHash && rememberSetupApproval(operations.state, automation, approvedSetupHash)
@@ -351,6 +360,7 @@ export function updateAutomation(
     merged.extraAgentArgs = extraAgentArgs
   }
   assertAutomationExtraAgentArgs(merged)
+  assertValidAutomationAgentSurface(merged)
   if (Object.hasOwn(definedUpdates, 'launchOverrides') && !normalizedLaunchOverrides) {
     delete merged.launchOverrides
   }

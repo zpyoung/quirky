@@ -121,7 +121,9 @@ export function buildTaskWorkspaceCreateParams(args: {
     nameIsAutoManaged = true
   } = args
   const shouldLaunchAgent = agent !== 'blank'
-  const createdWithAgent = shouldLaunchAgent ? (agent as TuiAgent) : undefined
+  // Pi-Bolt rides agent.launch as a chat; a worktree.create agent field would name a terminal.
+  const createdWithAgent =
+    shouldLaunchAgent && agent !== 'pi-bolt' ? (agent as TuiAgent) : undefined
   const comment = note?.trim()
   const selectedBaseBranch = baseBranch || hostedStartPoint?.baseBranch
   const selectedPushTarget = pushTarget ?? hostedStartPoint?.pushTarget

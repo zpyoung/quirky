@@ -69,6 +69,7 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [workspaceDetectedAgentIds, setWorkspaceDetectedAgentIds] = useState<Set<string> | null>(
     null
   )
+  const [workspacePiBolt, setWorkspacePiBolt] = useState<{ label: string } | null>(null)
   const [workspaceSshState, setWorkspaceSshState] = useState<WorkspaceSshRecord | null>(null)
   const [workspaceSshConnecting, setWorkspaceSshConnecting] = useState(false)
   const [showWorkspaceAgentPicker, setShowWorkspaceAgentPicker] = useState(false)
@@ -203,6 +204,8 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setWorkspaceAgentOverridden,
     workspaceDetectedAgentIds,
     setWorkspaceDetectedAgentIds,
+    workspacePiBolt,
+    setWorkspacePiBolt,
     workspaceSshState,
     setWorkspaceSshState,
     workspaceSshConnecting,

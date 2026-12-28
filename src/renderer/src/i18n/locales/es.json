@@ -19731,6 +19731,7 @@
       "failed": "No se pudo generar un resumen a partir de la descripción."
     },
     "newWorkspace": {
+      "piBoltUnavailable": "Pi-Bolt no está disponible en este equipo. Elige otro agente o revisa los complementos.",
       "agentOptional": "Agente [Opcional]",
       "createDescription": "Elige el proyecto y el nombre del espacio de trabajo. Selecciona un agente si quieres iniciar uno."
     },

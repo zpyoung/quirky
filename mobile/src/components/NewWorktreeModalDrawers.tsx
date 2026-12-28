@@ -5,7 +5,7 @@ import type { PasteRepoCandidate } from '../tasks/smart-source-paste-intent'
 import type { useMobileComposerSource } from '../tasks/use-mobile-composer-source'
 import { HostKindIcon } from './HostKindIcon'
 import { MobileAgentIcon } from './MobileAgentIcon'
-import type { NewWorktreeAgentOption } from './new-worktree-agent-selection'
+import { newWorktreeAgentIconId, type NewWorktreeAgentOption } from './new-worktree-agent-selection'
 import { newWorktreeFormStyles as styles } from './new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from './new-worktree-modal-types'
 import type {
@@ -106,7 +106,9 @@ export function NewWorktreeModalDrawers(props: {
         selectedId={props.selectedAgent.id}
         onSelect={props.onAgentChange}
         onClose={props.onTransitionToForm}
-        renderIcon={(agent) => <MobileAgentIcon agentId={agent.id} size={18} />}
+        renderIcon={(agent) => (
+          <MobileAgentIcon agentId={newWorktreeAgentIconId(agent)} size={18} />
+        )}
       />
 
       <SetupHookTrustDrawer

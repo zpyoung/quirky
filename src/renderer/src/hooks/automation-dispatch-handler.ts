@@ -12,6 +12,7 @@ import type {
   AutomationDispatchResult
 } from '../../../shared/automations-types'
 import { buildAutomationRunLaunchSettings } from '../../../shared/fork-automation-launch-settings/automation-run-launch-settings'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { createAutomationDispatchCompletion } from './automation-dispatch-completion'
 import {
   prepareAutomationDispatchWorkspace,
@@ -95,10 +96,16 @@ export async function handleAutomationDispatchRequest({
       finalizeTerminalOwnership
     })
     const dispatchStartedAt = Date.now()
+    // This handler is the terminal dispatch path; a Pi-Bolt chat automation is
+    // dispatched by the host's structured dispatcher and must never launch a CLI here.
+    if (!isTuiAgent(automation.agentId)) {
+      throw new Error('Pi-Bolt automations run as structured chat only.')
+    }
+    const terminalAgentId = automation.agentId
     if (automation.reuseSession) {
       const reusableSession = findReusableAutomationSession({
         automationId: automation.id,
-        agentId: automation.agentId,
+        agentId: terminalAgentId,
         worktreeId: worktree.id,
         currentRunId: run.id,
         // Why: the dispatch loop only ever executes for the desktop authority,
@@ -171,7 +178,7 @@ export async function handleAutomationDispatchRequest({
       }
     }
     const result = await launchAgentBackgroundSession({
-      agent: automation.agentId,
+      agent: terminalAgentId,
       worktreeId: worktree.id,
       prompt: automation.prompt,
       ...(automation.extraAgentArgs ? { extraAgentArgs: automation.extraAgentArgs } : {}),
@@ -203,7 +210,7 @@ export async function handleAutomationDispatchRequest({
     }
     const launchedTabId = result.tabId
     const launchSettings = buildAutomationRunLaunchSettings({
-      agentId: automation.agentId,
+      agentId: terminalAgentId,
       overrides: automation.launchOverrides,
       effectiveAgentArgs: result.effectiveAgentArgs ?? '',
       agentArgsSource: automation.extraAgentArgs?.trim() ? 'explicit' : 'inherited',

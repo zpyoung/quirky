@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { PI_BOLT_AGENT_ID } from './plugins/pi-bolt-agent-id'
 import {
   clearNativeChatSessionOptionModel,
   narrowStructuredLaunchSeedOptions,
   resolveNativeChatSessionOptionDefaults,
   resolveStructuredLaunchSeedOptions,
+  structuredLaunchSeedOptions,
   updateNativeChatSessionOptionDefaults
 } from './native-chat-session-option-defaults'
 import type { PersistedNativeChatSessionOptions } from './native-chat-session-options'
@@ -75,6 +77,20 @@ describe('resolveNativeChatSessionOptionDefaults', () => {
       model: 'grok-build'
     })
   })
+})
+
+it('uses the host’s named Pi-Bolt preset without leaking it to stock Pi', () => {
+  const settings = {
+    agentLaunchDefaults: {
+      [PI_BOLT_AGENT_ID]: { model: 'provider/new', optionValues: { effort: 'high' } }
+    },
+    nativeChatSessionOptions: { [PI_BOLT_AGENT_ID]: { model: 'provider/old', valuesByModel: {} } }
+  }
+  expect(structuredLaunchSeedOptions(settings, PI_BOLT_AGENT_ID)).toMatchObject({
+    model: 'provider/new',
+    effort: 'high'
+  })
+  expect(structuredLaunchSeedOptions(settings, 'pi')?.model).toBeUndefined()
 })
 
 describe('resolveStructuredLaunchSeedOptions', () => {

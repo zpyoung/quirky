@@ -6,7 +6,10 @@ import {
 } from './mobile-existing-agent-launch'
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import { hostReadsAgentLaunchSurface } from '../tasks/agent-launch-request'
-import type { MobileNewTabChatOption } from './mobile-new-tab-agent-options'
+import type {
+  MobileNewTabChatOption,
+  MobileNewTabPiBoltOption
+} from './mobile-new-tab-agent-options'
 import type { NewTabChatLaunch, NewTabChatLaunchAttempt } from './new-tab-agent-host-launch'
 
 export const NEW_CHAT_HOST_UPDATE_MESSAGE = 'Update Quirky on your computer to start a chat here.'
@@ -46,6 +49,23 @@ export function newChatStartHint(option: MobileNewTabChatOption): string | undef
     option.pluginAgents?.find((plugin) => plugin.agent === option.engine)?.name ??
     formatAgentTypeLabel(option.engine)
   return option.model ? `${engine} · ${option.model}` : engine
+}
+
+/** Why the direct Pi-Bolt entry can't open its composer, or null when it can. A host that
+ *  cannot start a chat refuses here, so the tile never falls back to a terminal. */
+export function piBoltUnavailableMessage(
+  option: MobileNewTabPiBoltOption,
+  hostCapabilities: readonly string[] | null | undefined
+): string | null {
+  if (option.unavailable === 'ssh') {
+    return NEW_CHAT_SSH_MESSAGE
+  }
+  return hostStartsChatFromPhone(hostCapabilities) ? null : NEW_CHAT_HOST_UPDATE_MESSAGE
+}
+
+/** The name and saved model hint on the direct Pi-Bolt entry, e.g. "Pi-Bolt · opus". */
+export function piBoltStartHint(option: MobileNewTabPiBoltOption): string {
+  return option.model ? `${option.label} · ${option.model}` : option.label
 }
 
 /** The ids for one submission of a chat on `engine`. */

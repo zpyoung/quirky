@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DashboardSnapshot } from '../../shared/dashboard-snapshot'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import type * as RepoIconModule from '../../shared/repo-icon'
 
 // Counts real sanitizer entries so the icon cache is proven by decode count
@@ -305,6 +306,14 @@ describe('dashboard payload validation', () => {
     ).toBe(false)
     expect(isDashboardSnapshot({ ...SNAPSHOT, launchableAgentsByWorktreeId: [] })).toBe(false)
 
+    expect(
+      isDashboardSnapshot({ ...SNAPSHOT, piBoltLaunchableByWorktreeId: { 'worktree-1': true } })
+    ).toBe(true)
+    expect(
+      isDashboardSnapshot({ ...SNAPSHOT, piBoltLaunchableByWorktreeId: { 'worktree-1': false } })
+    ).toBe(false)
+    expect(isDashboardSnapshot({ ...SNAPSHOT, piBoltLaunchableByWorktreeId: [] })).toBe(false)
+
     expect(isDashboardSpawnAgentArgs({ worktreeId: 'worktree-1', agent: 'codex' })).toBe(true)
     expect(isDashboardSpawnAgentArgs({ worktreeId: '', agent: 'codex' })).toBe(false)
     expect(isDashboardSpawnAgentArgs({ worktreeId: 'worktree-1', agent: 'unknown' })).toBe(false)
@@ -324,6 +333,41 @@ describe('dashboard payload validation', () => {
         worktreeId: 'worktree-1',
         agent: 'codex',
         launchOverrides: { agentArgs: '--dangerously-bypass-approvals-and-sandbox' }
+      })
+    ).toBe(false)
+
+    // Pi-Bolt rides the chat wire only, with Quirky's own plugin id.
+    expect(
+      isDashboardSpawnAgentArgs({
+        worktreeId: 'worktree-1',
+        agent: 'chat',
+        engine: PI_BOLT_AGENT_ID
+      })
+    ).toBe(true)
+    expect(
+      isDashboardSpawnAgentArgs({
+        worktreeId: 'worktree-1',
+        agent: 'chat',
+        engine: PI_BOLT_AGENT_ID,
+        launchOverrides: { model: 'pi-model', optionValues: { effort: 'high' } }
+      })
+    ).toBe(true)
+    expect(isDashboardSpawnAgentArgs({ worktreeId: 'worktree-1', agent: 'chat' })).toBe(false)
+    expect(
+      isDashboardSpawnAgentArgs({
+        worktreeId: 'worktree-1',
+        agent: 'chat',
+        engine: 'other-plugin-p0123456789'
+      })
+    ).toBe(false)
+    expect(isDashboardSpawnAgentArgs({ worktreeId: 'worktree-1', agent: PI_BOLT_AGENT_ID })).toBe(
+      false
+    )
+    expect(
+      isDashboardSpawnAgentArgs({
+        worktreeId: 'worktree-1',
+        agent: 'codex',
+        engine: PI_BOLT_AGENT_ID
       })
     ).toBe(false)
   })

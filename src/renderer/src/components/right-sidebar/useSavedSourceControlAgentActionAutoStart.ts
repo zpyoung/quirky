@@ -31,6 +31,8 @@ type UseSavedSourceControlAgentActionAutoStartArgs = {
   worktreeId?: string | null
   connectionId?: string | null
   selectedAgent: TuiAgent | null
+  /** A Pi-Bolt pick is never a saved terminal receipt, so it must reveal the dialog. */
+  selectedPiBolt?: boolean
   trimmedCommandInput: string
   connectionUnavailable: boolean
   detecting: boolean
@@ -150,6 +152,7 @@ export function useSavedSourceControlAgentActionAutoStart({
   worktreeId,
   connectionId,
   selectedAgent,
+  selectedPiBolt = false,
   trimmedCommandInput,
   connectionUnavailable,
   detecting,
@@ -253,6 +256,7 @@ export function useSavedSourceControlAgentActionAutoStart({
       return
     }
     if (
+      selectedPiBolt ||
       selectedAgent !== savedAgentId ||
       !trimmedCommandInput ||
       connectionUnavailable ||
@@ -292,6 +296,7 @@ export function useSavedSourceControlAgentActionAutoStart({
     receiptState,
     savedAgentId,
     selectedAgent,
+    selectedPiBolt,
     trimmedCommandInput
   ])
 

@@ -10,7 +10,8 @@ function creationGroup(): ShortcutGroup {
       'tab.newBrowser',
       'tab.newBrowserSplitRight',
       'tab.newMarkdown',
-      'tab.newSimulator'
+      'tab.newSimulator',
+      'tab.newPiBolt'
     ] as const
   ).map((actionId) => {
     const definition = getKeybindingDefinition(actionId)
@@ -41,6 +42,7 @@ const baseOptions = {
   managedBrowserCreationEnabled: false,
   mobileEmulatorCreationEnabled: false,
   agentDashboardEnabled: false,
+  piBoltTabEnabled: false,
   settingsSearchQuery: '',
   shortcutQuery: '',
   shortcutFilter: 'all'
@@ -57,6 +59,7 @@ describe('buildShortcutRowVisibility', () => {
       managedBrowserCreationEnabled: false,
       mobileEmulatorCreationEnabled: false,
       agentDashboardEnabled: false,
+      piBoltTabEnabled: false,
       settingsSearchQuery: '',
       shortcutQuery: '',
       shortcutFilter: 'all'
@@ -65,6 +68,24 @@ describe('buildShortcutRowVisibility', () => {
     expect(result.shortcutRows.map((row) => row.item.id)).toEqual([
       'tab.newTerminal',
       'tab.newMarkdown'
+    ])
+  })
+
+  it('hides the Pi-Bolt tab row until Pi-Bolt is approved, then shows it', () => {
+    const hidden = buildShortcutRowVisibility({ ...baseOptions, groups: [creationGroup()] })
+
+    expect(hidden.shortcutRows.map((row) => row.item.id)).not.toContain('tab.newPiBolt')
+
+    const shown = buildShortcutRowVisibility({
+      ...baseOptions,
+      groups: [creationGroup()],
+      piBoltTabEnabled: true
+    })
+
+    expect(shown.shortcutRows.map((row) => row.item.id)).toEqual([
+      'tab.newTerminal',
+      'tab.newMarkdown',
+      'tab.newPiBolt'
     ])
   })
 

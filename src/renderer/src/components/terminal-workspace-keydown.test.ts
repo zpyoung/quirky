@@ -8,6 +8,7 @@ import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
 import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
 import type { Tab } from '../../../shared/tab-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import {
   QUIRKY_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
@@ -30,7 +31,12 @@ const mocks = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn(async () => ({ ok: true })),
   cancelStructuredAgentLaunch: vi.fn(),
   floatingFocused: false,
-  targetInsideFloatingPanel: false
+  targetInsideFloatingPanel: false,
+  agentShortcut: { actionId: null, agent: null } as {
+    actionId: string | null
+    agent: string | null
+    chatEngine?: string
+  }
 }))
 
 vi.mock('../store', () => ({ useAppStore: { getState: () => mocks.state } }))
@@ -51,7 +57,7 @@ vi.mock('@/lib/terminal-shortcut-capture-notification', () => ({
   showTerminalShortcutCaptureNotification: vi.fn()
 }))
 vi.mock('./terminal-agent-tab-shortcut', () => ({
-  resolveTerminalAgentTabShortcut: () => ({ actionId: null, agent: null })
+  resolveTerminalAgentTabShortcut: () => mocks.agentShortcut
 }))
 
 vi.mock('./terminal/terminal-tab-actions', () => ({ closeTerminalTab: mocks.closeTerminalTab }))
@@ -141,6 +147,65 @@ describe('handleTerminalWorkspaceKeyDown browser right split', () => {
       unregister()
       mocks.targetInsideFloatingPanel = false
       mocks.floatingFocused = false
+    }
+  })
+})
+
+describe('handleTerminalWorkspaceKeyDown Pi-Bolt agent shortcut', () => {
+  function pressPiBoltChord(): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', {
+      key: 'p',
+      code: 'KeyP',
+      metaKey: true,
+      altKey: true,
+      cancelable: true
+    })
+    Object.defineProperty(event, 'target', { value: document.body })
+    handleTerminalWorkspaceKeyDown(event, controller, 'darwin')
+    return event
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.floatingFocused = false
+    mocks.targetInsideFloatingPanel = false
+    mocks.agentShortcut = {
+      actionId: 'tab.newPiBolt',
+      agent: 'chat',
+      chatEngine: PI_BOLT_AGENT_ID
+    }
+  })
+
+  afterEach(() => {
+    mocks.agentShortcut = { actionId: null, agent: null }
+  })
+
+  it('passes the explicit Pi-Bolt engine to the create action outside the floating panel', () => {
+    const dispatch = vi.fn(() => true)
+    const unregister = registerAppCommandDispatcher(dispatch)
+    try {
+      const event = pressPiBoltChord()
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(controller.handleNewAgentTab).toHaveBeenCalledWith('chat', undefined, PI_BOLT_AGENT_ID)
+      expect(dispatch).not.toHaveBeenCalled()
+    } finally {
+      unregister()
+    }
+  })
+
+  it('routes a focused floating panel Pi-Bolt chord through the app command', () => {
+    mocks.floatingFocused = true
+    const dispatch = vi.fn(() => true)
+    const unregister = registerAppCommandDispatcher(dispatch)
+    try {
+      const event = pressPiBoltChord()
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(dispatch).toHaveBeenCalledExactlyOnceWith('tab.newPiBolt', 'keyboard')
+      expect(controller.handleNewAgentTab).not.toHaveBeenCalled()
+    } finally {
+      unregister()
     }
   })
 })

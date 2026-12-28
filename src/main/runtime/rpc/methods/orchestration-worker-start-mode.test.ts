@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import {
   decideWorkerStartMode,
   refuseUnsupportedWorkerChat,
@@ -80,6 +81,44 @@ describe('a chat worker', () => {
     ]
   ])('is refused for %s, naming the blocker', (_name, params, message) => {
     expect(() => decide({ agent: 'claude', surface: 'chat', ...params })).toThrow(message)
+  })
+})
+
+describe('a canonical Pi-Bolt worker (chat-only, direct name)', () => {
+  // This host has no Pi-Bolt registration, which is the point: every form below is read as a
+  // chat first and only then refused for the named blocker — none becomes a terminal worker.
+  it.each([['pi-bolt'], [PI_BOLT_AGENT_ID]])(
+    'refuses %s as a chat this host has no structured session for, not as a terminal',
+    (agent) => {
+      expect(() => decide({ agent })).toThrow(
+        "Chat can't start here: this agent has no structured session."
+      )
+    }
+  )
+
+  it('refuses Pi-Bolt asked for with a terminal surface', () => {
+    expect(() => decide({ agent: PI_BOLT_AGENT_ID, surface: 'terminal' })).toThrow(
+      'A plugin agent only runs as a chat. Start it as a chat.'
+    )
+    expect(() => decide({ agent: 'pi-bolt', surface: 'terminal' })).toThrow(
+      'A plugin agent only runs as a chat. Start it as a chat.'
+    )
+  })
+
+  it('refuses a remote Pi-Bolt worker, which federation can only start as a terminal', () => {
+    expect(() => decide({ agent: 'pi-bolt', on: 'server-1' })).toThrow(
+      "Chat can't start here: this worker runs on a remote execution host."
+    )
+  })
+
+  it('refuses Pi-Bolt reusing a terminal', () => {
+    expect(() => decide({ agent: PI_BOLT_AGENT_ID, terminal: 'term_1' })).toThrow(
+      "Chat can't start here: --terminal reuses a running terminal agent."
+    )
+  })
+
+  it('does not read stock Pi as Pi-Bolt', () => {
+    expect(decide({ agent: 'pi' })).toMatchObject({ mode: 'terminal', reason: 'user_default' })
   })
 })
 

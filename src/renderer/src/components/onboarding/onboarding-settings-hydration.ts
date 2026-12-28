@@ -1,10 +1,14 @@
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import {
+  onboardingAgentSelectionFromSettings,
+  onboardingAgentSelectionsEqual,
+  type OnboardingAgentSelection
+} from './onboarding-agent-selection'
 
 export type OnboardingSettingsHydrationUpdate = {
   settingsHydrated: boolean
   theme?: GlobalSettings['theme']
-  selectedAgent?: TuiAgent
+  selectedAgent?: OnboardingAgentSelection
 }
 
 export function resolveOnboardingSettingsHydration({
@@ -20,7 +24,7 @@ export function resolveOnboardingSettingsHydration({
   themeInteracted: boolean
   agentInteracted: boolean
   currentTheme: GlobalSettings['theme']
-  currentAgent: TuiAgent | null
+  currentAgent: OnboardingAgentSelection | null
 }): OnboardingSettingsHydrationUpdate | null {
   if (!settings || settingsHydrated) {
     return null
@@ -34,11 +38,12 @@ export function resolveOnboardingSettingsHydration({
     update.theme = settings.theme
   }
 
-  const settingsAgent =
-    settings.defaultTuiAgent && settings.defaultTuiAgent !== 'blank'
-      ? settings.defaultTuiAgent
-      : null
-  if (!agentInteracted && settingsAgent !== null && currentAgent !== settingsAgent) {
+  const settingsAgent = onboardingAgentSelectionFromSettings(settings)
+  if (
+    !agentInteracted &&
+    settingsAgent !== null &&
+    !onboardingAgentSelectionsEqual(currentAgent, settingsAgent)
+  ) {
     update.selectedAgent = settingsAgent
   }
 

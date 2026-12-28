@@ -30,6 +30,8 @@ type AutomationListToolbarProps = {
   listFilter: AutomationListFilter
   onListFilterChange: (filter: AutomationListFilter) => void
   hostEntries: readonly AutomationHostCatalogEntry[]
+  /** Offer the Pi-Bolt agent filter only when a listed automation uses it. */
+  piBoltApplies?: boolean
   onRefresh: () => void
   isRefreshing: boolean
   onOpenRuns: () => void
@@ -48,6 +50,7 @@ export function AutomationListToolbar({
   listFilter,
   onListFilterChange,
   hostEntries,
+  piBoltApplies,
   onRefresh,
   isRefreshing,
   onOpenRuns,
@@ -78,6 +81,7 @@ export function AutomationListToolbar({
       filter={listFilter}
       onChange={onListFilterChange}
       hostEntries={hostEntries}
+      piBoltApplies={piBoltApplies}
     />
   )
   const runsLabel = translate('auto.components.automations.AutomationListToolbar.runs', 'Runs')

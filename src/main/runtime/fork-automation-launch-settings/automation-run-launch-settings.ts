@@ -9,6 +9,7 @@ import {
 } from '../../../shared/agent-startup-plan-inputs'
 import { hasExtraAgentArgs } from '../../../shared/automation-extra-agent-args'
 import { resolveTuiAgentLaunchArgs } from '../../../shared/tui-agent-launch-defaults'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
 
 /** Snapshot effective automation launch settings for a resolved execution host. */
@@ -20,17 +21,20 @@ export function resolveAutomationRunLaunchSettings(args: {
   /** The shell the launch's PTY will be, when the host resolved one. */
   shell?: AgentStartupShell
 }): AutomationRunLaunchSettings | null {
+  // Terminal launch snapshot only; a Pi-Bolt chat run snapshots its own structured
+  // options in the chat dispatcher, so there is nothing terminal to record here.
+  const agentId = args.automation.agentId
+  if (!isTuiAgent(agentId)) {
+    return null
+  }
   const shell = args.shell ?? 'posix'
-  const inheritedAgentArgs = resolveTuiAgentLaunchArgs(
-    args.automation.agentId,
-    args.settings.agentDefaultArgs
-  )
+  const inheritedAgentArgs = resolveTuiAgentLaunchArgs(agentId, args.settings.agentDefaultArgs)
   let effectiveAgentArgs = inheritedAgentArgs
   if (hasExtraAgentArgs(args.automation.extraAgentArgs)) {
     try {
       effectiveAgentArgs =
         resolveAgentStartupPlanInputs({
-          agent: args.automation.agentId,
+          agent: agentId,
           settings: args.settings,
           platform: args.platform,
           isRemote: args.isRemote,
@@ -42,7 +46,7 @@ export function resolveAutomationRunLaunchSettings(args: {
     }
   }
   return buildAutomationRunLaunchSettings({
-    agentId: args.automation.agentId,
+    agentId,
     overrides: args.automation.launchOverrides,
     effectiveAgentArgs,
     agentArgsSource: hasExtraAgentArgs(args.automation.extraAgentArgs) ? 'explicit' : 'inherited',

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db'
+import { PI_BOLT_AGENT_ID } from '../../../../../../shared/plugins/pi-bolt-agent-id'
 import { ORCHESTRATION_METHODS } from '../../orchestration'
 
 // Why: a federated worker terminal is created from an agent id. Passing that id
@@ -105,4 +106,46 @@ describe('federated worker agent launch', () => {
       expect.not.objectContaining({ command: expect.anything() })
     )
   })
+
+  it.each([['pi-bolt'], [PI_BOLT_AGENT_ID]])(
+    'refuses a federated %s worker instead of starting it as a terminal',
+    async (agent) => {
+      db = new OrchestrationDb(':memory:')
+      const runtime = new QuirkyRuntimeService()
+      runtime.setOrchestrationDb(db)
+      const createTerminal = vi.spyOn(runtime, 'createTerminal')
+      const method = ORCHESTRATION_METHODS.find(
+        (candidate) => candidate.name === 'orchestration.federationAttachStart'
+      )
+      if (!method) {
+        throw new Error('federationAttachStart method is not registered')
+      }
+
+      await expect(
+        method.handler(
+          method.params!.parse({
+            runId: 'run-home',
+            dispatchId: 'ctx_remote',
+            taskId: 'task_remote',
+            taskSpec: 'remote Pi-Bolt worker',
+            depth: 2,
+            protocolVersion: 3,
+            worktree: 'folder:remote-workspace',
+            agent
+          }),
+          {
+            runtime,
+            orchestrationMutation: {
+              callerFingerprint: 'home_peer',
+              requestId: 'request_remote',
+              method: 'orchestration.federationAttachStart',
+              payloadHash: 'remote_payload'
+            }
+          }
+        )
+      ).rejects.toMatchObject({ code: 'plugin_agent_chat_only' })
+      expect(createTerminal).not.toHaveBeenCalled()
+      expect(db.getRemoteDispatchAttachment('ctx_remote')).toBeUndefined()
+    }
+  )
 })

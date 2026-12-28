@@ -30,7 +30,13 @@ import { createNewTerminalTab } from '../components/terminal/terminal-tab-create
 import { captureAgentTabLaunchContext } from '../components/agent-tab-launch-context'
 import { useAppStore } from '../store'
 import { ALL_TUI_AGENTS } from '../../../shared/tui-agent-display-names'
-import { agentTabActionId, type KeybindingActionId } from '../../../shared/keybindings'
+import {
+  PI_BOLT_TAB_ACTION_ID,
+  agentTabActionId,
+  type KeybindingActionId
+} from '../../../shared/keybindings'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../shared/plugins/pi-bolt-agent-id'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
@@ -247,6 +253,51 @@ function tabSwitchAction(
   }
 }
 
+function launchChatTab(
+  context: TabCommandContext,
+  actionId: KeybindingActionId,
+  worktreeId: string,
+  engine?: StructuredAgentId
+): boolean {
+  return context.claimWhen(
+    actionId,
+    {
+      check: () => true,
+      run: () => {
+        const { groupId, focusIntent } = captureAgentTabLaunchContext(worktreeId)
+        const request: LaunchChatInNewTabArgs = {
+          worktreeId,
+          groupId,
+          focusIntent,
+          launchSource: 'shortcut',
+          ...(engine ? { engine } : {})
+        }
+        const launch = launchChatInNewTab(request).then((outcome) => {
+          if (outcome.kind === 'refused') {
+            reportChatLaunchRefusal(outcome, request)
+            return undefined
+          }
+          return outcome.tabId ?? undefined
+        })
+        reportCreatedTab(context, launch)
+        return true
+      }
+    },
+    'could not open a chat'
+  )
+}
+
+/** The dedicated Pi-Bolt chord: an explicit Pi-Bolt chat in the focused workspace (the floating
+ *  panel's workspace while it has focus), never a terminal and never another engine. */
+const launchPiBoltTab: TabCommandFactory = (context) => () => {
+  const worktreeId = context.floatingWorkspaceFocused
+    ? FLOATING_TERMINAL_WORKTREE_ID
+    : context.requireActiveWorkspace(PI_BOLT_TAB_ACTION_ID)
+  return worktreeId === null
+    ? false
+    : launchChatTab(context, PI_BOLT_TAB_ACTION_ID, worktreeId, PI_BOLT_AGENT_ID)
+}
+
 function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommandFactory {
   return (context) => () => {
     const worktreeId = context.requireActiveWorkspace(actionId)
@@ -267,31 +318,15 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
       return context.decline(actionId, 'no agent CLI is detected for this workspace')
     }
     if (isChatProviderAgent(resolvedAgent)) {
-      return context.claimWhen(
-        actionId,
-        {
-          check: () => true,
-          run: () => {
-            const { groupId, focusIntent } = captureAgentTabLaunchContext(worktreeId)
-            const request: LaunchChatInNewTabArgs = {
-              worktreeId,
-              groupId,
-              focusIntent,
-              launchSource: 'shortcut'
-            }
-            const launch = launchChatInNewTab(request).then((outcome) => {
-              if (outcome.kind === 'refused') {
-                reportChatLaunchRefusal(outcome, request)
-                return undefined
-              }
-              return outcome.tabId ?? undefined
-            })
-            reportCreatedTab(context, launch)
-            return true
-          }
-        },
-        'could not open a chat'
-      )
+      // Why: a Pi-Bolt default names its engine explicitly, so an unavailable Pi-Bolt refuses
+      // here instead of resolving to another chat engine.
+      const engine =
+        agent === 'default' && piBoltIsDefault(store.settings) ? PI_BOLT_AGENT_ID : undefined
+      const targetWorktreeId =
+        engine === PI_BOLT_AGENT_ID && context.floatingWorkspaceFocused
+          ? FLOATING_TERMINAL_WORKTREE_ID
+          : worktreeId
+      return launchChatTab(context, actionId, targetWorktreeId, engine)
     }
     return context.claimWhen(
       actionId,
@@ -424,7 +459,8 @@ const TAB_FACTORIES: Partial<Record<KeybindingActionId, TabCommandFactory>> = {
       reportCreatedTab(context, useAppStore.getState().openNewMarkdownInActiveWorkspace(groupId))
     })
   },
-  'tab.newAgent': launchAgentTab('tab.newAgent', 'default')
+  'tab.newAgent': launchAgentTab('tab.newAgent', 'default'),
+  'tab.newPiBolt': launchPiBoltTab
 }
 
 for (const agent of ALL_TUI_AGENTS) {

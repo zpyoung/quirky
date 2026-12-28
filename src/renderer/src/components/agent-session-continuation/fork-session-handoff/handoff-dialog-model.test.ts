@@ -238,6 +238,57 @@ describe('handoff dialog model', () => {
     ).toBe(true)
   })
 
+  it('disables Start for a Pi-Bolt pick blocked by a specific start directory', () => {
+    expect(
+      isHandoffStartDisabled({
+        starting: false,
+        detectingAgents: false,
+        selectedAgent: null,
+        selectedPiBolt: true,
+        startDirectoryBlocked: true,
+        target: target(),
+        noContext: false,
+        transcriptReachabilityLoading: false,
+        repoStateLoading: false,
+        repoStateIncluded: true,
+        createMode: false,
+        createName: ''
+      })
+    ).toBe(true)
+  })
+
+  it('keeps Start enabled for a Pi-Bolt pick with no TUI agent selected', () => {
+    expect(
+      isHandoffStartDisabled({
+        starting: false,
+        detectingAgents: false,
+        selectedAgent: null,
+        selectedPiBolt: true,
+        target: target(),
+        noContext: false,
+        transcriptReachabilityLoading: false,
+        repoStateLoading: false,
+        repoStateIncluded: true,
+        createMode: false,
+        createName: ''
+      })
+    ).toBe(false)
+    expect(
+      isHandoffStartDisabled({
+        starting: false,
+        detectingAgents: false,
+        selectedAgent: null,
+        target: target(),
+        noContext: false,
+        transcriptReachabilityLoading: false,
+        repoStateLoading: false,
+        repoStateIncluded: true,
+        createMode: false,
+        createName: ''
+      })
+    ).toBe(true)
+  })
+
   it('selects a created id before resolving its launch target', async () => {
     const createWorktree = vi.fn().mockResolvedValue({ worktree: { id: 'wt-created' } })
     const onCreated = vi.fn()

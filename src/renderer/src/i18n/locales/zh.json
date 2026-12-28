@@ -19730,6 +19730,7 @@
       "failed": "无法根据描述生成摘要。"
     },
     "newWorkspace": {
+      "piBoltUnavailable": "此主机无法使用 Pi-Bolt。请选择其他智能体或检查插件。",
       "agentOptional": "智能体 [可选]",
       "createDescription": "选择项目和工作区名称。如果想启动智能体，请选择一个。"
     },

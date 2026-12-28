@@ -19864,6 +19864,7 @@
       "failed": "Impossible de générer un résumé à partir de la description."
     },
     "newWorkspace": {
+      "piBoltUnavailable": "Pi-Bolt n’est pas disponible sur cet hôte. Choisissez un autre agent ou vérifiez les extensions.",
       "agentOptional": "Agent (facultatif)",
       "createDescription": "Choisissez le projet et le nom de l'espace de travail. Sélectionnez un agent si vous souhaitez en démarrer un."
     },

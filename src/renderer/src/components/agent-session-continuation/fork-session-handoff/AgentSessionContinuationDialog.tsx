@@ -143,6 +143,7 @@ export function AgentSessionContinuationDialog({
               onRelationshipChange={state.setRelationship}
               agents={state.agents}
               selectedAgent={state.selectedAgent}
+              selectedPiBolt={state.selectedPiBolt}
               launchOverrides={state.launchOverrides}
               onAgentChange={state.selectAgent}
               detectingAgents={state.detectingAgents}

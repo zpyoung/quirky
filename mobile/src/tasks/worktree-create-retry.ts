@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../src/shared/tui-agent'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import {
@@ -74,6 +73,9 @@ export async function createWorktreeWithNameRetry(
   // Why: the route must settle before the first create, so a name-collision retry cannot land on
   // a different method than the attempt it replaces.
   let launch = await resolveAgentLaunchRoute(args.agentLaunch)
+  if (args.agentLaunch?.surface === 'chat' && !launch) {
+    return { error: 'Update Quirky on your computer to start a Pi-Bolt chat.' }
+  }
   const maxAttempts = args.maxAttempts ?? CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS
   const mintMutationId = args.mintMutationId ?? defaultWorktreeCreateMutationId
   const mintLaunchOperationId = args.mintLaunchOperationId ?? structuredSessionOperationId
@@ -97,7 +99,7 @@ export async function createWorktreeWithNameRetry(
     const launchOperationId = launch?.replay ? mintLaunchOperationId() : null
     const sent = await sendWorktreeCreateResilient(
       client,
-      launch?.agent ?? null,
+      launch,
       launchOperationId,
       params,
       worktreeCreateIdempotency
@@ -107,6 +109,7 @@ export async function createWorktreeWithNameRetry(
       !response.ok &&
       !sent.replayed &&
       launch &&
+      launch.surface !== 'chat' &&
       (launchOperationId
         ? isAgentLaunchReplayUnsupportedRefusal(response.error)
         : isAgentLaunchUnsupportedRefusal(response.error))
@@ -149,14 +152,31 @@ export async function createWorktreeWithNameRetry(
   return { error: lastError ?? 'Failed to create workspace' }
 }
 
-async function resolveAgentLaunchRoute(
-  launch: WorktreeCreateAgentLaunch | undefined
-): Promise<{ agent: TuiAgent; replay: boolean } | null> {
+async function resolveAgentLaunchRoute(launch: WorktreeCreateAgentLaunch | undefined): Promise<{
+  agent: string
+  replay: boolean
+  surface?: 'chat'
+  sessionOptions?: Record<string, string>
+  prompt?: { text: string; delivery: 'submit' | 'draft' }
+} | null> {
   if (!launch) {
     return null
   }
   const support = await launch.supported
-  return support ? { agent: launch.agent, replay: support.replay } : null
+  if (!support) {
+    return null
+  }
+  // A chat-only launch needs a host that reads `surface`; anything less cannot promise a chat.
+  if (launch.surface === 'chat' && support.surface !== true) {
+    return null
+  }
+  return {
+    agent: launch.agent,
+    replay: support.replay,
+    ...(launch.surface ? { surface: launch.surface } : {}),
+    ...(launch.sessionOptions ? { sessionOptions: launch.sessionOptions } : {}),
+    ...(launch.prompt ? { prompt: launch.prompt } : {})
+  }
 }
 
 // A launch receipt carries no display name, so the candidate stands in; the session route
@@ -202,7 +222,12 @@ function readCreateResult(
 // A definite failure (never sent, or a server error response) is returned to the caller untouched.
 function sendWorktreeCreateResilient(
   client: RpcClient,
-  launchAgent: TuiAgent | null,
+  launchAgent: {
+    agent: string
+    surface?: 'chat'
+    sessionOptions?: Record<string, string>
+    prompt?: { text: string; delivery: 'submit' | 'draft' }
+  } | null,
   launchOperationId: string | null,
   params: WorkspaceCreateParams,
   worktreeCreateIdempotency: WorktreeCreateIdempotencySupport | false
@@ -223,14 +248,14 @@ function sendWorktreeCreateResilient(
           ? agentLaunchReplayRun.request(
               client,
               {
-                ...agentLaunchCreateParams(launchAgent, params),
+                ...agentLaunchCreateParams(launchAgent.agent, params, null, launchAgent),
                 operationId: launchOperationId
               },
               { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
             )
           : agentLaunchRun.request(
               client,
-              agentLaunchCreateParams(launchAgent, params, launchOperationId),
+              agentLaunchCreateParams(launchAgent.agent, params, launchOperationId, launchAgent),
               { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
             )
         : worktreeCreateRun.request(client, params, {

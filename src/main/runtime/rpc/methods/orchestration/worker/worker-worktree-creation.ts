@@ -8,7 +8,9 @@
  */
 
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session-host-authority'
-import type { TuiAgent } from '../../../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../../../shared/agent-session-provider-handle'
+import { isTuiAgent } from '../../../../../../shared/tui-agent-config'
+import { requireTerminalLaunchAgent } from '../../../../../agent-launch/agent-launch-terminal-agent'
 import { suggestCreatureNameForPaths } from '../../../../../../shared/worktree-name-suggestion'
 import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
@@ -63,7 +65,7 @@ export async function createWorkerWorktree(args: {
     setup?: 'run' | 'skip' | 'inherit'
     from: string
   }
-  agent: TuiAgent
+  agent: StructuredAgentId
   /** False for a structured worker: the session is created for the worktree afterwards, so the
    *  worktree must not be created agent-first. Setup and default tabs still run; what is skipped
    *  is the startup agent terminal and, with it, the TUI trust write — which a structured session
@@ -94,12 +96,14 @@ export async function createWorkerWorktree(args: {
     setupDecision,
     awaitTerminalProvisioning: true,
     observeSetupCompletion: true,
-    createdWithAgent: args.agent,
+    // A chat-only agent (canonical Pi-Bolt) records no terminal agent for the worktree,
+    // exactly as a plugin agent's own workspace create does.
+    ...(isTuiAgent(args.agent) ? { createdWithAgent: args.agent } : {}),
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
     ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
     ...(args.withAgentTerminal
       ? {
-          startupAgent: args.agent,
+          startupAgent: requireTerminalLaunchAgent(args.agent),
           startupLaunchSource: 'orchestration',
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {})
         }

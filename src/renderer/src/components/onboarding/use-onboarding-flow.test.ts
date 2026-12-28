@@ -4,6 +4,8 @@ import {
   prepareSkippedOnboardingPreferences,
   remapOpenOnboardingLastCompletedStep
 } from './onboarding-flow-state'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_ONBOARDING_SELECTION } from './onboarding-agent-selection'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding-defaults'
 
 vi.mock('sonner', () => ({
@@ -26,7 +28,9 @@ describe('prepareSkippedOnboardingPreferences', () => {
         currentStepId: 'theme',
         themeBeforePreview: 'dark',
         settingsTheme: 'light',
+        settings: null,
         selectedAgent: null,
+        piBoltAvailable: false,
         setTheme,
         applyTheme,
         updateSettings,
@@ -54,7 +58,9 @@ describe('prepareSkippedOnboardingPreferences', () => {
         currentStepId: 'agent',
         themeBeforePreview: null,
         settingsTheme: 'light',
+        settings: null,
         selectedAgent: 'codex',
+        piBoltAvailable: false,
         setTheme,
         applyTheme,
         updateSettings,
@@ -67,6 +73,30 @@ describe('prepareSkippedOnboardingPreferences', () => {
     expect(updateSettings).toHaveBeenCalledWith({ defaultTuiAgent: 'codex' })
     expect(setError).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('writes the Pi-Bolt chat default when skipping with Pi-Bolt selected', async () => {
+    const updateSettings = vi.fn().mockResolvedValue(undefined)
+
+    await expect(
+      prepareSkippedOnboardingPreferences({
+        currentStepId: 'agent',
+        themeBeforePreview: null,
+        settingsTheme: 'light',
+        settings: null,
+        selectedAgent: PI_BOLT_ONBOARDING_SELECTION,
+        piBoltAvailable: true,
+        setTheme: vi.fn(),
+        applyTheme: vi.fn(),
+        updateSettings,
+        setError: vi.fn()
+      })
+    ).resolves.toBe(true)
+
+    expect(updateSettings).toHaveBeenCalledWith({
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID }
+    })
   })
 })
 

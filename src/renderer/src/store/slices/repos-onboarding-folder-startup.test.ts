@@ -12,6 +12,7 @@ import {
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY
 } from '../../../../shared/protocol-version'
 import { createTestStore, makeWorktree } from './store-test-helpers'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 
 const worktreeActivation = vi.hoisted(() => ({
   activateAndRevealWorktree: vi.fn()
@@ -107,6 +108,42 @@ describe('repo slice skipped-onboarding folder startup', () => {
       'folder-2::/folder',
       { sidebarRevealBehavior: 'auto' }
     )
+  })
+})
+
+describe('repo slice Pi-Bolt onboarding folder launch', () => {
+  it('reveals the first dismissed-onboarding folder with no terminal fallback while Pi-Bolt is the default', async () => {
+    reposAdd.mockResolvedValueOnce({
+      repo: { id: 'folder-1', path: '/first', displayName: 'First', addedAt: 1 }
+    })
+    worktreesList.mockImplementation(({ repoId }: { repoId: string }) => [
+      makeWorktree({ id: `${repoId}::/folder`, repoId })
+    ])
+    const onboarding: OnboardingState = { ...getDefaultOnboardingState(), outcome: 'dismissed' }
+    onboardingGet.mockImplementation(async () => onboarding)
+    onboardingUpdate.mockImplementation(
+      async ({ checklist }: { checklist: Partial<OnboardingState['checklist']> }) => ({
+        ...onboarding,
+        checklist: { ...onboarding.checklist, ...checklist }
+      })
+    )
+    const store = createTestStore()
+    store.setState({
+      settings: {
+        ...getDefaultSettings('/tmp/quirky-workspaces'),
+        defaultTuiAgent: 'codex',
+        defaultAgentOpensChat: true,
+        newChatEngine: { agent: PI_BOLT_AGENT_ID }
+      }
+    })
+
+    await store.getState().addNonGitFolder('/first')
+
+    // The host has not listed Pi-Bolt as a structured agent here, so no chat is planned and the
+    // stale TUI default must not seed a terminal either: the folder simply reveals.
+    expect(worktreeActivation.activateAndRevealWorktree).toHaveBeenCalledWith('folder-1::/folder', {
+      sidebarRevealBehavior: 'auto'
+    })
   })
 })
 

@@ -151,6 +151,7 @@ export type RuntimeStore = {
     defaultAgentOpensChat?: GlobalSettings['defaultAgentOpensChat']
     newChatEngine?: GlobalSettings['newChatEngine']
     nativeChatProviders?: GlobalSettings['nativeChatProviders']
+    chatPluginEnabled?: GlobalSettings['chatPluginEnabled']
     defaultTaskSource?: GlobalSettings['defaultTaskSource']
     defaultTaskViewPreset?: GlobalSettings['defaultTaskViewPreset']
     visibleTaskProviders?: GlobalSettings['visibleTaskProviders']

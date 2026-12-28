@@ -25,8 +25,11 @@ import type { HeadlessAutomationDispatchLaunch } from './headless-dispatch'
 import { buildHeadlessAutomationWorktreeCreateArgs } from './headless-workspace-create'
 import type { AutomationRunTargetResult } from './run-target-resolution'
 import { automationRunLaunchSettingsFor } from './fork-automation-launch-settings/run-launch-settings-for-dispatch'
+import { isPiBoltAutomationAgentId } from '../../shared/automation-agent-id'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 
 const TERMINAL_ONLY_MESSAGE = 'An automation starts a terminal agent only.'
+const STRUCTURED_ONLY_MESSAGE = 'Pi-Bolt automations run as structured chat only.'
 
 type LaunchedTerminal = {
   handle: string
@@ -50,6 +53,15 @@ export async function launchHeadlessAutomationAgent(
   }
 ): Promise<HeadlessAutomationAgentLaunch> {
   const { automation, run, target } = request
+  // Fail closed: Pi-Bolt has no terminal/CLI launch, so a terminal-routed Pi-Bolt
+  // record (stored before the chat-only rule, or stripped by an older host) never falls back.
+  if (!isTuiAgent(automation.agentId)) {
+    throw new Error(
+      isPiBoltAutomationAgentId(automation.agentId)
+        ? STRUCTURED_ONLY_MESSAGE
+        : TERMINAL_ONLY_MESSAGE
+    )
+  }
   const launchSettings = automationRunLaunchSettingsFor(runtime, automation, target.repo)
   const agent = automation.agentId
   // The startup plan trims the prompt for every agent; a blank one launches the agent bare.
@@ -164,10 +176,15 @@ async function sendToReusableSession(
   }
 ): Promise<HeadlessAutomationAgentLaunch | null> {
   const { automation, text } = request
+  // Terminal reuse has no Pi-Bolt session to reuse; the caller has already refused it.
+  if (!isTuiAgent(automation.agentId)) {
+    return null
+  }
+  const agentId = automation.agentId
   const worktreeId = requireWorkspaceId(automation)
   const session = findReusableAutomationRun({
     automationId: automation.id,
-    agentId: automation.agentId,
+    agentId,
     worktreeId,
     currentRunId: request.run.id,
     runs: request.runs,
@@ -186,7 +203,7 @@ async function sendToReusableSession(
     !(await deliverTerminalAgentLaunchPrompt({
       runtime,
       handle: session.handle,
-      agent: automation.agentId,
+      agent: agentId,
       freshLaunch: false,
       text
     }))

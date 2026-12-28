@@ -6,14 +6,25 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Switch } from '@/components/ui/switch'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
+import { pluginAgentPresentation } from '@/lib/plugin-agent-directory'
+import {
+  PI_BOLT_ONBOARDING_SELECTION,
+  isPiBoltOnboardingSelection,
+  type OnboardingAgentSelection
+} from './onboarding-agent-selection'
 import { translate } from '@/i18n/i18n'
 
 type AgentStepProps = {
-  selectedAgent: TuiAgent | null
+  selectedAgent: OnboardingAgentSelection | null
+  piBoltAvailable?: boolean
   // `fromCollapsedSection` tells the controller whether the click happened
   // under the `<details>` disclosure so `onboarding_agent_picked` can carry
   // it without re-deriving from props at the emit site.
-  onSelect: (agent: TuiAgent, fromCollapsedSection: boolean) => void
+  onSelect: (agent: OnboardingAgentSelection, fromCollapsedSection: boolean) => void
   detectedSet: Set<TuiAgent>
   isDetecting: boolean
   yoloPermissions?: boolean
@@ -22,6 +33,7 @@ type AgentStepProps = {
 
 export function AgentStep({
   selectedAgent,
+  piBoltAvailable = false,
   onSelect,
   detectedSet,
   isDetecting,
@@ -34,14 +46,18 @@ export function AgentStep({
   const hasDetected = detected.length > 0
   const primary = hasDetected ? detected : agentCatalog.slice(0, 6)
   const fallbackRest = hasDetected ? rest : agentCatalog.slice(6)
+  // Why: Pi-Bolt is a chat pick, not a catalog TUI agent — it has no PATH detection or install
+  // instructions, and must never read as a missing CLI below.
+  const tuiSelectedAgent = isTuiAgent(selectedAgent) ? selectedAgent : null
+  const piBoltSelected = isPiBoltOnboardingSelection(selectedAgent)
   const selectedEntry =
-    selectedAgent && !detectedSet.has(selectedAgent)
-      ? agentCatalog.find((a) => a.id === selectedAgent)
+    tuiSelectedAgent && !detectedSet.has(tuiSelectedAgent)
+      ? agentCatalog.find((a) => a.id === tuiSelectedAgent)
       : undefined
   // Why: keep the collapsed bucket open when the selected agent lives there, so
   // the active card is visible without forcing the user to expand the disclosure.
   const selectedEntryIsCollapsed =
-    selectedAgent != null && fallbackRest.some((a) => a.id === selectedAgent)
+    tuiSelectedAgent != null && fallbackRest.some((a) => a.id === tuiSelectedAgent)
   // Why: one-way latch: auto-open when selection lands in the fallback bucket,
   // but never force-close. The user can freely toggle via the native <details>
   // disclosure once it's open; controlling `open` directly off the prop would
@@ -67,7 +83,7 @@ export function AgentStep({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5">
-      {!hasDetected && !isDetecting && (
+      {!hasDetected && !isDetecting && !piBoltAvailable && (
         <div className="shrink-0 rounded-lg border border-border px-4 py-3 text-xs text-muted-foreground">
           {translate(
             'auto.components.onboarding.AgentStep.1eee1c7bd8',
@@ -106,11 +122,17 @@ export function AgentStep({
                 )
               : translate('auto.components.onboarding.AgentStep.e6a369bd04', 'Popular agents')
           }
-          count={primary.length}
+          count={primary.length + (piBoltAvailable ? 1 : 0)}
         />
         <div data-agent-grid-scroll className="scrollbar-sleek min-h-0 overflow-y-auto pr-1">
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
+              {piBoltAvailable && (
+                <PiBoltButton
+                  selected={piBoltSelected}
+                  onClick={() => onSelect(PI_BOLT_ONBOARDING_SELECTION, false)}
+                />
+              )}
               {primary.map((agent) => (
                 <AgentButton
                   key={agent.id}
@@ -216,6 +238,37 @@ function AgentButton({
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
         {agent.label}
       </span>
+      {selected ? (
+        <span className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground text-background">
+          <Check className="size-2.5" strokeWidth={3} />
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+function PiBoltButton({ selected, onClick }: { selected: boolean; onClick: () => void }) {
+  const label = pluginAgentPresentation(PI_BOLT_AGENT_ID, LOCAL_EXECUTION_HOST_ID).name
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      title={label}
+      className={cn(
+        'flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        selected ? 'border-foreground/60 bg-accent' : 'border-border hover:bg-accent/60'
+      )}
+      onClick={onClick}
+    >
+      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-foreground">
+        <PluginAgentIcon
+          agent={PI_BOLT_AGENT_ID}
+          executionHostId={LOCAL_EXECUTION_HOST_ID}
+          size={16}
+        />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{label}</span>
       {selected ? (
         <span className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground text-background">
           <Check className="size-2.5" strokeWidth={3} />

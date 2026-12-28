@@ -42,6 +42,8 @@ import {
 import { NewWorktreeFormSheet } from './NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
 import { useNewWorkspaceAgentSelection } from './use-new-workspace-agent-selection'
+import { piBoltNewWorktreeOption } from './new-worktree-agent-selection'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
 import { useNewWorkspaceCreateSubmit } from './use-new-workspace-create-submit'
 import { useNewWorkspaceExecutionTarget } from './use-new-workspace-execution-target'
 import { useNewWorkspaceRepositories } from './use-new-workspace-repositories'
@@ -110,7 +112,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     [projectGroups, repos, selectedRepo]
   )
   const [error, setError] = useState('')
-  const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId)
+  const runtime = useNewWorkspaceRuntimeContext(
+    client,
+    visible,
+    hostId,
+    hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY) ===
+      true
+  )
   const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
   const { tasksSupported, getWorktreeCreateCutoverSupport, getAgentLaunchSupport } = repoRuntime
   const hostPlatform = repoRuntime.hostPlatform
@@ -138,10 +146,15 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     repoIsGit: selectedRepoIsGit,
     selection: composer.createSelection
   })
+  const piBoltOption =
+    selectedRepoConnectionId === null
+      ? piBoltNewWorktreeOption(runtime.runtimeSettings, runtime.registeredAgents)
+      : null
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
     runtimeSettings: runtime.runtimeSettings,
-    detectedAgentIds: executionTarget.detectedAgentIds
+    detectedAgentIds: executionTarget.detectedAgentIds,
+    piBoltOption
   })
   const retiredNamesRefreshKey = useMemo(
     () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),

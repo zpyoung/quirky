@@ -212,6 +212,8 @@ export function isHandoffStartDisabled(args: {
   starting: boolean
   detectingAgents: boolean
   selectedAgent: TuiAgent | null
+  selectedPiBolt?: boolean
+  startDirectoryBlocked?: boolean
   target: HandoffTargetResolution | null
   noContext: boolean
   transcriptReachabilityLoading: boolean
@@ -223,7 +225,8 @@ export function isHandoffStartDisabled(args: {
   return (
     args.starting ||
     args.detectingAgents ||
-    !args.selectedAgent ||
+    (!args.selectedAgent && !args.selectedPiBolt) ||
+    args.startDirectoryBlocked ||
     !args.target ||
     args.noContext ||
     args.transcriptReachabilityLoading ||

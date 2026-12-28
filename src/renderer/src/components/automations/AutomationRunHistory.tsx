@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { getAgentCatalog } from '@/lib/agent-catalog'
 import type { AutomationRun } from '../../../../shared/automations-types'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   formatAutomationDateTime,
@@ -292,7 +293,8 @@ export function AutomationRunHistory({
               const occurrenceLabel = automationRunOccurrenceLabel(run)
               const launchAgentId = run.launchSettings?.agentId
               const launchAgentLabel =
-                agentCatalog.find((agent) => agent.id === launchAgentId)?.label ?? launchAgentId
+                agentCatalog.find((agent) => agent.id === launchAgentId)?.label ??
+                (launchAgentId ? structuredAgentLabel(launchAgentId) : launchAgentId)
               const launchDisplay = launchAgentLabel
                 ? formatAutomationRunLaunchSettings(run.launchSettings, launchAgentLabel)
                 : null

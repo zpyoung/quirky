@@ -18,9 +18,16 @@ import {
 import type { MobileSessionPresentationModel } from './use-mobile-session-presentation'
 import type {
   MobileNewTabAgentOption,
-  MobileNewTabChatOption
+  MobileNewTabChatOption,
+  MobileNewTabPiBoltOption
 } from './mobile-new-tab-agent-options'
-import { newChatStartHint, newChatUnavailableMessage } from './mobile-new-chat-launch'
+import {
+  newChatStartHint,
+  newChatUnavailableMessage,
+  piBoltStartHint,
+  piBoltUnavailableMessage
+} from './mobile-new-chat-launch'
+import { narrowStructuredLaunchSeedOptions } from '../../../src/shared/native-chat-session-option-defaults'
 import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session-option-launch'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
 import { hostCanPickTerminalLaunchOptions } from './mobile-new-tab-agent-options'
@@ -77,6 +84,12 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
   const agentOptions = createTabAgentOptions.flatMap((option): MobileNewTabAgentOption[] =>
     option.kind === 'agent' ? [option] : []
   )
+  const piBoltOption = createTabAgentOptions.find(
+    (option): option is MobileNewTabPiBoltOption => option.kind === 'pi-bolt'
+  )
+  const unavailablePiBoltReason = piBoltOption
+    ? piBoltUnavailableMessage(piBoltOption, hostCapabilities)
+    : null
   const unavailableChatReason = chatOption
     ? newChatUnavailableMessage(chatOption, hostCapabilities)
     : null
@@ -121,6 +134,29 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
         }
       ]
     : []
+  // The direct Pi-Bolt entry: a blank structured chat on tap, whatever the Chat/CLI
+  // toggle says, like every other tap-to-launch harness — and never a terminal.
+  const piBoltActions = piBoltOption
+    ? [
+        {
+          label: piBoltOption.label,
+          hint: unavailablePiBoltReason ?? piBoltStartHint(piBoltOption),
+          renderIcon: () => <MobileAgentIcon agentId={piBoltOption.agent} size={16} />,
+          disabled: unavailablePiBoltReason !== null,
+          onPress: () => {
+            setShowCreateTabDrawer(false)
+            void handleCreateTerminal(piBoltOption.agent, {
+              chat: {
+                prompt: '',
+                ...(piBoltOption.sessionOptions
+                  ? { sessionOptions: piBoltOption.sessionOptions }
+                  : {})
+              }
+            })
+          }
+        }
+      ]
+    : []
   const noEnabledAgentsRow = {
     label: 'No Enabled Agents',
     icon: Bot,
@@ -141,6 +177,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
       : createTabAgentOptions.length > 0
         ? [
             ...chatActions,
+            ...piBoltActions,
             ...(agentOptions.length > 0
               ? agentOptions.map((option) => {
                   const canOpenChat =
@@ -171,7 +208,9 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
                     }
                   }
                 })
-              : [noEnabledAgentsRow])
+              : piBoltActions.length > 0
+                ? []
+                : [noEnabledAgentsRow])
           ]
         : createTabAgentLoadState === 'loaded'
           ? [noEnabledAgentsRow]
@@ -188,6 +227,41 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
                   }
                 ]
               : []
+  // Pi-Bolt takes the notes as a chat's first turn, or not at all: never a terminal paste.
+  const piBoltDiffNotesActions =
+    piBoltOption && pendingDiffNotesDelivery !== null
+      ? [
+          {
+            label: piBoltOption.label,
+            hint: unavailablePiBoltReason ?? 'New agent session',
+            icon: Bot,
+            disabled: unavailablePiBoltReason !== null,
+            onPress: () => {
+              const delivery = pendingDiffNotesDelivery
+              setPendingDiffNotesDelivery(null)
+              if (!delivery) {
+                return
+              }
+              const sessionOptions =
+                piBoltOption.sessionOptions ??
+                narrowStructuredLaunchSeedOptions({
+                  model: piBoltOption.model,
+                  effort: piBoltOption.effort
+                })
+              void sendDiffNotesToNewAgent(delivery, async () => {
+                await handleCreateTerminal(piBoltOption.agent, {
+                  chat: {
+                    prompt: delivery.prompt,
+                    ...(sessionOptions ? { sessionOptions } : {})
+                  },
+                  initialPrompt: delivery.prompt,
+                  onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
+                })
+              })
+            }
+          }
+        ]
+      : []
   const sendDiffNotesAgentActions =
     pendingDiffNotesDelivery === null
       ? []
@@ -201,25 +275,28 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
               onPress: () => {}
             }
           ]
-        : agentOptions.length > 0
-          ? agentOptions.map((option) => ({
-              label: option.label,
-              hint: 'New agent session',
-              icon: Bot,
-              onPress: () => {
-                const delivery = pendingDiffNotesDelivery
-                setPendingDiffNotesDelivery(null)
-                if (!delivery) {
-                  return
-                }
-                void sendDiffNotesToNewAgent(delivery, async () => {
-                  await handleCreateTerminal(option.agent, {
-                    initialPrompt: delivery.prompt,
-                    onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
+        : agentOptions.length > 0 || piBoltDiffNotesActions.length > 0
+          ? [
+              ...piBoltDiffNotesActions,
+              ...agentOptions.map((option) => ({
+                label: option.label,
+                hint: 'New agent session',
+                icon: Bot,
+                onPress: () => {
+                  const delivery = pendingDiffNotesDelivery
+                  setPendingDiffNotesDelivery(null)
+                  if (!delivery) {
+                    return
+                  }
+                  void sendDiffNotesToNewAgent(delivery, async () => {
+                    await handleCreateTerminal(option.agent, {
+                      initialPrompt: delivery.prompt,
+                      onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
+                    })
                   })
-                })
-              }
-            }))
+                }
+              }))
+            ]
           : createTabAgentLoadState === 'loaded'
             ? [
                 {

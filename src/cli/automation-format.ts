@@ -15,6 +15,7 @@ import { getAutomationLegacyRepoId } from '../shared/automation-run-identity'
 import { formatAutomationPrecheckTimeout } from '../shared/automation-precheck'
 import { formatAutomationSchedule } from '../shared/automation-schedules'
 import { formatAutomationLaunchOverrides } from './fork-automation-launch-settings/automation-launch-format'
+import { formatCliAgentId } from './agent-launch-request'
 import { quoteCliCommandArgument } from './shell-command-quote'
 import { terminalSafe } from '../shared/terminal-safe-text'
 
@@ -60,7 +61,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
       const status = automation.enabled ? 'enabled' : 'disabled'
       const item = hosts.get(automation.id)
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
-      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatAutomationSchedule(automation.rrule)}  next: ${new Date(automation.nextRunAt).toISOString()}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${formatCliAgentId(automation.agentId)}  ${status}\n${formatAutomationSchedule(automation.rrule)}  next: ${new Date(automation.nextRunAt).toISOString()}${host}`
     })
     .join('\n\n')
 }
@@ -82,7 +83,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
   return [
     `id: ${automation.id}`,
     `name: ${automation.name}`,
-    `provider: ${automation.agentId}`,
+    `provider: ${formatCliAgentId(automation.agentId)}`,
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     ...(launch ? [`Launch: ${launch}`] : []),
     `enabled: ${automation.enabled}`,

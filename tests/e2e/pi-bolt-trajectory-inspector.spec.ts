@@ -440,9 +440,10 @@ test.describe('pi-bolt trajectory inspector', () => {
     test.use({ standInPlatform: 'linux-x64' })
 
     async function openSeedChat(page: Page): Promise<Locator> {
-      const chat = await openNewChat(page, async (launcher) => {
-        const engines = launcher.getByRole('radiogroup', { name: 'Chat engine' })
-        await engines.getByRole('radio', { name: /^Pi-Bolt/ }).click()
+      const chat = await openNewChat(page, 'Pi-Bolt', async (launcher) => {
+        await expect(
+          launcher.getByRole('button', { name: 'Pi-Bolt', exact: true })
+        ).toHaveAttribute('aria-pressed', 'true')
       })
       await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible({
         timeout: 30_000

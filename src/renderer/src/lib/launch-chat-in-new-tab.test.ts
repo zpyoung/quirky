@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 
 type MockState = {
   settings: Partial<GlobalSettings>
@@ -272,6 +273,28 @@ describe('openChatTab', () => {
 })
 
 describe("a chat on a plugin's agent", () => {
+  it('refuses an unavailable Pi-Bolt shortcut without starting a different agent', async () => {
+    const result = await launchChatInNewTab({ worktreeId: 'wt-1', engine: PI_BOLT_AGENT_ID })
+    expect(result.kind).toBe('refused')
+    expect(mocks.launchPluginAgentChat).not.toHaveBeenCalled()
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+  })
+
+  it('delivers the chosen Pi-Bolt model and effort to the structured launcher', async () => {
+    mocks.runnableEngines.mockReturnValue([PI_BOLT_AGENT_ID])
+    mocks.launchPluginAgentChat.mockReturnValue(LOCAL_CHAT)
+    await launchChatInNewTab({
+      worktreeId: 'wt-1',
+      engine: PI_BOLT_AGENT_ID,
+      launchOverrides: { model: 'first', optionValues: { effort: 'high' } }
+    })
+    expect(mocks.holdPicks).toHaveBeenLastCalledWith(
+      mocks.launchPluginAgentChat.mock.calls[0][0].requestId,
+      { model: 'first', effort: 'high' }
+    )
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+  })
+
   it('launches that agent as a chat only, never as Claude', async () => {
     mocks.launchPluginAgentChat.mockReturnValue(LOCAL_CHAT)
 

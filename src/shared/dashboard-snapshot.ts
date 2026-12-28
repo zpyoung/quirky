@@ -1,4 +1,5 @@
 import type { AgentType, AgentWorkingMode } from './agent-status-types'
+import type { StructuredAgentId } from './agent-session-provider-handle'
 import type { ExecutionHostId } from './execution-host'
 import type { AgentLaunchOptionSelection } from './fork-automation-launch-settings/agent-launch-overrides'
 import type { RepoIcon } from './repo-icon'
@@ -191,6 +192,8 @@ export type DashboardSnapshot = {
   filterOptions?: DashboardFilterOptions
   /** Launch choices resolved on each workspace's execution host. */
   launchableAgentsByWorktreeId?: Record<string, TuiAgent[]>
+  /** Workspaces whose execution host can run Quirky's Pi-Bolt plugin as a chat. */
+  piBoltLaunchableByWorktreeId?: Record<string, true>
   /** Icons for the repos the cards belong to. Keyed by repoId rather than
    *  carried per card: image icons are data URLs up to 400KB, and the snapshot
    *  is republished several times a second. Optional so a pop-out running
@@ -204,6 +207,7 @@ export const EMPTY_DASHBOARD_SNAPSHOT: DashboardSnapshot = {
   workspaces: [],
   filterOptions: { projects: [], workspaceStatuses: [] },
   launchableAgentsByWorktreeId: {},
+  piBoltLaunchableByWorktreeId: {},
   repoIconsByRepoId: {}
 }
 
@@ -222,10 +226,16 @@ export type DashboardRevealAgentArgs = {
 
 export type DashboardSpawnAgentArgs = {
   worktreeId: string
-  agent: TuiAgent
   executionHostId?: ExecutionHostId
   launchOverrides?: AgentLaunchOptionSelection
-}
+} & (
+  | { agent: TuiAgent }
+  | {
+      agent: 'chat'
+      /** Only Quirky's Pi-Bolt plugin id is admitted at the IPC and launch boundaries. */
+      engine: StructuredAgentId
+    }
+)
 
 /** Puts a workspace to sleep from the dashboard: the main renderer owns the
  *  teardown sequence, so the pop-out only names the target. */

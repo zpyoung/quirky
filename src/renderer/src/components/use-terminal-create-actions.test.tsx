@@ -3,6 +3,7 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClientCreationActionAvailability } from '@/lib/client-creation-action-policy'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import { useTerminalCreateActions } from './use-terminal-create-actions'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
 
@@ -182,6 +183,21 @@ describe('useTerminalCreateActions creation gates', () => {
           worktreeId: WORKTREE_ID,
           groupId: 'group-1',
           focusIntent: context.focusIntent,
+          launchSource: 'shortcut'
+        })
+      )
+      expect(mocks.launchAgent).not.toHaveBeenCalled()
+    })
+
+    it('opens an explicit Pi-Bolt chat when the shortcut names its engine', () => {
+      mocks.launchChat.mockResolvedValue({ kind: 'opened', tabId: 'chat-tab', launch: {} })
+
+      renderActions().handleNewAgentTab('chat', context, PI_BOLT_AGENT_ID)
+
+      expect(mocks.launchChat).toHaveBeenCalledWith(
+        expect.objectContaining({
+          worktreeId: WORKTREE_ID,
+          engine: PI_BOLT_AGENT_ID,
           launchSource: 'shortcut'
         })
       )

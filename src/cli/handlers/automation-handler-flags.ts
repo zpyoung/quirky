@@ -1,9 +1,11 @@
 import type { AutomationSchedulePreset } from '../../shared/automations-types'
+import type { AutomationAgentId } from '../../shared/automation-agent-id'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
+import { isPiBoltCliAgent } from '../agent-launch-request'
 import {
   normalizeTaskSourceContext,
   type TaskSourceContext
 } from '../../shared/task-source-context'
-import type { TuiAgent } from '../../shared/tui-agent'
 import { buildAutomationRrule } from '../../shared/automation-schedule-occurrences'
 import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isKnownTimeZone, unknownTimeZoneMessage } from '../../shared/automation-timezone'
@@ -85,25 +87,27 @@ export function getOptionalPromptFlag(flags: Map<string, string | boolean>): str
   return prompt === undefined ? undefined : requirePromptText(prompt)
 }
 
-export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent {
-  const provider = getRequiredStringFlag(flags, 'provider')
+/** The automation agent `--provider` named: a TUI agent, or Pi-Bolt under either of its names,
+ *  normalized to its registered id. Pi-Bolt is chat-only; callers pair it with a chat surface. */
+function parseProviderFlag(provider: string): AutomationAgentId {
+  if (isPiBoltCliAgent(provider)) {
+    return PI_BOLT_AGENT_ID
+  }
   if (!isTuiAgent(provider)) {
     throw new RuntimeClientError('invalid_argument', `Unknown provider: ${provider}`)
   }
   return provider
 }
 
+export function getProviderFlag(flags: Map<string, string | boolean>): AutomationAgentId {
+  return parseProviderFlag(getRequiredStringFlag(flags, 'provider'))
+}
+
 export function getOptionalProviderFlag(
   flags: Map<string, string | boolean>
-): TuiAgent | undefined {
+): AutomationAgentId | undefined {
   const provider = getOptionalStringFlag(flags, 'provider')
-  if (provider === undefined) {
-    return undefined
-  }
-  if (!isTuiAgent(provider)) {
-    throw new RuntimeClientError('invalid_argument', `Unknown provider: ${provider}`)
-  }
-  return provider
+  return provider === undefined ? undefined : parseProviderFlag(provider)
 }
 
 function getTimeFlag(flags: Map<string, string | boolean>): { hour: number; minute: number } {

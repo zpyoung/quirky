@@ -16,7 +16,7 @@ import {
   type HandoffPreviewPhase
 } from '@/lib/fork-session-handoff/handoff-preview-detach'
 import { estimateHandoffTokens } from '@/lib/fork-session-handoff/handoff-token-estimate'
-import { saveHandoffTemplate } from '@/lib/fork-session-handoff/handoff-template-mutations'
+import { useHandoffSteeringNote } from './use-handoff-steering-note'
 import { scanHandoffBriefForSecrets } from '@/lib/fork-session-handoff/handoff-secret-scan'
 import {
   getHandoffAnchorRepoId,
@@ -30,8 +30,14 @@ import {
   type ForkSessionHandoffIncludeToggles
 } from '../../../../../shared/fork-session-handoff/handoff-settings-types'
 import type { ForkHandoffRelationship } from '../../../../../shared/fork-session-handoff/session-lineage-types'
-import type { TuiAgent } from '../../../../../shared/tui-agent'
+import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import { PI_BOLT_AGENT_ID } from '../../../../../shared/plugins/pi-bolt-agent-id'
+import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
 import { buildHandoffDialogOpenSeed } from './handoff-dialog-open-seed'
+import {
+  hasSpecificStartDirectory,
+  unsupportedChatStartDirectoryMessage
+} from '../agent-session-continuation-selection'
 import { preserveHandoffDraft } from './handoff-draft-preservation'
 import type { ForkSessionHandoffRequest } from './prepare-handoff-from-pane'
 import type { HandoffDestinationOption } from './HandoffDestinationControls'
@@ -39,7 +45,6 @@ import {
   buildHandoffWarnings,
   getHandoffAgentCatalog,
   getHandoffContextDisabledReason,
-  getHandoffTemplates,
   handoffInlinedCapture,
   isHandoffContextEmpty,
   isHandoffStartDisabled,
@@ -70,9 +75,6 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
   const anchorWorktreeId = forkSource?.anchorWorktreeId ?? request?.worktreeId ?? ''
   const draftIdentity = useMemo(() => getHandoffDraftIdentity(forkSource), [forkSource])
   const configuredTemplates = store.settings?.forkSessionHandoff?.templates
-  // Why: the default catalog is rebuilt per call, so an unmemoized list would give
-  // selectedTemplate a new identity every render and defeat the composition memo.
-  const templates = useMemo(() => getHandoffTemplates(configuredTemplates), [configuredTemplates])
   const candidates = useMemo(
     () => (anchorWorktreeId ? listHandoffTargetCandidates(store, anchorWorktreeId) : []),
     [anchorWorktreeId, store]
@@ -92,8 +94,6 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
   const [includeToggles, setIncludeToggles] = useState<ForkSessionHandoffIncludeToggles>(
     DEFAULT_FORK_SESSION_HANDOFF_INCLUDE_TOGGLES
   )
-  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null)
-  const [steeringNote, setSteeringNote] = useState('')
   const [relationship, setRelationship] = useState<ForkHandoffRelationship>('continues')
   const [previewPhase, setPreviewPhase] = useState<HandoffPreviewPhase>(
     INITIAL_HANDOFF_PREVIEW_PHASE
@@ -105,10 +105,23 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
   const [launchOverrides, setLaunchOverrides] = useState<AgentLaunchOverrides>()
   const [operationError, setOperationError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
+  const [selectedPiBolt, setSelectedPiBolt] = useState(false)
   const [waitRequested, setWaitRequested] = useState(false)
   const [busyDismissed, setBusyDismissed] = useState(false)
   const launchedRef = useRef(false)
-  const templateSaveGenerationRef = useRef(0)
+  const changeControl = useCallback((event: HandoffPreviewEvent = { type: 'controls-changed' }) => {
+    applyHandoffPreviewEvent(event, setPreviewPhase)
+  }, [])
+  const {
+    templates,
+    selectedTemplate,
+    selectedTemplateId,
+    setSelectedTemplateId,
+    steeringNote,
+    setSteeringNote,
+    cancelTemplateSave,
+    saveSteeringNoteAsTemplate
+  } = useHandoffSteeringNote(open, configuredTemplates, changeControl, setOperationError)
 
   const target = useMemo(
     () => (targetWorktreeId ? resolveHandoffTarget(store, targetWorktreeId) : null),
@@ -148,7 +161,8 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     defaultAgent: store.settings?.defaultTuiAgent,
     onTranscriptUnavailable,
     openSession,
-    seedAgent: openSeed?.selectedAgent ?? null
+    seedAgent:
+      openSeed?.selectedAgent && isTuiAgent(openSeed.selectedAgent) ? openSeed.selectedAgent : null
   })
   const {
     selectedAgent,
@@ -187,12 +201,6 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
         : null,
     [anchorWorktreeId, forkSource?.sourceWorktreeId, includeToggles.openEditorTabs, openFiles]
   )
-  const selectedTemplate = templates.find((template) => template.id === selectedTemplateId) ?? null
-  useEffect(() => {
-    if (selectedTemplateId && !selectedTemplate) {
-      setSelectedTemplateId(null)
-    }
-  }, [selectedTemplate, selectedTemplateId])
   const compositionInputs = useMemo<HandoffBriefInputs | null>(
     () =>
       source
@@ -227,15 +235,10 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
   const effectivePreviewBody =
     previewPhase.phase === 'attached' ? (composition?.editableBody ?? '') : previewBody
 
-  useEffect(() => {
-    if (!open) {
-      templateSaveGenerationRef.current += 1
-    }
-  }, [open])
-
   const [seededSession, setSeededSession] = useState<typeof openSession>(null)
   if (openSession !== seededSession) {
     setSeededSession(openSession)
+    setSelectedPiBolt(openSeed?.selectedAgent === PI_BOLT_AGENT_ID)
     setLaunchOverrides(undefined)
     if (openSeed) {
       setTargetWorktreeId(openSeed.targetWorktreeId)
@@ -288,6 +291,11 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     [effectivePreviewBody]
   )
   const tokenEstimate = useMemo(() => estimateHandoffTokens(sentText), [sentText])
+  const piBoltStartDirectoryBlocked =
+    selectedPiBolt &&
+    !createMode &&
+    Boolean(target && hasSpecificStartDirectory(target.initialCwd, target.workspacePath))
+
   const warnings = buildHandoffWarnings({
     sourceBusy: (sourceActivity.busy && !busyDismissed) || waitingForIdle,
     hostChanged,
@@ -299,9 +307,11 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
       editedBody: previewBody
     }),
     previewPhase,
-    operationErrors: [operationError, repoStateError].filter((message): message is string =>
-      Boolean(message)
-    )
+    operationErrors: [
+      operationError,
+      repoStateError,
+      piBoltStartDirectoryBlocked ? unsupportedChatStartDirectoryMessage() : null
+    ].filter((message): message is string => Boolean(message))
   })
   const agents = getHandoffAgentCatalog(detectedAgents)
   const contextControlDisabled = transcriptReachability !== 'usable'
@@ -318,6 +328,8 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     starting,
     detectingAgents,
     selectedAgent,
+    selectedPiBolt,
+    startDirectoryBlocked: piBoltStartDirectoryBlocked,
     target,
     noContext,
     transcriptReachabilityLoading,
@@ -327,12 +339,12 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     createName
   })
 
-  const changeControl = useCallback((event: HandoffPreviewEvent = { type: 'controls-changed' }) => {
-    applyHandoffPreviewEvent(event, setPreviewPhase)
-  }, [])
   const selectTarget = useCallback(
     (worktreeId: string) => {
       setTargetWorktreeId(worktreeId)
+      // Why clear: a Pi-Bolt pick is host-scoped; retaining it across a target change
+      // could launch it on a host that never offered it.
+      setSelectedPiBolt(false)
       setCreateMode(false)
       setOperationError(null)
       setLaunchOverrides(undefined)
@@ -360,39 +372,8 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     applyHandoffPreviewEvent({ type: 'observed-idle' }, setPreviewPhase)
   }, [forkSource, request?.source, setCapturedText])
 
-  const saveSteeringNoteAsTemplate = useCallback(
-    async (name: string): Promise<boolean> => {
-      const generation = ++templateSaveGenerationRef.current
-      let template
-      try {
-        template = await saveHandoffTemplate({
-          name,
-          body: steeringNote,
-          update: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
-          readTemplates: () => useAppStore.getState().settings?.forkSessionHandoff?.templates
-        })
-      } catch (error) {
-        setOperationError(error instanceof Error ? error.message : String(error))
-        return false
-      }
-      if (!template || templateSaveGenerationRef.current !== generation) {
-        return false
-      }
-      // adopting the new template would drop an already-selected one from the brief, so only take
-      // over the selection when nothing is selected
-      if (!selectedTemplateId) {
-        setSelectedTemplateId(template.id)
-        setSteeringNote('')
-      }
-      setOperationError(null)
-      changeControl()
-      return true
-    },
-    [changeControl, selectedTemplateId, steeringNote]
-  )
-
   const dismiss = useCallback(() => {
-    templateSaveGenerationRef.current += 1
+    cancelTemplateSave()
     if (launchedRef.current || !request) {
       return
     }
@@ -400,7 +381,7 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
       steeringNote,
       includeToggles,
       templateId: selectedTemplateId,
-      selectedAgent,
+      selectedAgent: selectedPiBolt ? PI_BOLT_AGENT_ID : selectedAgent,
       targetWorktreeId,
       preview:
         previewPhase.phase === 'detached'
@@ -408,12 +389,14 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
           : { phase: 'attached' }
     })
   }, [
+    cancelTemplateSave,
     draftIdentity,
     includeToggles,
     previewBody,
     previewPhase,
     request,
     selectedAgent,
+    selectedPiBolt,
     selectedTemplateId,
     steeringNote,
     targetWorktreeId
@@ -423,6 +406,7 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     request,
     forkSource,
     selectedAgent,
+    selectedPiBolt,
     launchOverrides,
     target,
     compositionInputs,
@@ -450,10 +434,10 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
   const start = useCallback(async (): Promise<boolean> => {
     const started = await launchHandoff()
     if (started) {
-      templateSaveGenerationRef.current += 1
+      cancelTemplateSave()
     }
     return started
-  }, [launchHandoff])
+  }, [cancelTemplateSave, launchHandoff])
 
   return {
     destinations,
@@ -471,10 +455,16 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     setRelationship,
     agents,
     selectedAgent,
+    selectedPiBolt,
     launchOverrides,
-    selectAgent: (agent: TuiAgent | null, overrides?: AgentLaunchOverrides) => {
-      setSelectedAgent(agent)
-      setLaunchOverrides(overrides)
+    selectAgent: (pick: AgentLaunchPick) => {
+      if (pick.agent === 'chat' && pick.engine === PI_BOLT_AGENT_ID) {
+        setSelectedPiBolt(true)
+      } else if (isTuiAgent(pick.agent)) {
+        setSelectedPiBolt(false)
+        setSelectedAgent(pick.agent)
+      }
+      setLaunchOverrides(pick.overrides)
     },
     detectingAgents,
     agentDetectionFailed,

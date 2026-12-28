@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../src/shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 import type { RpcClient } from '../transport/rpc-client'
 import { createWorktreeWithNameRetry, type WorktreeCreateResult } from './worktree-create-retry'
 import type { WorktreeCreateAgentLaunch } from './agent-launch-request'
@@ -17,6 +18,8 @@ export async function createBlankWorkspace(args: {
   repoId: string
   baseName: string
   createdWithAgentId: TuiAgent | undefined
+  /** The canonical Pi-Bolt chat: launched through agent.launch as a chat, never a terminal. */
+  piBolt?: { sessionOptions?: Record<string, string> }
   comment: string | undefined
   tags?: readonly string[]
   setupDecision: WorkspaceCreateSetupDecision
@@ -27,9 +30,16 @@ export async function createBlankWorkspace(args: {
   /** Whether the host can settle the surface itself; false keeps the agent-first create. */
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
 }): Promise<WorktreeCreateResult> {
-  const agentLaunch: WorktreeCreateAgentLaunch | undefined = args.createdWithAgentId
-    ? { agent: args.createdWithAgentId, supported: args.agentLaunchSupported }
-    : undefined
+  const agentLaunch: WorktreeCreateAgentLaunch | undefined = args.piBolt
+    ? {
+        agent: PI_BOLT_AGENT_ID,
+        surface: 'chat',
+        ...(args.piBolt.sessionOptions ? { sessionOptions: args.piBolt.sessionOptions } : {}),
+        supported: args.agentLaunchSupported
+      }
+    : args.createdWithAgentId
+      ? { agent: args.createdWithAgentId, supported: args.agentLaunchSupported }
+      : undefined
   return createWorktreeWithNameRetry({
     client: args.client,
     baseName: args.baseName,
@@ -46,7 +56,7 @@ export async function createBlankWorkspace(args: {
           ? { displayNameKind: 'generated' as const }
           : { displayName: args.baseName, displayNameKind: 'user' as const }),
         ...(args.nameWasGenerated ? { nameWasGenerated: true } : {}),
-        ...startupAgentCreateFields(args.createdWithAgentId)
+        ...startupAgentCreateFields(args.piBolt ? undefined : args.createdWithAgentId)
       }
       if (args.comment) {
         params.comment = args.comment

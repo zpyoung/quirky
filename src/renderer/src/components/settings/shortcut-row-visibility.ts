@@ -25,6 +25,7 @@ export function buildShortcutRowVisibility(options: {
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
   agentDashboardEnabled: boolean
+  piBoltTabEnabled: boolean
   settingsSearchQuery: string
   shortcutQuery: string
   shortcutFilter: ShortcutFilter
@@ -43,7 +44,10 @@ export function buildShortcutRowVisibility(options: {
             (item.id !== 'tab.newBrowser' && item.id !== 'tab.newBrowserSplitRight')) &&
           (options.mobileEmulatorCreationEnabled || item.id !== 'tab.newSimulator') &&
           // Why: the toggle is inert while the experiment is off, so binding it here would silently do nothing.
-          (options.agentDashboardEnabled || item.id !== 'dashboard.toggle')
+          (options.agentDashboardEnabled || item.id !== 'dashboard.toggle') &&
+          // Why: Pi-Bolt is opt-in per host; until the active workspace's host has approved it, its
+          // row would only bind a chord that cannot launch. A saved binding still persists.
+          (options.piBoltTabEnabled || item.id !== 'tab.newPiBolt')
       )
       .map((item) => {
         const effective = getEffectiveKeybindingsForDefinition(

@@ -4,8 +4,10 @@ import {
   type AgentChatPermissionMode
 } from './agent-chat-permission-mode'
 import type { TuiAgent } from './tui-agent'
+import type { StructuredAgentId } from './agent-session-provider-handle'
 import { isTuiAgent } from './tui-agent-config'
 import { buildDefaultAgentSettingsUpdate } from './default-agent-settings'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from './plugins/pi-bolt-agent-id'
 import {
   buildAgentAvailabilitySettingsUpdate,
   normalizeDisabledTuiAgents
@@ -32,6 +34,10 @@ export type AgentLaunchSettingsSource = Partial<
   Pick<
     GlobalSettings,
     | 'defaultTuiAgent'
+    | 'defaultAgentOpensChat'
+    | 'newChatEngine'
+    | 'nativeChatProviders'
+    | 'chatPluginEnabled'
     | 'newWorkspaceSetupOnly'
     | 'disabledTuiAgents'
     | 'agentCmdOverrides'
@@ -46,6 +52,8 @@ export type AgentLaunchSettingsSource = Partial<
 
 export type AgentLaunchSettings = {
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
+  piBoltEnabled?: boolean
+  piBoltDefault?: boolean
   newWorkspaceSetupOnly?: boolean
   disabledTuiAgents: TuiAgent[]
   agentCmdOverrides: NonNullable<GlobalSettings['agentCmdOverrides']>
@@ -62,7 +70,7 @@ export type AgentLaunchSettings = {
 
 export type AgentLaunchSettingsMutation =
   | { type: 'default'; agent: GlobalSettings['defaultTuiAgent']; setupOnly?: boolean }
-  | { type: 'model-default'; agent: TuiAgent; value: AgentLaunchOptionSelection | null }
+  | { type: 'model-default'; agent: StructuredAgentId; value: AgentLaunchOptionSelection | null }
   | { type: 'availability'; agent: TuiAgent; enabled: boolean }
   | { type: 'codex-history-sharing'; enabled: boolean }
   | {
@@ -84,6 +92,11 @@ export function projectAgentLaunchSettings(
   const permissionMode = resolveAgentPermissionModeSummary(settings)
   return {
     defaultTuiAgent: settings.defaultTuiAgent ?? null,
+    ...(settings.chatPluginEnabled === false ||
+    settings.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false
+      ? { piBoltEnabled: false }
+      : {}),
+    ...(piBoltIsDefault(settings) ? { piBoltDefault: true } : {}),
     newWorkspaceSetupOnly: false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
     agentCmdOverrides: { ...settings.agentCmdOverrides },

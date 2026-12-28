@@ -12,7 +12,11 @@ import {
   type SetupHookTrust
 } from '../tasks/setup-hook-trust'
 import { createWorkspaceFromComposerSource } from '../tasks/source-workspace-create'
-import { normalizeWorkspaceAgent } from '../tasks/workspace-agent-selection'
+import {
+  normalizeWorkspaceAgent,
+  piBoltLaunchSeed,
+  piBoltProviderEnabled
+} from '../tasks/workspace-agent-selection'
 import type { WorkspaceCreateSetupDecision } from '../tasks/workspace-create-params'
 import type { AgentLaunchSupport } from '../tasks/agent-launch-request'
 import type { WorkspaceSshGate } from '../tasks/workspace-ssh-gate'
@@ -101,8 +105,16 @@ export function useNewWorkspaceCreateSubmit(args: {
       } catch {
         // The runtime validates the same setting before spawning.
       }
+      const isPiBolt = args.selectedAgent.id === '__pi_bolt__'
+      if (isPiBolt && !piBoltProviderEnabled(latestRuntimeSettings ?? {})) {
+        args.setError(
+          'Pi-Bolt is switched off for chat. Turn it on in Chat engines before creating.'
+        )
+        return
+      }
       if (
         args.selectedAgent.id !== '__blank__' &&
+        args.selectedAgent.id !== '__pi_bolt__' &&
         !isMobileTuiAgentEnabled(args.selectedAgent.id, latestRuntimeSettings?.disabledTuiAgents)
       ) {
         args.setSelectedAgent(
@@ -156,7 +168,12 @@ export function useNewWorkspaceCreateSubmit(args: {
       }
 
       const createdWithAgentId =
-        args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
+        args.selectedAgent.id !== '__blank__' && args.selectedAgent.id !== '__pi_bolt__'
+          ? args.selectedAgent.id
+          : undefined
+      const piBoltSessionOptions = isPiBolt
+        ? piBoltLaunchSeed(latestRuntimeSettings ?? {})
+        : undefined
       const trimmedNote = args.note.trim() || undefined
       const selection = args.composer.createSelection
       const result = selection
@@ -165,7 +182,12 @@ export function useNewWorkspaceCreateSubmit(args: {
             selection,
             targetRepoId: selectedRepo.id,
             setupDecision,
-            agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
+            agent: {
+              choice: isPiBolt
+                ? 'pi-bolt'
+                : (normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank'),
+              ...(piBoltSessionOptions ? { piBoltSessionOptions } : {})
+            },
             workspaceName: trimmedName || undefined,
             note: trimmedNote,
             tags: args.tags,
@@ -179,6 +201,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             baseName,
             nameWasGenerated: !trimmedName,
             createdWithAgentId,
+            ...(isPiBolt ? { piBolt: { sessionOptions: piBoltSessionOptions } } : {}),
             comment: trimmedNote,
             tags: args.tags,
             setupDecision,

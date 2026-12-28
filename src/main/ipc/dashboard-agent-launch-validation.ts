@@ -4,6 +4,7 @@ import {
 } from '../../shared/dashboard-snapshot'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { parseExecutionHostId } from '../../shared/execution-host'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 
 const MAX_ID_LENGTH = 4_096
 const MAX_AGENTS_PER_WORKTREE = 64
@@ -17,9 +18,15 @@ export function isDashboardSpawnAgentArgs(value: unknown): value is DashboardSpa
     return false
   }
   const args = value as Record<string, unknown>
+  // Pi-Bolt rides the chat wire only, and only Quirky's own plugin id: no terminal
+  // form, no other plugin engine, and no engine on a terminal launch.
+  const isPiBoltChat =
+    args.agent === 'chat' && args.engine === PI_BOLT_AGENT_ID && args.surface === undefined
+  const isTerminalLaunch =
+    isTuiAgent(args.agent) && args.engine === undefined && args.surface === undefined
   return (
     isBoundedId(args.worktreeId) &&
-    isTuiAgent(args.agent) &&
+    (isTerminalLaunch || isPiBoltChat) &&
     (args.executionHostId === undefined ||
       (isBoundedId(args.executionHostId) && parseExecutionHostId(args.executionHostId) !== null)) &&
     validLaunchOverrides(args.launchOverrides)
@@ -83,5 +90,19 @@ export function isDashboardLaunchOptions(value: unknown): boolean {
         agents.length <= MAX_AGENTS_PER_WORKTREE &&
         agents.every(isTuiAgent)
     )
+  )
+}
+
+export function isDashboardPiBoltLaunchOptions(value: unknown): boolean {
+  if (value === undefined) {
+    return true
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+  return (
+    entries.length <= DASHBOARD_MAX_LAUNCH_WORKTREES &&
+    entries.every(([worktreeId, launchable]) => isBoundedId(worktreeId) && launchable === true)
   )
 }

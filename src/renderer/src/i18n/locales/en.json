@@ -21500,6 +21500,7 @@
       "runTerminalUnavailable": "Run terminal is unavailable."
     },
     "newWorkspace": {
+      "piBoltUnavailable": "Pi-Bolt isn’t available on this host. Choose another agent or check Plugins.",
       "agentOptional": "Agent [Optional]",
       "createDescription": "Choose the project and workspace name. Select an agent if you want to start one."
     },

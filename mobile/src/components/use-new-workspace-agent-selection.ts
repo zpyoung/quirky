@@ -12,6 +12,7 @@ export function useNewWorkspaceAgentSelection(args: {
   visible: boolean
   runtimeSettings: NewWorktreeRuntimeSettings | null
   detectedAgentIds: Set<string> | null
+  piBoltOption?: NewWorktreeAgentOption | null
 }): {
   selectedAgent: NewWorktreeAgentOption
   setSelectedAgent: (agent: NewWorktreeAgentOption) => void
@@ -27,7 +28,8 @@ export function useNewWorkspaceAgentSelection(args: {
     selectedAgent: selectedAgentState,
     agentOverridden: agentOverriddenState,
     runtimeSettings: args.runtimeSettings,
-    detectedAgentIds: args.detectedAgentIds
+    detectedAgentIds: args.detectedAgentIds,
+    piBoltOption: args.piBoltOption
   })
   if (
     selectedAgentState.id !== resolution.selectedAgent.id ||
@@ -39,6 +41,7 @@ export function useNewWorkspaceAgentSelection(args: {
   const visibleAgentOptions = NEW_WORKTREE_AGENT_OPTIONS.filter(
     (agent) =>
       agent.id !== '__blank__' &&
+      agent.id !== '__pi_bolt__' &&
       (args.detectedAgentIds === null || args.detectedAgentIds.has(agent.id)) &&
       isMobileTuiAgentEnabled(agent.id, args.runtimeSettings?.disabledTuiAgents)
   )
@@ -46,6 +49,10 @@ export function useNewWorkspaceAgentSelection(args: {
     selectedAgent: resolution.selectedAgent,
     setSelectedAgent,
     setAgentOverridden,
-    pickerAgentOptions: [...visibleAgentOptions, NEW_WORKTREE_BLANK_AGENT]
+    pickerAgentOptions: [
+      ...(args.piBoltOption ? [args.piBoltOption] : []),
+      ...visibleAgentOptions,
+      NEW_WORKTREE_BLANK_AGENT
+    ]
   }
 }

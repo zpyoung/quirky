@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isTuiAgent } from '../tui-agent-config'
+import { PI_BOLT_AGENT_ID } from '../plugins/pi-bolt-agent-id'
 import type { TuiAgent } from '../tui-agent'
 
 const Agent = z.custom<TuiAgent>((value) => typeof value === 'string' && isTuiAgent(value))
@@ -24,7 +25,7 @@ export const AgentLaunchSettingsMutation = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('model-default'),
-      agent: Agent,
+      agent: z.union([Agent, z.literal(PI_BOLT_AGENT_ID)]),
       value: z
         .object({
           model: z.string().trim().min(1).max(512),

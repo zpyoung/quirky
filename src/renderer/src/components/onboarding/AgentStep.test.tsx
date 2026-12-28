@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getAgentCatalog } from '@/lib/agent-catalog'
 import { AgentStep } from './AgentStep'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { PI_BOLT_ONBOARDING_SELECTION } from './onboarding-agent-selection'
 
 describe('AgentStep', () => {
   it('shows the collapsed fallback agents summary', () => {
@@ -42,5 +43,26 @@ describe('AgentStep', () => {
 
     expect(html).toContain('Hide agents')
     expect(html).not.toContain(`Show ${getAgentCatalog().length - 1} more agents →`)
+  })
+
+  it('offers Pi-Bolt as a chat pick without reading it as a missing CLI', () => {
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <AgentStep
+          selectedAgent={PI_BOLT_ONBOARDING_SELECTION}
+          piBoltAvailable
+          onSelect={vi.fn()}
+          detectedSet={new Set([getAgentCatalog()[0].id])}
+          isDetecting={false}
+          yoloPermissions
+          onYoloPermissionsChange={vi.fn()}
+        />
+      </TooltipProvider>
+    )
+
+    expect(html).toContain('title="pi-bolt"')
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).not.toContain('Install instructions')
+    expect(html).not.toContain("isn't on your PATH")
   })
 })

@@ -3,6 +3,7 @@ import type {
   AgentTabActionId,
   KeybindingActionId,
   KeybindingDefinition,
+  PiBoltTabActionId,
   PluginKeybindingActionId
 } from './types'
 import type { TuiAgent } from '../tui-agent'
@@ -14,6 +15,10 @@ import { KEYBINDING_DEFINITION_CORE_4 } from './definitions-core-4'
 export function agentTabActionId(agent: TuiAgent): AgentTabActionId {
   return `tab.newAgent.${agent}`
 }
+
+/** The dedicated Pi-Bolt chat-tab action. Pi-Bolt's agent id is a plugin id, never a `TuiAgent`,
+ *  so it cannot ride the per-agent actions; it launches an explicit Pi-Bolt chat instead. */
+export const PI_BOLT_TAB_ACTION_ID: PiBoltTabActionId = 'tab.newPiBolt'
 
 function buildAgentTabKeybindingDefinitions(): KeybindingDefinition[] {
   return ALL_TUI_AGENTS.map((agent) => ({

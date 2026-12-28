@@ -7,6 +7,7 @@ import {
 } from './persistence-test-harness'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { rmSync, mkdtempSync } from 'node:fs'
+import { PI_BOLT_AGENT_ID } from '../shared/plugins/pi-bolt-agent-id'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
@@ -103,6 +104,43 @@ describe('automation extra agent args persistence', () => {
       store.updateAutomation(id, { extraAgentArgs: null })
     ).toThrow('must be text')
     expect(store.listAutomations()[0].extraAgentArgs).toBe('--model opus')
+  })
+
+  it('persists Pi-Bolt as chat only, validates the merged update, and refuses its extras', async () => {
+    const store = await createStore()
+    store.addRepo(makeRepo())
+    const chat = store.createAutomation({
+      ...BASE,
+      agentId: PI_BOLT_AGENT_ID,
+      launchSurface: 'chat'
+    })
+    expect(chat).toMatchObject({ agentId: PI_BOLT_AGENT_ID, launchSurface: 'chat' })
+    // A surface-omitting patch preserves the stored chat surface.
+    expect(store.updateAutomation(chat.id, { name: 'Renamed' })).toMatchObject({
+      agentId: PI_BOLT_AGENT_ID,
+      launchSurface: 'chat'
+    })
+    expect(() => store.createAutomation({ ...BASE, agentId: PI_BOLT_AGENT_ID })).toThrow(
+      'Pi-Bolt automations run as chat.'
+    )
+    expect(() =>
+      store.createAutomation({
+        ...BASE,
+        agentId: PI_BOLT_AGENT_ID,
+        launchSurface: 'terminal'
+      })
+    ).toThrow('Pi-Bolt automations run as chat.')
+    expect(() => store.updateAutomation(chat.id, { launchSurface: 'terminal' })).toThrow(
+      'Pi-Bolt automations run as chat.'
+    )
+    expect(() =>
+      store.createAutomation({
+        ...BASE,
+        agentId: PI_BOLT_AGENT_ID,
+        launchSurface: 'chat',
+        extraAgentArgs: '--model opus'
+      })
+    ).toThrow("aren't supported")
   })
 
   it('validates the merged record so enabling Reuse with stored extras fails', async () => {

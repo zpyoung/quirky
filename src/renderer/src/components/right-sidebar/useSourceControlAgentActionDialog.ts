@@ -81,6 +81,7 @@ export function useSourceControlAgentActionDialog({
   const launchOptions = useAgentLaunchOptionSelection(launchOverrides)
   const [selectedAgent, setSelectedAgent] = useState<TuiAgent | null>(savedAgentId ?? null)
   const [detectedAgents, setDetectedAgents] = useState<TuiAgent[]>([])
+  const [selectedPiBolt, setSelectedPiBolt] = useState(false)
   const [detecting, setDetecting] = useState(false)
   const openCycleRef = useRef(0)
   const wasOpenRef = useRef(false)
@@ -135,6 +136,7 @@ export function useSourceControlAgentActionDialog({
       ...(savedAgentArgs != null ? { agentArgs: savedAgentArgs } : {})
     })
     setSelectedAgent(savedAgentId ?? null)
+    setSelectedPiBolt(false)
     setSaveLaunchRecipe(true)
     setSaveTargetValue(defaultSaveTargetValue)
     let stale = false
@@ -189,10 +191,12 @@ export function useSourceControlAgentActionDialog({
     [disabledAgents, selectedAgent]
   )
   const selectedAgentUnavailable = Boolean(
+    !selectedPiBolt &&
     selectedAgent &&
     !isSourceControlAgentDetectedAndEnabled(selectedAgent, detectedAgents, disabledAgents)
   )
-  const hasEnabledAgents = enabledDetectedAgents.length > 0
+  // Why: a Pi-Bolt pick needs no detected terminal agent on this host.
+  const hasEnabledAgents = selectedPiBolt || enabledDetectedAgents.length > 0
   const commandInput = renderSourceControlActionCommandTemplate(commandTemplate, {
     basePrompt: baseCommandInput
   })
@@ -201,16 +205,19 @@ export function useSourceControlAgentActionDialog({
   // launches that would take that route and present on the terminal launches that apply them.
   // Resolved on every render rather than memoised: it reads the live store and the local
   // runtime's capabilities, neither of which is in a dependency list.
-  const agentArgsApply = sourceControlLaunchAppliesAgentArgs({
-    agent: selectedAgent,
-    worktreeId,
-    repoId,
-    ...(repo ? { executionHostId: getRepoExecutionHostId(repo) } : {})
-  })
+  const agentArgsApply =
+    !selectedPiBolt &&
+    sourceControlLaunchAppliesAgentArgs({
+      agent: selectedAgent,
+      worktreeId,
+      repoId,
+      ...(repo ? { executionHostId: getRepoExecutionHostId(repo) } : {})
+    })
 
   const { deliveryPlan, resetDeliveryPlan, isStarting, handleStart, startWithDetectedAgents } =
     useSourceControlAgentActionStart({
       selectedAgent,
+      selectedPiBolt,
       commandInput,
       trimmedCommandInput,
       agentArgs,
@@ -243,7 +250,7 @@ export function useSourceControlAgentActionDialog({
 
   const canStart =
     Boolean(trimmedCommandInput) &&
-    Boolean(selectedAgent) &&
+    Boolean(selectedAgent || selectedPiBolt) &&
     !selectedAgentUnavailable &&
     !connectionUnavailable &&
     !detecting &&
@@ -277,6 +284,7 @@ export function useSourceControlAgentActionDialog({
     worktreeId,
     connectionId,
     selectedAgent,
+    selectedPiBolt,
     trimmedCommandInput,
     connectionUnavailable,
     detecting,
@@ -310,6 +318,7 @@ export function useSourceControlAgentActionDialog({
   const { onSelectedAgentChange, onLaunchOverridesChange } = useSourceControlAgentActionDraftEdits({
     resetDeliveryPlan,
     setSelectedAgent,
+    setSelectedPiBolt,
     setLaunchOverrides
   })
   const onCommandTemplateChange = useMemo(
@@ -326,12 +335,18 @@ export function useSourceControlAgentActionDialog({
     [launchAgentScope]
   )
 
+  // Why: opening a chat needs a workspace that already exists; launches that only
+  // create one on start (a caller's onStart) keep terminal agents only.
+  const allowPiBolt = Boolean(worktreeId)
+
   return {
     handleOpenChange,
     shouldRenderDialog: !autoLaunchPending,
     agentScopeNote,
     agentOptions,
     selectedAgent,
+    selectedPiBolt,
+    allowPiBolt,
     target,
     statusCopy,
     agentArgs,

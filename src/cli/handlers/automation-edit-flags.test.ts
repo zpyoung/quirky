@@ -5,6 +5,7 @@ import type { HandlerContext } from '../dispatch'
 import type { RuntimeClient } from '../runtime-client'
 import type { Automation, AutomationPrecheck } from '../../shared/automations-types'
 import { AutomationUpdate } from '../../shared/rpc-contract/automation-params'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import { AUTOMATION_HANDLERS } from './automations'
 
 const PRECHECK: AutomationPrecheck = { command: 'gh pr list', timeoutSeconds: 120 }
@@ -169,6 +170,36 @@ describe('automations edit', () => {
       const result = newResult()
       await edit(['automations', 'edit', 'auto_1', ...args], savedAutomation(null), result)
       expect(result.updates).toHaveProperty('baseBranch', expected)
+    })
+  })
+
+  describe('--provider pi-bolt', () => {
+    it('stores the registered id paired with a chat surface, through the host schema', async () => {
+      const result = newResult()
+      await edit(
+        ['automations', 'edit', 'auto_1', '--provider', 'pi-bolt'],
+        savedAutomation(null),
+        result
+      )
+      expect(result.updates).toMatchObject({
+        agentId: PI_BOLT_AGENT_ID,
+        launchSurface: 'chat'
+      })
+    })
+
+    it('refuses an unknown provider before reading the automation', async () => {
+      const result = newResult()
+      await expect(
+        edit(
+          ['automations', 'edit', 'auto_1', '--provider', 'other-p0123456789'],
+          savedAutomation(null),
+          result
+        )
+      ).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: 'Unknown provider: other-p0123456789'
+      })
+      expect(result.calls).toEqual([])
     })
   })
 

@@ -54,6 +54,10 @@ export type TaskResumeState = {
 export type RuntimeTaskSettings = {
   defaultTuiAgent?: TuiAgent | 'blank' | null
   disabledTuiAgents?: TuiAgent[]
+  newChatEngine?: unknown
+  defaultAgentOpensChat?: unknown
+  nativeChatProviders?: Record<string, unknown>
+  agentLaunchDefaults?: Record<string, unknown>
   agentCmdOverrides?: Record<string, string>
   defaultTaskSource?: TaskProvider
   defaultTaskViewPreset?: GitHubPreset | 'all'

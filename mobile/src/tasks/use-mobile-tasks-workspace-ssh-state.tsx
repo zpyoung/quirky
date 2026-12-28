@@ -20,6 +20,10 @@ import {
   sshRepoConnectRun,
   sshRepoStateRead
 } from './mobile-workspace-source-operations'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import { registeredAgentsRead } from '../session/mobile-registered-agents-operations'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 
 export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsModel) {
   const {
@@ -39,8 +43,11 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     workspaceCreateTargetConnectionId,
     workspaceCreateTargetRepo,
     workspaceDetectedAgentIds,
-    workspaceSshState
+    workspaceSshState,
+    workspacePiBolt,
+    setWorkspacePiBolt
   } = model
+  const hostCapabilities = useOptionalHostProtocolGates()?.hostCapabilities
   const connectWorkspaceSshRepo = useCallback(async (): Promise<void> => {
     if (!client || !tasksSupported || !workspaceCreateTargetConnectionId) {
       return
@@ -105,17 +112,44 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
   useEffect(() => {
     if (!tasksSupported || !workspaceCreateDraft || !client || !workspaceCreateTargetRepo) {
       setWorkspaceDetectedAgentIds(null)
+      setWorkspacePiBolt(null)
       return
     }
     if (workspaceCreateTargetRepo.connectionId && workspaceCreateSshStatus !== 'connected') {
       // Why: remote agent detection runs on the SSH host through the relay; a
       // disconnected repo would fail and cache an empty agent list.
       setWorkspaceDetectedAgentIds(null)
+      setWorkspacePiBolt(null)
       return
     }
     let stale = false
     setWorkspaceDetectedAgentIds(null)
+    setWorkspacePiBolt(null)
     const repoClient = taskRepoClient(client, workspaceCreateTargetRepo)
+    // Pi-Bolt comes from the host roster, never CLI detection, and chats do not run on SSH repos.
+    if (
+      !workspaceCreateTargetRepo.connectionId &&
+      hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY) ===
+        true
+    ) {
+      void registeredAgentsRead
+        .request(repoClient)
+        .then((reply) => {
+          if (stale) {
+            return
+          }
+          const verdict = registeredAgentsRead.interpret(reply)
+          const row = verdict.accepted
+            ? verdict.value?.find((candidate) => candidate.agent === PI_BOLT_AGENT_ID)
+            : undefined
+          setWorkspacePiBolt(row ? { label: row.displayName ?? 'Pi-Bolt' } : null)
+        })
+        .catch(() => {
+          if (!stale) {
+            setWorkspacePiBolt(null)
+          }
+        })
+    }
     const detection = workspaceCreateTargetRepo.connectionId
       ? {
           operation: remoteAgentDetectionRead,
@@ -142,18 +176,21 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     }
   }, [
     client,
+    hostCapabilities,
     tasksSupported,
     workspaceCreateDraft,
     workspaceCreateSshStatus,
     workspaceCreateTargetRepo
   ])
+  const piBoltAvailable = workspacePiBolt !== null && !workspaceCreateTargetRepo?.connectionId
 
   const workspaceAgentSelection = resolveWorkspaceAgentSelection({
     selectionActive: tasksSupported && workspaceCreateDraft !== null,
     settings: runtimeTaskSettings,
     detectedAgentIds: workspaceDetectedAgentIds,
     agent: workspaceAgent,
-    overridden: workspaceAgentOverridden
+    overridden: workspaceAgentOverridden,
+    piBoltAvailable
   })
   if (
     workspaceAgentSelection.agent !== workspaceAgent ||
@@ -168,8 +205,10 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
   }
 
   const resolvedWorkspaceAgent = useMemo(
-    () => workspaceAgent ?? pickWorkspaceAgent(runtimeTaskSettings, workspaceDetectedAgentIds),
-    [runtimeTaskSettings, workspaceAgent, workspaceDetectedAgentIds]
+    () =>
+      workspaceAgent ??
+      pickWorkspaceAgent(runtimeTaskSettings, workspaceDetectedAgentIds, { piBoltAvailable }),
+    [runtimeTaskSettings, workspaceAgent, workspaceDetectedAgentIds, piBoltAvailable]
   )
   const workspaceAgentDetectionPending =
     workspaceCreateDraft != null &&

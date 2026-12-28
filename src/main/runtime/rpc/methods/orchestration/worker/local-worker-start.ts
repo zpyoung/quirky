@@ -39,6 +39,7 @@ import { prepareLocalWorkerStart } from './worker-start-validation'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
+import { isTuiAgent } from '../../../../../../shared/tui-agent-config'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import { holdStructuredWorker } from '../../../../structured-worker-authority'
 import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
@@ -284,7 +285,9 @@ export async function startLocalWorker(args: {
           ? // A chat takes its task as a queued send whatever it is doing, so nothing is waited on.
             null
           : await waitForWorkerAgentReady(runtime, terminalHandle, {
-              agent,
+              // The composer-marker wait reads a terminal agent's config; a chat-only agent
+              // has no terminal to wait on and never reaches this branch.
+              agent: isTuiAgent(agent) ? agent : undefined,
               reusesTerminal: Boolean(params.terminal),
               timeoutMs: params.timeoutMs ?? 60_000
             })

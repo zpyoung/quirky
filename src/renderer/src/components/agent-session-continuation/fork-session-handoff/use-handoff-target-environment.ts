@@ -15,6 +15,7 @@ import { useAppStore } from '@/store'
 import type { ForkSessionHandoffIncludeToggles } from '../../../../../shared/fork-session-handoff/handoff-settings-types'
 import { isTuiAgentEnabled } from '../../../../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../../shared/agent-session-provider-handle'
 import { chooseHandoffAgent } from './handoff-dialog-model'
 import { captureHandoffSource } from './handoff-dialog-source-state'
 import type { ForkSessionHandoffSource } from './prepare-handoff-from-pane'
@@ -73,7 +74,7 @@ export function useHandoffTargetEnvironment(args: {
   sourceTarget: HandoffTargetResolution | null
   includeToggles: ForkSessionHandoffIncludeToggles
   disabledAgents: TuiAgent[] | undefined
-  lastAgent: TuiAgent | undefined
+  lastAgent: StructuredAgentId | undefined
   defaultAgent: unknown
   onTranscriptUnavailable: () => void
   openSession: object | null

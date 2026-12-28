@@ -1,7 +1,7 @@
 import { Check, ChevronsUpDown, GitBranchPlus } from 'lucide-react'
 import { useState } from 'react'
-import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
-import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import AgentLaunchPicker, { type AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
+import { PI_BOLT_AGENT_ID } from '../../../../../shared/plugins/pi-bolt-agent-id'
 import type { AgentLaunchOverrides } from '../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -49,8 +49,9 @@ type HandoffDestinationControlsProps = {
   onRelationshipChange: (relationship: ForkHandoffRelationship) => void
   agents: AgentCatalogEntry[]
   selectedAgent: TuiAgent | null
+  selectedPiBolt: boolean
   launchOverrides?: AgentLaunchOverrides
-  onAgentChange: (agent: TuiAgent | null, overrides?: AgentLaunchOverrides) => void
+  onAgentChange: (pick: AgentLaunchPick) => void
   detectingAgents: boolean
   agentDetectionFailed: boolean
 }
@@ -72,6 +73,7 @@ export function HandoffDestinationControls({
   onRelationshipChange,
   agents,
   selectedAgent,
+  selectedPiBolt,
   launchOverrides,
   onAgentChange,
   detectingAgents,
@@ -229,17 +231,22 @@ export function HandoffDestinationControls({
         <AgentLaunchPicker
           agents={agents.length ? agents : undefined}
           worktreeId={targetWorktreeId || null}
-          value={{ agent: selectedAgent, overrides: launchOverrides }}
+          allowPiBolt
+          value={
+            selectedPiBolt
+              ? { agent: 'chat', engine: PI_BOLT_AGENT_ID, overrides: launchOverrides }
+              : { agent: selectedAgent, overrides: launchOverrides }
+          }
           onValueChange={(pick) => {
-            if (isTuiAgent(pick.agent)) {
-              onAgentChange(pick.agent, pick.overrides)
-            }
+            onAgentChange(pick)
           }}
         />
         <AgentAvailabilityMessage
           detecting={detectingAgents}
           failed={agentDetectionFailed}
-          empty={!detectingAgents && !agentDetectionFailed && agents.length === 0}
+          empty={
+            !detectingAgents && !agentDetectionFailed && agents.length === 0 && !selectedPiBolt
+          }
         />
       </div>
 

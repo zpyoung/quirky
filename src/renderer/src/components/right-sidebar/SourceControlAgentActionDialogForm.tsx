@@ -27,6 +27,7 @@ import type { SourceControlAiWriteTarget } from '../../../../shared/source-contr
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { SourceControlActionVariableChips } from '../source-control/SourceControlActionVariableChips'
 import { sourceControlActionRecipeMatchesTarget } from './source-control-action-recipe-match'
 import type { SourceControlAgentScopeNote } from './source-control-agent-action-dialog-result'
@@ -44,6 +45,10 @@ type SourceControlAgentActionDialogFormProps = {
   agentOptions: AgentCatalogEntry[]
   target?: AgentDetectionTarget
   selectedAgent: TuiAgent | null
+  /** True when the retained terminal pick is overridden by a Pi-Bolt chat pick. */
+  selectedPiBolt: boolean
+  /** False on launches without an existing workspace; the picker then offers no Pi-Bolt tile. */
+  allowPiBolt: boolean
   statusCopy: string | null
   agentArgs?: string
   /** False when the launch would be structured native chat; the field is then absent, not disabled. */
@@ -61,7 +66,11 @@ type SourceControlAgentActionDialogFormProps = {
   canStart: boolean
   isStarting: boolean
   startLabel: string
-  onSelectedAgentChange: (agent: TuiAgent | null, options?: AgentLaunchOptionSelection) => void
+  onSelectedAgentChange: (
+    agent: TuiAgent | null,
+    options?: AgentLaunchOptionSelection,
+    selectedPiBolt?: boolean
+  ) => void
   onLaunchOverridesChange: (
     updater: (current: AgentLaunchOverrides) => AgentLaunchOverrides
   ) => void
@@ -92,6 +101,8 @@ export function SourceControlAgentActionDialogForm({
   agentScopeNote,
   agentOptions,
   selectedAgent,
+  selectedPiBolt,
+  allowPiBolt,
   target,
   statusCopy,
   agentArgs,
@@ -120,14 +131,15 @@ export function SourceControlAgentActionDialogForm({
 }: SourceControlAgentActionDialogFormProps): React.JSX.Element {
   const defaultCommandTemplate = savedCommandInputTemplate ?? '{basePrompt}'
   const commandTemplateIncludesBasePrompt = commandTemplate.includes('{basePrompt}')
-  const selectedRecipe = selectedAgent
-    ? {
-        agentId: selectedAgent,
-        commandInputTemplate: commandTemplate,
-        ...(agentArgs !== undefined ? { agentArgs } : {}),
-        ...(Object.keys(launchOptions).length > 0 ? { launchOptions } : {})
-      }
-    : null
+  const selectedRecipe =
+    selectedAgent && !selectedPiBolt
+      ? {
+          agentId: selectedAgent,
+          commandInputTemplate: commandTemplate,
+          ...(agentArgs !== undefined ? { agentArgs } : {}),
+          ...(Object.keys(launchOptions).length > 0 ? { launchOptions } : {})
+        }
+      : null
   const selectedSaveTarget = sourceControlLaunchSaveTargetFromValue(saveTargetValue, repo)
   // Why: start/save only writes the selected target, so the dialog copy must not
   // depend on whether other available targets also match.
@@ -142,7 +154,9 @@ export function SourceControlAgentActionDialogForm({
       repo
     })
   )
-  const showSaveLaunchRecipe = Boolean(canSaveAgentDefault && selectedAgent)
+  // Why: the saved-recipe schema stores terminal agents and CLI arguments only,
+  // so a Pi-Bolt pick has no save target to offer.
+  const showSaveLaunchRecipe = Boolean(canSaveAgentDefault && selectedAgent && !selectedPiBolt)
   const saveScopeTargets = saveTargets.filter((target) => target.value !== 'none')
   const effectiveStartLabel =
     showSaveLaunchRecipe && saveLaunchRecipe && !selectedLaunchRecipeAlreadySaved
@@ -165,13 +179,22 @@ export function SourceControlAgentActionDialogForm({
           <AgentLaunchPicker
             agents={agentOptions}
             target={target}
-            value={{ agent: selectedAgent, overrides: launchOptions }}
+            value={
+              selectedPiBolt
+                ? { agent: 'chat', engine: PI_BOLT_AGENT_ID, overrides: launchOptions }
+                : { agent: selectedAgent, overrides: launchOptions }
+            }
             defaultAgent={settings?.defaultTuiAgent}
             allowChat={false}
+            allowPiBolt={allowPiBolt}
             allowBlankTerminal={false}
-            onValueChange={({ agent, overrides }) => {
-              if (isTuiAgent(agent)) {
-                onSelectedAgentChange(agent, overrides)
+            onValueChange={({ agent, engine, overrides }) => {
+              if (agent === 'chat' && engine === PI_BOLT_AGENT_ID) {
+                // Why: keep the retained terminal pick so switching back restores it;
+                // the Pi-Bolt flag alone decides the launch route.
+                onSelectedAgentChange(selectedAgent, overrides, true)
+              } else if (isTuiAgent(agent)) {
+                onSelectedAgentChange(agent, overrides, false)
               }
             }}
             triggerClassName="w-full"
@@ -198,7 +221,7 @@ export function SourceControlAgentActionDialogForm({
           ) : null}
         </div>
 
-        {agentArgsApply ? (
+        {agentArgsApply && !selectedPiBolt ? (
           <SourceControlRecipeArguments
             id="source-control-agent-agent-args"
             agent={selectedAgent}

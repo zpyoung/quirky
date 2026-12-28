@@ -3,6 +3,7 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import type {
   DashboardCard,
   DashboardFilterOptions,
@@ -41,10 +42,12 @@ vi.mock('./AgentKanbanCard', () => ({
 vi.mock('./AgentTerminalDialog', () => ({
   AgentTerminalDialog: ({
     card,
-    onOpenChange
+    onOpenChange,
+    actions
   }: {
     card: DashboardCard | null
     onOpenChange: (open: boolean) => void
+    actions?: ReactNode
   }) => (
     <div
       data-testid="terminal-dialog"
@@ -53,7 +56,20 @@ vi.mock('./AgentTerminalDialog', () => ({
       data-pty-id={card?.ptyId ?? undefined}
     >
       <button data-testid="terminal-dialog-close" onClick={() => onOpenChange(false)} />
+      {actions}
     </div>
+  )
+}))
+vi.mock('./DashboardAgentLaunchPicker', () => ({
+  DashboardAgentLaunchPicker: (props: {
+    available: readonly string[]
+    piBoltLaunchable?: boolean
+  }) => (
+    <div
+      data-testid="dashboard-launch-picker"
+      data-pi-bolt={String(props.piBoltLaunchable === true)}
+      data-available={props.available.join(',')}
+    />
   )
 }))
 
@@ -459,5 +475,40 @@ describe('AgentKanbanBoard', () => {
       />
     )
     expect(ackAgent.mock.calls).toEqual([['pk-ack', 'view']])
+  })
+
+  it('offers the launcher for a Pi-Bolt-only workspace', () => {
+    render(
+      <AgentKanbanBoard
+        snapshot={{
+          generatedAt: 1,
+          cards: [card({})],
+          launchableAgentsByWorktreeId: { w1: [] },
+          piBoltLaunchableByWorktreeId: { w1: true }
+        }}
+      />
+    )
+
+    fireEvent.click(screen.getByTestId('card'))
+
+    const picker = screen.getByTestId('dashboard-launch-picker')
+    expect(picker).toHaveAttribute('data-pi-bolt', 'true')
+    expect(picker).toHaveAttribute('data-available', '')
+  })
+
+  it('hides the launcher when neither terminal agents nor Pi-Bolt can launch', () => {
+    render(
+      <AgentKanbanBoard
+        snapshot={{
+          generatedAt: 1,
+          cards: [card({})],
+          launchableAgentsByWorktreeId: { w1: [] }
+        }}
+      />
+    )
+
+    fireEvent.click(screen.getByTestId('card'))
+
+    expect(screen.queryByTestId('dashboard-launch-picker')).not.toBeInTheDocument()
   })
 })

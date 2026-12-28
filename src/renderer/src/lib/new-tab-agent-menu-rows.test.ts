@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import {
   buildNewTabAgentMenuRows,
   newWorkflowMenuRows,
@@ -117,6 +118,28 @@ it('offers New workflow on the Chat row engine, and not where no engine can run 
   expect(
     newWorkflowMenuRows(buildNewTabAgentMenuRows({ ...input, detectedOnHost: ['gemini'] }))
   ).toEqual([])
+})
+
+it('offers Pi-Bolt directly without replacing the Chat or workflow default', () => {
+  const rows = buildNewTabAgentMenuRows({
+    ...input,
+    detectedOnHost: ['claude'],
+    chatAgents: ['claude', PI_BOLT_AGENT_ID]
+  })
+  expect(rows).toEqual([
+    { kind: 'chat', engine: 'claude' },
+    { kind: 'chat', engine: PI_BOLT_AGENT_ID, direct: true },
+    { kind: 'terminal', agent: 'claude' }
+  ])
+  expect(newWorkflowMenuRows(rows)).toEqual([{ kind: 'chat', engine: 'claude' }])
+  expect(
+    buildNewTabAgentMenuRows({
+      ...input,
+      detectedOnHost: [],
+      chatAgents: [PI_BOLT_AGENT_ID],
+      settings: { nativeChatProviders: { [PI_BOLT_AGENT_ID]: false } }
+    })
+  ).toEqual([{ kind: 'chat', engine: null }])
 })
 
 describe("a plugin's agent", () => {

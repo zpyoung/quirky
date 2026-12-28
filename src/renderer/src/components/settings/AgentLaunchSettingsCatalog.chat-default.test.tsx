@@ -5,6 +5,11 @@ import { projectAgentLaunchSettings } from '../../../../shared/agent-launch-sett
 import { getDefaultSettings } from '../../../../shared/constants'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { AgentLaunchSettingsCatalog } from './AgentLaunchSettingsCatalog'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+
+vi.mock('@/runtime/use-switchable-harnesses', () => ({
+  useSwitchableHarnesses: () => [{ agent: PI_BOLT_AGENT_ID, state: 'available' }]
+}))
 
 vi.mock('@/hooks/useDetectedAgents', () => ({
   useDetectedAgents: () => ({
@@ -44,6 +49,32 @@ function pill(label: string): HTMLElement {
 }
 
 describe('the default agent picker on this computer', () => {
+  it('sets Pi-Bolt in one step without changing the terminal default', () => {
+    const { mutate, updateSettings } = renderCatalog({ defaultTuiAgent: 'pi' })
+    fireEvent.click(pill('Pi-Bolt'))
+    expect(updateSettings).toHaveBeenCalledWith({
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID }
+    })
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('selects exactly one default when Pi-Bolt is already the preferred chat', () => {
+    const { updateSettings } = renderCatalog({
+      defaultTuiAgent: 'claude',
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID }
+    })
+    expect(pill('Pi-Bolt').getAttribute('aria-pressed')).toBe('true')
+    expect(pill('Chat').getAttribute('aria-pressed')).toBe('false')
+    expect(pill('Claude').getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(pill('Chat'))
+    expect(updateSettings).toHaveBeenCalledWith({
+      defaultAgentOpensChat: true,
+      newChatEngine: undefined
+    })
+  })
+
   it('selects Chat without touching the stored default agent', () => {
     const { mutate, updateSettings } = renderCatalog({ defaultTuiAgent: 'claude' })
     fireEvent.click(pill('Chat'))

@@ -15,6 +15,16 @@ import {
 } from '../../../../shared/tui-agent-launch-defaults'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog'
+import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
+import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
+import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
+import {
+  PI_BOLT_AGENT_ID,
+  piBoltDefaultSettings,
+  piBoltIsDefault
+} from '../../../../shared/plugins/pi-bolt-agent-id'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { buildNativeChatProviderUpdate } from '../../../../shared/native-chat-providers'
 import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { AgentDefaultSetting } from './AgentDefaultSetting'
 import { AgentDetectionCatalog } from './AgentDetectionCatalog'
@@ -22,7 +32,7 @@ import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from './HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from './codex-session-source-home-control'
 import { SearchableSetting } from './SearchableSetting'
-import { SettingsSwitchRow } from './SettingsFormControls'
+import { SettingsSwitch, SettingsSwitchRow } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
 import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
 import {
@@ -85,6 +95,18 @@ export function AgentLaunchSettingsCatalog({
     void mutate(scopedMutation).catch(() => {})
   }
   const chatDefault = local?.settings.defaultAgentOpensChat === true
+  const target: RuntimeClientTarget =
+    detectionTarget.kind === 'runtime'
+      ? { kind: 'environment', environmentId: detectionTarget.environmentId }
+      : { kind: 'local' }
+  const piBoltInstalled =
+    useSwitchableHarnesses(target, { hold: true }).some(
+      (entry) => entry.agent === PI_BOLT_AGENT_ID && entry.state === 'available'
+    ) && detectionTarget.kind !== 'ssh'
+  const piBoltEnabled = local?.settings.nativeChatProviders?.[PI_BOLT_AGENT_ID] !== false
+  const offerPiBolt =
+    piBoltInstalled && piBoltEnabled && local?.settings.chatPluginEnabled !== false
+  const piBoltDefault = offerPiBolt && piBoltIsDefault(local?.settings)
   const setDefaultAgent = (agent: GlobalSettings['defaultTuiAgent']): void => {
     save({ type: 'default', agent })
     if (chatDefault) {
@@ -206,8 +228,22 @@ export function AgentLaunchSettingsCatalog({
         chat={
           local
             ? {
-                selected: chatDefault,
-                onSelect: () => void local.updateSettings({ defaultAgentOpensChat: true })
+                selected: chatDefault && !piBoltDefault,
+                onSelect: () =>
+                  void local.updateSettings({
+                    defaultAgentOpensChat: true,
+                    ...(local.settings.newChatEngine?.agent === PI_BOLT_AGENT_ID
+                      ? { newChatEngine: undefined }
+                      : {})
+                  })
+              }
+            : undefined
+        }
+        piBolt={
+          local && offerPiBolt
+            ? {
+                selected: piBoltDefault,
+                onSelect: () => void local.updateSettings(piBoltDefaultSettings(local.settings))
               }
             : undefined
         }
@@ -242,6 +278,69 @@ export function AgentLaunchSettingsCatalog({
       })}
       <AgentDetectionCatalog
         detectedAgents={detectedAgents}
+        piBolt={
+          piBoltInstalled && (
+            <div className="flex flex-wrap items-center gap-3 py-3">
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
+                <PluginAgentIcon
+                  agent={PI_BOLT_AGENT_ID}
+                  executionHostId={executionHostIdForStructuredTarget(target)}
+                  size={16}
+                />
+              </div>
+              <div className="min-w-32 flex-1">
+                <span className="text-sm font-medium">Pi-Bolt</span>
+                {(local || modelDefaultsSupported === 'supported') && (
+                  <AgentLaunchPicker
+                    fixedAgent
+                    hideMode
+                    allowPiBolt
+                    disabled={!offerPiBolt}
+                    target={detectionTarget}
+                    value={{
+                      agent: 'chat',
+                      engine: PI_BOLT_AGENT_ID,
+                      overrides: settings.agentLaunchDefaults?.[PI_BOLT_AGENT_ID]
+                    }}
+                    ariaLabel={translate(
+                      'auto.components.settings.AgentLaunchSettingsCatalog.e92a03b3ef',
+                      '{{value0}} default model and effort',
+                      { value0: 'Pi-Bolt' }
+                    )}
+                    triggerClassName="mt-2 max-w-56"
+                    onValueChange={({ overrides }) =>
+                      save({
+                        type: 'model-default',
+                        agent: PI_BOLT_AGENT_ID,
+                        value: normalizeAgentLaunchDefault(overrides) ?? null
+                      })
+                    }
+                  />
+                )}
+              </div>
+              {local && (
+                <SettingsSwitch
+                  checked={piBoltEnabled}
+                  ariaLabel={translate(
+                    'settings.chat.providers.toggleLabel',
+                    'Offer {{value0}} in Chat',
+                    { value0: 'Pi-Bolt' }
+                  )}
+                  onChange={() =>
+                    local.updateSettings({
+                      ...buildNativeChatProviderUpdate(
+                        local.settings,
+                        PI_BOLT_AGENT_ID,
+                        !piBoltEnabled
+                      ),
+                      ...(piBoltDefault ? { defaultAgentOpensChat: false } : {})
+                    })
+                  }
+                />
+              )}
+            </div>
+          )
+        }
         undetectedAgents={undetectedAgents}
         detectionPending={detectedIds === null}
         detectionFailed={detectionFailed}

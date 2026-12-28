@@ -2,6 +2,7 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
+import { canonicalPiBoltAgentId } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import type { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 
@@ -13,6 +14,7 @@ export async function probeWorkerOpenCodeModelLaunchSupport(
   return Boolean(
     params.model &&
     params.agent &&
+    !canonicalPiBoltAgentId(params.agent) &&
     runtime.resolveOrchestrationAgentLauncher(params.agent) === 'opencode' &&
     (await runtime.probeOrchestrationOpenCodeModelLaunchSupport({ ...target, model: params.model }))
   )

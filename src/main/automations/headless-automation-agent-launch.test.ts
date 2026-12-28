@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationRun } from '../../shared/automations-types'
 import { launchHeadlessAutomationAgent } from './headless-automation-agent-launch'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 
 const { deliverTerminalAgentLaunchPrompt } = vi.hoisted(() => ({
   deliverTerminalAgentLaunchPrompt: vi.fn(async (_args: Record<string, unknown>) => true)
@@ -114,6 +115,16 @@ function launch(
 }
 
 describe('headless automation agent launch', () => {
+  it('refuses Pi-Bolt on the terminal path instead of falling back to a CLI launch', async () => {
+    const runtime = harness()
+
+    await expect(launch(runtime, { agentId: PI_BOLT_AGENT_ID })).rejects.toThrow(
+      'Pi-Bolt automations run as structured chat only.'
+    )
+    expect(runtime.launchAgentTerminal).not.toHaveBeenCalled()
+    expect(runtime.createManagedWorktree).not.toHaveBeenCalled()
+  })
+
   it('launches Hermes through the ordinary agent contract', async () => {
     const runtime = harness()
 

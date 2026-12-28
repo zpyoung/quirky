@@ -31,6 +31,7 @@ import {
 import { resolveTuiAgentLaunchArgs } from '../../../../shared/tui-agent-launch-defaults'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session-wire'
 import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
@@ -40,7 +41,8 @@ import {
   launchModelState,
   launchPickerModels,
   launchSelectDescriptor,
-  pickLaunchModel
+  pickLaunchModel,
+  searchLaunchModels
 } from './agent-launch-picker-models'
 import {
   LaunchPickerSummary,
@@ -49,7 +51,7 @@ import {
 } from './AgentLaunchPickerParts'
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
-import { isAgentPickerQueryTooLarge, searchAgentPickerEntries } from '@/lib/agent-picker-search'
+import { isAgentPickerQueryTooLarge } from '@/lib/agent-picker-search'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { translate } from '@/i18n/i18n'
 
@@ -73,6 +75,8 @@ type AgentLaunchPickerProps = {
   onOpenManageAgents?: () => void
   allowBlankTerminal?: boolean
   allowChat?: boolean
+  /** Also offer Pi-Bolt when this surface accepts named agents but not the generic Chat picker. */
+  allowPiBolt?: boolean
   /** For a caller that stores a built-in agent id: plugin agents are not offered as engines. */
   builtInEnginesOnly?: boolean
   textTask?: boolean
@@ -115,6 +119,7 @@ export default function AgentLaunchPicker({
   onOpenManageAgents,
   allowBlankTerminal = false,
   allowChat = false,
+  allowPiBolt = false,
   builtInEnginesOnly = false,
   textTask = false,
   hideMode = false,
@@ -150,7 +155,8 @@ export default function AgentLaunchPicker({
     allowChat,
     agents,
     detectedAgents,
-    builtInEnginesOnly
+    builtInEnginesOnly,
+    allowPiBolt
   )
   const [scope, setScope] = useState(host.scope)
   if (scope !== host.scope) {
@@ -160,7 +166,13 @@ export default function AgentLaunchPicker({
     setNotice(null)
     setMore(false)
   }
-  const presetAgent = defaultAgent === undefined ? host.settings?.defaultTuiAgent : defaultAgent
+  const piBoltDefault =
+    host.engines.includes(PI_BOLT_AGENT_ID) && piBoltIsDefault(host.localSettings)
+  const presetAgent = piBoltDefault
+    ? null
+    : defaultAgent === undefined
+      ? host.settings?.defaultTuiAgent
+      : defaultAgent
   const entries = [...host.visibleAgents].sort((a, b) => {
     const score = (agent: TuiAgent) =>
       agent === presetAgent ? 2 : host.detected?.has(agent) ? 1 : 0
@@ -197,8 +209,9 @@ export default function AgentLaunchPicker({
   )
   const catalog = agent ? catalogs.catalogOf(agent) : undefined
   const models = agent ? launchPickerModels(agent, usingOldHost ? undefined : catalog) : []
+  const namedAgent = agent === PI_BOLT_AGENT_ID ? agent : tuiAgent
   const defaults =
-    tuiAgent && !fixedAgent ? host.settings?.agentLaunchDefaults?.[tuiAgent] : undefined
+    namedAgent && !fixedAgent ? host.settings?.agentLaunchDefaults?.[namedAgent] : undefined
   const cliArgs = tuiAgent
     ? (active.overrides?.agentArgs ??
       resolveTuiAgentLaunchArgs(tuiAgent, host.settings?.agentDefaultArgs))
@@ -237,31 +250,11 @@ export default function AgentLaunchPicker({
   const current = modelState.model.kind.currentValue
   const queryTooLarge = open && isAgentPickerQueryTooLarge(query)
   const rawSearch = queryTooLarge ? '' : query.trim().toLocaleLowerCase()
-  const matchedAgents = rawSearch
-    ? new Set(searchAgentPickerEntries(entries, query).map(({ id }) => id))
-    : null
-  const pluginEngines = host.engines.filter(isPluginAgentId)
-  const searchCandidates = [
-    ...entries.map(({ id, label }) => ({
-      agent: id,
-      label,
-      named: matchedAgents?.has(id) === true
-    })),
-    ...pluginEngines.map((id) => {
-      const label = launchPickerEngineLabel(id, executionHostId)
-      return { agent: id, label, named: label.toLocaleLowerCase().includes(rawSearch) }
-    })
-  ]
-  const searchResults =
-    !rawSearch || usingOldHost
-      ? []
-      : searchCandidates.flatMap(({ agent: candidate, label, named }) => {
-          const matches = launchPickerModels(candidate, catalogs.catalogOf(candidate)).filter(
-            (model) => named || `${model.id} ${model.label}`.toLocaleLowerCase().includes(rawSearch)
-          )
-          return matches.length > 0 || named ? [{ agent: candidate, label, matches }] : []
-        })
   const searching = open && !usingOldHost && rawSearch !== ''
+  const pluginEngines = searching ? host.engines.filter(isPluginAgentId) : []
+  const searchResults = searching
+    ? searchLaunchModels(rawSearch, entries, pluginEngines, executionHostId, catalogs.catalogOf)
+    : []
   // runs on every render because an agent can be listed while the query stays the same
   useEffect(() => {
     if (searching) {
@@ -280,9 +273,9 @@ export default function AgentLaunchPicker({
     !(chat && (!draft.engine || !host.engines.includes(draft.engine)))
   const canSaveDefault = Boolean(
     !fixedAgent &&
-    !chat &&
+    (!chat || agent === PI_BOLT_AGENT_ID) &&
     !textTask &&
-    tuiAgent &&
+    namedAgent &&
     active.overrides &&
     (active.overrides.model ||
       active.overrides.optionValues?.effort !== undefined ||
@@ -298,11 +291,16 @@ export default function AgentLaunchPicker({
   }
   const changeOpen = (next: boolean) => {
     if (next) {
-      const candidate =
-        value.agent === null && !allowBlankTerminal
-          ? (entries.find(({ id }) => !unavailable(id))?.id ?? entries[0]?.id)
-          : undefined
-      setDraft(candidate ? { agent: candidate } : value)
+      if (value.agent === null && !allowBlankTerminal) {
+        const candidate = entries.find(({ id }) => !unavailable(id))?.id
+        setDraft(
+          piBoltDefault || (!candidate && host.engines.includes(PI_BOLT_AGENT_ID))
+            ? { agent: 'chat', engine: PI_BOLT_AGENT_ID }
+            : { agent: candidate ?? entries[0]?.id ?? null }
+        )
+      } else {
+        setDraft(value)
+      }
       resetBrowse()
     }
     setOpen(next)
@@ -352,7 +350,7 @@ export default function AgentLaunchPicker({
       return
     }
     const overrides = normalizeAgentLaunchOverrides(
-      chat && inheritChatDefaults && !usingOldHost
+      chat && (inheritChatDefaults || allowPiBolt) && !usingOldHost && !fixedAgent
         ? inheritAgentLaunchOptions(draft.overrides, defaults)
         : draft.overrides
     )
@@ -380,7 +378,7 @@ export default function AgentLaunchPicker({
     }
   }
   const saveDefault = () => {
-    if (!tuiAgent || savingDefault) {
+    if (!namedAgent || savingDefault) {
       return
     }
     const selection = normalizeAgentLaunchDefault({
@@ -392,7 +390,7 @@ export default function AgentLaunchPicker({
     }
     setSavingDefault(true)
     void host
-      .mutate({ type: 'model-default', agent: tuiAgent, value: selection })
+      .mutate({ type: 'model-default', agent: namedAgent, value: selection })
       .then(() => {
         const kept = normalizeAgentLaunchOverrides({
           agentArgs: draft.overrides?.agentArgs,
@@ -436,6 +434,7 @@ export default function AgentLaunchPicker({
       entries={entries}
       draft={draft}
       presetAgent={presetAgent}
+      piBoltDefault={piBoltDefault}
       agent={agent}
       executionHostId={executionHostId}
       unavailable={unavailable}
@@ -481,7 +480,7 @@ export default function AgentLaunchPicker({
   const triggerState = launchModelState(
     triggerModels,
     value.overrides,
-    isTuiAgent(triggerAgent) && !fixedAgent
+    (isTuiAgent(triggerAgent) || triggerAgent === PI_BOLT_AGENT_ID) && !fixedAgent
       ? host.settings?.agentLaunchDefaults?.[triggerAgent]
       : undefined,
     usingOldHost
@@ -492,12 +491,14 @@ export default function AgentLaunchPicker({
       ? triggerState.modelLabel
       : value.agent === null && !allowBlankTerminal
         ? 'Choose agent'
-        : launchPickerAgentLabel(value.agent)
+        : triggerAgent === PI_BOLT_AGENT_ID
+          ? launchPickerEngineLabel(triggerAgent, executionHostId)
+          : launchPickerAgentLabel(value.agent)
   const details = clearSelection?.cleared
     ? []
     : [
         !fixedAgent && triggerAgent
-          ? value.agent === 'chat'
+          ? value.agent === 'chat' && triggerAgent !== PI_BOLT_AGENT_ID
             ? `${launchPickerEngineLabel(triggerAgent, executionHostId)} · ${triggerState.modelLabel}`
             : triggerState.modelLabel
           : undefined,

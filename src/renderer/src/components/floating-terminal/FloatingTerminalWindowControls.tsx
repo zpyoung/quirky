@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
+import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
 import { launchChatInNewTab, type LaunchChatInNewTabArgs } from '@/lib/launch-chat-in-new-tab'
@@ -47,6 +49,17 @@ export function FloatingTerminalWindowControls({
 }: FloatingTerminalWindowControlsProps): React.JSX.Element {
   const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
   const opensChat = useAppStore((s) => s.settings?.defaultAgentOpensChat === true)
+  const piBoltDefault = useAppStore((s) => piBoltIsDefault(s.settings))
+  const chatActionLabel = piBoltDefault
+    ? translate(
+        'auto.components.floating.terminal.FloatingTerminalWindowControls.648352c51f',
+        'Open {{value0}} in floating workspace',
+        { value0: 'Pi-Bolt' }
+      )
+    : translate(
+        'auto.components.floating.terminal.FloatingTerminalWindowControls.openChat',
+        'Open Chat in floating workspace'
+      )
   const setActiveTabForWorktree = useAppStore((s) => s.setActiveTabForWorktree)
   const activateTab = useAppStore((s) => s.activateTab)
   const maximizeShortcutLabel = useOptionalShortcutLabel('floatingWorkspace.maximize')
@@ -132,20 +145,18 @@ export function FloatingTerminalWindowControls({
               variant="outline"
               size="icon-xs"
               className={controlButtonClassName}
-              aria-label={translate(
-                'auto.components.floating.terminal.FloatingTerminalWindowControls.openChat',
-                'Open Chat in floating workspace'
-              )}
-              onClick={() => launchDefaultChat()}
+              aria-label={chatActionLabel}
+              onClick={() => launchDefaultChat(piBoltDefault ? PI_BOLT_AGENT_ID : undefined)}
             >
-              <MessageSquare className="size-3.5" />
+              {piBoltDefault ? (
+                <PluginAgentIcon agent={PI_BOLT_AGENT_ID} executionHostId="local" />
+              ) : (
+                <MessageSquare className="size-3.5" />
+              )}
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
-            {translate(
-              'auto.components.floating.terminal.FloatingTerminalWindowControls.openChat',
-              'Open Chat in floating workspace'
-            )}
+            {chatActionLabel}
           </TooltipContent>
         </Tooltip>
       ) : defaultAgent ? (
@@ -177,7 +188,9 @@ export function FloatingTerminalWindowControls({
       ) : null}
       <AgentLaunchPicker
         worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
-        value={{ agent: defaultAgent }}
+        value={
+          piBoltDefault ? { agent: 'chat', engine: PI_BOLT_AGENT_ID } : { agent: defaultAgent }
+        }
         allowChat
         inheritChatDefaults
         triggerIcon={<Bot className="size-3.5" />}

@@ -6,8 +6,12 @@ import {
   getAgentSessionOptionCatalog
 } from '../../../shared/agent-session-option-catalog'
 import { AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import {
+  isPiBoltAutomationAgentId,
+  type AutomationAgentId
+} from '../../../shared/automation-agent-id'
+import { PI_THINKING_LEVELS } from '../../../shared/agent-session-option-catalog-pi'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
-import type { TuiAgent } from '../../../shared/tui-agent'
 import type { RuntimeClient } from '../../runtime-client'
 import { RuntimeClientError } from '../../runtime-client'
 
@@ -35,11 +39,29 @@ export function hasAutomationLaunchOverrideFlags(flags: Map<string, string | boo
   return AUTOMATION_LAUNCH_OVERRIDE_FLAGS.some((flag) => flags.has(flag))
 }
 
-function validateLaunchSelection(agent: TuiAgent, value: AgentLaunchOptionSelection): void {
+function validateLaunchSelection(
+  agent: AutomationAgentId,
+  value: AgentLaunchOptionSelection
+): void {
   const modelId = value.model
   if (!modelId) {
     if (value.optionValues?.effort !== undefined) {
       throw new RuntimeClientError('invalid_argument', '--effort requires --model')
+    }
+    return
+  }
+  // Pi-Bolt's models and efforts are Pi's catalog: any provider model id, thinking levels as
+  // effort. The static catalog carries no launch gate for it, so the effort list is the check.
+  if (isPiBoltAutomationAgentId(agent)) {
+    const effort = value.optionValues?.effort
+    if (
+      effort !== undefined &&
+      (typeof effort !== 'string' || !PI_THINKING_LEVELS.some((level) => level === effort))
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Agent pi-bolt model ${modelId} does not support effort ${String(effort)}.`
+      )
     }
     return
   }
@@ -88,7 +110,7 @@ export function resetAutomationLaunchOverridesForAgentChange(
 /** Parse create-time automation launch flags into a normalized override. */
 export function getAutomationLaunchOverridesForCreate(
   flags: Map<string, string | boolean>,
-  agent: TuiAgent
+  agent: AutomationAgentId
 ): AgentLaunchOptionSelection | undefined {
   const model = readFlag(flags, 'model')
   const effort = readFlag(flags, 'effort')
@@ -114,7 +136,7 @@ export function getAutomationLaunchOverridesForCreate(
 /** Merge sparse edit flags over an automation's stored launch override. */
 export function getAutomationLaunchOverridesForEdit(args: {
   flags: Map<string, string | boolean>
-  agent: TuiAgent
+  agent: AutomationAgentId
   current: AgentLaunchOptionSelection | null | undefined
 }): AgentLaunchOptionSelection | null | undefined {
   if (!hasAutomationLaunchOverrideFlags(args.flags)) {

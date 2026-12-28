@@ -15,6 +15,7 @@ import {
   rpcFailure,
   run,
   runtimeClientConstructorMock,
+  streamMock,
   useCli,
   worktree
 } from './cli-main-fixture'
@@ -24,8 +25,12 @@ import {
   agentLaunchChatFixture,
   agentLaunchChatHostFixture,
   agentLaunchFixture,
-  agentLaunchHostFixture
+  agentLaunchHostFixture,
+  agentLaunchNoChatHostFixture,
+  agentLaunchPiBoltChatFixture
 } from './agent-launch-test-fixtures'
+import { PI_BOLT_AGENT_ID } from '../shared/plugins/pi-bolt-agent-id'
+import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY } from '../shared/structured-agent-session-surface-capabilities'
 
 const WORKTREE_ID = 'repo-1::/tmp/repo'
 const HERE = ['--worktree', `id:${WORKTREE_ID}`]
@@ -50,6 +55,34 @@ const launchParams = (params: Record<string, unknown>) => ({
 const targeting = (selector: string) =>
   expect.objectContaining({ target: { kind: 'existing', worktree: selector } })
 const shownWorktree = (name: string) => ok({ worktree: worktree(`/tmp/repo/${name}`, name) })
+const launchSettings = (
+  options: {
+    disabled?: readonly string[]
+    defaultTuiAgent?: unknown
+    piBoltEnabled?: boolean
+    piBoltDefault?: boolean
+  } = {}
+) =>
+  ok({
+    settings: {
+      disabledTuiAgents: [...(options.disabled ?? [])],
+      defaultTuiAgent: options.defaultTuiAgent ?? null,
+      // The host projects these only when pertinent: piBoltEnabled when turned off,
+      // piBoltDefault when selected as the default.
+      ...(options.piBoltEnabled !== undefined ? { piBoltEnabled: options.piBoltEnabled } : {}),
+      ...(options.piBoltDefault ? { piBoltDefault: true } : {})
+    }
+  })
+const olderHostStatus = () => ok({ capabilities: [] })
+const availabilityHostStatus = () =>
+  ok({ capabilities: [STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY] })
+const registeredAgents = (agents: readonly string[]) =>
+  ok({
+    agents: agents.map((agent) => ({
+      agent,
+      capabilities: { rewind: false, compact: false, contextUsage: false, imagePrompts: false }
+    }))
+  })
 
 async function runRefused(argv: string[], exitCode = 1): Promise<string> {
   await run(argv)
@@ -133,6 +166,111 @@ describe('quirky cli agent launch', () => {
 
     expect(JSON.parse(output).error.message).toBe('This host needs --engine to start a chat.')
     expect(launchCalls()).toEqual([])
+  })
+
+  it('starts Pi-Bolt directly as a chat on a chat-provider host, with its model and effort', async () => {
+    queue(agentLaunchChatHostFixture(), launchSettings(), agentLaunchPiBoltChatFixture(WORKTREE_ID))
+
+    await run(launch('--agent pi-bolt --model provider/model-x --effort high --prompt Review'))
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      launchParams({
+        agent: 'chat',
+        engine: PI_BOLT_AGENT_ID,
+        prompt: { text: 'Review', delivery: 'submit' },
+        sessionOptions: { model: 'provider/model-x', effort: 'high' }
+      })
+    )
+    expect(callMock).not.toHaveBeenCalledWith(
+      'agent.launchReplay',
+      expect.objectContaining({ surface: 'terminal' })
+    )
+    expect(logged()).toContain('agent: chat (pi-bolt)')
+  })
+
+  it('starts Pi-Bolt by its registered id as engine plus surface on a surface host', async () => {
+    queue(agentLaunchHostFixture(), launchSettings(), agentLaunchPiBoltChatFixture(WORKTREE_ID))
+
+    await run(launch(`--agent ${PI_BOLT_AGENT_ID} --json`))
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      launchParams({ agent: PI_BOLT_AGENT_ID, surface: 'chat' })
+    )
+    expect(callMock).not.toHaveBeenCalledWith(
+      'agent.launchReplay',
+      expect.objectContaining({ engine: expect.anything() })
+    )
+  })
+
+  it.each([['--agent chat --engine pi-bolt'], [`--agent chat --engine ${PI_BOLT_AGENT_ID}`]])(
+    'keeps %s working as a Pi-Bolt chat',
+    async (flags) => {
+      queue(
+        agentLaunchChatHostFixture(),
+        launchSettings(),
+        agentLaunchPiBoltChatFixture(WORKTREE_ID)
+      )
+
+      await run(launch(`${flags} --json`))
+
+      expect(callMock).toHaveBeenCalledWith(
+        'agent.launchReplay',
+        launchParams({ agent: 'chat', engine: PI_BOLT_AGENT_ID })
+      )
+    }
+  )
+
+  it('refuses Pi-Bolt on a host that cannot start a chat, rather than starting a terminal', async () => {
+    queue(agentLaunchNoChatHostFixture(), launchSettings())
+
+    const output = await runRefused(launch('--agent pi-bolt --json'))
+
+    expect(JSON.parse(output).error).toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('cannot start Pi-Bolt as a chat')
+    })
+    expect(launchCalls()).toEqual([])
+  })
+
+  it('refuses a Pi-Bolt turned off in provider settings before launching', async () => {
+    queue(agentLaunchChatHostFixture(), launchSettings({ piBoltEnabled: false }))
+
+    const output = await runRefused(launch('--agent pi-bolt --json'))
+
+    expect(JSON.parse(output).error).toMatchObject({
+      code: 'agent_unconfigured',
+      message: 'Agent pi-bolt is disabled. Choose an enabled agent.'
+    })
+    expect(launchCalls()).toEqual([])
+  })
+
+  it('ignores disabledTuiAgents for Pi-Bolt, which that list never names', async () => {
+    queue(
+      agentLaunchChatHostFixture(),
+      launchSettings({ disabled: [PI_BOLT_AGENT_ID] }),
+      agentLaunchPiBoltChatFixture(WORKTREE_ID)
+    )
+
+    await run(launch('--agent pi-bolt --json'))
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      launchParams({ agent: 'chat', engine: PI_BOLT_AGENT_ID })
+    )
+  })
+
+  it.each([
+    ['--agent pi-bolt --surface terminal', 'Pi-Bolt runs only as a chat'],
+    ['--agent pi-bolt --engine pi-bolt', '--engine requires --agent chat'],
+    ['--agent pi-bolt --effort high', '--effort requires --model'],
+    ['--agent pi-bolt --model provider/model-x --effort turbo', 'does not support effort'],
+    ['--agent chat --engine pi-bolt --surface terminal', '--surface terminal cannot start a chat'],
+    ['--agent other-p0123456789', 'Unknown TUI agent'],
+    ['--agent chat --engine other-p0123456789', 'Unknown TUI agent']
+  ])('refuses %s before launching', async (flags, message) => {
+    await expectUsageError(launch(`${flags} --json`), message)
   })
 
   it.each([
@@ -370,6 +508,46 @@ describe('quirky cli agent worktree create', () => {
     expect(loggedJson().result.launch.outcome.kind).toBe('structured')
   })
 
+  it('starts a Pi-Bolt worktree directly as a chat, with its model and effort', async () => {
+    queue(
+      ok(listing(worktree())),
+      agentLaunchChatHostFixture(),
+      launchSettings(),
+      agentLaunchPiBoltChatFixture('repo-1::/tmp/repo/pi-task'),
+      shownWorktree('pi-task')
+    )
+
+    await run(
+      'worktree create --repo id:repo-1 --name pi-task --agent pi-bolt --model provider/model-x --effort high --json',
+      '/tmp/repo/src'
+    )
+
+    expect(callMock).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      expect.objectContaining({
+        agent: 'chat',
+        engine: PI_BOLT_AGENT_ID,
+        sessionOptions: { model: 'provider/model-x', effort: 'high' },
+        launchSource: 'cli'
+      })
+    )
+    expect(calledMethods()).not.toContain('worktree.create')
+    expect(loggedJson().result.launch.outcome.kind).toBe('structured')
+  })
+
+  it('refuses Pi-Bolt rather than falling back to a startup terminal on an older host', async () => {
+    queue(ok(listing(worktree())), ok({ capabilities: ['agent.launch.v2'] }))
+
+    await run('worktree create --repo id:repo-1 --name pi-task --agent pi-bolt --json')
+
+    expect(loggedJson().error).toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('cannot start Pi-Bolt as a chat')
+    })
+    expect(calledMethods()).not.toContain('worktree.create')
+    expect(calledMethods()).not.toContain('agent.launchReplay')
+  })
+
   it('refuses a chat on a host without agent.launch rather than creating a terminal', async () => {
     queue(ok(listing(worktree())), ok({ capabilities: [] }))
 
@@ -461,5 +639,186 @@ describe('quirky cli agent worktree create', () => {
 
     expect(calledMethods()).not.toContain('worktree.create')
     expect(stderr()).toContain(message)
+  })
+})
+
+describe('quirky cli agent installed and models', () => {
+  useCli()
+
+  const piBoltCatalog = () =>
+    ok({
+      origin: 'probe',
+      fetchedAt: 1,
+      models: [
+        { id: 'provider/model-x', label: 'Model X', isDefault: true, efforts: ['high'] },
+        { id: 'provider/model-y', label: 'Model Y', efforts: [] }
+      ]
+    })
+
+  it.each([['--agent pi-bolt'], [`--agent ${PI_BOLT_AGENT_ID}`]])(
+    'lists Pi-Bolt models from the host for %s',
+    async (flags) => {
+      queue(piBoltCatalog())
+
+      await run(`agent models ${flags} --json`)
+
+      expect(callMock).toHaveBeenCalledWith('agentSession.modelCatalog', {
+        agent: PI_BOLT_AGENT_ID
+      })
+      expect(loggedJson().result.agent).toBe(PI_BOLT_AGENT_ID)
+      expect(loggedJson().result.models.map((model: { id: string }) => model.id)).toEqual([
+        'provider/model-x',
+        'provider/model-y'
+      ])
+    }
+  )
+
+  it('refuses Pi-Bolt models the host cannot list, rather than inventing a catalog', async () => {
+    queue(ok({ origin: 'unknown', unavailable: { reason: 'cliMissing' } }))
+
+    await runRefused(['agent', 'models', '--agent', 'pi-bolt', '--json'])
+
+    expect(loggedJson().error).toMatchObject({
+      code: 'model_catalog_unavailable',
+      message: expect.stringContaining('The agent CLI is missing.')
+    })
+  })
+
+  it('lists Pi-Bolt beside the detected agents when the host provides it', async () => {
+    queue(
+      ok(['codex']),
+      launchSettings({ defaultTuiAgent: 'codex' }),
+      registeredAgents([PI_BOLT_AGENT_ID]),
+      olderHostStatus()
+    )
+
+    await run('agent installed --json')
+
+    expect(loggedJson().result.agents).toEqual([
+      { id: 'codex', name: 'Codex', default: true },
+      { id: 'pi-bolt', name: 'Pi-Bolt', default: false }
+    ])
+  })
+
+  it('marks Pi-Bolt default only from the piBoltDefault projection', async () => {
+    queue(
+      ok(['codex']),
+      launchSettings({ piBoltDefault: true }),
+      registeredAgents([PI_BOLT_AGENT_ID]),
+      olderHostStatus()
+    )
+
+    await run('agent installed --json')
+
+    expect(loggedJson().result.agents).toContainEqual({
+      id: 'pi-bolt',
+      name: 'Pi-Bolt',
+      default: true
+    })
+  })
+
+  it('prints Pi-Bolt in the installed text list', async () => {
+    queue(
+      ok(['codex']),
+      launchSettings({ defaultTuiAgent: 'codex' }),
+      registeredAgents([PI_BOLT_AGENT_ID]),
+      olderHostStatus()
+    )
+
+    await run('agent installed')
+
+    expect(logged()).toContain('pi-bolt')
+    expect(logged()).toContain('Pi-Bolt')
+  })
+
+  it.each([
+    ['available', 'available'],
+    ['unknown', 'unknown']
+  ])('lists Pi-Bolt when its authoritative availability is %s', async (_name, state) => {
+    streamMock.mockImplementationOnce(
+      async (_method: string, _params: unknown, onFrame: (frame: unknown) => void) => {
+        onFrame({ type: 'availability', agents: [{ agent: PI_BOLT_AGENT_ID, state }] })
+      }
+    )
+    queue(
+      ok(['codex']),
+      launchSettings(),
+      registeredAgents([PI_BOLT_AGENT_ID]),
+      availabilityHostStatus()
+    )
+
+    await run('agent installed --json')
+
+    expect(streamMock).toHaveBeenCalledWith(
+      'agentSession.subscribeAvailability',
+      {},
+      expect.any(Function),
+      expect.objectContaining({ timeoutMs: expect.any(Number) })
+    )
+    expect(loggedJson().result.agents.map((agent: { id: string }) => agent.id)).toEqual([
+      'codex',
+      'pi-bolt'
+    ])
+  })
+
+  it('leaves out Pi-Bolt its host refuses in authoritative availability', async () => {
+    streamMock.mockImplementationOnce(
+      async (_method: string, _params: unknown, onFrame: (frame: unknown) => void) => {
+        onFrame({
+          type: 'availability',
+          agents: [{ agent: PI_BOLT_AGENT_ID, state: 'refused', reason: 'agent' }]
+        })
+      }
+    )
+    queue(
+      ok(['codex']),
+      launchSettings(),
+      registeredAgents([PI_BOLT_AGENT_ID]),
+      availabilityHostStatus()
+    )
+
+    await run('agent installed --json')
+
+    expect(loggedJson().result.agents.map((agent: { id: string }) => agent.id)).toEqual(['codex'])
+  })
+
+  it.each([
+    ['ssh:box-1', false],
+    ['runtime:server-1', false],
+    ['local', true]
+  ])('lists Pi-Bolt for a %s worktree only when it runs on this host', async (hostId, listed) => {
+    queue(
+      ok({ worktree: { ...worktree(), hostId } }),
+      ok(['codex']),
+      launchSettings(),
+      registeredAgents([PI_BOLT_AGENT_ID]),
+      ...(listed ? [olderHostStatus()] : [])
+    )
+
+    await run(`agent installed --worktree id:${WORKTREE_ID} --json`)
+
+    expect(loggedJson().result.agents.map((agent: { id: string }) => agent.id)).toEqual(
+      listed ? ['codex', 'pi-bolt'] : ['codex']
+    )
+  })
+
+  it.each([
+    [
+      'a Pi-Bolt turned off in provider settings',
+      launchSettings({ piBoltEnabled: false }),
+      registeredAgents([PI_BOLT_AGENT_ID])
+    ],
+    [
+      'a Pi-Bolt another plugin registers',
+      launchSettings(),
+      registeredAgents(['other-p0123456789'])
+    ],
+    ['no Pi-Bolt on the host', launchSettings(), registeredAgents(['claude'])]
+  ])('leaves out %s from agent installed', async (_name, settings, agents) => {
+    queue(ok(['codex']), settings, agents)
+
+    await run('agent installed --json')
+
+    expect(loggedJson().result.agents.map((agent: { id: string }) => agent.id)).toEqual(['codex'])
   })
 })

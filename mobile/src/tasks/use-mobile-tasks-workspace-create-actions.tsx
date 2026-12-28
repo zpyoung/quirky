@@ -10,6 +10,8 @@ import {
   isSetupHookTrusted,
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent,
+  piBoltLaunchSeed,
+  piBoltProviderEnabled,
   shouldResolveHostedReviewStartPoint,
   useCallback,
   wasSetupHookPreviouslyApproved
@@ -26,6 +28,9 @@ import {
   worktreeMrBaseResolve,
   worktreePrBaseResolve
 } from './mobile-workspace-create-operations'
+import { createWorktreeWithNameRetry } from './worktree-create-retry'
+import { useNewWorktreeRuntimeCapabilities } from './worktree-create-capability'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 
 export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateModel) {
   const {
@@ -49,8 +54,11 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
     tasksSupported,
     trustedQuirkyHooks,
     workspaceDetectedAgentIds,
-    workspaceLastAutoName
+    workspaceLastAutoName,
+    workspacePiBolt
   } = model
+  const { getWorktreeCreateCutoverSupport, getAgentLaunchSupport } =
+    useNewWorktreeRuntimeCapabilities(client, tasksSupported)
   const createWorkspace = useCallback(
     async (
       item: ActionableTaskItem,
@@ -91,15 +99,30 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         } catch {
           // Best-effort refresh; the runtime still validates agent availability before spawning.
         }
+        const piBoltAvailable = workspacePiBolt !== null && !targetRepo.connectionId
         const selectedAgent =
           agentOverride &&
           (agentOverride === 'blank' ||
+            agentOverride === 'pi-bolt' ||
             isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents))
             ? agentOverride
-            : pickWorkspaceAgent(latestRuntimeTaskSettings, workspaceDetectedAgentIds)
+            : pickWorkspaceAgent(latestRuntimeTaskSettings, workspaceDetectedAgentIds, {
+                piBoltAvailable
+              })
+        if (
+          agentOverride === 'pi-bolt' &&
+          (!piBoltAvailable || !piBoltProviderEnabled(latestRuntimeTaskSettings))
+        ) {
+          setWorkspaceAgent(selectedAgent === 'pi-bolt' ? null : selectedAgent)
+          setWorkspaceAgentOverridden(false)
+          throw new Error(
+            'Pi-Bolt is unavailable or switched off for chat. Choose another agent before creating.'
+          )
+        }
         if (
           agentOverride &&
           agentOverride !== 'blank' &&
+          agentOverride !== 'pi-bolt' &&
           !isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents)
         ) {
           setWorkspaceAgent(selectedAgent)
@@ -259,6 +282,41 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             nameIsAutoManaged
           })
         }
+        if (selectedAgent === 'pi-bolt') {
+          // Pi-Bolt only ever starts as a chat: agent.launch carries the task URL as a draft.
+          const sessionOptions = piBoltLaunchSeed(latestRuntimeTaskSettings)
+          const created = await createWorktreeWithNameRetry({
+            client,
+            baseName: String(params.name),
+            worktreeCreateIdempotency: getWorktreeCreateCutoverSupport(),
+            agentLaunch: {
+              agent: PI_BOLT_AGENT_ID,
+              surface: 'chat',
+              prompt: { text: item.source.url, delivery: 'draft' },
+              ...(sessionOptions ? { sessionOptions } : {}),
+              supported: getAgentLaunchSupport()
+            },
+            buildParams: (name) => ({ ...params, name })
+          })
+          if ('error' in created) {
+            throw new Error(created.error)
+          }
+          setActionItem(null)
+          setWorkspaceCreateDraft(null)
+          setSetupPrompt(null)
+          router.push(
+            workspaceRouteHref(
+              hostNewWorktreeSessionRoute(
+                hostId,
+                created.worktreeId,
+                created.name,
+                created.warning
+              ),
+              taskRepoServer(targetRepo)
+            )
+          )
+          return
+        }
         const createReply = await worktreeCreateRun.request(client, params, {
           timeoutMs: WORKTREE_CREATE_TIMEOUT_MS
         })
@@ -297,7 +355,10 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       tasksSupported,
       trustedQuirkyHooks,
       workspaceDetectedAgentIds,
-      workspaceLastAutoName
+      workspaceLastAutoName,
+      workspacePiBolt,
+      getWorktreeCreateCutoverSupport,
+      getAgentLaunchSupport
     ]
   )
   return Object.assign(model, { createWorkspace })

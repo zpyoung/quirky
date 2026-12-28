@@ -4,9 +4,9 @@ import {
   describeOverriddenOptionIds,
   resolveAgentLaunchOverrides
 } from './agent-launch-overrides'
+import type { AutomationAgentId } from '../automation-agent-id'
 import type { SessionOptionValue } from '../native-chat-session-options'
 import type { AgentStartupShell } from '../tui-agent-startup-shell'
-import type { TuiAgent } from '../tui-agent'
 
 export type AutomationRunLaunchValueSource = 'explicit' | 'inherited' | 'raw_args'
 
@@ -17,7 +17,7 @@ export type AutomationRunLaunchSetting = {
 
 /** Launch values retained so run history remains stable after settings change. */
 export type AutomationRunLaunchSettings = {
-  agentId: TuiAgent
+  agentId: AutomationAgentId
   options: Record<string, AutomationRunLaunchSetting>
   agentArgs?: { value: string; source: 'explicit' | 'inherited' }
 }
@@ -30,7 +30,7 @@ function pickedValues(
 
 /** Snapshot the effective launch values and their provenance for automation history. */
 export function buildAutomationRunLaunchSettings(args: {
-  agentId: TuiAgent
+  agentId: AutomationAgentId
   overrides: AgentLaunchOverrides | null | undefined
   effectiveAgentArgs: string
   agentArgsSource: 'explicit' | 'inherited'

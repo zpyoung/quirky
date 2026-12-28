@@ -3,6 +3,7 @@ import { resolveNewChatEngine } from '../../../shared/chat-provider'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { isPluginAgentId } from '../../../shared/plugins/plugin-agent-id'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { filterEnabledTuiAgents } from '../../../shared/tui-agent-selection'
 import { orderTabLaunchAgents as orderAgents } from '@/components/tab-bar/tab-agent-launch-options'
@@ -18,6 +19,8 @@ export type NewTabAgentMenuRow =
       kind: 'chat'
       /** Null when no engine can run a chat here; the row still opens a chat that says so. */
       engine: StructuredAgentId | null
+      /** A named agent action, independent of the user's generic Chat preference. */
+      direct?: true
       model?: string
       executionHostId?: ExecutionHostId
       /** Opens the chat as a new workflow that starts with the first message. */
@@ -55,7 +58,7 @@ function unavailableReason(
 }
 
 /**
- * One Chat row first, then a terminal row per installed agent. The Chat row names the engine and
+ * Chat first, then named agents. The Chat row names the engine and
  * model a new chat starts on; where the host can't run chats at all it stays, disabled, with why.
  */
 export function buildNewTabAgentMenuRows(args: {
@@ -108,11 +111,14 @@ export function buildNewTabAgentMenuRows(args: {
       engine: resolved.engine,
       ...(resolved.engine !== null && resolved.model ? { model: resolved.model } : {})
     },
+    ...(runnable.includes(PI_BOLT_AGENT_ID)
+      ? [{ kind: 'chat', engine: PI_BOLT_AGENT_ID, direct: true } as const]
+      : []),
     ...terminalRows
   ]
 }
 
 /** The New workflow row: the Chat row's engine, when one can run a chat here. */
 export function newWorkflowMenuRows(rows: readonly NewTabAgentMenuRow[]): NewTabAgentMenuRow[] {
-  return rows.flatMap((row) => (row.kind === 'chat' && row.engine !== null ? [row] : []))
+  return rows.filter((row) => row.kind === 'chat' && !row.direct && row.engine !== null)
 }

@@ -2,6 +2,8 @@ import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-
 import { resolveNewChatEngine } from '../../../src/shared/chat-provider'
 import type { AgentSessionRegisteredAgent } from '../../../src/shared/agent-session-registered-agents'
 import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
+import { piBoltLaunchSeed } from '../tasks/workspace-agent-selection'
 import { structuredChatEngineCapability } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import {
@@ -30,7 +32,7 @@ export type MobileNewTabAgentSettings = {
   newChatEngine?: unknown
   defaultAgentOpensChat?: unknown
   nativeChatProviders?: unknown
-  agentLaunchDefaults?: Partial<Record<TuiAgent, unknown>>
+  agentLaunchDefaults?: Record<string, unknown>
 }
 
 export type MobileNewTabAgentOption = {
@@ -57,8 +59,22 @@ export type MobileNewTabChatOption = {
   opensByDefault?: true
 }
 
+/** Quirky's own Pi-Bolt plugin, as its own New tab entry: a chat on the canonical plugin agent,
+ *  offered only when the host's roster lists it, never from CLI detection. */
+export type MobileNewTabPiBoltOption = {
+  kind: 'pi-bolt'
+  label: string
+  agent: string
+  model?: string
+  effort?: string
+  sessionOptions?: Record<string, string>
+  unavailable?: 'ssh'
+  opensByDefault?: true
+}
+
 export type MobileNewTabOption =
   | MobileNewTabChatOption
+  | MobileNewTabPiBoltOption
   | ({ kind: 'agent' } & MobileNewTabAgentOption)
 
 function readNewChatEngineSetting(value: unknown): { agent: string; model?: string } | undefined {
@@ -112,8 +128,42 @@ export function mobileNewTabChatEngines(
       : isAgentSessionHandleProvider(agent) ||
         (agent === preferred && !structuredChatEngineCapability(agent))
   )
+  // Pi-Bolt is not a generic Chat engine: it has its own New tab entry below.
   return [...detected, ...(registeredAgentIds ?? []).filter(isPluginAgentId)].filter(
-    (agent) => switchedOff[agent] !== false
+    (agent) => agent !== PI_BOLT_AGENT_ID && switchedOff[agent] !== false
+  )
+}
+
+/** Whether the owner's Chat engines setting switches Pi-Bolt off. */
+export function piBoltProviderEnabled(
+  settings: MobileNewTabAgentSettings | null | undefined
+): boolean {
+  return readNativeChatProviders(settings?.nativeChatProviders)[PI_BOLT_AGENT_ID] !== false
+}
+
+/** Pi-Bolt's normalized saved launch model and effort, from the one launch-defaults record. */
+export function piBoltLaunchDefault(settings: MobileNewTabAgentSettings | null | undefined): {
+  model?: string
+  effort?: string
+} {
+  const selection = normalizeAgentLaunchDefault(settings?.agentLaunchDefaults?.[PI_BOLT_AGENT_ID])
+  if (!selection?.model) {
+    return {}
+  }
+  const effort = selection.optionValues?.effort
+  return {
+    model: selection.model,
+    ...(typeof effort === 'string' && effort !== '' ? { effort } : {})
+  }
+}
+
+/** Pi-Bolt is the default chat when the owner chose it as the new-chat engine and chats open by default. */
+export function piBoltOpensByDefault(
+  settings: MobileNewTabAgentSettings | null | undefined
+): boolean {
+  return (
+    settings?.defaultAgentOpensChat === true &&
+    readNewChatEngineSetting(settings?.newChatEngine)?.agent === PI_BOLT_AGENT_ID
   )
 }
 
@@ -210,7 +260,32 @@ export function buildMobileNewTabAgentOptions(
   })
 }
 
-/** Chat first, then the agents that open terminals. */
+/** The direct Pi-Bolt entry, or null: only a host that listed the canonical plugin agent may
+ *  offer it, and only while the owner's Chat engines setting leaves it on. No roster, no tile. */
+export function buildMobileNewTabPiBoltOption(
+  settings: MobileNewTabAgentSettings | null | undefined,
+  options: MobileNewTabHostFacts = {}
+): MobileNewTabPiBoltOption | null {
+  const row = options.registeredAgents?.find((candidate) => candidate.agent === PI_BOLT_AGENT_ID)
+  if (!row || !piBoltProviderEnabled(settings)) {
+    return null
+  }
+  const name = row.displayName ?? 'Pi-Bolt'
+  const launchDefault = piBoltLaunchDefault(settings)
+  const sessionOptions = piBoltLaunchSeed(settings ?? {})
+  return {
+    kind: 'pi-bolt',
+    label: name,
+    agent: PI_BOLT_AGENT_ID,
+    ...(launchDefault.model ? { model: launchDefault.model } : {}),
+    ...(launchDefault.effort ? { effort: launchDefault.effort } : {}),
+    ...(sessionOptions ? { sessionOptions } : {}),
+    ...(options.ssh ? { unavailable: 'ssh' as const } : {}),
+    ...(piBoltOpensByDefault(settings) ? { opensByDefault: true as const } : {})
+  }
+}
+
+/** Chat first, then Pi-Bolt, then the agents that open terminals. */
 export function buildMobileNewTabOptions(
   settings: MobileNewTabAgentSettings | null | undefined,
   detectedAgentIds: Iterable<unknown> | null,
@@ -221,8 +296,10 @@ export function buildMobileNewTabOptions(
     return []
   }
   const agents = buildMobileNewTabAgentOptions(settings, detectedAgentIds)
+  const piBolt = buildMobileNewTabPiBoltOption(settings, options)
   return [
     chat,
+    ...(piBolt ? [piBolt] : []),
     ...agents.map((agent) => ({
       kind: 'agent' as const,
       ...agent,
@@ -239,17 +316,22 @@ export function openChatEngines(
   selected: string | null
 ): readonly string[] {
   if (!listed) {
-    return start.engines
+    return start.engines.filter((agent) => agent !== PI_BOLT_AGENT_ID)
   }
   const kept = start.engines.filter(
-    (agent) => agent === selected || !isPluginAgentId(agent) || listed.has(agent)
+    (agent) =>
+      agent !== PI_BOLT_AGENT_ID &&
+      (agent === selected || !isPluginAgentId(agent) || listed.has(agent))
   )
   const gained = [...listed.keys()].filter(
     (agent) =>
+      agent !== PI_BOLT_AGENT_ID &&
       isPluginAgentId(agent) &&
       !start.engines.includes(agent) &&
       !start.switchedOffPluginAgents?.includes(agent)
   )
   const engines = [...kept, ...gained]
-  return selected && !engines.includes(selected) ? [...engines, selected] : engines
+  return selected && selected !== PI_BOLT_AGENT_ID && !engines.includes(selected)
+    ? [...engines, selected]
+    : engines
 }

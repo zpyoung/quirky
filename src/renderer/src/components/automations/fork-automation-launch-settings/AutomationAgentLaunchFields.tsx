@@ -1,9 +1,10 @@
 import { useId } from 'react'
-import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import AgentLaunchPicker, { type AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
 import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { normalizeAutomationLaunchOverrides } from '../../../../../shared/fork-automation-launch-settings/automation-launch-overrides-migration'
 import type { GlobalSettings } from '../../../../../shared/global-settings-types'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
+import { isPiBoltAutomationAgentId } from '../../../../../shared/automation-agent-id'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
@@ -33,6 +34,8 @@ export function AutomationAgentLaunchFields({
 }: AutomationAgentLaunchFieldsProps): React.JSX.Element {
   const id = useId()
   const chat = draft.launchSurface === 'chat'
+  // The picker types its agent as a TUI agent; a stored Pi-Bolt chat id passes through as-is.
+  const pickerAgent = draft.agentId as AgentLaunchPick['agent']
   const label = translate('auto.components.automations.AutomationEditorDialog.57b722cbba', 'Agent')
   return (
     <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={label}>
@@ -42,28 +45,39 @@ export function AutomationAgentLaunchFields({
         agents={visibleAgents}
         target={target}
         allowChat={allowChat || chat}
+        allowPiBolt={allowChat}
         builtInEnginesOnly
         value={
           chat
             ? { agent: 'chat', engine: draft.agentId, overrides: draft.launchOverrides }
-            : { agent: draft.agentId, overrides: draft.launchOverrides }
+            : { agent: pickerAgent, overrides: draft.launchOverrides }
         }
         onValueChange={(pick) => {
+          const isChatPick = pick.agent === 'chat'
           const agentId = pick.agent === 'chat' ? pick.engine : pick.agent
-          if (!isTuiAgent(agentId) || (pick.agent === 'chat' && !allowChat)) {
+          // Pi-Bolt is the one non-TUI agent an automation may pick, and only as chat:
+          // it has no terminal launch, so a terminal Pi-Bolt pick is refused, not converted.
+          if (
+            !agentId ||
+            (!isTuiAgent(agentId) && !isPiBoltAutomationAgentId(agentId)) ||
+            (isPiBoltAutomationAgentId(agentId) && !isChatPick) ||
+            (isChatPick && !allowChat)
+          ) {
             return
           }
           onDraftChange((current) => ({
             ...current,
             agentId,
-            launchSurface: pick.agent === 'chat' ? 'chat' : undefined,
+            launchSurface: isChatPick ? 'chat' : undefined,
             launchOverrides:
-              launchOverridesGate === 'supported' || pick.agent === 'chat'
+              launchOverridesGate === 'supported' || isChatPick
                 ? (normalizeAutomationLaunchOverrides(pick.overrides) ?? {})
                 : current.agentId === agentId
                   ? current.launchOverrides
                   : {},
-            reuseSession: pick.agent !== 'chat' && current.reuseSession
+            // Terminal CLI extras never apply to a structured Pi-Bolt chat.
+            extraAgentArgs: isPiBoltAutomationAgentId(agentId) ? '' : current.extraAgentArgs,
+            reuseSession: !isChatPick && current.reuseSession
           }))
         }}
         defaultAgent={settings?.defaultTuiAgent ?? null}

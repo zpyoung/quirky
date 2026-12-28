@@ -9,7 +9,7 @@ import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-se
 import { getDefaultSettings } from '../../../../shared/constants'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 
-const PI = 'pi-bolt-p0123456789'
+import { PI_BOLT_AGENT_ID as PI } from '../../../../shared/plugins/pi-bolt-agent-id'
 
 const host = vi.hoisted(() => ({
   verdicts: new Map<string, AgentSessionAgentAvailability>(),
@@ -124,6 +124,7 @@ function renderPicker(onValueChange = vi.fn()) {
 }
 
 const chatTile = () => screen.getByRole('button', { name: 'Chat' })
+const piBoltTile = () => screen.getByRole('button', { name: 'Pi-Bolt' })
 const engines = () => within(screen.getByLabelText('Chat engine')).getAllByRole('radio')
 const engineNames = () => engines().map((engine) => engine.textContent)
 
@@ -189,7 +190,7 @@ function renderWorkspaceAgentSection(selectedEphemeralVmRecipeId: string | null)
 }
 
 describe('a plugin agent in the launch picker', () => {
-  it('enables Chat and is picked when it is the only agent', async () => {
+  it('opens directly when Pi-Bolt is the only agent', async () => {
     seed([])
     host.catalog = {
       origin: 'probe',
@@ -198,44 +199,43 @@ describe('a plugin agent in the launch picker', () => {
     }
     const onValueChange = renderPicker()
 
-    expect(chatTile()).not.toHaveAttribute('aria-disabled')
-    fireEvent.click(chatTile())
-
-    expect(engineNames()).toEqual(['Pi-Boltplugin'])
+    fireEvent.click(piBoltTile())
+    expect(piBoltTile()).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByLabelText('Chat engine')).not.toBeInTheDocument()
     expect(await screen.findByRole('radio', { name: /Stub Large/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Permission mode: Full access' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(onValueChange).toHaveBeenCalledWith({ agent: 'chat', engine: PI })
   })
 
-  it('follows the built-in engines', () => {
+  it('has its own tile and is not duplicated inside Chat', () => {
     seed(['claude'])
     renderPicker()
 
     fireEvent.click(chatTile())
 
-    expect(engineNames()).toEqual(['Claude', 'Pi-Boltplugin'])
-    expect(engines()[0]).toHaveAttribute('aria-checked', 'true')
+    expect(engineNames()).toEqual(['Claude'])
+    expect(piBoltTile()).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('can be picked from the engine toggle', () => {
+  it('selects the approved chat launch without first choosing Chat', () => {
     seed(['claude'])
     const onValueChange = renderPicker()
 
-    fireEvent.click(chatTile())
-    fireEvent.click(engines()[1])
+    fireEvent.click(piBoltTile())
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
 
     expect(onValueChange).toHaveBeenCalledWith({ agent: 'chat', engine: PI })
   })
 
-  it('is preselected when it is the saved engine for new chats', () => {
+  it('keeps Chat distinct when Pi-Bolt is the saved engine', () => {
     seed(['claude'], {}, PI)
     renderPicker()
 
     fireEvent.click(chatTile())
 
-    expect(engines()[1]).toHaveAttribute('aria-checked', 'true')
+    expect(engineNames()).toEqual(['Claude'])
+    expect(piBoltTile()).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('is searched by model, and picking a match starts a chat on that model', async () => {
@@ -245,7 +245,7 @@ describe('a plugin agent in the launch picker', () => {
 
     searchFor('zeta')
     const group = await screen.findByRole('radiogroup', { name: 'Pi-Bolt' })
-    expect(chatTile()).not.toHaveClass('opacity-60')
+    expect(piBoltTile()).not.toHaveClass('opacity-60')
     fireEvent.click(within(group).getByRole('radio', { name: /Zeta Seven/ }))
     done()
 
@@ -345,15 +345,15 @@ describe('a plugin agent in the launch picker', () => {
   it('is not offered for a new workspace that runs on a VM recipe', () => {
     seed(['claude'])
     renderWorkspaceAgentSection('recipe-1')
-
+    expect(screen.queryByRole('button', { name: 'Pi-Bolt' })).not.toBeInTheDocument()
     expect(engineNames()).toEqual(['Claude'])
   })
 
   it('is offered for a new workspace on this computer', () => {
     seed(['claude'])
     renderWorkspaceAgentSection(null)
-
-    expect(engineNames()).toEqual(['Claude', 'Pi-Boltplugin'])
+    expect(piBoltTile()).toBeEnabled()
+    expect(engineNames()).toEqual(['Claude'])
   })
 
   it('says to sign in with the agent itself, not in Accounts settings', async () => {
@@ -361,7 +361,7 @@ describe('a plugin agent in the launch picker', () => {
     host.catalog = { origin: 'unknown', unavailable: { reason: 'notSignedIn' } }
     renderPicker()
 
-    fireEvent.click(chatTile())
+    fireEvent.click(piBoltTile())
 
     expect(await screen.findByText(/Pi-Bolt has no signed-in provider/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Accounts settings' })).not.toBeInTheDocument()
@@ -376,7 +376,7 @@ describe('a plugin agent in the launch picker', () => {
     renderPicker()
 
     fireEvent.click(chatTile())
-
+    expect(screen.queryByRole('button', { name: 'Pi-Bolt' })).not.toBeInTheDocument()
     expect(engineNames()).toEqual(['Claude'])
   })
 
@@ -385,11 +385,11 @@ describe('a plugin agent in the launch picker', () => {
     renderPicker()
 
     fireEvent.click(chatTile())
-
+    expect(screen.queryByRole('button', { name: 'Pi-Bolt' })).not.toBeInTheDocument()
     expect(engineNames()).toEqual(['Claude'])
   })
 
-  it('is not offered to an automation', () => {
+  it('offers Pi-Bolt directly to a chat-capable automation', () => {
     seed(['claude'])
     render(
       <TooltipProvider>
@@ -409,8 +409,9 @@ describe('a plugin agent in the launch picker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Agent' }))
 
     expect(engineNames()).toEqual(['Claude'])
-    searchFor('pi-bolt')
-    expect(screen.queryByRole('radiogroup', { name: 'Pi-Bolt' })).not.toBeInTheDocument()
+    fireEvent.click(piBoltTile())
+    expect(piBoltTile()).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByLabelText('Chat engine')).not.toBeInTheDocument()
   })
 })
 

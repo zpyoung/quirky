@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../src/shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 import type { RpcClient } from '../transport/rpc-client'
 import { resolveComposerMrBase, resolveComposerPrBase } from './composer-source-base-resolve'
 import type {
@@ -22,6 +22,8 @@ import type { WorktreeCreateIdempotencyProbe } from './worktree-create-idempoten
 // host applies the agent's launch args (permission flags) and shell quoting.
 export type WorkspaceCreateAgentBundle = {
   choice: WorkspaceAgentChoice
+  /** Pi-Bolt's saved model and effort, seeded on its chat launch. */
+  piBoltSessionOptions?: Record<string, string>
 }
 
 export type CreateWorkspaceFromComposerArgs = {
@@ -57,10 +59,20 @@ export async function createWorkspaceFromComposerSource(
 }
 
 function resolveComposerAgentLaunch(
-  agentId: TuiAgent | undefined,
-  supported: WorktreeCreateAgentLaunch['supported']
+  args: CreateWorkspaceFromComposerArgs
 ): WorktreeCreateAgentLaunch | undefined {
-  return agentId ? { agent: agentId, supported } : undefined
+  if (args.agent.choice === 'pi-bolt') {
+    return {
+      agent: PI_BOLT_AGENT_ID,
+      surface: 'chat',
+      ...(args.agent.piBoltSessionOptions
+        ? { sessionOptions: args.agent.piBoltSessionOptions }
+        : {}),
+      supported: args.agentLaunchSupported
+    }
+  }
+  const agentId = args.agent.choice === 'blank' ? undefined : args.agent.choice
+  return agentId ? { agent: agentId, supported: args.agentLaunchSupported } : undefined
 }
 
 function toTaskItem(item: MobileLinkedWorkItem, targetRepoId: string): WorkspaceCreateTaskItem {
@@ -157,6 +169,23 @@ async function createWorkItemWorkspace(
   // Deliberately NOT routed through `agent.launch`: an agent-carrying work-item create pre-fills
   // the issue/PR URL as an unsent `startupDraft`, and a structured session has nowhere to put one
   // — routing it would submit the URL as the first turn. Keep the terminal until drafts land.
+  if (agent.choice === 'pi-bolt') {
+    // Pi-Bolt has no terminal to hold the draft, so its chat carries the URL as a draft prompt.
+    return createWorktreeWithNameRetry({
+      client,
+      baseName,
+      tags: args.tags,
+      worktreeCreateIdempotency: args.worktreeCreateIdempotency,
+      agentLaunch: {
+        agent: PI_BOLT_AGENT_ID,
+        surface: 'chat',
+        prompt: { text: item.url, delivery: 'draft' },
+        ...(agent.piBoltSessionOptions ? { sessionOptions: agent.piBoltSessionOptions } : {}),
+        supported: args.agentLaunchSupported
+      },
+      buildParams: (name) => ({ ...params, name })
+    })
+  }
   return createWorktreeWithNameRetry({
     client,
     baseName,
@@ -179,8 +208,9 @@ async function createBranchWorkspace(
     nameIsAutoManaged,
     note
   } = args
-  const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const createdWithAgentId =
+    agent.choice === 'blank' || agent.choice === 'pi-bolt' ? undefined : agent.choice
+  const agentLaunch = resolveComposerAgentLaunch(args)
   const comment = note?.trim()
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const applyCommon = (params: WorkspaceCreateParams): WorkspaceCreateParams => {
@@ -265,8 +295,9 @@ async function createNewBranchWorkspace(
     nameIsAutoManaged,
     note
   } = args
-  const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const createdWithAgentId =
+    agent.choice === 'blank' || agent.choice === 'pi-bolt' ? undefined : agent.choice
+  const agentLaunch = resolveComposerAgentLaunch(args)
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const comment = note?.trim()
   // A brand-new branch off the repo's default base. The typed name is kept as the
