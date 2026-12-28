@@ -1,4 +1,6 @@
 import type * as ReactI18nextModule from 'react-i18next'
+import type { AvatarStateResult } from '../../../../shared/rpc-contract/avatar-params'
+import { avatarState, inboxItem } from '../avatar/avatar.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_TRIGGER_POSITION_STORAGE_KEY } from './floating-terminal-trigger-position'
 
@@ -10,9 +12,12 @@ type ReactElementLike = {
 }
 
 const hookRuntime = vi.hoisted(() => ({
+  // SAFETY: these empty arrays are populated only by the matching mocked React hook.
   effects: [] as EffectCallback[],
+  // SAFETY: only layout-effect callbacks are pushed into this array.
   layoutEffects: [] as EffectCallback[],
   index: 0,
+  // SAFETY: hook slots intentionally hold heterogeneous values.
   values: [] as unknown[]
 }))
 
@@ -33,21 +38,25 @@ vi.mock('react', async () => {
       if (hookRuntime.values[index] === undefined) {
         hookRuntime.values[index] = { current: initialValue }
       }
+      // SAFETY: this slot was initialized by this useRef invocation and retains its shape.
       return hookRuntime.values[index] as { current: T }
     },
     useState: <T,>(initialValue: T | (() => T)) => {
       const index = hookRuntime.index
       hookRuntime.index += 1
       if (hookRuntime.values[index] === undefined) {
+        // SAFETY: React useState interprets a function initializer as a no-argument factory.
         hookRuntime.values[index] =
           typeof initialValue === 'function' ? (initialValue as () => T)() : initialValue
       }
       const setValue = (nextValue: T | ((current: T) => T)): void => {
+        // SAFETY: the slot and updater share the type from this useState invocation.
         hookRuntime.values[index] =
           typeof nextValue === 'function'
             ? (nextValue as (current: T) => T)(hookRuntime.values[index] as T)
             : nextValue
       }
+      // SAFETY: this hook initialized the slot with T and only accepts T updaters.
       return [hookRuntime.values[index] as T, setValue] as const
     }
   }
@@ -59,6 +68,9 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }))
 
 vi.mock('lucide-react', () => ({
+  Bot: function Bot() {
+    return null
+  },
   PanelsTopLeft: function PanelsTopLeft() {
     return null
   }
@@ -83,7 +95,7 @@ vi.mock('@/components/ui/tooltip', () => ({
 }))
 
 vi.mock('@/hooks/useShortcutLabel', () => ({
-  useShortcutLabel: () => 'Cmd+`'
+  useShortcutKeyDetails: () => ({ keys: ['Cmd', '`'], doubleTap: false })
 }))
 
 vi.mock('./FloatingTerminalIconContextMenu', () => ({
@@ -94,7 +106,26 @@ vi.mock('./FloatingTerminalIconContextMenu', () => ({
   }
 }))
 
-const storeState = vi.hoisted(() => ({ hasFloatingUnread: false }))
+const storeState = vi.hoisted(
+  (): {
+    hasFloatingUnread: boolean
+    avatarEnabled: boolean
+    avatarState: AvatarStateResult | null
+    openAvatar: ReturnType<typeof vi.fn>
+  } => ({
+    hasFloatingUnread: false,
+    avatarEnabled: false,
+    avatarState: null,
+    openAvatar: vi.fn()
+  })
+)
+vi.mock('../avatar/avatar-workspace', () => ({
+  useAvatarWorkspaceEnabled: () => storeState.avatarEnabled
+}))
+vi.mock('../avatar/use-avatar-state', () => ({
+  useAvatarState: () => ({ state: storeState.avatarState })
+}))
+vi.mock('../avatar/open-avatar-tab', () => ({ openAvatarTab: storeState.openAvatar }))
 
 vi.mock('@/store', () => ({
   useAppStore: <T,>(selector: (state: typeof storeState) => T): T => selector(storeState)
@@ -114,6 +145,7 @@ function visit(node: unknown, cb: (node: ReactElementLike) => void): void {
     node.forEach((entry) => visit(entry, cb))
     return
   }
+  // SAFETY: only JSX from this component is visited; props is checked before use.
   const element = node as ReactElementLike
   if (!element.props) {
     return
@@ -164,6 +196,7 @@ async function renderToggle(open = false, onToggle = vi.fn()): Promise<unknown> 
 
 function getToggleStylePosition(element: unknown): { left: number; top: number } {
   const container = findByProp(element, 'currentLocation')
+  // SAFETY: the launcher container sets left/top to numeric positions.
   const style = container.props.style as Record<string, number>
   return { left: style.left, top: style.top }
 }
@@ -176,6 +209,7 @@ function getMockedLocalStorage(): {
   getItem: ReturnType<typeof vi.fn>
   setItem: ReturnType<typeof vi.fn>
 } {
+  // SAFETY: each test installs these exact vi.fn storage methods on window.
   return window.localStorage as unknown as {
     getItem: ReturnType<typeof vi.fn>
     setItem: ReturnType<typeof vi.fn>
@@ -183,6 +217,7 @@ function getMockedLocalStorage(): {
 }
 
 function setViewport(width: number, height: number): void {
+  // SAFETY: every test installs a mutable window stub with numeric dimensions.
   const viewport = window as unknown as { innerHeight: number; innerWidth: number }
   viewport.innerWidth = width
   viewport.innerHeight = height
@@ -195,6 +230,8 @@ describe('FloatingTerminalToggleButton positioning', () => {
     hookRuntime.layoutEffects = []
     hookRuntime.index = 0
     hookRuntime.values = []
+    storeState.avatarEnabled = false
+    storeState.avatarState = null
     const localStorage = {
       getItem: vi.fn(() => null),
       setItem: vi.fn()
@@ -235,6 +272,7 @@ describe('FloatingTerminalToggleButton positioning', () => {
     let element = await renderToggle()
     const button = getToggleButton(element)
 
+    // SAFETY: the launcher Button supplies the pointer handler exercised by this event stub.
     ;(button.props.onPointerDown as (event: unknown) => void)({
       button: 0,
       clientX: 0,
@@ -242,6 +280,7 @@ describe('FloatingTerminalToggleButton positioning', () => {
       currentTarget: { setPointerCapture: vi.fn() },
       pointerId: 1
     })
+    // SAFETY: the launcher Button supplies the pointer handler exercised by this event stub.
     ;(button.props.onPointerMove as (event: unknown) => void)({
       clientX: -100,
       clientY: -100,
@@ -253,6 +292,7 @@ describe('FloatingTerminalToggleButton positioning', () => {
     expect(getMockedLocalStorage().setItem).not.toHaveBeenCalled()
 
     const movedButton = getToggleButton(element)
+    // SAFETY: the launcher Button supplies the pointer handler exercised by this event stub.
     ;(movedButton.props.onPointerUp as (event: unknown) => void)({ pointerId: 1 })
 
     expect(getMockedLocalStorage().setItem).toHaveBeenCalledWith(
@@ -270,6 +310,8 @@ describe('FloatingTerminalToggleButton attention dot', () => {
     hookRuntime.index = 0
     hookRuntime.values = []
     storeState.hasFloatingUnread = false
+    storeState.avatarEnabled = false
+    storeState.avatarState = null
     vi.stubGlobal('window', {
       addEventListener: vi.fn(),
       innerHeight: 800,
@@ -299,5 +341,58 @@ describe('FloatingTerminalToggleButton attention dot', () => {
     storeState.hasFloatingUnread = false
     const element = await renderToggle(false)
     expect(hasProp(element, 'data-floating-terminal-attention')).toBe(false)
+  })
+})
+
+describe('FloatingTerminalToggleButton Avatar launcher', () => {
+  beforeEach(() => {
+    hookRuntime.effects = []
+    hookRuntime.layoutEffects = []
+    hookRuntime.index = 0
+    hookRuntime.values = []
+    storeState.openAvatar.mockClear()
+    storeState.avatarEnabled = true
+    storeState.avatarState = avatarState({ items: [inboxItem({ state: 'batched' })] })
+    storeState.hasFloatingUnread = false
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(),
+      innerHeight: 800,
+      innerWidth: 1200,
+      localStorage: { getItem: vi.fn(() => null), setItem: vi.fn() },
+      removeEventListener: vi.fn()
+    })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows Avatar attention and opens chat rather than minimizing an already-open tool', async () => {
+    const toggle = vi.fn()
+    const element = await renderToggle(true, toggle)
+    const button = getToggleButton(element)
+    expect(button.props['data-avatar-tone']).toBe('needs-you')
+    expect(button.props['aria-label']).toBe('1 need you. Click to open the avatar.')
+    const badge = findByProp(element, 'data-testid')
+    expect(badge.props.children).toBe(1)
+    const click = button.props.onClick
+    if (typeof click !== 'function') {
+      throw new Error('Expected a launcher click handler')
+    }
+    click({})
+    expect(storeState.openAvatar).toHaveBeenCalledTimes(1)
+    expect(toggle).not.toHaveBeenCalled()
+  })
+
+  it('resumes tool toggle behavior while Avatar is disabled', async () => {
+    storeState.avatarEnabled = false
+    const toggle = vi.fn()
+    const element = await renderToggle(false, toggle)
+    const click = getToggleButton(element).props.onClick
+    if (typeof click !== 'function') {
+      throw new Error('Expected a launcher click handler')
+    }
+    click({})
+    expect(toggle).toHaveBeenCalledTimes(1)
+    expect(storeState.openAvatar).not.toHaveBeenCalled()
   })
 })

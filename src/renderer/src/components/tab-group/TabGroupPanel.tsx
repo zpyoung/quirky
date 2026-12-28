@@ -1,3 +1,5 @@
+import { Bot } from 'lucide-react'
+import { useWorkspacePaneProjection } from './workspace-pane-projection'
 import { useCallback, useMemo } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store'
@@ -75,8 +77,12 @@ export default function TabGroupPanel({
     (state) => state.desktopDockSlots !== undefined || state.sidebarOpen
   )
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
+  const projection = useWorkspacePaneProjection(worktreeId)
+  const ownsAvatar = projection?.avatarGroupId === groupId
+  const avatarSelected = ownsAvatar && projection?.avatarSelected === true
+  const showTools = projection?.toolsEnabled !== false
   const {
-    activeTab,
+    activeTab: storedActiveTab,
     agentSessionItems,
     browserItems,
     commands,
@@ -84,6 +90,7 @@ export default function TabGroupPanel({
     tabBarOrder,
     terminalTabs
   } = model
+  const activeTab = avatarSelected || !showTools ? null : storedActiveTab
   // Why: one strip owns the worktree's client-hosted rows, or every split repeats them.
   const ownsClientHostedRows = useAppStore(
     (state) =>
@@ -131,7 +138,29 @@ export default function TabGroupPanel({
 
   const tabBar = (
     <TabBar
-      tabs={terminalTabs}
+      fixedLeadingTab={
+        ownsAvatar ? (
+          <button
+            type="button"
+            role="tab"
+            data-testid="avatar-workspace-tab"
+            aria-selected={avatarSelected}
+            className={cn(
+              'flex h-full shrink-0 items-center gap-1.5 rounded-md px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              avatarSelected
+                ? 'bg-accent text-accent-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+            )}
+            onClick={projection?.selectAvatar}
+          >
+            <Bot className="size-3.5" />
+            Avatar
+          </button>
+        ) : undefined
+      }
+      creationDisabled={!showTools}
+      hideToolTabs={!showTools}
+      tabs={showTools ? terminalTabs : []}
       activeTabId={
         activeTab?.contentType === 'terminal'
           ? activeTab.entityId
@@ -140,7 +169,7 @@ export default function TabGroupPanel({
             : null
       }
       groupId={groupId}
-      onCloseSplitPane={hasSplitGroups ? commands.closeGroup : undefined}
+      onCloseSplitPane={hasSplitGroups && !ownsAvatar ? commands.closeGroup : undefined}
       worktreeId={worktreeId}
       expandedPaneByTabId={model.expandedPaneByTabId}
       onActivate={commands.activateTerminal}
@@ -182,11 +211,11 @@ export default function TabGroupPanel({
       onSetCustomTitle={commands.setTabCustomTitle}
       onSetTabColor={commands.setTabColor}
       onTogglePaneExpand={commands.toggleTerminalPaneExpand}
-      editorFiles={editorItems}
-      browserTabs={browserItems}
-      clientHostedBrowserRows={clientHostedRows}
+      editorFiles={showTools ? editorItems : []}
+      browserTabs={showTools ? browserItems : []}
+      clientHostedBrowserRows={showTools && !avatarSelected ? clientHostedRows : []}
       groupActiveTabId={activeTab?.id ?? null}
-      agentSessionTabs={agentSessionItems}
+      agentSessionTabs={showTools ? agentSessionItems : []}
       activeFileId={
         activeTab?.contentType === 'terminal' ||
         activeTab?.contentType === 'agent-session' ||
@@ -319,7 +348,7 @@ export default function TabGroupPanel({
                   isFocused={isFocused}
                 />
               ) : null}
-              {hasSplitGroups ? (
+              {hasSplitGroups && !ownsAvatar ? (
                 <TabGroupPaneActionsMenu isFocused={isFocused} onCloseGroup={commands.closeGroup} />
               ) : null}
             </div>
@@ -375,13 +404,13 @@ export default function TabGroupPanel({
 
         {/* Why: every plugin tab in the group stays mounted so switching tabs never reloads its frame. */}
         {model.groupTabs
-          .filter((tab) => tab.contentType === 'plugin')
+          .filter((tab) => showTools && tab.contentType === 'plugin')
           .map((tab) => (
             <div
               key={tab.id}
               className={cn(
                 'absolute inset-0 flex min-h-0 min-w-0',
-                tab.id !== activeTab?.id && 'hidden'
+                (!showTools || tab.id !== activeTab?.id || !isVisible) && 'hidden'
               )}
             >
               {tab.entityId.startsWith(RUNTIME_PLUGIN_TAB_PREFIX) ? (

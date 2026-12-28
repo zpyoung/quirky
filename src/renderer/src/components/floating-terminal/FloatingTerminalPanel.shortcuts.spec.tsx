@@ -51,6 +51,10 @@ describe('FloatingTerminalPanel close behavior', () => {
       getAttribute: vi.fn().mockReturnValue(null)
     }
     Object.setPrototypeOf(titlebarTarget, HTMLElement.prototype)
+    attachRef(panel.props.ref, {
+      contains: (node: unknown) => node === titlebarTarget,
+      focus: vi.fn()
+    })
     const preventDefault = vi.fn()
 
     ;(panel.props.onKeyDownCapture as (event: unknown) => void)(
@@ -80,6 +84,10 @@ describe('FloatingTerminalPanel close behavior', () => {
       getAttribute: vi.fn().mockReturnValue(null)
     }
     Object.setPrototypeOf(titlebarTarget, HTMLElement.prototype)
+    attachRef(panel.props.ref, {
+      contains: (node: unknown) => node === titlebarTarget,
+      focus: vi.fn()
+    })
     const preventDefault = vi.fn()
 
     ;(panel.props.onKeyDownCapture as (event: unknown) => void)(
@@ -645,6 +653,10 @@ describe('FloatingTerminalPanel close behavior', () => {
       getAttribute: vi.fn().mockReturnValue(null)
     }
     Object.setPrototypeOf(emptyStateTarget, HTMLElement.prototype)
+    attachRef(panel.props.ref, {
+      contains: (node: unknown) => node === emptyStateTarget,
+      focus: vi.fn()
+    })
 
     ;(panel.props.onKeyDownCapture as (event: unknown) => void)(
       makeMacShortcutKeyEvent({

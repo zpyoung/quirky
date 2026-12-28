@@ -1,3 +1,8 @@
+import {
+  selectFloatingAvatar,
+  useFloatingAvatarSelection,
+  activateFloatingTool
+} from '@/components/floating-terminal/floating-workspace-avatar-selection'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 import type { BrowserTab } from '../../../shared/browser-workspace-types'
 import type { TabGroup } from '../../../shared/tab-types'
@@ -158,6 +163,10 @@ function activateFloatingWorkspaceCyclableTab(
   store: FloatingWorkspaceTabSwitchStore,
   next: TypeCyclableTab
 ): void {
+  activateFloatingTool(
+    FLOATING_TERMINAL_WORKTREE_ID,
+    getActiveFloatingWorkspaceGroup(store)?.id ?? ''
+  )
   if (next.tabId) {
     store.activateTab(next.tabId)
   }
@@ -279,7 +288,34 @@ export function switchFloatingWorkspaceTab(
   if (!group) {
     return false
   }
+  const projection = useFloatingAvatarSelection.getState()
+  if (!projection.toolsEnabled) {
+    return false
+  }
   const visibleTabs = getFloatingWorkspaceVisibleTabs(store, group)
+  if (projection.enabled && group.id === projection.originalGroupId) {
+    const avatarSelected = projection.selected === true || visibleTabs.length === 0
+    if (avatarSelected) {
+      if (mode === 'same-type' || visibleTabs.length === 0) {
+        return false
+      }
+      const candidates =
+        mode === 'terminal' ? visibleTabs.filter((tab) => tab.type === 'terminal') : visibleTabs
+      const next = direction > 0 ? candidates[0] : candidates.at(-1)
+      if (!next) {
+        return false
+      }
+      activateFloatingWorkspaceCyclableTab(store, next)
+      return true
+    }
+    if (mode === 'all-types') {
+      const index = visibleTabs.findIndex((tab) => tab.tabId === group.activeTabId)
+      if ((direction > 0 && index === visibleTabs.length - 1) || (direction < 0 && index === 0)) {
+        selectFloatingAvatar()
+        return true
+      }
+    }
+  }
   if (visibleTabs.length <= 1) {
     return false
   }

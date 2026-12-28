@@ -74,6 +74,7 @@ export type FloatingPanelStoreState = {
   setFloatingWorkspacePath: (path: string) => void
   settings: {
     activeRuntimeEnvironmentId?: string | null
+    floatingTerminalEnabled?: boolean
     floatingTerminalCwd?: string
     terminalShortcutPolicy?: TerminalShortcutPolicy
   }

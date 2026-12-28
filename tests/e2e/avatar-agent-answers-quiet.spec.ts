@@ -1,12 +1,19 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import { needsYouItemSchema } from '../../src/shared/rpc-contract/needs-you-params'
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatView } from './helpers/native-chat-view'
+import { chatComposer } from './helpers/native-chat-view'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { createChatOnHost, test } from './helpers/structured-claude-stub'
+import { createChatOnHost } from './helpers/structured-claude-stub'
+import {
+  captureAvatarWorkspace,
+  openAvatarWorkspace,
+  test,
+  WORKSPACE_SHORTCUT,
+  workspacePanel
+} from './helpers/avatar-workspace'
 
 const NEWS = 'Pando notes are already in the code.'
 
@@ -45,16 +52,17 @@ test('agent answers leave the avatar news in place', async ({
     if (!enabled.ok) {
       throw new Error(JSON.stringify(enabled))
     }
-    state.setRightSidebarTab('avatar')
-    state.setRightSidebarOpen(true)
   }, command)
+  await openAvatarWorkspace(page)
   const pane = page.getByTestId('avatar-pane')
   const composer = pane.getByRole('textbox', { name: 'Message', exact: true })
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(pane.getByText('Ready to watch your jobs.', { exact: true })).toBeVisible({
     timeout: 60_000
   })
   await composer.fill('Where are my Pando notes?')
   await composer.press('Enter')
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(pane.getByText(NEWS, { exact: true })).toBeVisible({ timeout: 30_000 })
   const turnsBefore = await readFile(`${claudeStub.launchLog}.avatar-turns`, 'utf8')
 
@@ -68,15 +76,22 @@ test('agent answers leave the avatar news in place', async ({
           .unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.entityId === sessionId)?.id,
       { worktreeId, sessionId }
     )
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
   await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
-  const chat = chatView(page).filter({
-    has: page.locator('[aria-placeholder^="Message Claude"]')
-  })
+  const chat = page
+    .locator('[data-chat-view-surface="tab"]:visible [data-native-chat-root="true"]')
+    .filter({
+      has: page.locator('[aria-placeholder^="Message Claude"]')
+    })
+  await page.keyboard.press(WORKSPACE_SHORTCUT)
+  // SAFETY: the floating conversation must not cover the main agent's composer during its replies.
+  await expect(workspacePanel(page)).toHaveCount(0)
   for (let index = 0; index < 4; index += 1) {
     await chatComposer(chat).fill('Ask before running the preflight')
     await chatComposer(chat).press('Enter')
     let itemId: string | undefined
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     await expect
       .poll(
         async () => {
@@ -109,32 +124,35 @@ test('agent answers leave the avatar news in place', async ({
         }),
       itemId
     )
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     expect(reply).toMatchObject({ ok: true })
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     await expect(chat.getByText('Preflight approved.', { exact: true })).toHaveCount(index + 1, {
       timeout: 30_000
     })
+    await openAvatarWorkspace(page)
+    // SAFETY: agent answers must preserve the news in the same workspace conversation.
     await expect(pane.getByText(NEWS, { exact: true })).toBeVisible()
+    if (index < 3) {
+      await page.keyboard.press(WORKSPACE_SHORTCUT)
+      // SAFETY: each following answer is made in the real main agent, with the overlay out of its way.
+      await expect(workspacePanel(page)).toHaveCount(0)
+    }
   }
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect
     .poll(() => readFile(`${claudeStub.launchLog}.avatar-turns`, 'utf8'))
     .toBe(turnsBefore)
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(pane.getByText(/Noted: you|<inbox-batch/)).toHaveCount(0)
+  // SAFETY: only the supported literal appearance settings are parameterized.
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(
       (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
       theme
     )
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
-    const cdp = await page.context().newCDPSession(page)
-    try {
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-      const name = `avatar-agent-answers-quiet-${theme}`
-      const screenshot = testInfo.outputPath('appearance-screenshots', `${name}.png`)
-      await mkdir(path.dirname(screenshot), { recursive: true })
-      await writeFile(screenshot, Buffer.from(data, 'base64'))
-      await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
-    } finally {
-      await cdp.detach()
-    }
+    await captureAvatarWorkspace(page, testInfo, `avatar-agent-answers-quiet-${theme}`)
   }
 })

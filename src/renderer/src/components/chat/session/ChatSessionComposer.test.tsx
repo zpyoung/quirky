@@ -663,6 +663,19 @@ describe('ChatSessionComposer engine choice', () => {
       expect(controller.send).toHaveBeenCalledWith(outgoing, [])
     })
 
+    it('does not consume the cleared context when the send is refused, but consumes an accepted queue send', async () => {
+      const controller = baseController({ send: vi.fn((): boolean | 'queued' => false) })
+      const screen = { peekMessagePrefix: vi.fn(() => null), takeMessagePrefix: vi.fn(() => null) }
+      renderComposer(controller, { avatar: screen })
+      expect(await mocks.composer.current?.onSubmit('What needs me?', [])).toBe(false)
+      expect(controller.send).toHaveBeenCalledWith('What needs me?', [])
+      expect(screen.peekMessagePrefix).toHaveBeenCalledTimes(1)
+      expect(screen.takeMessagePrefix).not.toHaveBeenCalled()
+      controller.send.mockReturnValue('queued')
+      expect(await mocks.composer.current?.onSubmit('What needs me?', [])).toBe('queued')
+      expect(screen.takeMessagePrefix).toHaveBeenCalledTimes(1)
+    })
+
     it('offers no engine switch', () => {
       mocks.harness.current = { kind: 'switch' }
       renderComposer(baseController(), { avatar: avatar(null) })

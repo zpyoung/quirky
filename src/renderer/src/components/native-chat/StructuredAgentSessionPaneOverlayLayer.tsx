@@ -1,3 +1,4 @@
+import { useProjectedPaneGroups } from '@/components/tab-group/workspace-pane-projection'
 import { memo, useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { Tab, TabGroup } from '../../../../shared/tab-types'
@@ -66,13 +67,18 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
     worktreeId: string
     isWorktreeActive: boolean
   }): React.JSX.Element {
-    const { unifiedTabs, groups, activeGroupId } = useAppStore(
+    const {
+      unifiedTabs,
+      groups: storedGroups,
+      activeGroupId
+    } = useAppStore(
       useShallow((state) => ({
         unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
         groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
         activeGroupId: state.activeGroupIdByWorktree[worktreeId]
       }))
     )
+    const groups = useProjectedPaneGroups(worktreeId, storedGroups)
     const focusGroup = useAppStore((state) => state.focusGroup)
     const focusOwningGroup = useCallback(
       (groupId: string) => focusGroup(worktreeId, groupId),

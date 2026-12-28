@@ -233,10 +233,10 @@ export function useChatSessionWiring(input: ChatSessionWiringInput) {
 
   const focusRequest = (avatar?.focusRequest ?? 0) + (input.focusRequest ?? 0)
   useEffect(() => {
-    if (focusRequest > 0) {
+    if (focusRequest > 0 && isVisible && isFocusedGroup && composerReady) {
       composerRef.current?.focus()
     }
-  }, [composerRef, focusRequest])
+  }, [composerRef, focusRequest, isVisible, isFocusedGroup, composerReady])
 
   const errorActions = useChatSessionErrorActions({
     tabId,

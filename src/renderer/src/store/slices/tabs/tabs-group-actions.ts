@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../../shared/workspace-layout/floating-original-group'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import type { TabSplitTarget, TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { activeSurfacePatchMatchesState, buildActiveSurfacePatch } from './tabs-surface'
@@ -176,6 +177,7 @@ export function createTabsGroupActions(
       )
       if (
         !group ||
+        isFloatingOriginalGroup(worktreeId, groupId, state.groupsByWorktree[worktreeId] ?? []) ||
         (state.unifiedTabsByWorktree[worktreeId] ?? []).some((tab) => tab.groupId === groupId)
       ) {
         return false

@@ -26,7 +26,6 @@ export function useFloatingTerminalPanelController({
   const storeState = useFloatingTerminalPanelStoreState()
   const shortcutDetails = useFloatingTerminalShortcutDetails()
   const localState = useFloatingTerminalPanelLocalState()
-  const items = useFloatingWorkspaceChromeModel()
 
   useContextualTour('floating-workspace', open, 'floating_workspace_visible', {
     recordFeatureInteraction: tourInteractionSnapshot?.recordFeatureInteractionForTour ?? false,
@@ -35,6 +34,7 @@ export function useFloatingTerminalPanelController({
   })
 
   const geometry = useFloatingTerminalPanelGeometry({ ...storeState, ...localState })
+  const items = useFloatingWorkspaceChromeModel(localState.bounds.width, localState.bounds.height)
   useFloatingTerminalInitialFocusEffects({ ...items, ...localState, open })
   const orchestrationVisibility = useFloatingTerminalOrchestrationVisibility({
     ...localState,
@@ -54,7 +54,7 @@ export function useFloatingTerminalPanelController({
     onOpenChange
   })
   useFloatingTerminalGlobalShortcutListeners({ ...localState, ...shortcuts, open })
-  useFloatingTerminalGuestBridge(open)
+  useFloatingTerminalGuestBridge(open, items.paneProjection)
   useFloatingTerminalFocusLifecycle({ ...localState, ...items, open })
   const dragActions = createFloatingTerminalPanelDragActions({
     ...localState,

@@ -74,14 +74,16 @@ export function useTabBarItemProjection({
   const browserTabIds = useMemo(() => browserTabs?.map((tab) => tab.id) ?? [], [browserTabs])
   const simulatorTabIds = useMemo(
     () =>
-      unifiedTabs
-        .filter(
-          (tab) =>
-            tab.groupId === resolvedGroupId &&
-            (tab.contentType === 'simulator' || tab.contentType === 'plugin')
-        )
-        .map((tab) => tab.id),
-    [unifiedTabs, resolvedGroupId]
+      props.hideToolTabs
+        ? []
+        : unifiedTabs
+            .filter(
+              (tab) =>
+                tab.groupId === resolvedGroupId &&
+                (tab.contentType === 'simulator' || tab.contentType === 'plugin')
+            )
+            .map((tab) => tab.id),
+    [unifiedTabs, resolvedGroupId, props.hideToolTabs]
   )
   const agentSessionTabIds = useMemo(
     () => visibleAgentSessionTabs.map((tab) => tab.id),

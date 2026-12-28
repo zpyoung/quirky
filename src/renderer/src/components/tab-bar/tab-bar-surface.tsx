@@ -156,6 +156,7 @@ export function renderTabBarSurface({
                 .filter(Boolean)
                 .join(' ')}
             >
+              {props.fixedLeadingTab}
               {renderedItems}
               {clientHostedBrowserRows.length > 0 ? (
                 <ClientHostedBrowserTabRows
@@ -201,102 +202,104 @@ export function renderTabBarSurface({
           </TooltipContent>
         </Tooltip>
       ) : null}
-      <DropdownMenu
-        open={newTabMenuOpen}
-        onOpenChange={setNewTabMenuOpen}
-        // Why: modal would disable body pointer events, making the Mobile Emulator "Hide" re-enable toast unclickable.
-        modal={false}
-      >
-        <DropdownMenuTrigger asChild>
-          <button
-            className="ml-2 my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-            title={translate('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
-            // Why: aria-label matches the tooltip so E2E can locate the "+" via getByRole('button', { name: 'New tab' }).
-            aria-label={translate('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
-          >
-            <Plus className="w-3.5 h-3.5" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          sideOffset={6}
-          className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
-          onCloseAutoFocus={(event) => {
-            // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
-            event.preventDefault()
-            runPendingNewTabMenuFocusAfterClose()
-          }}
+      {!props.creationDisabled ? (
+        <DropdownMenu
+          open={newTabMenuOpen}
+          onOpenChange={setNewTabMenuOpen}
+          // Why: modal would disable body pointer events, making the Mobile Emulator "Hide" re-enable toast unclickable.
+          modal={false}
         >
-          {!terminalOnly && onOpenEntry ? (
-            <>
-              <TabBarCreateEntry
-                worktreeId={worktreeId}
-                groupId={resolvedGroupId}
-                menuOpen={newTabMenuOpen}
-                menuOptions={createMenuOptions}
-                agentOptions={agentLaunchOptions}
-                onLaunchAgentOption={launchAgentFromNewTabEntry}
-                onOpenDefaultTerminal={() => {
-                  queueNewActiveTerminalFocusAfterNewTabMenuClose()
-                  onNewTerminalTab()
-                }}
-                onOpenEntry={onOpenEntry}
-                onQueryChange={setCreateMenuQuery}
-                onQueueSwitchFocus={queueFocusAfterNewTabMenuClose}
-                onSelectMenuOption={handleSelectCreateMenuOption}
-                onDidOpenEntry={() => setNewTabMenuOpen(false)}
-              />
-              {showStaticCreateMenuItems ? <DropdownMenuSeparator /> : null}
-            </>
-          ) : null}
-          {showStaticCreateMenuItems ? (
-            <TabBarStaticCreateMenu
-              props={props}
-              terminalOnly={terminalOnly}
-              mobileEmulatorEnabled={mobileEmulatorEnabled}
-              managedBrowserCreationEnabled={managedBrowserCreationEnabled}
-              mobileEmulatorCreationEnabled={mobileEmulatorCreationEnabled}
-              workspaceHasSimulatorTab={workspaceHasSimulatorTab}
-              showMobileEmulatorIntroCallout={showMobileEmulatorIntroCallout}
-              newTerminalShortcut={newTerminalShortcut}
-              newBrowserShortcut={newBrowserShortcut}
-              newSimulatorShortcut={newSimulatorShortcut}
-              newFileShortcut={newFileShortcut}
-              openMarkdownShortcut={openMarkdownShortcut}
-              queueNewActiveTerminalFocusAfterNewTabMenuClose={
-                queueNewActiveTerminalFocusAfterNewTabMenuClose
-              }
-            />
-          ) : null}
-          {!terminalOnly && newTabMenuOpen ? (
-            <RuntimePluginTabMenu worktreeId={worktreeId} groupId={resolvedGroupId} />
-          ) : null}
-          {showStaticCreateMenuItems && showAgentLaunchItems ? (
-            <>
-              <DropdownMenuSeparator />
-              <NewAgentLaunchMenu
-                worktreeId={worktreeId}
-                model={agentMenu}
-                runLaunch={launchAgentRow}
-                onBlank={() => {
-                  queueNewActiveTerminalFocusAfterNewTabMenuClose()
-                  onNewTerminalTab()
-                }}
-                onDone={() => setNewTabMenuOpen(false)}
-              />
-              {agentMenu.state === 'settled' && (
-                <NewWorkflowMenuItems
-                  rows={newWorkflowMenuRows(agentMenu.rows)}
-                  disabled={false}
-                  runLaunch={launchAgentRow}
+          <DropdownMenuTrigger asChild>
+            <button
+              className="ml-2 my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+              title={translate('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
+              // Why: aria-label matches the tooltip so E2E can locate the "+" via getByRole('button', { name: 'New tab' }).
+              aria-label={translate('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            sideOffset={6}
+            className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
+            onCloseAutoFocus={(event) => {
+              // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal.
+              event.preventDefault()
+              runPendingNewTabMenuFocusAfterClose()
+            }}
+          >
+            {!terminalOnly && onOpenEntry ? (
+              <>
+                <TabBarCreateEntry
+                  worktreeId={worktreeId}
+                  groupId={resolvedGroupId}
+                  menuOpen={newTabMenuOpen}
+                  menuOptions={createMenuOptions}
+                  agentOptions={agentLaunchOptions}
+                  onLaunchAgentOption={launchAgentFromNewTabEntry}
+                  onOpenDefaultTerminal={() => {
+                    queueNewActiveTerminalFocusAfterNewTabMenuClose()
+                    onNewTerminalTab()
+                  }}
+                  onOpenEntry={onOpenEntry}
+                  onQueryChange={setCreateMenuQuery}
+                  onQueueSwitchFocus={queueFocusAfterNewTabMenuClose}
+                  onSelectMenuOption={handleSelectCreateMenuOption}
+                  onDidOpenEntry={() => setNewTabMenuOpen(false)}
                 />
-              )}
-              <LoopMenuItem worktreeId={worktreeId} groupId={resolvedGroupId} />
-            </>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+                {showStaticCreateMenuItems ? <DropdownMenuSeparator /> : null}
+              </>
+            ) : null}
+            {showStaticCreateMenuItems ? (
+              <TabBarStaticCreateMenu
+                props={props}
+                terminalOnly={terminalOnly}
+                mobileEmulatorEnabled={mobileEmulatorEnabled}
+                managedBrowserCreationEnabled={managedBrowserCreationEnabled}
+                mobileEmulatorCreationEnabled={mobileEmulatorCreationEnabled}
+                workspaceHasSimulatorTab={workspaceHasSimulatorTab}
+                showMobileEmulatorIntroCallout={showMobileEmulatorIntroCallout}
+                newTerminalShortcut={newTerminalShortcut}
+                newBrowserShortcut={newBrowserShortcut}
+                newSimulatorShortcut={newSimulatorShortcut}
+                newFileShortcut={newFileShortcut}
+                openMarkdownShortcut={openMarkdownShortcut}
+                queueNewActiveTerminalFocusAfterNewTabMenuClose={
+                  queueNewActiveTerminalFocusAfterNewTabMenuClose
+                }
+              />
+            ) : null}
+            {!terminalOnly && newTabMenuOpen ? (
+              <RuntimePluginTabMenu worktreeId={worktreeId} groupId={resolvedGroupId} />
+            ) : null}
+            {showStaticCreateMenuItems && showAgentLaunchItems ? (
+              <>
+                <DropdownMenuSeparator />
+                <NewAgentLaunchMenu
+                  worktreeId={worktreeId}
+                  model={agentMenu}
+                  runLaunch={launchAgentRow}
+                  onBlank={() => {
+                    queueNewActiveTerminalFocusAfterNewTabMenuClose()
+                    onNewTerminalTab()
+                  }}
+                  onDone={() => setNewTabMenuOpen(false)}
+                />
+                {agentMenu.state === 'settled' && (
+                  <NewWorkflowMenuItems
+                    rows={newWorkflowMenuRows(agentMenu.rows)}
+                    disabled={false}
+                    runLaunch={launchAgentRow}
+                  />
+                )}
+                <LoopMenuItem worktreeId={worktreeId} groupId={resolvedGroupId} />
+              </>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </div>
   )
 }

@@ -3,7 +3,6 @@ import { getExplorerTreeView } from '@/store/right-sidebar-route'
 import { useShallow } from 'zustand/react/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { canShowRightSidebar } from '@/lib/right-sidebar-visibility'
-import { useAvatarAvailable } from '@/components/avatar/use-avatar-state'
 import { useNeedsYouAvailable } from '@/components/needs-you/needs-you-activity-item'
 import { resolveLeftSidebarStyleVariables } from '@/lib/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/lib/titlebar-left-chrome'
@@ -27,7 +26,6 @@ export function useAppChromeLayout() {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const avatarAvailable = useAvatarAvailable()
   const needsYouAvailable = useNeedsYouAvailable()
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStore((s) => s.isFullScreen)
@@ -58,6 +56,7 @@ export function useAppChromeLayout() {
     hasRequestedBackgroundTerminalWorktreeMount
   )
 
+  // SAFETY: the resolver returns CSS custom-property strings or undefined, both valid React styles.
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings]) as
     | React.CSSProperties
     | undefined
@@ -149,8 +148,8 @@ export function useAppChromeLayout() {
     showRightSidebarControls:
       !creationLayoutActive &&
       canShowRightSidebar(activeView, {
-        selected: rightSidebarTab === 'avatar' || rightSidebarTab === 'needs-you',
-        available: rightSidebarTab === 'needs-you' ? needsYouAvailable : avatarAvailable
+        selected: rightSidebarTab === 'needs-you',
+        available: needsYouAvailable
       }),
     showTitlebarAppName: settings?.showTitlebarAppName !== false,
     showTitlebarExpandButton: workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded,

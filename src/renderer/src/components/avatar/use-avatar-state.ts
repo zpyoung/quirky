@@ -20,6 +20,7 @@ import {
   subscribeLocalRuntimeCapabilitiesKnown
 } from '@/runtime/local-runtime-capabilities'
 
+// SAFETY: Avatar RPCs are always owned by the local runtime, not the selected workspace.
 const LOCAL = { kind: 'local' } as const
 export const AVATAR_POLL_MS = 5_000
 
@@ -27,18 +28,68 @@ export const AVATAR_POLL_MS = 5_000
 export type AvatarDesktopData = {
   /** The local host advertises `avatar.v1`. False until it has said so. */
   available: boolean
+  /** Failed contact is not proof that the runtime exited; pause live actions until a read succeeds. */
+  readError?: string | null
   state: AvatarStateResult | null
   rules: AvatarRulesResult | null
   /** The newest entries of `avatar.log`, oldest first. */
   log: AvatarLogEntry[]
-  /** The avatar's chat; null while it has none, such as when it is down. */
+  /** The current conversation, retained while that same session is stopped. */
   thread: AvatarThreadResult | null
+}
+
+export type AvatarAvailability = 'unavailable' | 'off' | 'starting' | 'stopped' | 'running'
+
+/** Feature availability is separate from the health of its conversation. */
+export function avatarAvailability(data: AvatarDesktopData, enabled: boolean): AvatarAvailability {
+  if (!data.available) {
+    return 'unavailable'
+  }
+  if (!enabled || data.state?.session.downReason === 'disabled') {
+    return 'off'
+  }
+  if (data.readError) {
+    return 'stopped'
+  }
+  if (data.state === null || data.state.session.status === 'starting') {
+    return 'starting'
+  }
+  return data.state.session.status === 'down' ? 'stopped' : 'running'
+}
+
+/** Never attach a cached conversation to a replacement session. Null identity on a stopped
+ * older host means it has no new conversation, so the last accessible one can still be read. */
+export function retainedAvatarThread(
+  state: AvatarStateResult,
+  previous: AvatarThreadResult | null,
+  fetched: AvatarThreadResult | null
+): AvatarThreadResult | null {
+  const session = state.session
+  const matches = (thread: AvatarThreadResult): boolean =>
+    (session.sessionId === null || session.sessionId === thread.sessionId) &&
+    (session.tabId === null || session.tabId === thread.tabId) &&
+    (session.homeWorkspaceKey === null || session.homeWorkspaceKey === thread.worktreeId)
+  if (fetched && matches(fetched)) {
+    return fetched
+  }
+  if (previous && matches(previous)) {
+    return previous
+  }
+  if (session.sessionId && session.tabId && session.homeWorkspaceKey) {
+    return {
+      sessionId: session.sessionId,
+      tabId: session.tabId,
+      worktreeId: session.homeWorkspaceKey
+    }
+  }
+  return null
 }
 
 type AvatarDesktopStore = AvatarDesktopData & { set: (patch: Partial<AvatarDesktopData>) => void }
 
 const EMPTY: AvatarDesktopData = {
   available: false,
+  readError: null,
   state: null,
   rules: null,
   log: [],
@@ -75,6 +126,12 @@ async function poll(): Promise<void> {
   const capabilities = await ensureLocalRuntimeCapabilities()
   const available = capabilities?.includes(AVATAR_RUNTIME_CAPABILITY) === true
   const store = useAvatarDesktopStore.getState()
+  if (capabilities === null) {
+    if (store.available) {
+      store.set({ readError: 'Avatar connection is unavailable.' })
+    }
+    return
+  }
   if (!available) {
     if (store.available || store.state !== null) {
       store.set(EMPTY)
@@ -87,11 +144,14 @@ async function poll(): Promise<void> {
   } catch (error) {
     if (isNoAvatar(error)) {
       store.set(EMPTY)
+    } else {
+      const message = error instanceof Error ? error.message : String(error)
+      store.set({ available, readError: message || 'Avatar connection is unavailable.' })
     }
     return
   }
   if (detailReaders === 0) {
-    store.set({ available, state })
+    store.set({ available, state, readError: null })
     return
   }
   const [rules, log, thread] = await Promise.all([
@@ -104,10 +164,11 @@ async function poll(): Promise<void> {
   const current = useAvatarDesktopStore.getState()
   current.set({
     available,
+    readError: null,
     state,
     rules: rules ?? current.rules,
     log: log?.entries ?? current.log,
-    thread
+    thread: retainedAvatarThread(state, current.thread, thread)
   })
 }
 
@@ -147,11 +208,12 @@ export function useAvatarState(options: { detail?: boolean } = {}): AvatarDeskto
   const detail = options.detail === true
   useEffect(() => retain(detail), [detail])
   const available = useAvatarDesktopStore((s) => s.available)
+  const readError = useAvatarDesktopStore((s) => s.readError)
   const state = useAvatarDesktopStore((s) => s.state)
   const rules = useAvatarDesktopStore((s) => s.rules)
   const log = useAvatarDesktopStore((s) => s.log)
   const thread = useAvatarDesktopStore((s) => s.thread)
-  return { available, state, rules, log, thread }
+  return { available, readError, state, rules, log, thread }
 }
 
 /** Whether the local host runs an avatar, without starting a poll of its own. */

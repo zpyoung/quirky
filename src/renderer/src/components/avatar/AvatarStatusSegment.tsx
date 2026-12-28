@@ -6,6 +6,7 @@ import type { AvatarStateResult } from '../../../../shared/rpc-contract/avatar-p
 import { avatarDirectItems } from './avatar-pane-state'
 import { openAvatarTab } from './open-avatar-tab'
 import { useAvatarState } from './use-avatar-state'
+import { useAvatarWorkspaceEnabled } from './avatar-workspace'
 
 export type AvatarIndicator = {
   tone: 'idle' | 'needs-you' | 'down' | 'off'
@@ -16,7 +17,15 @@ export type AvatarIndicator = {
 }
 
 /** What the status-bar segment and the floating button show for the avatar's state. */
-export function avatarIndicator(state: AvatarStateResult): AvatarIndicator {
+export function avatarIndicator(state: AvatarStateResult | null): AvatarIndicator {
+  if (state === null) {
+    return {
+      tone: 'idle',
+      count: 0,
+      label: translate('components.avatar.header.name', 'Avatar'),
+      ariaLabel: translate('components.avatar.status.idleAria', 'Open the avatar')
+    }
+  }
   const { session } = state
   if (session.status === 'down') {
     const count = avatarDirectItems(state.items).length
@@ -78,8 +87,9 @@ const AVATAR_TONE_TEXT_CLASS: Record<AvatarIndicator['tone'], string> = {
 
 /** The avatar in the status bar: amber with a count when something needs you, red when it is down. */
 export function AvatarStatusSegment({ iconOnly }: { iconOnly: boolean }): React.JSX.Element | null {
-  const { available, state } = useAvatarState()
-  if (!available || state === null) {
+  const enabled = useAvatarWorkspaceEnabled()
+  const { state } = useAvatarState()
+  if (!enabled) {
     return null
   }
   const indicator = avatarIndicator(state)
@@ -90,6 +100,7 @@ export function AvatarStatusSegment({ iconOnly }: { iconOnly: boolean }): React.
           type="button"
           data-testid="avatar-status-segment"
           data-avatar-tone={indicator.tone}
+          data-floating-terminal-toggle
           onClick={openAvatarTab}
           className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
           aria-label={indicator.ariaLabel}

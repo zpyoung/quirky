@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../shared/workspace-layout/floating-original-group'
 // The tab moves and group sizes. A move: main places the tab first and its frame
 // shows the move, or while its stream is down, the reconnect's snapshot does; the flush that shows
 // it selects the tab, unless the user chose another selection since (L120).
@@ -85,7 +86,8 @@ function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | nu
         sourceGroupId: source.id,
         targetGroupId: groupId,
         splitDirection: drop.direction,
-        sourceTabCount: source.tabOrder.length,
+        sourceTabCount:
+          source.tabOrder.length + (isFloatingOriginalGroup(worktreeId, source.id, groups) ? 1 : 0),
         layout: state.layoutByWorktree[worktreeId]
       })
     ) {

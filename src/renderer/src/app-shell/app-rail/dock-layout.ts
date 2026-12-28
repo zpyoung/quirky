@@ -14,7 +14,7 @@ export type DockSlot = (typeof DOCK_SLOTS)[number]
 const DEFAULT_GROUPS = {
   'left-top': ['worktrees'],
   'left-bottom': ['needs-you', 'heimdall', 'bots'],
-  'right-top': ['avatar'],
+  'right-top': [],
   'right-bottom': [
     'files',
     'source-control',
@@ -80,7 +80,7 @@ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   open: {
     'left-top': 'worktrees',
     'left-bottom': null,
-    'right-top': 'avatar',
+    'right-top': null,
     'right-bottom': null,
     'bottom-left': null,
     'bottom-right': null
@@ -294,7 +294,7 @@ const LEGACY_TOOL: Partial<Record<RightSidebarTab, DockToolId>> = {
   'source-control': 'source-control',
   checks: 'checks',
   ports: 'ports',
-  avatar: 'avatar',
+  avatar: 'files',
   'needs-you': 'needs-you',
   bots: 'bots'
 } satisfies Record<Exclude<RightSidebarTab, `plugin:${string}`>, DockToolId>
@@ -335,7 +335,8 @@ export function migrateDockLayout(legacy: LegacyDockLayout): DockLayout {
     },
     hiddenPages: legacy.hiddenPages
   }
-  return legacy.rightSidebarOpen
+  // The retired conversation destination must not open an unrelated dock on upgrade.
+  return legacy.rightSidebarOpen && legacy.rightSidebarTab !== 'avatar'
     ? updateDockLayout(layout, { type: 'open', id: legacyDockTool(legacy.rightSidebarTab) })
     : layout
 }

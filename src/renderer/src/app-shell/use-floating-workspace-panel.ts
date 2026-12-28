@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type SetStateAction
-} from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
   requestFloatingTerminalOpenMaximized
@@ -14,6 +7,8 @@ import { createFloatingWorkspaceTourInteractionSnapshot } from '@/lib/floating-w
 import { persistFloatingTerminalPanelOpen } from '../components/floating-terminal/floating-terminal-panel-view-state'
 import { useAppStore } from '../store'
 import { selectFloatingVisibleTabCount } from '../store/selectors'
+import { useAvatarWorkspaceEnabled } from '../components/avatar/avatar-workspace'
+import { floatingWorkspaceUnavailableReason } from '@/lib/floating-workspace-availability'
 
 export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspacePanel>
 
@@ -30,7 +25,11 @@ export function useFloatingWorkspacePanel() {
     recordFeatureInteractionForTour: boolean
   } | null>(null)
 
-  const enabled = useAppStore((s) => s.settings?.floatingTerminalEnabled === true)
+  const toolsSettingEnabled = useAppStore((s) => s.settings?.floatingTerminalEnabled === true)
+  const avatarSettingEnabled = useAppStore((s) => s.settings?.avatar?.enabled === true)
+  const avatarEnabled = useAvatarWorkspaceEnabled()
+  const toolsEnabled = toolsSettingEnabled && floatingWorkspaceUnavailableReason() === null
+  const enabled = toolsEnabled || avatarEnabled
   // Why tracked separately: the flag reads false while settings are still loading, and a
   // false read at boot must not be treated as the user disabling the feature. The store
   // initializes `settings` to null (not undefined) - fetchSettings replaces it atomically.
@@ -84,27 +83,34 @@ export function useFloatingWorkspacePanel() {
     })
   }, [cancelReturnFocusFrame])
 
+  // Observe store transitions too: explicit Avatar routes open directly, never via a toggle.
+  useLayoutEffect(
+    () =>
+      useAppStore.subscribe((next, previous) => {
+        if (next.floatingWorkspacePanelOpen === previous.floatingWorkspacePanelOpen) {
+          return
+        }
+        if (next.floatingWorkspacePanelOpen) {
+          cancelReturnFocusFrame()
+          tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(next)
+          rememberReturnFocus()
+        } else {
+          restoreReturnFocus()
+        }
+        if (enabled) {
+          persistFloatingTerminalPanelOpen(next.floatingWorkspacePanelOpen)
+        }
+      }),
+    [enabled, cancelReturnFocusFrame, rememberReturnFocus, restoreReturnFocus]
+  )
+
   const setOpenWithFocus = useCallback(
     (nextOpen: SetStateAction<boolean>): void => {
-      const resolvedOpen = typeof nextOpen === 'function' ? nextOpen(open) : nextOpen
-      // Why: recordFeatureInteraction updates Zustand subscribers; running it inside the state updater logs a render-phase update warning.
-      if (resolvedOpen && !open) {
-        tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
-          useAppStore.getState()
-        )
-        rememberReturnFocus()
-      } else if (!resolvedOpen && open) {
-        restoreReturnFocus()
-      }
+      const current = useAppStore.getState().floatingWorkspacePanelOpen
+      const resolvedOpen = typeof nextOpen === 'function' ? nextOpen(current) : nextOpen
       setOpen(resolvedOpen)
-      // Why gated on the flag: `settings` is undefined until it hydrates, so the
-      // feature-off effect force-closes the panel on every boot. Persisting there would
-      // overwrite the user's restored `open` with a value they never chose.
-      if (enabled) {
-        persistFloatingTerminalPanelOpen(resolvedOpen)
-      }
     },
-    [enabled, open, setOpen, rememberReturnFocus, restoreReturnFocus]
+    [setOpen]
   )
 
   const openMaximized = useCallback((): void => {
@@ -123,20 +129,33 @@ export function useFloatingWorkspacePanel() {
     return () => window.removeEventListener(TOGGLE_FLOATING_TERMINAL_EVENT, toggleFloatingTerminal)
   }, [enabled, setOpenWithFocus])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Why the hydration gate: this effect fires on every boot while settings are still
     // undefined, and closing there discards the restored open state before the real flag
     // value arrives. Only a hydrated flag-off is an actual disable.
-    if (settingsHydrated && !enabled) {
+    if (
+      settingsHydrated &&
+      ((!toolsSettingEnabled && !avatarSettingEnabled) ||
+        floatingWorkspaceUnavailableReason() !== null)
+    ) {
       setOpenWithFocus(false)
     }
-  }, [settingsHydrated, enabled, setOpenWithFocus])
+  }, [settingsHydrated, toolsSettingEnabled, avatarSettingEnabled, open, setOpenWithFocus])
 
-  const shouldMountPanel = enabled && (open || visibleTabCount > 0)
+  // Keep the surface's selection and consumed focus generation alive through hiding and flag
+  // changes. Otherwise an old launcher request could win again on the next mount.
+  const canMountPanel = enabled && (avatarEnabled || open || visibleTabCount > 0)
+  const [hasMountedPanel, setHasMountedPanel] = useState(false)
+  if (canMountPanel && !hasMountedPanel) {
+    setHasMountedPanel(true)
+  }
+  const shouldMountPanel =
+    floatingWorkspaceUnavailableReason() === null && (canMountPanel || hasMountedPanel)
   const showToggleButton = enabled && (triggerLocation === 'floating-button' || !statusBarVisible)
   // Stable identity lets memoized root surfaces skip the App render each workspace switch causes.
   return useMemo(
     () => ({
+      avatarEnabled,
       cancelReturnFocusFrame,
       enabled,
       open,
@@ -146,9 +165,11 @@ export function useFloatingWorkspacePanel() {
       shouldMountPanel,
       showToggleButton,
       tourInteractionSnapshotRef,
-      visibleTabCount
+      visibleTabCount,
+      toolsEnabled
     }),
     [
+      avatarEnabled,
       cancelReturnFocusFrame,
       enabled,
       open,
@@ -156,7 +177,8 @@ export function useFloatingWorkspacePanel() {
       setOpenWithFocus,
       shouldMountPanel,
       showToggleButton,
-      visibleTabCount
+      visibleTabCount,
+      toolsEnabled
     ]
   )
 }

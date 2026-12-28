@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../../shared/workspace-layout/floating-original-group'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { collapseGroupLayout } from '../../../../../shared/workspace-layout/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
@@ -86,7 +87,14 @@ export function createTabsMoveActions(
         let nextLayoutByWorktree = state.layoutByWorktree
         let nextActiveGroupIdByWorktreeResolved = nextActiveGroupIdByWorktree
         let filteredGroups = nextGroups
-        if (sourceOrder.length === 0) {
+        if (
+          sourceOrder.length === 0 &&
+          !isFloatingOriginalGroup(
+            worktreeId,
+            sourceGroup.id,
+            state.groupsByWorktree[worktreeId] ?? []
+          )
+        ) {
           filteredGroups = nextGroups.filter((group) => group.id !== sourceGroup.id)
           const collapsedState = collapseGroupLayout(
             nextLayoutByWorktree,

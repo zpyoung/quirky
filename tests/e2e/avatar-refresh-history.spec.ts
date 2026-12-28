@@ -1,9 +1,9 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { waitForSessionReady } from './helpers/store'
-import { test } from './helpers/structured-claude-stub'
+import { captureAvatarWorkspace, openAvatarWorkspace, test } from './helpers/avatar-workspace'
 
 const QUESTION = 'Has Pi-Bolt started on the ShopScout plan?'
 const ANSWER =
@@ -54,24 +54,28 @@ for (const { scenario, refreshReply } of [
       if (!enabled.ok) {
         throw new Error(JSON.stringify(enabled))
       }
-      state.setRightSidebarTab('avatar')
-      state.setRightSidebarOpen(true)
     }, buildFakeAgentCommandOverride(claudeStub.command))
+    await openAvatarWorkspace(page)
 
     const pane = page.getByTestId('avatar-pane')
     const composer = pane.getByRole('textbox', { name: 'Message', exact: true })
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(composer).toBeEnabled({ timeout: 60_000 })
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText('Ready to watch your jobs.', { exact: true })).toBeVisible({
       timeout: 30_000
     })
     await composer.fill('Keep watching the open jobs today')
     await composer.press('Enter')
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText(OTHER_REPLY, { exact: true })).toBeVisible({ timeout: 30_000 })
     await composer.fill(QUESTION)
     await composer.press('Enter')
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.locator('[data-chat-row="avatar-refreshed"]')).toHaveCount(1, {
       timeout: 60_000
     })
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect
       .poll(async () => {
         const turns = await readFile(`${claudeStub.launchLog}.avatar-turns`, 'utf8')
@@ -83,15 +87,21 @@ for (const { scenario, refreshReply } of [
 
     await composer.fill('Keep watching after the refresh')
     await composer.press('Enter')
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText(OTHER_REPLY, { exact: true })).toHaveCount(2, { timeout: 30_000 })
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText(QUESTION, { exact: true })).toHaveCount(1)
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText(ANSWER, { exact: true })).toHaveCount(1)
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText('Keep watching the open jobs today', { exact: true })).toHaveCount(
       1
     )
     const replyText = refreshReply.split('\n\n').at(-1) ?? refreshReply
     const reply = pane.getByText(replyText, { exact: true })
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(reply).toHaveCount(1)
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect
       .poll(() =>
         pane.evaluate((element, text) => {
@@ -105,28 +115,23 @@ for (const { scenario, refreshReply } of [
         }, replyText)
       )
       .toBe(true)
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText(/You are the user's avatar:/)).toHaveCount(0)
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.getByText(/No reply/)).toHaveCount(0)
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(pane.locator('[data-chat-row="user"]')).toHaveCount(3)
 
+    // SAFETY: these are the two supported literal appearance settings.
     for (const theme of ['dark', 'light'] as const) {
       await page.evaluate(
         (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
         theme
       )
+      // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
       await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
       await pane.getByText(ANSWER, { exact: true }).scrollIntoViewIfNeeded()
-      const cdp = await page.context().newCDPSession(page)
-      try {
-        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-        const name = `avatar-refresh-history-${scenario}-${theme}`
-        const screenshot = testInfo.outputPath('appearance-screenshots', `${name}.png`)
-        await mkdir(path.dirname(screenshot), { recursive: true })
-        await writeFile(screenshot, Buffer.from(data, 'base64'))
-        await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
-      } finally {
-        await cdp.detach()
-      }
+      await captureAvatarWorkspace(page, testInfo, `avatar-refresh-history-${scenario}-${theme}`)
     }
   })
 }

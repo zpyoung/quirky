@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { dockGeometry } from './dock-geometry'
+import { decodeDockLayout } from './dock-layout-codec'
+import { getBuiltinRailTools } from './rail-items'
 import {
   DEFAULT_DOCK_LAYOUT,
   DOCK_SLOTS,
   dockGroups,
   isPageHidden,
+  migrateDockLayout,
   resolveDockOpen,
   toolApplies,
   updateDockLayout,
@@ -73,7 +76,7 @@ describe('desktop dock', () => {
     expect(layout.sizes).toMatchObject({ leftWidth: 310, rightWidth: 340 })
     expect(openInWorkspace(layout, GIT)).toMatchObject({
       'left-top': 'worktrees',
-      'right-top': 'avatar',
+      'right-top': null,
       'right-bottom': 'source-control'
     })
     expect(isPageHidden(layout, 'tasks')).toBe(true)
@@ -81,8 +84,9 @@ describe('desktop dock', () => {
 
   it('replaces the open tool in a slot and collapses the right column when its last tool closes', () => {
     const needsYou = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'needs-you' })
-    const heimdall = updateDockLayout(needsYou, { type: 'open', id: 'heimdall' })
-    expect(openInWorkspace(heimdall, GIT)['left-bottom']).toBe('heimdall')
+    const selected = updateDockLayout(needsYou, { type: 'open', id: 'heimdall' })
+    const heimdall = updateDockLayout(selected, { type: 'move', id: 'heimdall', slot: 'right-top' })
+    expect(openInWorkspace(heimdall, GIT)['right-top']).toBe('heimdall')
     const before = dockGeometry(heimdall.open, heimdall.sizes, 1200, 800)
     const closed = updateDockLayout(heimdall, { type: 'close', slot: 'right-top' })
     const after = dockGeometry(closed.open, closed.sizes, 1200, 800)
@@ -103,14 +107,15 @@ describe('desktop dock', () => {
   })
 
   it('keeps the bottom row usable at compact widths without losing the side panels', () => {
-    const layout = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'agent-sessions' })
+    const tools = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'agent-sessions' })
+    const layout = updateDockLayout(tools, { type: 'open', id: 'files' })
     const compact = dockGeometry(layout.open, layout.sizes, 440, 640)
     expect(compact.slots['left-top']).toBeUndefined()
     expect(compact.slots['right-top']).toBeUndefined()
     expect(compact.slots['bottom-left']).toMatchObject({ left: 0, width: 440 })
     const expanded = dockGeometry(layout.open, layout.sizes, 1200, 640)
     expect(expanded.slots['left-top']).toBeDefined()
-    expect(expanded.slots['right-top']).toBeDefined()
+    expect(expanded.slots['right-bottom']).toBeDefined()
   })
 
   it('restores Source control after a folder fallback and makes Ports available only on SSH', () => {
@@ -149,7 +154,7 @@ describe('desktop dock', () => {
     })
     a.dispatch({ type: 'open', id: 'heimdall' })
     a.dispatch({ type: 'move', id: 'heimdall', slot: 'right-top' })
-    expect(dockGroups(otherWindow, [])['right-top']).toEqual(['avatar', 'heimdall'])
+    expect(dockGroups(otherWindow, [])['right-top']).toEqual(['heimdall'])
     expect(otherWindow.open).toMatchObject({ 'right-top': 'heimdall', 'left-bottom': null })
     b.dispatch({ type: 'tool-visibility', id: 'files', hidden: true })
     a.dispatch({ type: 'page-visibility', id: 'mobile', hidden: true })
@@ -158,8 +163,39 @@ describe('desktop dock', () => {
     a.dispatch({ type: 'reset' })
     expect(otherWindow.open).toEqual(DEFAULT_DOCK_LAYOUT.open)
     expect(isPageHidden(otherWindow, 'tasks')).toBe(false)
-    expect(dockGroups(otherWindow, [])['right-top']).toEqual(['avatar'])
+    expect(dockGroups(otherWindow, [])['right-top']).toEqual([])
     unsubscribe()
+  })
+
+  it('retires Avatar dock state while preserving unrelated placements, sizes and shortcuts', () => {
+    const stored = {
+      ...DEFAULT_DOCK_LAYOUT,
+      moved: [
+        { id: 'avatar', slot: 'left-bottom' },
+        { id: 'files', slot: 'right-top' }
+      ],
+      open: { ...DEFAULT_DOCK_LAYOUT.open, 'left-bottom': 'avatar', 'right-top': 'files' },
+      hiddenTools: ['avatar', 'bots'],
+      shortcuts: [
+        { id: 'avatar', binding: 'Meta+A' },
+        { id: 'files', binding: 'Meta+E' }
+      ],
+      sizes: { ...DEFAULT_DOCK_LAYOUT.sizes, rightWidth: 480 }
+    }
+    const restored = decodeDockLayout(JSON.stringify(stored))
+    expect(restored?.open).toMatchObject({
+      'left-top': 'worktrees',
+      'left-bottom': null,
+      'right-top': 'files'
+    })
+    expect(restored?.moved).toEqual([{ id: 'files', slot: 'right-top' }])
+    expect(restored?.hiddenTools).toEqual(['bots'])
+    expect(restored?.shortcuts).toEqual([{ id: 'files', binding: 'Meta+E' }])
+    expect(restored?.sizes.rightWidth).toBe(480)
+    expect(getBuiltinRailTools().map(({ id }) => id)).not.toContain('avatar')
+    expect(migrateDockLayout({ ...LEGACY, rightSidebarTab: 'avatar' }).open).toEqual(
+      DEFAULT_DOCK_LAYOUT.open
+    )
   })
 
   it('folds pages from the end before it folds left tool icons', () => {

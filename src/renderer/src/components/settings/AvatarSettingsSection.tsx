@@ -64,8 +64,8 @@ export function AvatarSettingsSection(): React.JSX.Element {
               <span className="text-xs text-muted-foreground">
                 {available
                   ? translate(
-                      'components.avatar.settings.enabledHint',
-                      'While it is off, loops and agents reach you directly.'
+                      'components.avatar.settings.workspaceEnabledHint',
+                      'Pins Avatar in the workspace. Turning it off leaves workspace tools available; loops and agents reach you directly.'
                     )
                   : translate(
                       'components.avatar.settings.unavailable',

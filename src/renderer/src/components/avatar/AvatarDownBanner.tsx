@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { AvatarDownReason } from '../../../../shared/avatar/avatar-types'
 import { NeedsYouList } from '../needs-you/NeedsYouList'
-import { setAvatarEnabled } from './use-avatar-state'
+import { refreshAvatarState, setAvatarEnabled } from './use-avatar-state'
 
 function bannerText(reason: AvatarDownReason | null): string {
   switch (reason) {
@@ -62,9 +63,13 @@ function useItemAction(): {
  * Needs you list the panel shows, since everything reaches you directly while it is down.
  */
 export function AvatarDownBanner({
-  reason
+  reason,
+  readError,
+  showDirectItems = true
 }: {
   reason: AvatarDownReason | null
+  readError?: string | null
+  showDirectItems?: boolean
 }): React.JSX.Element {
   const restart = useItemAction()
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
@@ -74,29 +79,44 @@ export function AvatarDownBanner({
     openSettingsPage()
   }
   return (
-    <div data-testid="avatar-down-banner" className="flex min-h-0 flex-1 flex-col gap-3 pt-3">
+    <div
+      data-testid="avatar-down-banner"
+      className={cn('flex min-h-0 flex-col gap-3 pt-3', showDirectItems ? 'flex-1' : 'shrink-0')}
+    >
       <div
         role="status"
         className="mx-3 flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-sm text-status-warning-foreground"
       >
         <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <span>{bannerText(reason)}</span>
+          <span>
+            {readError
+              ? translate(
+                  'components.avatar.down.unreachable',
+                  'Could not reach Avatar. Sending is paused. {{reason}}',
+                  { reason: readError }
+                )
+              : bannerText(reason)}
+          </span>
           <div className="flex items-center gap-2">
-            {reason === 'no-eligible-engine' ? (
+            {!readError && reason === 'no-eligible-engine' ? (
               <Button size="xs" variant="outline" onClick={openSettings}>
                 {translate('components.avatar.down.openSettings', 'Open settings')}
               </Button>
-            ) : reason === 'usage' ? null : (
+            ) : !readError && reason === 'usage' ? null : (
               <Button
                 size="xs"
                 variant="outline"
                 disabled={restart.pending}
-                onClick={() => restart.run(() => setAvatarEnabled(true))}
+                onClick={() =>
+                  restart.run(() => (readError ? refreshAvatarState() : setAvatarEnabled(true)))
+                }
               >
-                {reason === 'disabled'
-                  ? translate('components.avatar.down.turnOn', 'Turn on')
-                  : translate('components.avatar.down.restart', 'Restart')}
+                {readError
+                  ? translate('components.avatar.down.retry', 'Retry')
+                  : reason === 'disabled'
+                    ? translate('components.avatar.down.turnOn', 'Turn on')
+                    : translate('components.avatar.down.restart', 'Restart')}
               </Button>
             )}
             {restart.error ? (
@@ -107,7 +127,7 @@ export function AvatarDownBanner({
           </div>
         </div>
       </div>
-      <NeedsYouList />
+      {showDirectItems ? <NeedsYouList /> : null}
     </div>
   )
 }

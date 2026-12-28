@@ -13,6 +13,10 @@ export type AvatarChatMount = {
   emptyState?: ReactNode
   /** Prepended to each message as it is sent; null sends the text alone. */
   takeMessagePrefix: () => string | null
+  /** When supplied, the prefix is consumed only after a send is accepted. */
+  peekMessagePrefix?: () => string | null
+  /** Stopped history must never mount a live controller or an older release's action paths. */
+  readOnly?: boolean
   /** Each new value focuses the composer. */
   focusRequest: number
   /** The avatar's state, rules and log, which draw Quirky's own rows and claim chips in the chat. */

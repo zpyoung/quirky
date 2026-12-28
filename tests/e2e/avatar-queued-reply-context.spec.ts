@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import { createStructuredAgentSessionOperationId } from '../../src/shared/structured-agent-session-mutation'
@@ -10,7 +10,7 @@ import {
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { waitForSessionReady } from './helpers/store'
-import { test } from './helpers/structured-claude-stub'
+import { captureAvatarWorkspace, openAvatarWorkspace, test } from './helpers/avatar-workspace'
 
 const REQUEST =
   "Pando: let me pin a worktree, so clean and reap never remove it. If it's already there, just tell me. Have another agent check it before it's merged."
@@ -86,16 +86,17 @@ test('a queued yes carries the offer from before the three reports', async ({
     if (!enabled.ok) {
       throw new Error(JSON.stringify(enabled))
     }
-    state.setRightSidebarTab('avatar')
-    state.setRightSidebarOpen(true)
   }, buildFakeAgentCommandOverride(claudeStub.command))
+  await openAvatarWorkspace(page)
   const pane = page.getByTestId('avatar-pane')
   const composer = pane.getByRole('textbox', { name: 'Message', exact: true })
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(pane.getByText('Ready to watch your jobs.', { exact: true })).toBeVisible({
     timeout: 60_000
   })
   await composer.fill(REQUEST)
   await composer.press('Enter')
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(pane.getByText(OFFER, { exact: true })).toBeVisible({ timeout: 30_000 })
   const thread = z
     .object({ ok: z.literal(true), result: z.object({ sessionId: z.string() }) })
@@ -139,19 +140,23 @@ test('a queued yes carries the offer from before the three reports', async ({
       []
     )
   })
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   expect(
     await page.evaluate(
       (params) => window.api.runtime.call({ method: 'agentSession.send', params }),
       wake
     )
   ).toMatchObject({ ok: true })
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(pane.locator('button[title="Stop (Esc)"]')).toBeVisible({
     timeout: 30_000
   })
   await composer.fill(YES)
   await composer.press('Enter')
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(pane.getByRole('list', { name: 'Queued messages', exact: true })).toContainText(YES)
   await writeFile(gateFile, 'finish')
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(pane.getByText('Queued answer received.', { exact: true })).toBeVisible({
     timeout: 30_000
   })
@@ -161,11 +166,16 @@ test('a queued yes carries the offer from before the three reports', async ({
     .map((line: string) => JSON.stringify(JSON.parse(line)))
   const reportIndex = turns.findIndex((turn: string) => turn.includes('abat_reports'))
   const yesIndex = turns.findIndex((turn: string) => turn.includes(YES))
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   expect(reportIndex).not.toBe(-1)
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   expect(yesIndex).toBeGreaterThan(reportIndex)
   const delivered = turns[yesIndex]
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   expect(delivered).toContain('<avatar-reply-context>')
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   expect(delivered).toContain(OFFER)
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   expect(delivered).not.toContain('Should I have these lines added?')
   const stored = await page.evaluate(
     (sessionId) =>
@@ -175,29 +185,25 @@ test('a queued yes carries the offer from before the three reports', async ({
       }),
     thread.result.sessionId
   )
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   expect(JSON.stringify(stored)).not.toContain('<avatar-reply-context>')
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(pane.getByText(/^Replied to:/)).toHaveCount(0)
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(
     pane.getByLabel('Your message', { exact: true }).filter({ hasText: SHOPSCOUT_REPORT })
   ).toBeVisible()
+  // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
   await expect(pane.getByText(`Passed to the avatar: ${SHOPSCOUT_REPORT}`)).toHaveCount(0)
+  // SAFETY: these are the two supported literal appearance settings.
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(
       (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
       theme
     )
+    // SAFETY: verify the real workspace conversation/provider result, not fixture state alone.
     await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
     await pane.getByText(YES, { exact: true }).scrollIntoViewIfNeeded()
-    const cdp = await page.context().newCDPSession(page)
-    try {
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-      const name = `avatar-queued-reply-context-${theme}`
-      const screenshot = testInfo.outputPath('appearance-screenshots', `${name}.png`)
-      await mkdir(path.dirname(screenshot), { recursive: true })
-      await writeFile(screenshot, Buffer.from(data, 'base64'))
-      await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
-    } finally {
-      await cdp.detach()
-    }
+    await captureAvatarWorkspace(page, testInfo, `avatar-queued-reply-context-${theme}`)
   }
 })

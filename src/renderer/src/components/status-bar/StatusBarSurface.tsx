@@ -22,6 +22,7 @@ import { AgentCliUpdateStatusSegment } from './AgentCliUpdateStatusSegment'
 import { SkillUpdateStatusSegment } from './SkillUpdateStatusSegment'
 import { NativeChatResumeStatusSegment } from './NativeChatResumeStatusSegment'
 import { AvatarStatusSegment } from '../avatar/AvatarStatusSegment'
+import { AvatarWorkspaceLauncherMenu } from '../avatar/AvatarFloatingButton'
 import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
 import { RemoteServerUpdateStatusSegment } from './RemoteServerUpdateStatusSegment'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
@@ -103,6 +104,7 @@ export function StatusBarSurface({
     return null
   }
   const {
+    avatarWorkspaceEnabled,
     anyFetching,
     anyVisible,
     barRef,
@@ -143,6 +145,9 @@ export function StatusBarSurface({
     usageRef,
     usageTightestOnly
   } = controller
+  const LauncherMenu = avatarWorkspaceEnabled
+    ? AvatarWorkspaceLauncherMenu
+    : FloatingTerminalIconContextMenu
   const usageMode = usageTightestOnly ? 'compact' : statusBarUsageMode
   const unitLabelState = getUsageUnitLabelState(rosterProviders, collapsedUsageProviders, usageMode)
   const usageHostLabel = remoteOwner
@@ -365,7 +370,6 @@ export function StatusBarSurface({
           <AgentCliUpdateStatusSegment iconOnly={segmentsIconOnly} />
           <SkillUpdateStatusSegment iconOnly={segmentsIconOnly} />
           <NativeChatResumeStatusSegment iconOnly={segmentsIconOnly} />
-          <AvatarStatusSegment iconOnly={segmentsIconOnly} />
           <UpdateStatusSegment compact={compact} iconOnly={segmentsIconOnly} />
           <GitBlameStatusSegment iconOnly={segmentsIconOnly} />
           <React.Suspense fallback={null}>
@@ -379,41 +383,46 @@ export function StatusBarSurface({
             {showSsh ? <SshStatusSegment compact={compact} iconOnly={segmentsIconOnly} /> : null}
           </React.Suspense>
           {showFloatingTerminalToggle && (
-            <FloatingTerminalIconContextMenu currentLocation="status-bar" className="relative">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    className="relative inline-flex size-5 cursor-pointer items-center justify-center rounded border border-border bg-secondary text-secondary-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
-                    aria-label={
-                      showFloatingWorkspaceAttentionDot
-                        ? translate(
-                            'auto.components.status.bar.StatusBar.floatingTerminalNewActivity',
-                            '{{label}}, new activity',
-                            { label: floatingTerminalActionLabel }
-                          )
-                        : floatingTerminalActionLabel
-                    }
-                    onClick={() => {
-                      window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
-                    }}
-                  >
-                    <PanelsTopLeft className="size-3.5" />
-                    {showFloatingWorkspaceAttentionDot ? (
-                      // Why: amber = Quirky's "needs attention" convention; ring matches the fill so the dot reads on the icon.
-                      <span
-                        aria-hidden
-                        data-floating-terminal-attention
-                        className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-status-warning ring-1 ring-secondary"
-                      />
-                    ) : null}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={6}>
-                  {floatingTerminalActionLabel} ({floatingTerminalShortcut})
-                </TooltipContent>
-              </Tooltip>
-            </FloatingTerminalIconContextMenu>
+            <LauncherMenu currentLocation="status-bar" className="relative">
+              {avatarWorkspaceEnabled ? (
+                <AvatarStatusSegment iconOnly={segmentsIconOnly} />
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="relative inline-flex size-5 cursor-pointer items-center justify-center rounded border border-border bg-secondary text-secondary-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
+                      data-floating-terminal-toggle
+                      aria-label={
+                        showFloatingWorkspaceAttentionDot
+                          ? translate(
+                              'auto.components.status.bar.StatusBar.floatingTerminalNewActivity',
+                              '{{label}}, new activity',
+                              { label: floatingTerminalActionLabel }
+                            )
+                          : floatingTerminalActionLabel
+                      }
+                      onClick={() => {
+                        window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
+                      }}
+                    >
+                      <PanelsTopLeft className="size-3.5" />
+                      {showFloatingWorkspaceAttentionDot ? (
+                        // Why: amber = Quirky's "needs attention" convention; ring matches the fill so the dot reads on the icon.
+                        <span
+                          aria-hidden
+                          data-floating-terminal-attention
+                          className="pointer-events-none absolute right-0.5 top-0.5 size-1.5 rounded-full bg-status-warning ring-1 ring-secondary"
+                        />
+                      ) : null}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={6}>
+                    {floatingTerminalActionLabel} ({floatingTerminalShortcut})
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            </LauncherMenu>
           )}
         </div>
       </div>

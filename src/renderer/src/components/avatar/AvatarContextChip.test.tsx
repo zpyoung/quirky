@@ -3,6 +3,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { parseScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 
 type MockState = { state: Record<string, unknown>; listeners: Set<() => void> }
@@ -135,6 +136,55 @@ describe('AvatarContextChip', () => {
       view: 'avatar-rules',
       label: 'Avatar rules'
     })
+  })
+
+  it('names a remote folder and restores its suggestion after exactly one context-free send', () => {
+    setStore(
+      storeState({
+        activeWorkspaceKey: 'folder:docs',
+        activeWorktreeId: null,
+        activeWorkspaceExecutionHostId: 'runtime:builder',
+        runtimeEnvironments: [{ id: 'builder', name: 'build-host' }],
+        folderWorkspaces: [{ id: 'docs', name: 'Docs', executionHostId: 'runtime:builder' }],
+        activeTabId: null,
+        activeFileId: null
+      })
+    )
+    expect(chip()?.textContent).toContain('build-host / Docs')
+    act(() => container.querySelector('button')?.click())
+    expect(latest?.peekEnvelope()).toBeNull()
+    expect(latest?.peekEnvelope()).toBeNull()
+    expect(takeEnvelope()).toBeNull()
+    expect(chip()?.textContent).toContain('build-host / Docs')
+    expect(parseScreenContextEnvelope(`${takeEnvelope()}\nWhat needs me?`).ctx).toMatchObject({
+      label: 'build-host / Docs',
+      worktreeId: 'folder:docs',
+      hostId: 'runtime:builder',
+      tab: null,
+      file: null
+    })
+  })
+
+  it('does not suggest the floating terminal or its file', () => {
+    setStore(storeState({ activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID }))
+    expect(parseScreenContextEnvelope(`${takeEnvelope()}\nHi`).ctx).toMatchObject({
+      label: 'Home',
+      worktreeId: null,
+      hostId: null,
+      tab: null,
+      file: null
+    })
+  })
+
+  it('consumes a cleared suggestion synchronously for consecutive sends', () => {
+    const envelopes: (string | null)[] = []
+    act(() => {
+      latest?.clear()
+      envelopes.push(latest?.takeEnvelope() ?? null)
+      envelopes.push(latest?.takeEnvelope() ?? null)
+    })
+    expect(envelopes[0]).toBeNull()
+    expect(parseScreenContextEnvelope(`${envelopes[1]}\nHi`).ctx?.worktreeId).toBe('wt-billing')
   })
 
   it('reads the home screen when no workspace is open', () => {

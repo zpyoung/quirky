@@ -6,10 +6,7 @@ import { fileSearchClaimsTextKey } from '../lib/file-search-shortcut-policy'
 import { getSelectedTextForFileSearch } from '../lib/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugin-command-execution'
-import {
-  findPluginCommandForKeybinding,
-  opensPluginDialog
-} from '@/lib/plugin-command-keybindings'
+import { findPluginCommandForKeybinding, opensPluginDialog } from '@/lib/plugin-command-keybindings'
 import { isEditableTarget } from '@/lib/editable-target'
 import {
   isFloatingWorkspacePanelFocused,
@@ -71,7 +68,9 @@ export function useGlobalKeybindings(args: {
     creationLayoutActive: layout.creationLayoutActive,
     floatingTerminalEnabled: floatingWorkspace.enabled,
     floatingTerminalOpen: floatingWorkspace.open,
-    floatingVisibleTabCount: floatingWorkspace.visibleTabCount,
+    floatingVisibleTabCount:
+      (floatingWorkspace.toolsEnabled ? floatingWorkspace.visibleTabCount : 0) +
+      (floatingWorkspace.avatarEnabled ? 1 : 0),
     keybindings,
     openFloatingWorkspaceMaximized: floatingWorkspace.openMaximized,
     pluginCommands,

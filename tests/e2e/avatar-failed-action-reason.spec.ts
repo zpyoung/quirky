@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { AvatarDatabase } from '../../src/main/avatar/avatar-database'
 import { createAvatarStores } from '../../src/main/avatar/avatar-stores'
@@ -7,7 +7,7 @@ import { TERMINAL_HOST_CAP_HINT } from '../../src/shared/terminal-spawn-error-co
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { waitForSessionReady } from './helpers/store'
-import { test } from './helpers/structured-claude-stub'
+import { captureAvatarWorkspace, openAvatarWorkspace, test } from './helpers/avatar-workspace'
 
 // the launch the user approved in round 24, refused at the Mac's terminal limit
 const SHOPSCOUT_WORKTREE =
@@ -45,12 +45,12 @@ test("a launch refused at the terminal limit says it didn't happen, and why", as
     if (!enabled.ok) {
       throw new Error(JSON.stringify(enabled))
     }
-    state.setRightSidebarTab('avatar')
-    state.setRightSidebarOpen(true)
   }, buildFakeAgentCommandOverride(claudeStub.command))
+  await openAvatarWorkspace(page)
 
   const pane = page.getByTestId('avatar-pane')
   // the chat leaves out log rows older than its first turn, so append once that turn is shown
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(pane.getByText('Ready to watch your jobs.', { exact: true })).toBeVisible({
     timeout: 60_000
   })
@@ -75,30 +75,27 @@ test("a launch refused at the terminal limit says it didn't happen, and why", as
     database.close()
   }
   const row = pane.locator('[data-chat-row="avatar-action"][data-failed="true"]')
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(row).toHaveCount(1, { timeout: 60_000 })
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(row).toContainText(
     `Couldn't start an agent · wrk6-27-never-show-again · ${TERMINAL_HOST_CAP_HINT}`
   )
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(row).not.toContainText('Started an agent')
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(row).not.toContainText('runtime_error')
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(row).not.toContainText('4d49ca4f')
+  // SAFETY: only the supported literal appearance settings are parameterized.
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(
       (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
       theme
     )
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
     await row.scrollIntoViewIfNeeded()
-    const cdp = await page.context().newCDPSession(page)
-    try {
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-      const name = `avatar-failed-action-reason-${theme}`
-      const screenshot = testInfo.outputPath('appearance-screenshots', `${name}.png`)
-      await mkdir(path.dirname(screenshot), { recursive: true })
-      await writeFile(screenshot, Buffer.from(data, 'base64'))
-      await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
-    } finally {
-      await cdp.detach()
-    }
+    await captureAvatarWorkspace(page, testInfo, `avatar-failed-action-reason-${theme}`)
   }
 })

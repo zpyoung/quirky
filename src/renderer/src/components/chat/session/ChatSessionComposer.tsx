@@ -99,7 +99,7 @@ export type ChatSessionComposerProps = {
   workflow?: ChatComposerSubmitInput['workflow']
   /** The avatar's chat: the engine never switches, no model or permission picker shows,
    *  and each message carries the prefix taken at send time. */
-  avatar?: { takeMessagePrefix: () => string | null }
+  avatar?: { takeMessagePrefix: () => string | null; peekMessagePrefix?: () => string | null }
   /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
   consult?: ConsultController
   fork?: ChatForkActions

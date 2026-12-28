@@ -81,9 +81,9 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const surfaceRef = useCallback(
     (node: HTMLDivElement | null) => {
       clearPendingNewTabMenuFocusOnUnmount(node)
-      attachFileDropOwner(node)
+      attachFileDropOwner(props.hideToolTabs ? null : node)
     },
-    [attachFileDropOwner, clearPendingNewTabMenuFocusOnUnmount]
+    [attachFileDropOwner, clearPendingNewTabMenuFocusOnUnmount, props.hideToolTabs]
   )
   const tabStripDragScroll = useTabStripDragScrollHandlers(tabStripNavigation.scrollTabStrip, {
     start: tabStripNavigation.tabStripOverflowState.canScrollStart,

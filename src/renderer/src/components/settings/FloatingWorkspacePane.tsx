@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { floatingWorkspaceUnavailableReason } from '@/lib/floating-workspace-availability'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { FloatingTerminalTriggerLocation } from '../../../../shared/ui-chrome-types'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group'
@@ -84,15 +83,13 @@ export function FloatingWorkspacePane({
   return (
     <section className="space-y-4">
       <SearchableSetting
-        title={translate(
-          'auto.components.settings.FloatingWorkspacePane.1f67f39384',
-          'Floating Workspace'
-        )}
+        title={translate('components.settings.avatarWorkspace.title', 'Avatar Workspace')}
         description={translate(
-          'auto.components.settings.FloatingWorkspacePane.37df688d6f',
-          'Enable the floating workspace and choose where new tabs start.'
+          'components.settings.avatarWorkspace.description',
+          'Choose workspace tools, their launch directory, and the launcher location. Avatar is enabled separately.'
         )}
         keywords={[
+          'avatar workspace',
           'floating workspace',
           'floating terminal',
           'terminal',
@@ -107,14 +104,14 @@ export function FloatingWorkspacePane({
       >
         <SettingsSwitchRow
           label={translate(
-            'auto.components.settings.FloatingWorkspacePane.5136813663',
-            'Enable Floating Workspace'
+            'components.settings.avatarWorkspace.toolsEnabled',
+            'Enable workspace tools'
           )}
           description={
             unavailableReason ??
             translate(
-              'auto.components.settings.FloatingWorkspacePane.41eb95f7f0',
-              'Shows the floating workspace button and panel.'
+              'components.settings.avatarWorkspace.toolsHint',
+              'Allow terminal, note, and other tool tabs. Turning tools off keeps saved tabs and leaves Avatar available when enabled.'
             )
           }
           disabled={unavailableReason !== null}
@@ -167,23 +164,23 @@ export function FloatingWorkspacePane({
 
         <SettingsRow
           label={translate(
-            'auto.components.settings.FloatingWorkspacePane.5e5a8da236',
-            'Toggle Button Location'
+            'components.settings.avatarWorkspace.launcherLocation',
+            'Workspace launcher location'
           )}
           description={translate(
-            'auto.components.settings.FloatingWorkspacePane.3c900e26e5',
-            'The keyboard shortcut works regardless of where the toggle is shown.'
+            'components.settings.avatarWorkspace.launcherHint',
+            'The launcher opens Avatar when enabled; otherwise it resumes tools. The workspace shortcut always toggles the last active tab.'
           )}
           control={
             <ToggleGroup
               type="single"
               value={settings.floatingTerminalTriggerLocation ?? 'floating-button'}
               onValueChange={(value) => {
-                if (!value) {
+                if (value !== 'floating-button' && value !== 'status-bar') {
                   return
                 }
                 updateSettings({
-                  floatingTerminalTriggerLocation: value as FloatingTerminalTriggerLocation
+                  floatingTerminalTriggerLocation: value
                 })
                 useAppStore.getState().recordFeatureInteraction('floating-workspace')
               }}

@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { AvatarDatabase } from '../../src/main/avatar/avatar-database'
 import { AvatarRuleStore } from '../../src/main/avatar/avatar-rule-store'
@@ -7,7 +7,7 @@ import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profile
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { waitForSessionReady } from './helpers/store'
-import { test } from './helpers/structured-claude-stub'
+import { captureAvatarWorkspace, openAvatarWorkspace, test } from './helpers/avatar-workspace'
 
 const texts = [
   'Start the digest service the normal way, never with HOME= set in front of the command. Tell any agent that will start or restart it. Proposed after reading the pending questions.',
@@ -78,22 +78,26 @@ test('keeps old proposals after the latest chat yes until the user clicks confir
     if (!enabled.ok) {
       throw new Error(JSON.stringify(enabled))
     }
-    state.setRightSidebarTab('avatar')
-    state.setRightSidebarOpen(true)
   }, buildFakeAgentCommandOverride(claudeStub.command))
+  await openAvatarWorkspace(page)
   const pane = page.getByTestId('avatar-pane')
   const composer = pane.getByRole('textbox', { name: 'Message', exact: true })
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(composer).toBeEnabled({ timeout: 60_000 })
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(pane.getByText('Ready to watch your jobs.', { exact: true })).toBeVisible({
     timeout: 30_000
   })
   await composer.fill('Yes to the digest start rule')
   await composer.press('Enter')
+  // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
   await expect(pane.getByText(reply, { exact: true })).toBeVisible({ timeout: 30_000 })
 
   for (const text of texts) {
     const card = pane.locator('[data-chat-row="avatar-rule-suggestion"]').filter({ hasText: text })
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     await expect(card.getByRole('button', { name: 'Make it a rule', exact: true })).toBeVisible()
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     expect(
       await card.evaluate((element) => {
         const latestUser = Array.from(
@@ -106,26 +110,13 @@ test('keeps old proposals after the latest chat yes until the user clicks confir
       })
     ).toBe(true)
   }
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const screenshot = testInfo.outputPath(
-      'appearance-screenshots',
-      'avatar-confirm-rule-in-chat.png'
-    )
-    await mkdir(path.dirname(screenshot), { recursive: true })
-    await writeFile(screenshot, Buffer.from(data, 'base64'))
-    await testInfo.attach('avatar-confirm-rule-in-chat', {
-      path: screenshot,
-      contentType: 'image/png'
-    })
-  } finally {
-    await cdp.detach()
-  }
+  await captureAvatarWorkspace(page, testInfo, 'avatar-confirm-rule-in-chat')
   for (const text of texts) {
     const card = pane.locator('[data-chat-row="avatar-rule-suggestion"]').filter({ hasText: text })
     await card.getByRole('button', { name: 'Make it a rule', exact: true }).click()
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     await expect(card).toHaveCount(0)
+    // SAFETY: verify the actual rendered conversation or runtime result through the workspace route.
     await expect(
       pane.locator('[data-chat-row="avatar-rule-confirm"]').filter({ hasText: text })
     ).toContainText('Rule saved:')

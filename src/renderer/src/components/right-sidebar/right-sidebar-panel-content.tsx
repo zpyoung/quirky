@@ -15,7 +15,6 @@ const SessionInfoPanel = lazy(() => import('./fork-session-info/SessionInfoPanel
 const FolderWorkspaceWorktreesPanel = lazy(() => import('./FolderWorkspaceWorktreesPanel'))
 const FolderWorkspacePrChecksPanel = lazy(() => import('./FolderWorkspacePrChecksPanel'))
 const PluginPanel = lazy(() => import('./PluginPanel'))
-const AvatarPane = lazy(() => import('../avatar/AvatarPane'))
 const BotHomePanel = lazy(() => import('../bots/BotHomePanel'))
 const NeedsYouPanel = lazy(() => import('../needs-you/NeedsYouPanel'))
 
@@ -52,7 +51,6 @@ export function RightSidebarPanelContent({
       {effectiveTab === 'vault' && <AiVaultSidebarPanel />}
       {effectiveTab === 'session-info' && <SessionInfoPanel />}
       {effectiveTab === 'needs-you' && <NeedsYouPanel />}
-      {effectiveTab === 'avatar' && <AvatarPane sidebarOpen={rightSidebarOpen} />}
       {effectiveTab === 'bots' && <BotHomePanel />}
       {effectiveTab === 'workspaces' && <FolderWorkspaceWorktreesPanel />}
       {effectiveTab === 'pr-checks' && (

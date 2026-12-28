@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from './floating-original-group'
 // The structural rules, checked on the model itself: what the Serializer would drop or repair on
 // the way to disk (an ungrouped tab, an empty group, a group tree naming other groups) is a
 // breach here. The disk-format rules (workspace-layout-rules.ts) check what older builds write.
@@ -61,7 +62,10 @@ function checkWorkspace(
   const tabIds = new Set(workspace.tabs.map((tab) => tab.id))
   const groupsByTab = new Map<string, string[]>()
   for (const group of workspace.groups) {
-    if (group.tabOrder.length === 0) {
+    if (
+      group.tabOrder.length === 0 &&
+      !isFloatingOriginalGroup(workspace.worktreeId, group.id, workspace.groups)
+    ) {
       breach('group_empty', [group.id], `group ${group.id} holds no tab`)
     }
     for (const tabId of group.tabOrder) {

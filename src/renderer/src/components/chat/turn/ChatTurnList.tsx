@@ -13,12 +13,15 @@ import { UncheckedChangesContext } from './unchecked-changes-context'
 export const ChatTurnList = memo(function ChatTurnList({
   turns,
   isWorking,
-  rows
+  rows,
+  expandedAll = false
 }: {
   turns: readonly ChatTurn[]
   isWorking: boolean
   /** What a plugin's view draws differently. */
   rows?: ChatTurnRows
+  /** Downtime history has no interactive controls, so keep its turns readable in full. */
+  expandedAll?: boolean
 }): React.JSX.Element {
   const [openedTurns, setOpenedTurns] = useState<ReadonlySet<string>>(() => new Set())
   const toggleTurn = useCallback((key: string) => {
@@ -55,7 +58,7 @@ export const ChatTurnList = memo(function ChatTurnList({
             index={index}
             isLatest={index === turns.length - 1}
             isWorking={isWorking}
-            expanded={openedTurns.has(turn.key)}
+            expanded={expandedAll || openedTurns.has(turn.key)}
             onToggle={toggleTurn}
             rows={rows}
           />

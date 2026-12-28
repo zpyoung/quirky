@@ -10,7 +10,6 @@ import Sidebar from '../components/Sidebar'
 import RightSidebar from '../components/right-sidebar'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/FloatingTerminalToggleButton'
-import { AvatarFloatingButton } from '../components/avatar/AvatarFloatingButton'
 import { TerminalWorkbenchContainer } from '../components/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../hooks/useVirtualizedScrollAnchor'
 import { TitlebarLeftControls } from './TitlebarLeftControls'
@@ -204,7 +203,6 @@ export function AppWorkspaceShell(props: {
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
   const sidebarScrollRefs = { scrollOffsetRef, scrollAnchorRef }
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const { setOpenWithFocus } = floatingWorkspace
   const toggleFloatingWorkspace = useCallback(
     () => setOpenWithFocus((open) => !open),
@@ -299,6 +297,7 @@ export function AppWorkspaceShell(props: {
                       <div
                         className="absolute top-0 z-10 flex items-center h-[36px]"
                         style={
+                          // SAFETY: WebkitAppRegion is Electron’s CSS extension; all other values are standard CSS.
                           {
                             // Why: --window-controls-width keeps the toggle clear of the fixed window-controls overlay (138px on custom chrome, 0px otherwise); no internal spacer — one would cover the pane-actions Ellipsis button with an unclickable div.
                             right: 'var(--window-controls-width)',
@@ -313,7 +312,6 @@ export function AppWorkspaceShell(props: {
                       <TerminalSurface layout={layout} />
                       <PageSurface layout={layout} rail={false} />
                     </div>
-                    {statusBarVisible ? null : <AvatarFloatingButton />}
                   </div>
                 </div>
               </div>

@@ -23,9 +23,7 @@ const storedLayoutSchema = z.object({
   visiblePluginPages: z
     .array(z.custom<`plugin:${string}`>((id) => typeof id === 'string' && isPluginPanelTabKey(id)))
     .catch([]),
-  shortcuts: z
-    .array(z.object({ id: z.custom<DockToolId>(isDockTool), binding: z.string() }))
-    .catch([])
+  shortcuts: z.array(z.object({ id: z.unknown(), binding: z.string() })).catch([])
 })
 
 export function decodeDockLayout(raw: string): DockLayout | null {
@@ -53,7 +51,9 @@ export function decodeDockLayout(raw: string): DockLayout | null {
     hiddenTools: decoded.data.hiddenTools.filter(isDockTool),
     hiddenPages: decoded.data.hiddenPages,
     visiblePluginPages: decoded.data.visiblePluginPages,
-    shortcuts: decoded.data.shortcuts,
+    shortcuts: decoded.data.shortcuts.filter(
+      (shortcut): shortcut is DockLayout['shortcuts'][number] => isDockTool(shortcut.id)
+    ),
     open: { ...DEFAULT_DOCK_LAYOUT.open },
     sizes: { ...DEFAULT_DOCK_LAYOUT.sizes }
   }
@@ -61,7 +61,9 @@ export function decodeDockLayout(raw: string): DockLayout | null {
   for (const slot of DOCK_SLOTS) {
     const id = open[slot]
     const fallback = layout.open[slot]
-    if (
+    if (id === 'avatar') {
+      layout.open[slot] = null
+    } else if (
       id === null ||
       (isDockTool(id) && dockHome(layout, id) === slot && !layout.hiddenTools.includes(id))
     ) {

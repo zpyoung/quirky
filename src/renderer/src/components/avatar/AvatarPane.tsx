@@ -19,23 +19,10 @@ import { AvatarEmptyState } from './AvatarEmptyState'
 import { AvatarPaneHeader } from './AvatarPaneHeader'
 import { useNextSendScreenContext } from './use-screen-context'
 import type { AvatarFeed } from './blocks/avatar-block-feed'
-import { refreshAvatarState, useAvatarState } from './use-avatar-state'
+import { avatarAvailability, refreshAvatarState, useAvatarState } from './use-avatar-state'
 
+// SAFETY: the fallback is the local Avatar owner, never the currently selected workspace host.
 const LOCAL_TARGET = { kind: 'local' } as const
-
-/** The home workspace is showing the avatar's tab in its own pane, so the sidebar mount stays hidden. */
-function usePaneRevealed(thread: AvatarThreadResult): boolean {
-  return useAppStore(
-    (s) =>
-      s.activeView === 'terminal' &&
-      s.activeWorktreeId === thread.worktreeId &&
-      (s.groupsByWorktree[thread.worktreeId] ?? []).some(
-        (group) =>
-          group.id === s.activeGroupIdByWorktree[thread.worktreeId] &&
-          group.activeTabId === thread.tabId
-      )
-  )
-}
 
 /** Each time the pane becomes visible, a new focus request for its composer. */
 function useFocusOnReveal(visible: boolean): number {
@@ -53,14 +40,18 @@ function useFocusOnReveal(visible: boolean): number {
 function AvatarChat({
   thread,
   engine,
-  sidebarOpen,
+  visible,
+  focused,
+  readOnly,
   header,
   needsYou,
   feed
 }: {
   thread: AvatarThreadResult
   engine: string | null
-  sidebarOpen: boolean
+  visible: boolean
+  focused: boolean
+  readOnly: boolean
   header: React.ReactNode
   needsYou: number
   feed: AvatarFeed
@@ -75,9 +66,7 @@ function AvatarChat({
     () => (owner ? structuredAgentSessionTargetForHost(owner) : null) ?? LOCAL_TARGET,
     [owner]
   )
-  const paneRevealed = usePaneRevealed(thread)
-  const isVisible = sidebarOpen && !paneRevealed
-  const focusRequest = useFocusOnReveal(isVisible)
+  const focusRequest = useFocusOnReveal(visible && focused && !readOnly)
   const screen = useNextSendScreenContext()
   return (
     <ChatViewSlot
@@ -88,15 +77,18 @@ function AvatarChat({
       sessionId={thread.sessionId}
       target={target}
       agent={tab?.agentSessionAgent ?? engine ?? 'claude'}
-      isVisible={isVisible}
-      isFocusedGroup={false}
+      isVisible={visible}
+      isFocusedGroup={focused}
       avatar={{
         header,
-        aboveComposer: screen.context ? (
-          <AvatarContextChip context={screen.context} onClear={screen.clear} />
-        ) : undefined,
+        readOnly,
+        aboveComposer:
+          !readOnly && screen.context ? (
+            <AvatarContextChip context={screen.context} onClear={screen.clear} />
+          ) : undefined,
         emptyState: <AvatarEmptyState needsYou={needsYou} />,
         takeMessagePrefix: screen.takeEnvelope,
+        peekMessagePrefix: screen.peekEnvelope,
         focusRequest,
         feed
       }}
@@ -122,19 +114,33 @@ function DisabledComposer(): React.JSX.Element {
   )
 }
 
-/**
- * The avatar's right-sidebar pane: its chat mounted beside whatever view is open, with its header,
- * the screen-context chip, and the down banner with direct items when it isn't running.
- */
-export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): React.JSX.Element {
-  const { state, rules, log, thread } = useAvatarState({ detail: true })
-  useBotsAvailable(sidebarOpen)
+/** The pinned workspace conversation. Visibility and keyboard focus belong to the host surface. */
+export default function AvatarPane({
+  visible,
+  focused
+}: {
+  visible: boolean
+  focused: boolean
+}): React.JSX.Element {
+  const data = useAvatarState({ detail: true })
+  const { state, rules, log, thread, readError } = data
+  const enabled = useAppStore((s) => s.settings?.avatar?.enabled === true)
+  const availability = avatarAvailability(data, enabled)
+  useBotsAvailable(visible)
   const botDrafts = useBotsStore((state) => state.list?.drafts)
   const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)
-  const paneState = avatarPaneState({ state, configuredEngine, log })
+  const paneState =
+    availability === 'stopped' ? 'down' : avatarPaneState({ state, configuredEngine, log })
   const ruleCount = avatarActiveRuleCount(rules)
-  const header = <AvatarPaneHeader session={state?.session ?? null} ruleCount={ruleCount} />
-  const live = paneState !== 'down' && thread !== null
+  const header = (
+    <AvatarPaneHeader
+      session={state?.session ?? null}
+      unreachable={Boolean(readError)}
+      ruleCount={ruleCount}
+    />
+  )
+  const readable = availability !== 'unavailable' && availability !== 'off' && thread !== null
+  const readOnly = availability !== 'running'
   const feed = useMemo<AvatarFeed>(
     () => ({ state, rules, log, ...(botDrafts ? { botDrafts } : {}), refresh: refreshAvatarState }),
     [state, rules, log, botDrafts]
@@ -144,26 +150,48 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
     <div
       data-testid="avatar-pane"
       data-avatar-pane-state={paneState}
+      data-avatar-availability={availability}
       className="flex h-full min-h-0 flex-col"
     >
-      {live ? (
-        <AvatarChat
-          thread={thread}
-          engine={state?.session.engine ?? null}
-          sidebarOpen={sidebarOpen}
-          header={header}
-          needsYou={state?.needsYou ?? 0}
-          feed={feed}
-        />
+      {readable ? (
+        <>
+          <AvatarChat
+            thread={thread}
+            engine={state?.session.engine ?? null}
+            visible={visible}
+            focused={focused}
+            readOnly={readOnly}
+            header={
+              <>
+                {header}
+                {availability === 'stopped' ? (
+                  <AvatarDownBanner
+                    readError={readError}
+                    reason={state?.session.downReason ?? null}
+                    showDirectItems={false}
+                  />
+                ) : null}
+              </>
+            }
+            needsYou={state?.needsYou ?? 0}
+            feed={feed}
+          />
+          {readOnly ? <DisabledComposer /> : null}
+        </>
       ) : (
         <>
           {header}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {paneState === 'down' && state !== null ? (
-              <AvatarDownBanner reason={state?.session.downReason ?? null} />
+            {availability === 'stopped' || availability === 'off' ? (
+              <AvatarDownBanner reason={state?.session.downReason ?? null} readError={readError} />
             ) : (
               <p className="px-3 py-3 text-sm text-muted-foreground">
-                {translate('components.avatar.pane.starting', 'The avatar is starting…')}
+                {availability === 'unavailable'
+                  ? translate(
+                      'components.avatar.pane.unavailable',
+                      'Avatar is unavailable on this host.'
+                    )
+                  : translate('components.avatar.pane.starting', 'The avatar is starting…')}
               </p>
             )}
           </div>

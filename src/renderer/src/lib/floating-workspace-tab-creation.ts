@@ -14,9 +14,12 @@ function focusedTarget() {
 export async function openFloatingWorkspaceDocument(
   groupId = focusedTarget().groupId
 ): Promise<void> {
+  if (!useAppStore.getState().settings?.floatingTerminalEnabled) {
+    return
+  }
   try {
     const document = await window.api.app.pickFloatingMarkdownDocument()
-    if (document) {
+    if (document && useAppStore.getState().settings?.floatingTerminalEnabled) {
       openDocumentInFloatingWorkspace(useAppStore.getState().openFile, document, {
         targetGroupId: groupId
       })
@@ -28,15 +31,24 @@ export async function openFloatingWorkspaceDocument(
 
 export const floatingTerminalCreateActions = {
   createFloatingTerminalTab: (): void => {
+    if (!useAppStore.getState().settings?.floatingTerminalEnabled) {
+      return
+    }
     void useAppStore.getState().openNewTerminalTabInActiveWorkspace(focusedTarget())
   },
   createFloatingBrowserTab: (): void => {
+    if (!useAppStore.getState().settings?.floatingTerminalEnabled) {
+      return
+    }
     void useAppStore
       .getState()
       .openNewBrowserTabInActiveWorkspace(focusedTarget())
       .catch(showClientCreationActionError)
   },
   createFloatingMarkdownTab: (): void => {
+    if (!useAppStore.getState().settings?.floatingTerminalEnabled) {
+      return
+    }
     void useAppStore.getState().openNewMarkdownInActiveWorkspace(focusedTarget())
   },
   openFloatingMarkdownTab: (): void => {

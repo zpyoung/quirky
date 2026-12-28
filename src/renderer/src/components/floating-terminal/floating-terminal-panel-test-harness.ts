@@ -213,7 +213,7 @@ async function resetStore(): Promise<void> {
     setFloatingWorkspacePath: (path: string) => {
       state.floatingWorkspacePath = path
     },
-    settings: { floatingTerminalCwd: '' }
+    settings: { floatingTerminalEnabled: true, floatingTerminalCwd: '' }
   }
   storeBox.state = state
 }

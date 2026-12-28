@@ -110,6 +110,8 @@ function interleaveTimedBlocks(
 
 /** What the avatar pane reads from the avatar host, and how to read it again. */
 export type AvatarFeed = {
+  /** Downtime keeps rows readable without offering avatar mutations. */
+  readOnly?: boolean
   /** `avatar.state`, or null before the first read. */
   state: AvatarStateResult | null
   /** `avatar.rules`, or null before the first read. */

@@ -9,26 +9,31 @@ import { avatarState, inboxItem } from './avatar.test-fixture'
 
 type MockState = {
   data: AvatarDesktopData
-  setRightSidebarTab: ReturnType<typeof vi.fn>
-  setRightSidebarOpen: ReturnType<typeof vi.fn>
+  enabled: boolean
+  requestFocus: ReturnType<typeof vi.fn>
+  setPanelOpen: ReturnType<typeof vi.fn>
 }
 
 const mocks = vi.hoisted((): MockState => ({
   data: { available: false, state: null, rules: null, log: [], thread: null },
-  setRightSidebarTab: vi.fn(),
-  setRightSidebarOpen: vi.fn()
+  enabled: true,
+  requestFocus: vi.fn(),
+  setPanelOpen: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
-      setRightSidebarTab: mocks.setRightSidebarTab,
-      setRightSidebarOpen: mocks.setRightSidebarOpen
+      setFloatingWorkspacePanelOpen: mocks.setPanelOpen
     })
   }
 }))
 
 vi.mock('./use-avatar-state', () => ({ useAvatarState: () => mocks.data }))
+vi.mock('./avatar-workspace', () => ({
+  useAvatarWorkspaceEnabled: () => mocks.enabled && mocks.data.available,
+  requestAvatarWorkspaceFocus: mocks.requestFocus
+}))
 
 import { AvatarStatusSegment } from './AvatarStatusSegment'
 import { AvatarFloatingButton } from './AvatarFloatingButton'
@@ -50,8 +55,9 @@ function segment(): HTMLButtonElement | null {
 
 beforeEach(() => {
   mocks.data = { available: true, state: avatarState(), rules: null, log: [], thread: null }
-  mocks.setRightSidebarTab.mockClear()
-  mocks.setRightSidebarOpen.mockClear()
+  mocks.enabled = true
+  mocks.requestFocus.mockClear()
+  mocks.setPanelOpen.mockClear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -102,8 +108,8 @@ describe('AvatarStatusSegment', () => {
 
     act(() => segment()?.click())
 
-    expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('avatar')
-    expect(mocks.setRightSidebarOpen).toHaveBeenCalledWith(true)
+    expect(mocks.requestFocus).toHaveBeenCalledTimes(1)
+    expect(mocks.setPanelOpen).toHaveBeenCalledWith(true)
   })
 
   it('is absent when this host runs no avatar', () => {
@@ -111,6 +117,22 @@ describe('AvatarStatusSegment', () => {
     render(<AvatarStatusSegment iconOnly={false} />)
 
     expect(segment()).toBeNull()
+  })
+
+  it('hides disabled Avatar without hiding tools through a sidebar route', () => {
+    mocks.enabled = false
+    render(<AvatarStatusSegment iconOnly={false} />)
+    expect(segment()).toBeNull()
+    expect(mocks.setPanelOpen).not.toHaveBeenCalled()
+  })
+
+  it('stays reachable while the initial conversation state is loading', () => {
+    mocks.data = { ...mocks.data, state: null }
+    render(<AvatarStatusSegment iconOnly={false} />)
+    expect(segment()?.textContent).toBe('Avatar')
+    act(() => segment()?.click())
+    expect(mocks.requestFocus).toHaveBeenCalledTimes(1)
+    expect(mocks.setPanelOpen).toHaveBeenCalledWith(true)
   })
 
   it('has a floating mirror with the same tone and click', () => {
@@ -125,6 +147,6 @@ describe('AvatarStatusSegment', () => {
     )
     expect(button?.dataset.avatarTone).toBe('needs-you')
     act(() => button?.click())
-    expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('avatar')
+    expect(mocks.requestFocus).toHaveBeenCalledTimes(1)
   })
 })

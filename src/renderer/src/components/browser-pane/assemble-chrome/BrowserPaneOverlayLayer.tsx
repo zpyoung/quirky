@@ -1,3 +1,7 @@
+import {
+  useProjectedPaneGroups,
+  useWorkspacePaneProjection
+} from '@/components/tab-group/workspace-pane-projection'
 import { memo, useCallback, useEffect, useMemo } from 'react'
 import { registerBrowserOverlaySlotViewport } from '../host-guest/browser-page-viewport'
 import { useShallow } from 'zustand/react/shallow'
@@ -103,6 +107,8 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       style={style}
       className="relative flex min-h-0 flex-1 flex-col"
       data-browser-overlay-tab-id={browserTab.id}
+      inert={!isActive}
+      aria-hidden={!isActive}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
@@ -127,7 +133,12 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
-  const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStore(
+  const {
+    browserTabs,
+    unifiedTabs,
+    groups: storedGroups,
+    focusedGroupId
+  } = useAppStore(
     useShallow((state) => ({
       browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
@@ -136,6 +147,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
       focusedGroupId: state.activeGroupIdByWorktree[worktreeId]
     }))
   )
+  const groups = useProjectedPaneGroups(worktreeId, storedGroups)
   const focusGroup = useAppStore((state) => state.focusGroup)
   const isFloatingWorkspace = isFloatingWorkspaceId(worktreeId)
   const knownFocusedGroupId = useMemo(
@@ -190,11 +202,13 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
             (tab) => tab.contentType === 'browser' && tab.entityId === owner.workspaceId
           )?.groupId
         : undefined
-      if (groupId) {
+      // A guest can report a queued press after chat or another narrow leaf has taken over.
+      const assignment = owner ? assignments.get(owner.workspaceId) : undefined
+      if (groupId && assignment?.isActiveInGroup) {
         focusOwningGroup(groupId)
       }
     })
-  }, [focusOwningGroup, isWorktreeActive, worktreeId])
+  }, [assignments, focusOwningGroup, isWorktreeActive, worktreeId])
 
   return (
     <>
@@ -244,8 +258,11 @@ function ClientHostedBrowserRowOverlaySlot({
 }): React.JSX.Element | null {
   const rows = useClientHostedBrowserRows(worktreeId)
   const selection = useClientHostedBrowserRowSelection()
+  const projection = useWorkspacePaneProjection(worktreeId)
   const liveSelection =
-    selection?.worktreeId === worktreeId && isClientHostedBrowserRowSelectionLive(selection, groups)
+    selection?.worktreeId === worktreeId &&
+    (!projection || projection.visibleToolGroupIds.has(selection.groupId)) &&
+    isClientHostedBrowserRowSelectionLive(selection, groups)
       ? selection
       : null
   const selectedRow = liveSelection

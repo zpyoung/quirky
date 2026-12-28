@@ -15,7 +15,9 @@ const mocks = vi.hoisted(() => {
 })
 vi.mock('@/store', () => ({ useAppStore: mocks.useAppStore }))
 vi.mock('../../store', () => ({ useAppStore: mocks.useAppStore }))
-vi.mock('../tab-bar/TabBar', () => ({ default: () => null }))
+vi.mock('../tab-bar/TabBar', () => ({
+  default: (props: { fixedLeadingTab?: React.ReactNode }) => <>{props.fixedLeadingTab}</>
+}))
 vi.mock('../tab-bar/TabBarQuickCommandsButton', () => ({
   TabBarQuickCommandsButton: () => null
 }))
@@ -38,6 +40,11 @@ vi.mock('./useTabGroupWorkspaceModel', () => ({
 
 import { TooltipProvider } from '@/components/ui/tooltip'
 import TabGroupPanel from './TabGroupPanel'
+import {
+  WorkspacePaneProjectionContext,
+  type WorkspacePaneProjection
+} from './workspace-pane-projection'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 
 function panel(isFocused: boolean): React.JSX.Element {
   return (
@@ -82,5 +89,45 @@ describe('TabGroupPanel Pane Actions menu', () => {
 
     view.rerender(panel(true))
     expect(view.queryByRole('menuitem', { name: 'Close split pane' })).toBeNull()
+  })
+})
+
+describe('fixed Avatar strip chrome', () => {
+  it('keeps Avatar non-closable and non-draggable while exposing its real selection', () => {
+    const selectAvatar = vi.fn()
+    const projection: WorkspacePaneProjection = {
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      avatarGroupId: 'original',
+      avatarSelected: true,
+      toolsEnabled: true,
+      visibleToolGroupIds: new Set(),
+      selectAvatar
+    }
+    const surface = (value: WorkspacePaneProjection) => (
+      <WorkspacePaneProjectionContext.Provider value={value}>
+        <TabGroupPanel
+          groupId="original"
+          worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+          isVisible
+          isFocused
+          hasSplitGroups
+          touchesLeftEdge
+          touchesRightEdge
+          reserveClosedExplorerToggleSpace={false}
+          reserveCollapsedSidebarHeaderSpace={false}
+        />
+      </WorkspacePaneProjectionContext.Provider>
+    )
+    const view = render(surface(projection))
+    const tab = view.getByRole('tab', { name: 'Avatar' })
+    expect(tab.getAttribute('data-testid')).toBe('avatar-workspace-tab')
+    expect(tab.getAttribute('aria-selected')).toBe('true')
+    expect(tab.hasAttribute('draggable')).toBe(false)
+    expect(tab.querySelector('button')).toBeNull()
+    expect(view.queryByRole('button', { name: 'Pane Actions' })).toBeNull()
+    view.rerender(surface({ ...projection, avatarSelected: false }))
+    expect(tab.getAttribute('aria-selected')).toBe('false')
+    fireEvent.click(tab)
+    expect(selectAvatar).toHaveBeenCalledOnce()
   })
 })

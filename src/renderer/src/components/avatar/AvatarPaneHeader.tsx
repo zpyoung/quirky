@@ -35,9 +35,11 @@ function useEngineUsage(engine: string | null): string | null {
 /** The pane's header: the avatar's name, its engine and account usage, and the way to its rules. */
 export function AvatarPaneHeader({
   session,
+  unreachable = false,
   ruleCount
 }: {
   session: AvatarSessionState | null
+  unreachable?: boolean
   ruleCount: number
 }): React.JSX.Element {
   const configured = useAppStore((s) => s.settings?.avatar?.engine ?? null)
@@ -59,9 +61,11 @@ export function AvatarPaneHeader({
           {translate('components.avatar.header.name', 'Avatar')}
         </span>
         <span className="truncate text-xs text-muted-foreground">
-          {down
-            ? translate('components.avatar.header.stopped', 'stopped')
-            : [engineLabel, usage].filter(Boolean).join(' · ')}
+          {unreachable
+            ? translate('components.avatar.header.unreachable', 'connection unavailable')
+            : down
+              ? translate('components.avatar.header.stopped', 'stopped')
+              : [engineLabel, usage].filter(Boolean).join(' · ')}
         </span>
       </div>
       <Button variant="ghost" size="xs" onClick={openAvatarRules}>

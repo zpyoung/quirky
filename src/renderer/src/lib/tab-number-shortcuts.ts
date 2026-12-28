@@ -1,3 +1,8 @@
+import {
+  selectFloatingAvatar,
+  useFloatingAvatarSelection,
+  activateFloatingTool
+} from '@/components/floating-terminal/floating-workspace-avatar-selection'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -63,7 +68,17 @@ export function activateTabNumberShortcut(index: number, workspaceId?: string): 
   const store = useAppStore.getState()
   const floating = workspaceId === FLOATING_TERMINAL_WORKTREE_ID
   const group = floating ? getActiveFloatingWorkspaceGroup(store) : null
-  const visibleId = group ? getFloatingWorkspaceVisibleTabs(store, group)[index]?.tabId : null
+  const projection = useFloatingAvatarSelection.getState()
+  const hasAvatar = floating && projection.enabled && group?.id === projection.originalGroupId
+  if (hasAvatar && index === 0) {
+    selectFloatingAvatar()
+    return true
+  }
+  if (floating && !projection.toolsEnabled) {
+    return false
+  }
+  const toolIndex = hasAvatar ? index - 1 : index
+  const visibleId = group ? getFloatingWorkspaceVisibleTabs(store, group)[toolIndex]?.tabId : null
   const target = floating
     ? store.unifiedTabsByWorktree[workspaceId]?.find((tab) => tab.id === visibleId)
     : resolveTabNumberShortcutTarget(store, index, workspaceId)
@@ -72,6 +87,7 @@ export function activateTabNumberShortcut(index: number, workspaceId?: string): 
   }
 
   const worktreeId = target.worktreeId
+  activateFloatingTool(worktreeId, target.groupId)
   if (target.contentType === 'agent-session') {
     return activateStructuredAgentSessionTab({ worktreeId, tabId: target.id })
   }

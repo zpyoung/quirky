@@ -1,7 +1,9 @@
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../constants'
 // Commands on tab groups and the group split tree, built on the headless host's group moves so
 // the runtime and today's headless host agree on the tree. There is no empty-group command: a
 // group exists only while it holds a tab, so memory and disk never differ. An open into a new
-// split makes its group and tab in one step (openInNewGroup).
+// split makes its group and tab in one step (openInNewGroup). The floating original group is
+// retained when empty because the renderer also projects its fixed conversation there.
 
 import type { TabGroupLayoutNode } from '../tab-types'
 import { buildHeadlessTabGroupMove, buildHeadlessTabGroupSplit } from './tab-group-moves'
@@ -43,6 +45,8 @@ export function moveTab(model: WorkspaceLayoutModel, command: CommandOf<'moveTab
   }
   const moved = buildHeadlessTabGroupMove({
     groups: workspace.groups,
+    retainEmptyGroupId:
+      workspace.worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? workspace.groups[0]?.id : undefined,
     layout: workspace.groupLayout,
     tabId: command.tabId,
     targetGroupId: command.toGroupId,
@@ -73,7 +77,14 @@ export function splitGroup(
   if (!workspace.groups.some((group) => group.id === command.besideGroupId)) {
     return refuse('group_not_found')
   }
-  if (source.tabOrder.length === 1 && source.id !== command.besideGroupId) {
+  if (
+    source.tabOrder.length === 1 &&
+    source.id !== command.besideGroupId &&
+    !(
+      workspace.worktreeId === FLOATING_TERMINAL_WORKTREE_ID &&
+      source.id === workspace.groups[0]?.id
+    )
+  ) {
     // The group's only tab moves with its group, so the group keeps its id (ids never change).
     const groupLayout = moveGroupLeafBeside(
       workspace.groupLayout ?? { type: 'leaf', groupId: source.id },
@@ -87,6 +98,8 @@ export function splitGroup(
   }
   const split = buildHeadlessTabGroupSplit({
     groups: workspace.groups,
+    retainEmptyGroupId:
+      workspace.worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? workspace.groups[0]?.id : undefined,
     layout: workspace.groupLayout,
     tabId: command.tabId,
     targetGroupId: command.besideGroupId,
