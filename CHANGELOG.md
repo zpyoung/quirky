@@ -12,6 +12,38 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1228.0] - 2026-12-28
+
+Open **Settings → Plugins** to review the updates to Code Intelligence, Issues, Pipelines, Project
+Resources and Workstreams. Each stays paused until you approve its update.
+
+### Added
+
+- **A stuck Loop can try another approach.** You can let it start fresh, switch agents or race alternatives in separate Git worktrees. Compare the results before applying one. You can also ask an independent critic to review the work and include screenshots in a rubric.
+- **Save the exact text an agent should use.** Project Resources can keep a copy of a file, issue or decision for a Loop or Pipeline. If a required copy changes or you withdraw it, the next agent waits for you. You can set access by task or branch and review resources an agent suggests.
+- **See which requirements still need proof.** System Explorer shows which approved requirements a change touches and whether an independent review still covers the current files. It can also point to a recorded run where an operation succeeded twice.
+- **Compare checkpoints on desktop or phone.** See where a chat started, what's changed and which version last passed its checks for that objective. In Git workspaces, preview what you'd lose, restore selected files or open a separate copy.
+- **See where a chat spent its budget.** With Observe enabled, you can inspect retries, repeated reads and missed prompt reuse. Ordinary Claude and Codex chats can now contribute activity from the point you grant access.
+
+### Changed
+
+- **Loops explain why they paused** and offer actions that are safe for the files on disk. Their budgets now count the agents they start through Quirky. Stop now asks those agents to stop too and tells you whose shutdown it couldn't confirm.
+- **The optional Pi-Bolt plugin can start a fresh chat** with your request, pinned context and checks. On supported hosts, you can turn on modules to undo Pi's own edits, delegate a review or ask the owners of changed files. With check correction enabled, a late CI failure can send Pi back once if the request and files still match.
+- **The optional Evaluations plugin compares reviewers and Loop setups** on the same cases. It separates estimated savings from what delivered work actually cost. Recommendations don't change your live setup.
+- **The experimental Pi Durable plugin asks in Needs you before writing files.** It remembers your answer across restarts and checks that the workspace and permissions still match.
+
+### Security
+
+- **An agent on a paired device needs your approval to close a workstream.** Review the checkouts and unpushed commits on the host or a paired phone. If the checkouts change, the approval no longer applies.
+- **The avatar asks before approving requests that could read credentials**, including cloud service keys and Terraform state. Read-only plugin chats can no longer be copied into a terminal.
+
+### Fixed
+
+- Workflow commands sent while a chat opens now wait for the workflow list to load.
+- Loop comparisons in a folder inside a repository now read files and screenshots from that folder instead of the repository root.
+- Pull request and merge request pages no longer show requirements from an unrelated local workspace.
+- A late cost report now updates the original Pi Durable charge instead of counting it twice. Missing usage stays unknown rather than appearing free.
+
 ## [2026.1225.0] - 2026-12-25
 
 Issues and Pipelines have updates that need your approval, and they stay paused until you give it.
