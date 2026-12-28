@@ -158,9 +158,11 @@ test.describe('UI gallery', () => {
       'phone preview is not stacked below the desktop preview on a narrow host'
     ).toBeGreaterThanOrEqual((desktopBox?.y ?? 0) + (desktopBox?.height ?? 0) - 1)
     await assertPreviewWellFormed(page, stacked.mobile)
-    const approval = stacked.mobile.getByText('Trust approval', { exact: true })
+    const approval = stacked.mobile.getByRole('button', { name: 'Run setup once' })
     await page.keyboard.press('End')
     await expect(approval).toBeInViewport()
+    await approval.press('Enter')
+    await expect(stacked.mobile.getByText('Preview choice: run once.')).toBeVisible()
   })
 
   test('loading state shows busy regions in both previews instead of populated content', async ({

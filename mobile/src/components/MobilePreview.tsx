@@ -216,7 +216,11 @@ export function MobilePreview({ theme, width, state: initialState }: MobilePrevi
       <View>
         <Text style={styles.groupHeading}>Note</Text>
         <View style={styles.composer}>
-          <MobileRichMarkdownToolbar editable onCommand={(command) => setLastCommand(command)} />
+          <MobileRichMarkdownToolbar
+            editable
+            wrap
+            onCommand={(command) => setLastCommand(command)}
+          />
           <TextInput
             style={styles.noteInput}
             value={note}
@@ -487,6 +491,7 @@ const styles = themedStyleSheet(() => ({
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.sm + 2,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md + 2

@@ -36,6 +36,7 @@ export function ConfirmContent({
       <View style={styles.buttons}>
         {cancelLabel === null ? null : (
           <Pressable
+            accessibilityRole="button"
             style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
             onPress={onCancel}
           >
@@ -43,6 +44,7 @@ export function ConfirmContent({
           </Pressable>
         )}
         <Pressable
+          accessibilityRole="button"
           style={({ pressed }) => [
             styles.button,
             destructive ? styles.destructiveButton : styles.confirmButton,
@@ -79,10 +81,15 @@ const styles = themedStyleSheet(() => ({
   },
   buttons: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm
   },
   button: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 136,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm + 2,
     borderRadius: radii.button,
     alignItems: 'center'
@@ -100,16 +107,19 @@ const styles = themedStyleSheet(() => ({
     opacity: 0.7
   },
   cancelText: {
+    textAlign: 'center',
     fontSize: typography.bodySize,
     fontWeight: '600',
     color: colors.textSecondary
   },
   confirmText: {
+    textAlign: 'center',
     fontSize: typography.bodySize,
     fontWeight: '600',
     color: colors.bgBase
   },
   destructiveText: {
+    textAlign: 'center',
     fontSize: typography.bodySize,
     fontWeight: '600',
     color: colors.onStatusRed

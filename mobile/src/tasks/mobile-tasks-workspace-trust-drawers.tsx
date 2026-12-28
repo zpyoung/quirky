@@ -1,3 +1,4 @@
+import { SetupHookTrustContent } from '../components/SetupHookTrustContent'
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
 import {
   BottomDrawer,
@@ -213,61 +214,16 @@ export function renderMobileTasksQuirkyYamlTrustDrawer(model: ConnectionPresenta
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       {quirkyYamlTrustPrompt ? (
-        <View>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
-              {quirkyYamlTrustPrompt.previouslyApproved
-                ? `${quirkyYamlTrustPrompt.repoName}'s setup script changed`
-                : `Run setup from ${quirkyYamlTrustPrompt.repoName}?`}
-            </Text>
-            <Text style={styles.sheetSubtitle}>
-              This repository's quirky.yaml runs on your machine before the workspace starts. Only
-              run it if you trust this repository.
-            </Text>
-          </View>
-
-          <View style={styles.setupPromptBox}>
-            <View style={styles.detailSectionHeader}>
-              <Text style={styles.detailSectionTitle}>
-                {quirkyYamlTrustPrompt.previouslyApproved ? 'New setup script' : 'Setup script'}
-              </Text>
-            </View>
-            <Text style={styles.setupPromptCommand}>{quirkyYamlTrustPrompt.scriptContent}</Text>
-          </View>
-
-          <View style={styles.actionGroup}>
-            <Pressable
-              style={styles.actionRow}
-              disabled={creatingKey === quirkyYamlTrustPrompt.item.key}
-              onPress={() => void trustAndRun(quirkyYamlTrustPrompt, false)}
-            >
-              <Check size={16} color={colors.textPrimary} />
-              <Text style={styles.actionText}>Run hooks</Text>
-            </Pressable>
-            <View style={styles.actionSeparator} />
-            <Pressable
-              style={styles.actionRow}
-              disabled={creatingKey === quirkyYamlTrustPrompt.item.key}
-              onPress={() => void trustAndRun(quirkyYamlTrustPrompt, true)}
-            >
-              <Check size={16} color={colors.textPrimary} />
-              <Text style={styles.actionText}>Always trust and run</Text>
-            </Pressable>
-            <View style={styles.actionSeparator} />
-            <Pressable
-              style={styles.actionRow}
-              disabled={creatingKey === quirkyYamlTrustPrompt.item.key}
-              onPress={() => {
-                const prompt = quirkyYamlTrustPrompt
-                setQuirkyYamlTrustPrompt(null)
-                void createFromPrompt(prompt, 'skip')
-              }}
-            >
-              <X size={16} color={colors.textPrimary} />
-              <Text style={styles.actionText}>Don't run</Text>
-            </Pressable>
-          </View>
-        </View>
+        <SetupHookTrustContent
+          prompt={quirkyYamlTrustPrompt}
+          busy={creatingKey === quirkyYamlTrustPrompt.item.key}
+          onRunOnce={() => void trustAndRun(quirkyYamlTrustPrompt, false)}
+          onAlwaysTrust={() => void trustAndRun(quirkyYamlTrustPrompt, true)}
+          onDontRun={() => {
+            setQuirkyYamlTrustPrompt(null)
+            void createFromPrompt(quirkyYamlTrustPrompt, 'skip')
+          }}
+        />
       ) : null}
     </BottomDrawer>
   )

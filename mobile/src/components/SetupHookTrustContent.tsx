@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { Play, ShieldCheck, X } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -52,17 +52,33 @@ export function SetupHookTrustContent({
       </View>
 
       <View style={styles.trustActionGroup}>
-        <Pressable style={styles.trustActionRow} disabled={busy} onPress={onRunOnce}>
-          <Check size={16} color={colors.textPrimary} />
-          <Text style={styles.trustActionText}>Run hooks</Text>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.trustActionRow}
+          disabled={busy}
+          onPress={onRunOnce}
+        >
+          <Play size={16} color={colors.textPrimary} />
+          <Text style={styles.trustActionText}>Run setup once</Text>
         </Pressable>
         <View style={styles.trustActionSeparator} />
-        <Pressable style={styles.trustActionRow} disabled={busy} onPress={onAlwaysTrust}>
-          <Check size={16} color={colors.textPrimary} />
+        <Pressable
+          accessibilityRole="button"
+          style={styles.trustActionRow}
+          disabled={busy}
+          onPress={onAlwaysTrust}
+        >
+          <ShieldCheck size={16} color={colors.textPrimary} />
           <Text style={styles.trustActionText}>Always trust and run</Text>
         </Pressable>
         <View style={styles.trustActionSeparator} />
-        <Pressable style={styles.trustActionRow} disabled={busy} onPress={onDontRun}>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.trustActionRow}
+          disabled={busy}
+          onPress={onDontRun}
+        >
+          <X size={16} color={colors.textPrimary} />
           <Text style={styles.trustActionText}>Don't run</Text>
         </Pressable>
       </View>

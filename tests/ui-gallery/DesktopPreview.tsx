@@ -279,10 +279,10 @@ export function DesktopPreview({
                     aria-current={row.id === selected}
                     data-current={row.id === selected}
                     onClick={() => choose(row.id)}
-                    className="w-full min-w-0 justify-start hover:bg-sidebar-accent data-[current=true]:bg-sidebar-accent"
+                    className="h-auto min-h-8 w-full min-w-0 justify-start py-1.5 text-left hover:bg-sidebar-accent data-[current=true]:bg-sidebar-accent"
                   >
                     <GitBranch />
-                    <span className="truncate">{row.label}</span>
+                    <span className="min-w-0 wrap-anywhere whitespace-normal">{row.label}</span>
                   </Button>
                 </li>
               ))}

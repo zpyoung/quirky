@@ -8,17 +8,25 @@ import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 
 export type PickerListItem = { id: string; label: string; detail?: string }
 
-type Props = {
+type Props<T extends PickerListItem> = {
   title: string
-  items: PickerListItem[]
+  items: T[]
   selectedId: string
-  onSelect: (item: PickerListItem) => void
-  renderIcon?: (item: PickerListItem) => ReactNode
+  onSelect: (item: T) => void
+  renderIcon?: (item: T) => ReactNode
+  maxHeight?: number
 }
 
 /** The picker list on its own, so a caller that already owns a sheet or an inline
  *  panel can render the same header, rows and selected check without the drawer. */
-export function PickerListContent({ title, items, selectedId, onSelect, renderIcon }: Props) {
+export function PickerListContent<T extends PickerListItem>({
+  title,
+  items,
+  selectedId,
+  onSelect,
+  renderIcon,
+  maxHeight
+}: Props<T>) {
   const paletteKey = useMobilePaletteKey()
   return (
     <View>
@@ -29,7 +37,7 @@ export function PickerListContent({ title, items, selectedId, onSelect, renderIc
         data={items}
         extraData={paletteKey}
         keyExtractor={(item) => item.id}
-        style={styles.group}
+        style={[styles.group, { maxHeight }]}
         contentContainerStyle={items.length === 0 ? styles.emptyContent : undefined}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
@@ -85,7 +93,6 @@ const styles = themedStyleSheet(() => ({
     backgroundColor: colors.bgPanel,
     borderRadius: 12,
     overflow: 'hidden',
-    maxHeight: 420,
     flexGrow: 0
   },
   emptyContent: {

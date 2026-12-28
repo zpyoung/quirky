@@ -69,8 +69,9 @@ export function PickerListDrawer<T extends PickerListItem>({
         title={title}
         items={items}
         selectedId={selectedId}
-        onSelect={(item) => closeThenSelect(item as T)}
-        renderIcon={renderIcon ? (item) => renderIcon(item as T) : undefined}
+        onSelect={closeThenSelect}
+        renderIcon={renderIcon}
+        maxHeight={420}
       />
     </BottomDrawer>
   )
