@@ -81,7 +81,8 @@ async function grantAndOpenImportedIssue(page: Page, includeFuture = false) {
   await review.getByRole('button', { name: 'Enable plugin' }).click()
   await expect(row).toContainText('Enabled')
   if (includeFuture) {
-    await row.getByRole('button', { name: 'Choose projects' }).click()
+    await row.getByRole('button', { name: /More actions for/ }).click()
+    await page.getByRole('menuitem', { name: 'Change projects' }).click()
     await expect(future).toBeChecked()
     await chooser.getByRole('button', { name: 'Cancel' }).click()
   }

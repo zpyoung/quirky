@@ -12452,6 +12452,8 @@
           "searchLanguages": "搜索语言…"
         },
         "PluginProjectGrantDialog": {
+          "autoGrantFuture": "自动授予对未来项目和文件夹工作区的访问权限",
+          "autoGrantFutureDescription": "插件可以访问以后添加的项目和文件夹工作区，无需再次确认。",
           "title": "选择项目",
           "description": "{{value0}} 只能使用你选择的项目和文件夹工作区。",
           "selectAll": "全选",

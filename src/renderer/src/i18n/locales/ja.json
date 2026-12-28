@@ -12452,6 +12452,8 @@
           "searchLanguages": "言語を検索…"
         },
         "PluginProjectGrantDialog": {
+          "autoGrantFuture": "今後追加するプロジェクトとフォルダーワークスペースへのアクセスを自動的に許可",
+          "autoGrantFutureDescription": "後から追加した項目には、再確認なしでプラグインがアクセスできるようになります。",
           "title": "プロジェクトを選択",
           "description": "{{value0}} は選択したプロジェクトとフォルダーワークスペースのみを使用できます。",
           "selectAll": "すべて選択",

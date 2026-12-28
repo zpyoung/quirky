@@ -13685,6 +13685,8 @@
           }
         },
         "PluginProjectGrantDialog": {
+          "autoGrantFuture": "Automatically grant future projects and folder workspaces",
+          "autoGrantFutureDescription": "Projects and folder workspaces added later are granted without asking again.",
           "title": "Choose projects",
           "description": "{{value0}} can use only the projects and folder workspaces you select.",
           "selectAll": "Select all",
