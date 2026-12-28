@@ -8,14 +8,20 @@
 
 All UI work — layout, color, typography, spacing, component selection, UX behavior — must follow [`docs/STYLEGUIDE.md`](./docs/STYLEGUIDE.md). Use the tokens defined in `src/renderer/src/assets/main.css` (the canonical source) and the shadcn primitives in `src/renderer/src/components/ui/`. Don't invent new color values, font sizes, or shadow tiers when a documented one already covers the role. When STYLEGUIDE.md is silent, follow the resolution order in its final section.
 
+Before implementing UI, follow [UI review](docs/STYLEGUIDE.md#ui-review). Identify the closest
+sibling and reuse its controls. Commit the design plan first for nontrivial changes, including a
+mockup for new screens and redesigns. Include mobile, remote latency and folder workspaces where
+they apply. Do not approve your own rendering. Give a fresh reviewer the screenshot packet before
+sharing the diff or explaining your choices.
+
 # Electron UI Validation
 
 Don't launch Quirky, `pnpm dev` or UI tests on this Mac. For a rendered UI check, dispatch the e2e
 workflow on your branch with the spec files that cover the change, then watch the run:
 
 ```sh
-gh workflow run e2e.yml -R zpyoung/quirky -f ref=your-branch \
-  -f 'test_files=["tests/e2e/headless-serve-mobile-markdown.spec.ts"]'
+gh workflow run e2e.yml -R zpyoung/quirky --ref your-branch -f ref=your-branch \
+  -f test_files="$(pnpm --silent ui:specs)"
 gh run watch -R zpyoung/quirky <run id>
 ```
 
@@ -30,8 +36,9 @@ Tests and app code must never steal focus or reveal windows: no `show()`, `showI
 
 For rendered changes, record the tested source SHA, passing Actions run ID, spec paths, and
 screenshot artifact names in [`config/ui-scoreboard.json`](config/ui-scoreboard.json).
-The PR guard validates the record and tracked spec paths. The run ID links to the evidence
-at `https://github.com/zpyoung/quirky/actions/runs/<run-id>` while its artifacts are retained.
+Use the plan filename as the entry ID. The required PR check verifies the run, attached captures,
+interaction cases and independent verdict. Never invent evidence or use a previous run after
+changing source. See the guide for before captures and the review format.
 
 # Code Style
 

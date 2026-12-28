@@ -7,6 +7,7 @@ import {
 } from './pr-code-change-scope.mjs'
 import { MANAGED_SSH_E2E_SPEC_PREFIX } from './ci-e2e-job-selection.mjs'
 import { LAYOUT_ORACLE_E2E_SPECS } from './pr-layout-oracle-route.mjs'
+import { GALLERY_SPEC, usesGallery } from './ui-review-plan.mjs'
 
 const isProductSource = (file) => !/\.test\.tsx?$/.test(file) && !isUnitTestSupportSource(file)
 
@@ -29,6 +30,7 @@ const MANAGED_SSH_HARNESS =
   /^tests\/e2e\/helpers\/(?:quirkyd-managed-workspace|quirkyd-convert-(?:flow|host|teardown)|quirkyd-template-variant|saved-ssh-host-seed|docker-ssh-host-target|reserve-local-port|ssh-remote-only-browser-fixture)\.ts$/
 
 export const PR_E2E_SOURCE_ROUTES = [
+  { id: 'ui.gallery', specs: [GALLERY_SPEC], matches: usesGallery },
   {
     id: 'ssh.quirkyd-editor-ownership',
     specs: ['tests/e2e/ssh-quirkyd-editor-ownership.spec.ts'],

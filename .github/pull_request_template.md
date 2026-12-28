@@ -19,6 +19,10 @@ Fixes #
 
 ## Visual Proof
 
+<!-- For rendered changes, link the design plan, sibling, and UI review packet. Name the
+     primary task, keyboard path, states covered and any intentional pixel differences.
+     Have a separate reviewer follow docs/STYLEGUIDE.md#ui-review before reading the diff. -->
+
 <!-- REQUIRED for UI / behavior changes. Please attach a BEFORE and AFTER that can easily tabbed/switched. Use videos for when appropriate over screenshots -->
 <!-- If there is truly no visual or interaction change, write exactly: `N/A` and briefly say why. -->
 <!-- For attachments NEVER add directly to the PR files (do not commit to files), use `gh image` extension or drag + drop (works for any attachment) -->
@@ -27,7 +31,7 @@ Fixes #
 
 <!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux server / SSH)? -->
 
-- [ ] I manually tested these changes locally
+- [ ] I checked the affected workflow and linked the CI evidence
 - [ ] Automated tests added/updated, or explained why not below
 
 ## AI Disclosure
@@ -51,4 +55,4 @@ Ensure no issues in: Security, Cross-platoform support (Mac, Linux remote hosts)
 - [ ] Before/after screenshots or videos attached for UI changes, or `N/A` with reason
 - [ ] Self-reviewed for correctness, security, and performance
 - [ ] Cross-platform, SSH/remote, and path/shortcut impact considered (or N/A)
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass (or CI will cover; local preferred)
+- [ ] CI covers lint, typechecking, tests and the affected builds

@@ -392,6 +392,15 @@ jobs:
           pnpm exec playwright test --config tests/playwright.config.ts --project=electron-headless --test-list=ci-shards/selected.txt --list --reporter=json > ci-shards/selected-discovery.json
           node config/scripts/ci-e2e-shard-plan.mjs --verify ci-shards/assignment.json ci-shards/selected-discovery.json
 
+      - name: Identify the gallery shard
+        id: gallery
+        run: |
+          if grep -Fq 'ui-gallery.spec.ts' ci-shards/selected.txt; then echo 'selected=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: steps.gallery.outputs.selected == 'true'
+      - name: Install gallery browser
+        if: steps.gallery.outputs.selected == 'true'
+        run: pnpm exec playwright install chromium --only-shell
       - name: Run E2E tests (${{ matrix.shard_name }})
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ci-shards/results.json
@@ -465,8 +474,15 @@ jobs:
           digest-mismatch: error
           path: out/
 
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: contains(matrix.lane.specs, 'tests/e2e/ui-gallery.spec.ts')
+      - name: Install gallery browser
+        if: contains(matrix.lane.specs, 'tests/e2e/ui-gallery.spec.ts')
+        run: pnpm exec playwright install chromium --only-shell
+
       - name: Run changed E2E specs
         env:
+          QUIRKY_UI_SOURCE_SHA: ${{ needs.plan.outputs.source_sha }}
           LANES_JSON: ${{ needs.plan.outputs.lanes }}
           LANE_SPECS_JSON: ${{ toJSON(matrix.lane.specs) }}
           REPEAT_EACH: ${{ matrix.lane.repeat }}
@@ -481,7 +497,7 @@ jobs:
             E2E_PROJECT_ARGS+=(--project=electron-headful)
           fi
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env "${E2E_ENV[@]}" \
-            pnpm run test:e2e "${TEST_FILES[@]}" --workers=1 --repeat-each="$REPEAT_EACH" "${E2E_PROJECT_ARGS[@]}"
+            pnpm run test:e2e "${TEST_FILES[@]}" --workers=1 --repeat-each="$REPEAT_EACH" "${E2E_PROJECT_ARGS[@]}" --reporter=list,./tests/ui-evidence-reporter.mjs
 
       - name: Upload Playwright traces
         if: failure() || cancelled()
@@ -518,6 +534,7 @@ jobs:
           path: |
             test-results/**/appearance-screenshots/*.png
             test-results/**/floating-workspace-screenshots/*.png
+            test-results/ui-receipt.json
           retention-days: 14
           if-no-files-found: ignore
 

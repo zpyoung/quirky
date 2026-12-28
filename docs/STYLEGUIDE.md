@@ -316,7 +316,7 @@ The pattern in `src/renderer/src/components/settings/SettingsFormControls.tsx` i
 - **Outer stack:** `space-y-3` for full-section forms (`ThemePicker`); `space-y-2` for compact single-control fields (`ColorField`, `NumberField`). Pick by density, not preference.
 - **Label group:** `space-y-1` containing `<Label>` and a description in `text-xs text-muted-foreground`.
 - **Control:** the shadcn primitive (`<Input>`, `<Select>`, etc.). Errors surface via `aria-invalid`; the input primitive already maps that to a destructive ring — don't paint your own.
-- **Trailing metadata:** `text-[11px] text-muted-foreground` below the control (e.g., "Current: 14px · Default: 13px"), not next to the label.
+- **Trailing metadata:** `text-2xs text-muted-foreground` below the control (e.g., "Current: 14px · Default: 13px"), not next to the label.
 
 ### Scrollbars
 
@@ -333,6 +333,88 @@ Apply one of these to overflow containers; don't write a fourth style.
 These are the rules a contributor will most often get wrong if they're working in isolation. They apply to every UI change.
 
 **UI copy must not overclaim.** Never imply the app has taken an action, made a decision, or observed a fact unless the code has real state or result data to support it. Use neutral process language while work is pending, and reserve result verbs like "skipped", "protected", "found", "verified", or "deleted" for actual results.
+
+### UI review
+
+**Start with a sibling.** Find the closest screen a user will see in the same task. Compare its
+controls with the [UI gallery](../tests/ui-gallery/), which renders desktop and React Native Web
+examples side by side. On a development host that permits UI launches, install the root and
+`mobile/` dependencies and run `pnpm ui:gallery`. Change Theme, Width or Content and copy the URL
+to share a case, for example `/?theme=dark&width=narrow&state=long`. The gallery isn't in the
+shipped app. For this repository's Mac agents use Actions, not a local launch.
+
+**Write down the intended result.** Add one `config/ui-reviews/<id>.json` per UI PR.
+[The gallery plan](../config/ui-reviews/ui-gallery.json) is a working example. Use `routine`
+for a small adjustment to an existing pattern, `change` for a workflow change, `new` for a
+screen without a predecessor, or `redesign`. Commit the plan before changing the UI except
+for routine edits. Include a tracked wireframe or interactive mockup with `new` and `redesign`.
+
+Name the user task, sibling source and screenshot, controls to reuse, default focus, Enter and
+Escape behavior, and any recovery paths. List the relevant extra states such as `empty`,
+`loading`, `error` and `disconnected`. Set `remote` for work that can wait on another host.
+For each surface, list exact source files or directories ending in `/`, the platform (`desktop`
+or `mobile`), one capture spec and a distinct lowercase, hyphenated capture prefix. Include a
+plan for visible changes driven by data or logic even when the path detector can't infer them.
+
+**Capture the actual workflow.** Extend the nearest spec. Save each PNG with
+`testInfo.outputPath('appearance-screenshots', name + '.png')` and attach it with
+`await testInfo.attach(name, { path, contentType: 'image/png' })`. Use the name
+`<prefix>-<light|dark>-<regular|narrow>-<state>`. Capture all four combinations for `populated`,
+plus `long` and each extra state at a representative width and theme. Use realistic paths, names
+and counts. Give the sibling capture its own name. Add a `keyboard` test that uses the actual
+shortcut or Tab, checks visible focus, submits and dismisses. For remote work add a `latency`
+test with a delayed response and check disabled controls, stable focus and recovery. Include
+those words in the passing test titles so the reviewer can find the results.
+
+1. For an existing screen, capture the **before** cases at the branch point or in a commit
+   that adds only the plan, docs and capture specs. Push that commit and dispatch the same cases
+   before editing the product. A new screen uses its sibling instead.
+2. Push the change. Use the [E2E dispatch instructions](../AGENTS.md#electron-ui-validation)
+   once per SHA. `pnpm --silent ui:specs` selects the plan's specs and adds the gallery for shared
+   primitives and themes. Keep the source and workflow ref on the same branch.
+3. Add the passing run to [the scoreboard](../config/ui-scoreboard.json) with the plan ID,
+   exact tested SHA, specs and actual artifact names, including any `-lane-N` suffixes.
+   Record the before run as `<id>-before`. Only docs and the scoreboard may change after capture.
+   The check looks up the run and matches PNG bytes to passing tests. Artifacts expire after 14 days.
+4. Set `stable: true` on deterministic surfaces. The gallery always uses pixel comparison when
+   there is a predecessor. Inspect any differences in the PR artifact before listing intentional
+   changed screenshot names in the plan's `expectedChanges`. Remove stale expectations. Changing
+   the plan requires another capture. Don't use a pixel baseline for live clocks or terminal output.
+
+**Review the screenshots first.** Download `ui-review-packet-<attempt>` from PR Checks. Open
+`review.md`, then read the task and passing interaction cases in `manifest.json`. Don't read the
+diff or the author's rationale until you've compared the renders. Apply the rubric below. For
+each problem, report `blocking` or `needs-work`, the element, the friction and a concrete fix.
+A broken primary action, inaccessible control or false success message blocks approval.
+A still image can't prove keyboard behavior. Check the interaction results.
+
+For a clean result, a separate maintainer must **approve** the current PR head using these lines,
+replacing the run ID and observation with what they inspected. Re-run the **Verify UI evidence
+and compare screenshots** job after approval. Earlier heads and self-reviews don't count.
+
+```text
+UI review: <after E2E run ID>
+consistency: pass
+hierarchy: pass
+craft: pass
+simplicity: pass
+interaction: pass
+accessibility: pass
+resilience: pass
+copy: pass
+Observed: <specific comparison of the changed screen with its sibling>
+```
+
+Maintainers can opt into automatic independent review by setting the repository variable
+`QUIRKY_UI_VISION=true` and secret `OPENAI_API_KEY`. This sends the packet's screenshots and
+task context to OpenAI, not the diff. Use synthetic data only. `UI_REVIEW_MODEL` selects the
+vision model (default `gpt-5-mini`). The reviewer runs from the trusted base branch on a separate
+runner. A missing key, incomplete review or non-pass rating fails the check.
+
+The **UI consistency audit** runs Mondays and on demand. Compare the gallery with live settings,
+activity and notification screens in the audit artifact. Check the previous week's changed
+captures and look for patterns across screens. Without automated vision, a maintainer reviews
+the packet. File recurring problems against the shared control in Quirky Issues.
 
 ### Screen UX review rubric
 

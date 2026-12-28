@@ -1,0 +1,23 @@
+@import '../../src/renderer/src/assets/main.css';
+
+@source '../../src/renderer/src/**/*.{ts,tsx}';
+@source not '../../src/renderer/src/**/*.test.{ts,tsx}';
+@source not '../../src/renderer/src/**/*.spec.{ts,tsx}';
+@source './**/*.{ts,tsx}';
+
+html,
+body {
+  overflow: auto;
+  user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
