@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../shared/workspace-layout/floating-original-group'
 import { useAppStore } from '../../store'
 import type { TabSplitDirection } from '../../store/slices/tabs'
 import { mirrorWebRuntimeTabMove } from './web-runtime-tab-move-mirror'
@@ -18,15 +19,16 @@ export function canMoveTabToNewPaneColumnFromState(
     if (!tab || tab.groupId !== groupId) {
       continue
     }
-    const group = (state.groupsByWorktree[worktreeId] ?? []).find(
-      (candidate) => candidate.id === groupId
-    )
+    const groups = state.groupsByWorktree[worktreeId] ?? []
+    const group = groups.find((candidate) => candidate.id === groupId)
     if (!group) {
       return false
     }
-    // Why: mirror dropUnifiedTab — splitting the only tab in a group onto an
-    // adjacent split pane is a layout no-op the store rejects.
-    return group.tabOrder.length > 1
+    // Why: mirror dropUnifiedTab, including the renderer-only fixed tab that
+    // keeps the floating original group alive when its final tool is split out.
+    const tabCount =
+      group.tabOrder.length + (isFloatingOriginalGroup(worktreeId, groupId, groups) ? 1 : 0)
+    return tabCount > 1
   }
   return false
 }

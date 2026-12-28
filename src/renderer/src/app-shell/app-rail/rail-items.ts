@@ -4,7 +4,6 @@ import {
   BookOpen,
   CalendarClock,
   CircleCheck,
-  CircleDot,
   ClipboardList,
   Folder,
   GitBranch,
@@ -57,7 +56,6 @@ export function getBuiltinRailTools(): RailToolItem[] {
     'needs-you': { icon: Inbox, label: translate('appRail.tools.needsYou', 'Needs you') },
     heimdall: { icon: Activity, label: translate('appRail.tools.heimdall', 'Heimdall') },
     bots: { icon: Terminal, label: translate('appRail.tools.bots', 'Bots') },
-    avatar: { icon: CircleDot, label: translate('appRail.tools.avatar', 'Avatar') },
     files: { icon: Folder, label: translate('appRail.tools.files', 'Files') },
     'source-control': {
       icon: GitBranch,

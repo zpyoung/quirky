@@ -23,6 +23,7 @@ import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
 import { ChatFindBar } from './ChatFindBar'
 import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
+import { ReadOnlyAvatarSession } from './ReadOnlyAvatarSession'
 import { ChatSessionComposerSlot } from './ChatSessionComposerSlot'
 import { useChatFind } from './use-chat-find'
 import { useChatSessionWiring } from './use-chat-session-wiring'
@@ -41,7 +42,7 @@ export type ChatSessionProps = {
   isVisible: boolean
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
-  /** The avatar's chat mounted in the sidebar: its own header and slots, follow-ups that queue
+  /** The avatar's pinned conversation: its own header and slots, follow-ups that queue
    *  unless explicitly steered, and a focus request instead of tab reveal focus. */
   avatar?: AvatarChatMount
   /** Each new value focuses the composer, tabs included. */
@@ -62,6 +63,14 @@ const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
  * `ChatView` with the composer, panels, dock, background tasks and find supplied.
  */
 export function ChatSession(props: ChatSessionProps): React.JSX.Element {
+  return props.avatar?.readOnly ? (
+    <ReadOnlyAvatarSession {...props} avatar={props.avatar} />
+  ) : (
+    <LiveChatSession {...props} />
+  )
+}
+
+function LiveChatSession(props: ChatSessionProps): React.JSX.Element {
   const { tabId, groupId, sessionId, target, isVisible, isFocusedGroup, avatar } = props
   const rootRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)

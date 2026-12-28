@@ -131,7 +131,14 @@ export function ChatSessionComposerSlot({
         onStop={stopControls.composer.onStop}
         notices={notices}
         onError={reportComposerError}
-        {...(avatar ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } } : {})}
+        {...(avatar
+          ? {
+              avatar: {
+                takeMessagePrefix: avatar.takeMessagePrefix,
+                peekMessagePrefix: avatar.peekMessagePrefix
+              }
+            }
+          : {})}
         {...supplied}
       />
     </>

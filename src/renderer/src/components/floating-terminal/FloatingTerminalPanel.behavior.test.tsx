@@ -24,6 +24,15 @@ vi.mock('react', async () => {
 vi.mock('@/store', async () => {
   return (await import('./floating-terminal-panel-test-module-mocks')).createAppStoreModule()
 })
+vi.mock('@/components/avatar/avatar-workspace', () => ({
+  useAvatarWorkspaceEnabled: () => false,
+  useAvatarWorkspaceFocusRequest: () => 0
+}))
+vi.mock('@/components/avatar/AvatarPane', () => ({ default: () => null }))
+vi.mock('@/components/tab-group/workspace-pane-projection', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useWorkspacePaneProjection: () => null
+}))
 // The probe checks element names and props without mounting these workspace children.
 vi.mock('@/components/tab-group/WorkspaceTabDragLayer', async () => {
   return (

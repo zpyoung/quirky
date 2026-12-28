@@ -7,6 +7,9 @@ import type { HoveredTabInsertion } from '../tab-group/useTabDragSplit'
 import type { TabCreateEntryArgs } from './tab-create-entry-action'
 
 export type TabBarProps = {
+  fixedLeadingTab?: React.ReactNode
+  creationDisabled?: boolean
+  hideToolTabs?: boolean
   tabs: (TerminalTab & { unifiedTabId?: string })[]
   activeTabId: string | null
   groupId?: string

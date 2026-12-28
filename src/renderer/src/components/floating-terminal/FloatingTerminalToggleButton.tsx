@@ -1,10 +1,16 @@
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { PanelsTopLeft } from 'lucide-react'
+import { Bot, PanelsTopLeft } from 'lucide-react'
+import { AvatarWorkspaceLauncherMenu } from '../avatar/AvatarFloatingButton'
+import { useAvatarWorkspaceEnabled } from '../avatar/avatar-workspace'
+import { useAvatarState } from '../avatar/use-avatar-state'
+import { avatarIndicator, AVATAR_TONE_ICON_CLASS } from '../avatar/AvatarStatusSegment'
+import { openAvatarTab } from '../avatar/open-avatar-tab'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FloatingTerminalIconContextMenu } from './FloatingTerminalIconContextMenu'
-import { useShortcutLabel } from '@/hooks/useShortcutLabel'
+import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
 import { useAppStore } from '@/store'
 import { selectFloatingWorkspaceHasUnread } from '@/store/selectors'
 import {
@@ -22,6 +28,7 @@ import {
   type FloatingTerminalTriggerPositionSource
 } from './floating-terminal-trigger-position'
 import { translate } from '@/i18n/i18n'
+import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
 
 const FLOATING_TERMINAL_TRIGGER_DRAG_THRESHOLD = 4
 
@@ -66,7 +73,10 @@ export function FloatingTerminalToggleButton({
 }): React.JSX.Element {
   // Memoized: subscribe so a language change still repaints its labels.
   useTranslation()
-  const shortcutLabel = useShortcutLabel('floatingTerminal.toggle')
+  const shortcut = useShortcutKeyDetails('floatingTerminal.toggle')
+  const avatarEnabled = useAvatarWorkspaceEnabled()
+  const { state: avatarState } = useAvatarState()
+  const indicator = avatarIndicator(avatarState)
   // Why: show an attention dot while minimized (closed) when any floating-
   // workspace tab still has an unacknowledged bell or agent completion. Derived
   // from the shared unread maps, so it clears when the user engages with — or
@@ -192,11 +202,17 @@ export function FloatingTerminalToggleButton({
       event.stopPropagation()
       return
     }
-    onToggle()
+    if (avatarEnabled) {
+      openAvatarTab()
+    } else {
+      onToggle()
+    }
   }
 
+  const LauncherMenu = avatarEnabled ? AvatarWorkspaceLauncherMenu : FloatingTerminalIconContextMenu
+
   return (
-    <FloatingTerminalIconContextMenu
+    <LauncherMenu
       currentLocation="floating-button"
       // Why: keep the toggle/minimize control above the z-[45] panel so it stays
       // clickable where the two overlap.
@@ -209,39 +225,44 @@ export function FloatingTerminalToggleButton({
             type="button"
             variant="outline"
             size="icon"
-            // Why: a parked launcher needs contrast against the page. On light
-            // pages a soft drop shadow lifts it; on near-black dark surfaces a
-            // drop shadow vanishes, so use a distinctly lighter fill plus a
-            // bright hairline ring to define the edge.
-            className="relative cursor-grab rounded-lg border-transparent text-foreground bg-card shadow-[0_4px_12px_rgb(0_0_0_/_0.22),0_0_0_1px_color-mix(in_srgb,var(--foreground)_12%,transparent)] hover:-translate-y-0.5 hover:bg-accent active:translate-y-0 active:cursor-grabbing dark:bg-accent dark:shadow-[0_6px_16px_rgb(0_0_0_/_0.55),0_0_0_1px_rgb(255_255_255_/_0.22)] dark:hover:bg-[color-mix(in_srgb,var(--accent)_82%,white)]"
+            // Use the same quiet surface, border and floating elevation as other launchers.
+            className="relative cursor-grab rounded-lg border-border bg-card text-card-foreground shadow-floating hover:bg-accent hover:text-accent-foreground active:cursor-grabbing"
             data-floating-terminal-toggle
+            data-avatar-tone={avatarEnabled ? indicator.tone : undefined}
             aria-label={
-              open
-                ? translate(
-                    'auto.components.floating.terminal.FloatingTerminalToggleButton.5785dd9148',
-                    'Minimize floating workspace'
-                  )
-                : showAttentionDot
-                  ? // Why: announce pending activity to assistive tech; the dot
-                    // itself is aria-hidden decoration.
-                    translate(
-                      'auto.components.floating.terminal.FloatingTerminalToggleButton.4cb418b991',
-                      'Show floating workspace, new activity'
-                    )
-                  : translate(
-                      'auto.components.floating.terminal.FloatingTerminalToggleButton.3b04b065b5',
-                      'Show floating workspace'
-                    )
+              avatarEnabled
+                ? indicator.ariaLabel
+                : open
+                  ? translate('components.workspace.minimize', 'Minimize floating workspace')
+                  : showAttentionDot
+                    ? translate(
+                        'components.workspace.newActivity',
+                        'Show floating workspace, new activity'
+                      )
+                    : translate('components.workspace.show', 'Show floating workspace')
             }
-            aria-pressed={open}
+            aria-pressed={avatarEnabled ? undefined : open}
+            aria-expanded={avatarEnabled ? open : undefined}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerEnd}
             onPointerCancel={handlePointerEnd}
             onClick={handleClick}
           >
-            <PanelsTopLeft className="size-4" />
-            {showAttentionDot ? (
+            {avatarEnabled ? (
+              <Bot className={cn('size-4', AVATAR_TONE_ICON_CLASS[indicator.tone])} aria-hidden />
+            ) : (
+              <PanelsTopLeft className="size-4" aria-hidden />
+            )}
+            {avatarEnabled && indicator.count > 0 ? (
+              <span
+                data-testid="avatar-workspace-attention-count"
+                className="absolute -right-1 -top-1 rounded-full bg-secondary px-1 text-3xs font-semibold text-secondary-foreground"
+              >
+                {indicator.count}
+              </span>
+            ) : null}
+            {showAttentionDot && (!avatarEnabled || indicator.count === 0) ? (
               // Why: amber matches Quirky's "needs attention / unread" convention
               // (the tab-unread bell); the ring matches the button fill so the
               // dot reads on both light (bg-card) and dark (dark:bg-accent).
@@ -254,13 +275,16 @@ export function FloatingTerminalToggleButton({
           </Button>
         </TooltipTrigger>
         <TooltipContent side="left" sideOffset={6}>
-          {translate(
-            'auto.components.floating.terminal.FloatingTerminalToggleButton.bfe7809a70',
-            '{{value0}} floating workspace ({{value1}})',
-            { value0: open ? 'Minimize' : 'Show', value1: shortcutLabel }
-          )}
+          {avatarEnabled
+            ? indicator.ariaLabel
+            : translate('components.workspace.launcherAction', '{{action}} floating workspace', {
+                action: open ? 'Minimize' : 'Show'
+              })}
+          {!avatarEnabled ? (
+            <ShortcutKeyCombo keys={shortcut.keys} doubleTap={shortcut.doubleTap} />
+          ) : null}
         </TooltipContent>
       </Tooltip>
-    </FloatingTerminalIconContextMenu>
+    </LauncherMenu>
   )
 }

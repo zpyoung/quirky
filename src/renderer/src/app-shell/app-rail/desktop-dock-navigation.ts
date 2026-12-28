@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { useAppStore, type AppState } from '@/store'
+import { openAvatarTab } from '@/components/avatar/open-avatar-tab'
 import { applyWorktreeNavViewEntry } from '@/lib/worktree-nav-view-history-replay'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-tab-key'
 import type { ActiveRightSidebarTab, TopLevelView } from '../../../../shared/ui-chrome-types'
@@ -230,6 +231,14 @@ export function useDesktopDockRoutes(): void {
         }
         const request = pending
         pending = null
+        // Live requests from older desktop entry points still mean Avatar, not a Files dock.
+        // Restored obsolete selections are normalized separately and never issue focus intent.
+        if (request.tab === 'avatar') {
+          if (request.open) {
+            openAvatarTab()
+          }
+          return
+        }
         const aggregateFolder =
           parseWorkspaceKey(useAppStore.getState().activeWorktreeId ?? '')?.type === 'folder'
         const id = legacyDockTool(request.tab, aggregateFolder)

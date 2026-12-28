@@ -71,6 +71,7 @@ export function buildHeadlessTabGroupMove(args: {
   tabId: string
   targetGroupId: string
   index?: number
+  retainEmptyGroupId?: string
 }): HeadlessTabGroupMoveResult | null {
   const sourceGroup = args.groups.find((group) => group.tabOrder.includes(args.tabId))
   const targetGroup = args.groups.find((group) => group.id === args.targetGroupId)
@@ -94,7 +95,9 @@ export function buildHeadlessTabGroupMove(args: {
     return { id: group.id, tabOrder: group.tabOrder }
   })
 
-  groups = groups.filter((group) => group.tabOrder.length > 0)
+  groups = groups.filter(
+    (group) => group.tabOrder.length > 0 || group.id === args.retainEmptyGroupId
+  )
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let layout: TabGroupLayoutNode | null = args.layout ?? null
   for (const groupId of collectTabGroupLayoutGroupIds(args.layout)) {
@@ -126,6 +129,7 @@ export function buildHeadlessTabGroupSplit(args: {
   targetGroupId: string
   splitDirection: SplitDirection
   newGroupId: string
+  retainEmptyGroupId?: string
 }): HeadlessTabGroupSplitResult | null {
   const sourceGroup = args.groups.find((group) => group.tabOrder.includes(args.tabId))
   if (!sourceGroup) {
@@ -133,7 +137,11 @@ export function buildHeadlessTabGroupSplit(args: {
   }
   // Splitting the last tab off its own group would create a sibling only to
   // immediately collapse the empty source — a no-op the renderer skips too.
-  if (sourceGroup.id === args.targetGroupId && sourceGroup.tabOrder.length <= 1) {
+  if (
+    sourceGroup.id === args.targetGroupId &&
+    sourceGroup.tabOrder.length <= 1 &&
+    sourceGroup.id !== args.retainEmptyGroupId
+  ) {
     return null
   }
 
@@ -159,7 +167,9 @@ export function buildHeadlessTabGroupSplit(args: {
   }))
   groups.push({ id: args.newGroupId, tabOrder: [args.tabId] })
   // Drop any group emptied by the move and collapse it out of the layout.
-  groups = groups.filter((group) => group.tabOrder.length > 0)
+  groups = groups.filter(
+    (group) => group.tabOrder.length > 0 || group.id === args.retainEmptyGroupId
+  )
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let prunedLayout: TabGroupLayoutNode | null = layout
   for (const groupId of collectTabGroupLayoutGroupIds(layout)) {

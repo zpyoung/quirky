@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { normalizeRightSidebarRoute } from './right-sidebar-route'
 
 describe('normalizeRightSidebarRoute', () => {
+  it('drops the retired Avatar sidebar destination without changing unrelated routes', () => {
+    expect(normalizeRightSidebarRoute('avatar')).toEqual({
+      rightSidebarTab: 'explorer',
+      rightSidebarExplorerView: 'files'
+    })
+    expect(normalizeRightSidebarRoute('bots').rightSidebarTab).toBe('bots')
+    expect(normalizeRightSidebarRoute('needs-you').rightSidebarTab).toBe('needs-you')
+  })
+
   it('drops a retired Issues route', () => {
     expect(normalizeRightSidebarRoute('issues')).toEqual({
       rightSidebarTab: 'explorer',

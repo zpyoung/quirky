@@ -82,7 +82,7 @@ export type ChatComposerSubmitInput = {
     start: (idea: string) => Promise<boolean>
   }
   consult?: ConsultController
-  avatar?: { takeMessagePrefix: () => string | null }
+  avatar?: { takeMessagePrefix: () => string | null; peekMessagePrefix?: () => string | null }
   reply?: ChatReplyTarget
   dismissReply?: (target: ChatReplyTarget) => void
   /** The harness picked for the next message alone, and what clears the pick once recorded. */
@@ -231,7 +231,11 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
         ? reply
         : null
     const message = quoted ? withNativeChatReply(text, quoted) : text
-    const prefix = avatar?.takeMessagePrefix() ?? null
+    const prefix = avatar
+      ? avatar.peekMessagePrefix
+        ? avatar.peekMessagePrefix()
+        : avatar.takeMessagePrefix()
+      : null
     const outgoing = prefix === null ? message : `${prefix}\n${message}`
     if (
       !structuredChatPromptFits([
@@ -268,6 +272,9 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
               : controller.send(outgoing, attachments),
           onAdmitted
         )
+    if (result !== false && avatar?.peekMessagePrefix) {
+      avatar.takeMessagePrefix()
+    }
     if (quoted && result !== false) {
       dismissReply?.(quoted)
     }

@@ -31,7 +31,12 @@ import {
 import { createPiBoltStandIn, type PiBoltStandIn } from './helpers/plugin-agent-stub'
 import { expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
-import { test as claudeTest } from './helpers/structured-claude-stub'
+import {
+  expectAvatarReady,
+  installAvatarProvider,
+  openAvatarWorkspace,
+  test as claudeTest
+} from './helpers/avatar-workspace'
 
 const test = claudeTest.extend<{ standIn: PiBoltStandIn }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
@@ -249,15 +254,36 @@ test.describe('plugin chat views', () => {
     await expect(slot.locator('[data-plugin-chat-view-notice]')).toHaveCount(0)
     await expect(visibleChat(page).getByText('Stub reply.')).toBeVisible()
 
-    // The stand-ins can't start an Avatar, so this covers its pane and not a running Avatar chat.
-    await page.evaluate(() => {
-      window.__store?.getState().setRightSidebarTab('avatar')
-      window.__store?.getState().setRightSidebarOpen(true)
+    // Use the deterministic provider for a real Avatar conversation, reached through its pinned
+    // workspace projection. The existing main Claude/Pi-Bolt conversations remain untouched.
+    await installAvatarProvider(claudeStub)
+    await page.evaluate(async () => {
+      const state = window.__store?.getState()
+      if (!state) {
+        throw new Error('Quirky store is unavailable')
+      }
+      await state.updateSettingsOrThrow({
+        floatingTerminalTriggerLocation: 'floating-button',
+        avatar: { enabled: false, engine: { agent: 'claude', model: null }, fallback: null }
+      })
+      const enabled = await window.api.runtime.call({
+        method: 'avatar.setEnabled',
+        params: { enabled: true }
+      })
+      if (!enabled.ok) {
+        throw new Error(JSON.stringify(enabled))
+      }
     })
+    await openAvatarWorkspace(page)
+    await expectAvatarReady(page)
     const avatar = page.getByTestId('avatar-pane')
+    // SAFETY: the real Avatar conversation must render inside the pinned workspace projection.
     await expect(avatar).toBeVisible({ timeout: 30_000 })
+    // SAFETY: a plugin chosen for Pi-Bolt must never take over Avatar's native conversation.
     await expect(avatar.locator('[data-plugin-chat-view]')).toHaveCount(0)
+    // SAFETY: Avatar does not expose the per-agent plugin view-switching control.
     await expect(avatar.getByRole('button', { name: /^View:/ })).toHaveCount(0)
+    await capture(page, testInfo, 'avatar-built-in-workspace')
   })
 
   test('a decision started in the plugin’s view is finished in the built-in one, and answers once', async ({

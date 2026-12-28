@@ -4,6 +4,7 @@ import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import { useAppStore } from '@/store'
 import type { ChatReleaseRef } from '../../../../shared/chat-plugin/chat-release-status'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { chatViewModule } from '../chat/chat-view-entry'
 import { CHAT_BUNDLED_RELEASE_VERSION } from '../chat/chat-release-version'
 import { registerChatSlot } from './chat-mounted-slots'
 import type { ChatViewModule, ChatViewProps, ChatViewSurface } from './chat-view-contract'
@@ -66,7 +67,11 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
     ...view
   } = props
   const enabled = useAppStore((state) => state.settings?.chatPluginEnabled !== false)
-  const selection = useChatViewSelection(surface)
+  const selected = useChatViewSelection(surface)
+  // Older signed views do not understand readOnly. Keep downtime history host-owned.
+  const selection = view.avatar?.readOnly
+    ? ({ kind: 'view', module: chatViewModule, release: 'bundled' } satisfies typeof selected)
+    : selected
   const slotId = useId()
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const plugin = usePluginChatView({
@@ -106,11 +111,13 @@ export function ChatViewSlot(props: ChatViewSlotProps): React.JSX.Element {
   const version =
     release === null || release === 'bundled' ? CHAT_BUNDLED_RELEASE_VERSION : release.version
 
+  const canRequestFocus = view.isVisible && view.isFocusedGroup && !view.avatar?.readOnly
   const chat = {
     ...view,
+    avatar: view.avatar && !canRequestFocus ? { ...view.avatar, focusRequest: 0 } : view.avatar,
     sessionId,
     target,
-    focusRequest: (requestedFocus ?? 0) + focusHandoff
+    focusRequest: canRequestFocus ? (requestedFocus ?? 0) + focusHandoff : 0
   }
   const loading = (
     <ChatSlotStatusSurface

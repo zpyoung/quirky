@@ -1,3 +1,4 @@
+import { useProjectedPaneGroups } from '@/components/tab-group/workspace-pane-projection'
 import { memo, useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
@@ -44,6 +45,8 @@ const SimulatorOverlaySlot = memo(function SimulatorOverlaySlot({
     <div
       style={style}
       className="quirky-emulator-overlay-slot min-h-0 min-w-0 overflow-hidden"
+      inert={!isActive}
+      aria-hidden={!isActive}
       onPointerDownCapture={() => {
         if (groupId && onFocusOwningGroup) {
           onFocusOwningGroup(groupId)
@@ -62,12 +65,13 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
-  const { unifiedTabs, groups } = useAppStore(
+  const { unifiedTabs, groups: storedGroups } = useAppStore(
     useShallow((state) => ({
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
       groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS
     }))
   )
+  const groups = useProjectedPaneGroups(worktreeId, storedGroups)
   const focusGroup = useAppStore((state) => state.focusGroup)
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),

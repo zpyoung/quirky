@@ -1,3 +1,8 @@
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
+import {
+  activateFloatingTool,
+  useFloatingAvatarSelection
+} from '@/components/floating-terminal/floating-workspace-avatar-selection'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import {
   findTabAndWorktree,
@@ -77,6 +82,16 @@ export function createTabsFocusActions(
       const group = (state.groupsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === groupId
       )
+      const projection = useFloatingAvatarSelection.getState()
+      if (
+        worktreeId === FLOATING_TERMINAL_WORKTREE_ID &&
+        (!projection.toolsEnabled ||
+          (projection.enabled &&
+            projection.selected === true &&
+            groupId === projection.originalGroupId))
+      ) {
+        return null
+      }
       if (!group?.activeTabId) {
         return null
       }
@@ -98,6 +113,7 @@ export function createTabsFocusActions(
 
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
+      const activated: Tab[] = []
       set((state) => {
         const scopedWorktreeId = opts?.worktreeId
         let found: ReturnType<typeof findTabAndWorktree>
@@ -114,11 +130,15 @@ export function createTabsFocusActions(
           return state
         }
         const { tab, worktreeId } = found
+        activated.push(tab)
         if (tab.isPreview && !opts?.preservePreview) {
           promoted.push(tab)
         }
         return tabActivationPatch(state, tab, worktreeId, opts)
       })
+      for (const tab of activated) {
+        activateFloatingTool(tab.worktreeId, tab.groupId)
+      }
       // Main records that activating a preview made it permanent.
       if (promoted.length > 0) {
         recordPromotedEditorTabsInLayoutOwner(get(), promoted)

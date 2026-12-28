@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../../shared/workspace-layout/floating-original-group'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import type { TabGroup } from '../../../../../shared/tab-types'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
@@ -50,7 +51,15 @@ export function createTabsDropActions(
             sourceGroupId: sourceGroup.id,
             targetGroupId: target.groupId,
             splitDirection: target.splitDirection!,
-            sourceTabCount: sourceGroup.tabOrder.length,
+            sourceTabCount:
+              sourceGroup.tabOrder.length +
+              (isFloatingOriginalGroup(
+                worktreeId,
+                sourceGroup.id,
+                state.groupsByWorktree[worktreeId] ?? []
+              )
+                ? 1
+                : 0),
             layout
           })
         ) {
@@ -139,7 +148,14 @@ export function createTabsDropActions(
           return group
         })
 
-        if (sourceOrder.length === 0) {
+        if (
+          sourceOrder.length === 0 &&
+          !isFloatingOriginalGroup(
+            worktreeId,
+            sourceGroup.id,
+            state.groupsByWorktree[worktreeId] ?? []
+          )
+        ) {
           nextGroups = nextGroups.filter((group) => group.id !== sourceGroup.id)
           const currentLayout = nextLayoutByWorktree[worktreeId]
           if (currentLayout) {

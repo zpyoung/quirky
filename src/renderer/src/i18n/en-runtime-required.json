@@ -545,6 +545,12 @@
             "25d7817f79": "terminal",
             "8b14ba6c17": "New Browser Tab"
           },
+          "FloatingTerminalToggleButton": {
+            "3b04b065b5": "Show floating workspace",
+            "4cb418b991": "Show floating workspace, new activity",
+            "5785dd9148": "Minimize floating workspace",
+            "bfe7809a70": "{{value0}} floating workspace ({{value1}})"
+          },
           "FloatingTerminalWindowControls": {
             "1e502f1284": "Open"
           }
@@ -1365,6 +1371,14 @@
             "copy": "Preview updated worktree-card layout, metadata placement, card-display menu options, and status presentation."
           }
         },
+        "FloatingWorkspacePane": {
+          "1f67f39384": "Floating Workspace",
+          "37df688d6f": "Enable the floating workspace and choose where new tabs start.",
+          "3c900e26e5": "The keyboard shortcut works regardless of where the toggle is shown.",
+          "41eb95f7f0": "Shows the floating workspace button and panel.",
+          "5136813663": "Enable Floating Workspace",
+          "5e5a8da236": "Toggle Button Location"
+        },
         "GeneralPane": {
           "projectRuntime": "Project Runtime",
           "projectRuntimeDescription": "Default runtime for local Windows projects that do not override it."
@@ -2007,6 +2021,14 @@
             "f082788cfe": "links",
             "fa72e71f05": "agents",
             "fe5688b761": "sidebar"
+          }
+        },
+        "floating": {
+          "workspace": {
+            "search": {
+              "b2b60e7163": "Floating Workspace",
+              "b96b5ee6cf": "Enable the floating workspace, choose where new tabs start, and choose where the toggle button appears."
+            }
           }
         },
         "general": {

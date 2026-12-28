@@ -5,12 +5,13 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 function buildFloatingWorkspaceSearchEntries(includeBrowser: boolean) {
   return [
     catalogEntry('auto.components.settings.floating.workspace.search.', {
-      title: ['b2b60e7163', 'Floating Workspace'],
+      title: ['avatarWorkspaceTitle', 'Avatar Workspace'],
       description: [
-        'b96b5ee6cf',
-        'Enable the floating workspace, choose where new tabs start, and choose where the toggle button appears.'
+        'avatarWorkspaceDescription',
+        'Enable workspace tools independently of Avatar, choose where new tabs start, and choose the workspace launcher location.'
       ],
       keywords: {
+        avatarWorkspace: 'avatar workspace',
         a08e482f6d: 'floating workspace',
         '6f183fa1b9': 'floating terminal',
         ebeedb2f6a: 'quick terminal',

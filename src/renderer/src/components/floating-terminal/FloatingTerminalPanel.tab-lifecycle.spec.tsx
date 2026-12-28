@@ -451,7 +451,9 @@ describe('FloatingTerminalPanel tab drag wiring', () => {
     // must be a flex container that owns the body rect — TabGroupSplitNodeTree's host
     // contract. Without it every group body, and every pane anchored to one, measures 0px
     // tall. jsdom computes no layout, so pin the class contract; the e2e spec measures boxes.
-    expect(frame.props.className).toBe('absolute inset-0 flex')
+    expect(String(frame.props.className).split(' ')).toEqual(
+      expect.arrayContaining(['absolute', 'inset-0', 'flex'])
+    )
     expect(findByTypeName(frame, 'TabGroupSplitNodeTree')).toBeDefined()
     // The overlays share the frame so anchor()/fallback geometry resolves in the same
     // containing block as the group bodies they cover — as in WorktreeSplitSurface.

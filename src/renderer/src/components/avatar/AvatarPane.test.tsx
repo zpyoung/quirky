@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AvatarChatMount, ChatSessionProps } from '@/components/chat/session/ChatSession'
+import type * as AvatarStateModule from './use-avatar-state'
 import type { AvatarDesktopData } from './use-avatar-state'
 import { avatarRule, avatarState, inboxItem, logEntry } from './avatar.test-fixture'
 
@@ -44,7 +45,8 @@ vi.mock('@/store', () => {
   return { useAppStore }
 })
 
-vi.mock('./use-avatar-state', () => ({
+vi.mock('./use-avatar-state', async (importOriginal) => ({
+  ...(await importOriginal<typeof AvatarStateModule>()),
   useAvatarState: () => mocks.data,
   setAvatarEnabled: mocks.setAvatarEnabled,
   refreshAvatarState: mocks.refreshAvatarState
@@ -122,9 +124,9 @@ function baseStore(overrides: Record<string, unknown> = {}): Record<string, unkn
   }
 }
 
-function render(sidebarOpen = true): void {
+function render(visible = true, focused = true): void {
   act(() => {
-    root.render(<AvatarPane sidebarOpen={sidebarOpen} />)
+    root.render(<AvatarPane visible={visible} focused={focused} />)
   })
 }
 
@@ -163,7 +165,7 @@ afterEach(() => {
 })
 
 describe('AvatarPane', () => {
-  it('default: mounts the chat for the sidebar with the header, usage and screen-context chip', () => {
+  it('default: mounts the pinned chat with the header, usage and screen-context chip', () => {
     render()
 
     expect(pane().dataset.avatarPaneState).toBe('default')
@@ -171,7 +173,7 @@ describe('AvatarPane', () => {
     expect(props).toMatchObject({
       sessionId: 'avatar-session',
       tabId: 'avatar-tab',
-      isFocusedGroup: false,
+      isFocusedGroup: true,
       isVisible: true
     })
     expect(props).not.toHaveProperty('groupId')
@@ -224,22 +226,89 @@ describe('AvatarPane', () => {
     )
   })
 
-  it('stays hidden while the home workspace reveals the same tab, and focuses when the sidebar opens', () => {
+  it('focuses only on reveal or focus transfer, never on polling or a visible sibling', () => {
+    render(false, false)
+    const hiddenRequest = lastChatProps().avatar.focusRequest
+    render(true, false)
+    expect(lastChatProps()).toMatchObject({ isVisible: true, isFocusedGroup: false })
+    expect(lastChatProps().avatar.focusRequest).toBe(hiddenRequest)
+
+    render(true, true)
+    const revealedRequest = lastChatProps().avatar.focusRequest
+    expect(revealedRequest).toBeGreaterThan(hiddenRequest)
+    mocks.data = { ...mocks.data, state: avatarState() }
+    render(true, true)
+    expect(lastChatProps().avatar.focusRequest).toBe(revealedRequest)
+    render(true, false)
+    render(true, true)
+    expect(lastChatProps().avatar.focusRequest).toBeGreaterThan(revealedRequest)
+  })
+
+  it('the workspace host owns visibility, even when the underlying workspace selects the backing tab', () => {
     mocks.state = baseStore({
       activeWorktreeId: THREAD.worktreeId,
       groupsByWorktree: { [THREAD.worktreeId]: [{ id: 'g1', activeTabId: THREAD.tabId }] },
       activeGroupIdByWorktree: { [THREAD.worktreeId]: 'g1' }
     })
     render()
-    expect(lastChatProps().isVisible).toBe(false)
-
-    mocks.state = baseStore()
-    render(false)
-    const closed = lastChatProps().avatar
-    render(true)
-    const opened = lastChatProps().avatar
     expect(lastChatProps().isVisible).toBe(true)
-    expect(opened.focusRequest).toBeGreaterThan(closed.focusRequest)
+    render(false)
+    expect(lastChatProps().isVisible).toBe(false)
+  })
+
+  it('keeps the stopped conversation mounted read-only with recovery and a disabled composer', () => {
+    render()
+    mocks.data = {
+      ...mocks.data,
+      state: avatarState({ session: { status: 'down', downReason: 'crashed' } })
+    }
+    render()
+    expect(lastChatProps()).toMatchObject({
+      sessionId: THREAD.sessionId,
+      avatar: { readOnly: true }
+    })
+    expect(container.querySelector('[data-testid="avatar-down-banner"]')?.textContent).toContain(
+      'Restart'
+    )
+    expect(container.querySelector('[data-testid="needs-you-list"]')).toBeNull()
+    expect(container.querySelector('textarea')?.disabled).toBe(true)
+    expect(container.querySelector('[data-testid="avatar-context-chip"]')).toBeNull()
+
+    mocks.data = { ...mocks.data, state: avatarState() }
+    render()
+    expect(lastChatProps().avatar.readOnly).toBe(false)
+    expect(container.querySelector('[data-testid="avatar-down-banner"]')).toBeNull()
+  })
+
+  it('pauses the same history when contact is lost and offers a read retry without claiming the runtime exited', () => {
+    mocks.data = { ...mocks.data, readError: 'Connection dropped' }
+    render()
+    expect(lastChatProps().avatar.readOnly).toBe(true)
+    expect(container.querySelector('[data-testid="avatar-pane-header"]')?.textContent).toContain(
+      'connection unavailable'
+    )
+    expect(container.querySelector('[data-testid="avatar-down-banner"]')?.textContent).toContain(
+      'Connection dropped'
+    )
+    const retry = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Retry'
+    )
+    if (!retry) {
+      throw new Error('Missing connection recovery action')
+    }
+    act(() => retry.click())
+    expect(mocks.refreshAvatarState).toHaveBeenCalledTimes(1)
+    expect(mocks.setAvatarEnabled).not.toHaveBeenCalled()
+  })
+
+  it('names remote context without moving the local conversation destination', () => {
+    mocks.state = baseStore({ activeWorkspaceExecutionHostId: 'runtime:devbox' })
+    render()
+    expect(container.querySelector('[data-testid="avatar-context-chip"]')?.textContent).toContain(
+      'devbox / refactor-invoices'
+    )
+    expect(lastChatProps().target).toEqual({ kind: 'local' })
+    expect(lastChatProps().sessionId).toBe(THREAD.sessionId)
   })
 
   it('needs you: any batched item puts the pane in its needs-you state', () => {

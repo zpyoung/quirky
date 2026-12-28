@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from './floating-original-group'
 // Serializer: the layout model and what is kept beside it, written as today's session partition so
 // older builds read the same documents. Every redundant field is derived from the one model.
 
@@ -72,7 +73,10 @@ function saveWorkspace(
     session.tabsByWorktree[key] = rows
   }
   const groups: TabGroup[] = workspace.groups
-    .filter((group) => group.tabOrder.length > 0)
+    .filter(
+      (group) =>
+        group.tabOrder.length > 0 || isFloatingOriginalGroup(worktreeId, group.id, workspace.groups)
+    )
     .map((group) => {
       const selection = view.groups[key]?.[group.id]
       const activeTabId = selection?.activeTabId
@@ -91,7 +95,7 @@ function saveWorkspace(
   if (groups.length > 0) {
     session.unifiedTabs[key] = entries
     session.tabGroups[key] = groups
-    // Today's writer persists only groups holding tabs, and a group tree naming only those.
+    // Persist tool groups and the floating original group, using the existing group/tree format.
     const persistedIds = new Set(groups.map((group) => group.id))
     session.tabGroupLayouts[key] = pruneGroupLayout(workspace.groupLayout, persistedIds) ?? {
       type: 'leaf',

@@ -1,6 +1,7 @@
 import type { RuntimeMobileSessionTabGroup } from '../../../../shared/runtime-types'
 import type { Tab, TabGroup, TabGroupLayoutNode } from '../../../../shared/tab-types'
 import { structuredAgentSessionHostTabId } from '../../../../shared/structured-agent-session-host-tab-id'
+import { isFloatingOriginalGroup } from '../../../../shared/workspace-layout/floating-original-group'
 import {
   getActiveTabNavOrder,
   getGroupVisibleTabOrder,
@@ -183,7 +184,11 @@ export function buildMobileSessionGroupProjection(
       new Set(),
       true
     )
-    if (visibleOrder.length === 0) {
+    // Preserve the conversation's group/tree without inventing a backing tool tab.
+    if (
+      visibleOrder.length === 0 &&
+      !isFloatingOriginalGroup(inputs.worktreeId, group.id, groups)
+    ) {
       continue
     }
     // Why: main publishes chat rows under their session id; listing the window's tab id instead

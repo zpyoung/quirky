@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../../shared/workspace-layout/floating-original-group'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { collapseGroupLayout } from '../../../../../shared/workspace-layout/tab-group-layout-tree'
 import {
@@ -132,6 +133,11 @@ export function createTabsCloseActions(
           let nextActiveGroupIdByWorktree = current.activeGroupIdByWorktree
           if (
             group &&
+            !isFloatingOriginalGroup(
+              worktreeId,
+              group.id,
+              current.groupsByWorktree[worktreeId] ?? []
+            ) &&
             wasLastTab &&
             current.layoutByWorktree[worktreeId] &&
             nextGroups.length > 1

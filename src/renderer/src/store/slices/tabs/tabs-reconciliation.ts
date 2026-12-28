@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../../shared/workspace-layout/floating-original-group'
 import { structuredLaunchSlotIds } from '@/lib/structured-agent-session-launch-persistence'
 import type { AppState } from '../../types'
 import type { Tab } from '../../../../../shared/tab-types'
@@ -164,7 +165,9 @@ export function projectWorktreeTabModelReconciliation(
       ? nextGroupsWithEmpty.filter(
           // Preserve intentional empty panes; only collapse groups emptied by stale-tab cleanup.
           (group, index) =>
-            group.tabOrder.length > 0 || reconciledGroups[index].tabOrder.length === 0
+            group.tabOrder.length > 0 ||
+            reconciledGroups[index].tabOrder.length === 0 ||
+            isFloatingOriginalGroup(worktreeId, group.id, reconciledGroups)
         )
       : nextGroupsWithEmpty
   const groupsChanged =

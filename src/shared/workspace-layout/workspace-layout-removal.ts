@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from './floating-original-group'
 import { removeGroupLayoutLeaf } from './tab-group-layout-tree'
 import { withoutKey } from './stored-record-fields'
 import { layoutContainsLeafId, removeLayoutLeaf } from './terminal-pane-tree'
@@ -23,7 +24,7 @@ export function findTerminalTab(
   return null
 }
 
-/** An emptied group closes, even the last one: an empty group is never saved, so it never stays. */
+/** Empty tool groups close; the floating original group also hosts a renderer-only fixed tab. */
 export function removeTabFromWorkspace(workspace: WorkspaceLayout, tabId: string): WorkspaceLayout {
   let groupLayout = workspace.groupLayout
   const groups = workspace.groups.flatMap((group) => {
@@ -31,7 +32,10 @@ export function removeTabFromWorkspace(workspace: WorkspaceLayout, tabId: string
       return [group]
     }
     const tabOrder = group.tabOrder.filter((id) => id !== tabId)
-    if (tabOrder.length === 0) {
+    if (
+      tabOrder.length === 0 &&
+      !isFloatingOriginalGroup(workspace.worktreeId, group.id, workspace.groups)
+    ) {
       groupLayout = groupLayout
         ? (removeGroupLayoutLeaf(groupLayout, group.id) ?? undefined)
         : undefined

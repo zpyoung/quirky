@@ -1,3 +1,4 @@
+import { useFloatingAvatarSelection } from '@/components/floating-terminal/floating-workspace-avatar-selection'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import type { AppState } from './types'
@@ -106,5 +107,9 @@ export function resetFloatingVisibleTabCountSelectorCacheForTest(): void {
 export function selectEmptyFloatingWorkspacePanelVisible(
   state: EmptyFloatingWorkspacePanelState
 ): boolean {
-  return selectFloatingWorkspacePanelVisible(state) && selectFloatingVisibleTabCount(state) === 0
+  return (
+    !useFloatingAvatarSelection.getState().enabled &&
+    selectFloatingWorkspacePanelVisible(state) &&
+    selectFloatingVisibleTabCount(state) === 0
+  )
 }

@@ -11,7 +11,8 @@ import type { ChatViewSlot as ChatViewSlotComponent } from './ChatViewSlot'
 const mocks = vi.hoisted(() => ({
   settings: {} as { chatPluginEnabled?: boolean },
   reportFailure: vi.fn(async () => undefined),
-  focusRequests: [] as (number | undefined)[]
+  focusRequests: [] as (number | undefined)[],
+  avatarFocusRequests: new Array<number | undefined>()
 }))
 
 vi.mock('@/store', () => ({
@@ -36,6 +37,7 @@ function viewModule(label: string): ChatViewModule {
     contract: 1,
     ChatView: (props: ChatViewProps) => {
       mocks.focusRequests.push(props.focusRequest)
+      mocks.avatarFocusRequests.push(props.avatar?.focusRequest)
       return (
         <div data-testid="view" data-label={label}>
           <input data-testid="composer" />
@@ -50,6 +52,7 @@ vi.mock('../chat/chat-view-entry', () => ({
     contract: 1,
     ChatView: (props: ChatViewProps) => {
       mocks.focusRequests.push(props.focusRequest)
+      mocks.avatarFocusRequests.push(props.avatar?.focusRequest)
       return (
         <div data-testid="view" data-label="bundled">
           <input data-testid="composer" />
@@ -115,6 +118,7 @@ beforeEach(() => {
   mocks.settings = {}
   mocks.reportFailure.mockClear()
   mocks.focusRequests = []
+  mocks.avatarFocusRequests = []
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -232,6 +236,97 @@ describe('ChatViewSlot', () => {
       'bundled'
     )
   })
+
+  it('uses the host-owned bundled renderer for stopped Avatar history, not a signed live view', async () => {
+    const loaded = await load({ withBridge: false })
+    loaded.registry.setAvatarChatViewOverride({
+      module: viewModule('old-live-view'),
+      release: RELEASE
+    })
+    const avatar = {
+      header: <div>Avatar</div>,
+      takeMessagePrefix: () => null,
+      focusRequest: 3,
+      readOnly: true
+    }
+    act(() =>
+      root.render(
+        <loaded.ChatViewSlot {...baseProps} surface="avatar" avatar={avatar} focusRequest={2} />
+      )
+    )
+    expect(container.querySelector('[data-testid="view"]')?.getAttribute('data-label')).toBe(
+      'bundled'
+    )
+    expect(slotRoot().dataset.chatViewRelease).toBe('bundled')
+    expect(mocks.focusRequests.at(-1)).toBe(0)
+    expect(mocks.avatarFocusRequests.at(-1)).toBe(0)
+    act(() =>
+      root.render(
+        <loaded.ChatViewSlot
+          {...baseProps}
+          surface="avatar"
+          avatar={{ ...avatar, readOnly: false }}
+          focusRequest={2}
+        />
+      )
+    )
+    expect(container.querySelector('[data-testid="view"]')?.getAttribute('data-label')).toBe(
+      'old-live-view'
+    )
+    expect(mocks.focusRequests.at(-1)).toBe(2)
+    expect(mocks.avatarFocusRequests.at(-1)).toBe(3)
+  })
+
+  it.each(['release swap', 're-enable'] as const)(
+    'withholds retained Avatar focus requests from an unfocused remount on %s',
+    async (remount) => {
+      const loaded = await load({ withBridge: false })
+      const avatar = { header: null, takeMessagePrefix: () => null, focusRequest: 3 }
+      const paint = (focused: boolean): void => {
+        act(() =>
+          root.render(
+            <>
+              <input data-testid="other-tool" />
+              <loaded.ChatViewSlot
+                {...baseProps}
+                surface="avatar"
+                avatar={avatar}
+                focusRequest={2}
+                isFocusedGroup={focused}
+              />
+            </>
+          )
+        )
+      }
+      paint(true)
+      expect(mocks.focusRequests.at(-1)).toBe(2)
+      expect(mocks.avatarFocusRequests.at(-1)).toBe(3)
+      paint(false)
+      const otherTool = container.querySelector<HTMLInputElement>('[data-testid="other-tool"]')
+      otherTool?.focus()
+      expect(document.activeElement).toBe(otherTool)
+
+      mocks.focusRequests = []
+      mocks.avatarFocusRequests = []
+      if (remount === 'release swap') {
+        act(() => loaded.registry.setActiveChatView(viewModule('next'), RELEASE))
+      } else {
+        mocks.settings = { chatPluginEnabled: false }
+        paint(false)
+        expect(container.querySelector('[data-testid="view"]')).toBeNull()
+        mocks.settings = { chatPluginEnabled: true }
+        paint(false)
+      }
+      expect(container.querySelector('[data-testid="view"]')).not.toBeNull()
+      expect(mocks.focusRequests.at(-1)).toBe(0)
+      expect(mocks.avatarFocusRequests.at(-1)).toBe(0)
+      expect(document.activeElement).toBe(otherTool)
+
+      paint(true)
+      expect(mocks.focusRequests.at(-1)).toBe(2)
+      expect(mocks.avatarFocusRequests.at(-1)).toBe(3)
+    }
+  )
 
   it('registers the mounted slot and removes it on unmount', async () => {
     const loaded = await load({ withBridge: false })

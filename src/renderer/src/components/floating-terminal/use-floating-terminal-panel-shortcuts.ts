@@ -22,11 +22,9 @@ import type { FloatingWorkspaceChromeModel } from './use-floating-workspace-chro
 import type { FloatingTerminalPanelLocalState } from './use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelMaximize } from './use-floating-terminal-panel-maximize'
 
-const FLOATING_TERMINAL_SHORTCUT_SURFACE_SELECTOR = '[data-floating-terminal-shortcut-surface]'
-
 type FloatingTerminalPanelShortcutsInput = Pick<
   FloatingWorkspaceChromeModel,
-  'activeTab' | 'hasVisibleFloatingTabs'
+  'activeTab' | 'hasVisibleFloatingTabs' | 'toolsEnabled'
 > &
   Pick<FloatingTerminalPanelLocalState, 'panelRef'> &
   FloatingTerminalPanelMaximize & {
@@ -37,6 +35,7 @@ type FloatingTerminalPanelShortcutsInput = Pick<
 export function useFloatingTerminalPanelShortcuts({
   activeTab,
   hasVisibleFloatingTabs,
+  toolsEnabled,
   panelRef,
   toggleMaximized,
   open,
@@ -113,6 +112,9 @@ export function useFloatingTerminalPanelShortcuts({
     ): FloatingShortcutOutcome => {
       if (resolution.kind === 'create') {
         consume()
+        if (!toolsEnabled) {
+          return 'handled'
+        }
         if (resolution.action === 'tab.newTerminal') {
           floatingTerminalCreateActions.createFloatingTerminalTab()
         } else if (resolution.action === 'tab.newBrowser') {
@@ -147,11 +149,10 @@ export function useFloatingTerminalPanelShortcuts({
         return 'handled'
       }
       if (resolution.action === 'tab.rename') {
-        if (!activeTab) {
-          return 'unmatched'
-        }
         consume()
-        requestTerminalTabRename(activeTab.id)
+        if (activeTab) {
+          requestTerminalTabRename(activeTab.id)
+        }
         return 'handled'
       }
       consume()
@@ -162,7 +163,7 @@ export function useFloatingTerminalPanelShortcuts({
       }
       return 'handled'
     },
-    [activeTab, closeActiveTab, hasVisibleFloatingTabs, onOpenChange, toggleMaximized]
+    [activeTab, closeActiveTab, hasVisibleFloatingTabs, onOpenChange, toggleMaximized, toolsEnabled]
   )
 
   const handleFloatingPanelShortcutAction = useCallback(
@@ -186,11 +187,7 @@ export function useFloatingTerminalPanelShortcuts({
         return
       }
       const target = event.target
-      if (
-        !(target instanceof HTMLElement) ||
-        (target !== panelRef.current &&
-          target.closest(FLOATING_TERMINAL_SHORTCUT_SURFACE_SELECTOR) === null)
-      ) {
+      if (!(target instanceof HTMLElement) || !panelRef.current?.contains(target)) {
         return
       }
       const nativeEvent = event.nativeEvent

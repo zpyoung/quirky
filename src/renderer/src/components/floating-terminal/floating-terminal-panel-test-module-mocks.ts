@@ -53,7 +53,8 @@ export function createAppStoreModule() {
     (selector: (state: FloatingPanelStoreState) => unknown) =>
       selector(storeBox.state as FloatingPanelStoreState),
     {
-      getState: () => storeBox.state as FloatingPanelStoreState
+      getState: () => storeBox.state as FloatingPanelStoreState,
+      subscribe: () => () => {}
     }
   )
   return { useAppStore }

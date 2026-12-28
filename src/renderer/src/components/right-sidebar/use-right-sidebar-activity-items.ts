@@ -24,7 +24,6 @@ import { usePluginPanelBadges } from './use-plugin-panel-badges'
 import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
-import { useAvatarActivityItems } from '../avatar/avatar-activity-item'
 import { useVisibleWorktreeDiffComments } from '../diff-comments/use-visible-worktree-diff-comments'
 import { useBotsAvailable } from '../bots/use-bots-state'
 import { useNeedsYouActivityItems } from '../needs-you/needs-you-activity-item'
@@ -112,7 +111,6 @@ export function useRightSidebarActivityItems({
   )
 
   const sourceControlDirtyItemOverride = useSourceControlDirtyItemOverride()
-  const avatarActivityItems = useAvatarActivityItems()
   const needsYouActivityItems = useNeedsYouActivityItems()
   const botsAvailable = useBotsAvailable()
   const botsActivityItems = useMemo<ActivityBarItem[]>(
@@ -134,7 +132,6 @@ export function useRightSidebarActivityItems({
   const activityItems = useMemo<ActivityBarItem[]>(
     () => [
       ...needsYouActivityItems,
-      ...avatarActivityItems,
       ...botsActivityItems,
       {
         id: 'explorer',
@@ -194,7 +191,6 @@ export function useRightSidebarActivityItems({
       ...getPluginPanelActivityItems(visiblePluginPanels, pluginPanelErrors, panelBadges)
     ],
     [
-      avatarActivityItems,
       botsActivityItems,
       checksShortcut,
       explorerShortcut,
@@ -212,8 +208,8 @@ export function useRightSidebarActivityItems({
 
   // These panels are global, even when the active view hides workspace tools.
   const alwaysOnItems = useMemo(
-    () => [...needsYouActivityItems, ...avatarActivityItems, ...botsActivityItems],
-    [needsYouActivityItems, avatarActivityItems, botsActivityItems]
+    () => [...needsYouActivityItems, ...botsActivityItems],
+    [needsYouActivityItems, botsActivityItems]
   )
   const visibleItems = useMemo(
     () =>

@@ -1,3 +1,8 @@
+import { useAppStore } from '@/store'
+import AvatarPane from '../avatar/AvatarPane'
+import { RetainedPaneHost } from '../tab-group/RetainedPaneHost'
+import { WorkspacePaneProjectionContext } from '../tab-group/workspace-pane-projection'
+import { FloatingWorkspacePaneSwitcher } from './FloatingWorkspacePaneSwitcher'
 import { TabGroupSplitNodeTree } from '@/components/tab-group/TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from '@/components/tab-group/WorkspaceTabDragLayer'
 import { WorkspacePaneOverlayLayers } from '@/components/WorkspacePaneOverlayLayers'
@@ -29,6 +34,14 @@ export function renderFloatingTerminalPanelSurface({
   handleDragEnd,
   handleTitlebarDoubleClick,
   surface,
+  visibleLayout,
+  paneProjection,
+  narrow,
+  groupIds,
+  focusedGroupId,
+  originalGroupId,
+  avatarEnabled,
+  toolsEnabled,
   activeTabType,
   createFloatingTerminalTab,
   createFloatingBrowserTab,
@@ -61,6 +74,7 @@ export function renderFloatingTerminalPanelSurface({
       ref={setPanelNode}
       data-floating-terminal-panel
       aria-hidden={!open}
+      inert={!open}
       tabIndex={-1}
       className={`fixed z-[45] flex min-h-[280px] min-w-[420px] rounded-lg bg-transparent text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_24px_64px_rgba(0,0,0,0.32)] outline-none dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_28px_72px_rgba(0,0,0,0.58)] ${open ? 'opacity-100' : 'invisible pointer-events-none opacity-0'}`}
       style={{
@@ -92,7 +106,10 @@ export function renderFloatingTerminalPanelSurface({
       onKeyDownCapture={handleShortcutSurfaceKeyDown}
     >
       {/* One drag scope for the shared strips and their pane-body drop targets. */}
-      <WorkspaceTabDragLayer worktreeId={FLOATING_TERMINAL_WORKTREE_ID} enabled={open}>
+      <WorkspaceTabDragLayer
+        worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+        enabled={open && toolsEnabled}
+      >
         {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
           <div
             ref={setDragRootNode}
@@ -139,41 +156,89 @@ export function renderFloatingTerminalPanelSurface({
                 // Why the flex frame: the tree's nodes size themselves as flex items (flex-1), so
                 // the host must own their rect with a flex container — same contract as
                 // WorktreeSplitSurface. In a block parent every pane collapses to 0px.
-                <div className="absolute inset-0 flex" data-floating-workspace-surface-frame>
-                  <TabGroupSplitNodeTree
-                    layout={surface.layout}
-                    worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
-                    focusedGroupId={surface.focusedGroupId}
-                    isWorktreeActive={open}
-                    isTabDragActive={isTabDragActive}
-                    hoveredTabInsertion={hoveredTabInsertion}
-                    reservedTopRightWidth={WINDOW_CONTROLS_WIDTH}
-                    // Why: floating workspace markdown is scratch/local context,
-                    // not a repo review surface that should expose agent notes.
-                    markdownAnnotationsEnabled={false}
-                    rootTouchesBottomEdge={true}
-                  />
-                  {/* Why also gated on a settled viewport: a restored-maximized panel derives its
+                <WorkspacePaneProjectionContext.Provider value={paneProjection}>
+                  <div
+                    className="absolute inset-0 flex flex-col"
+                    data-floating-workspace-surface-frame
+                  >
+                    <div className="relative flex min-h-0 min-w-0 flex-1">
+                      <TabGroupSplitNodeTree
+                        layout={surface.layout}
+                        projectedGroupId={narrow ? focusedGroupId : undefined}
+                        worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+                        focusedGroupId={focusedGroupId}
+                        isWorktreeActive={open}
+                        isTabDragActive={isTabDragActive}
+                        hoveredTabInsertion={hoveredTabInsertion}
+                        reservedTopRightWidth={WINDOW_CONTROLS_WIDTH}
+                        // Why: floating workspace markdown is scratch/local context,
+                        // not a repo review surface that should expose agent notes.
+                        markdownAnnotationsEnabled={false}
+                        rootTouchesBottomEdge={true}
+                      />
+                      {/* Why also gated on a settled viewport: a restored-maximized panel derives its
                       rect from the live viewport, so mounting terminals before the window finishes
                       maximizing fits them to a grid it is about to leave, and the correcting fit
                       reflows the buffer under a live TUI. An empty worktreePath mounts no
                       terminal panes; browser/editor/chat panes are not viewport-fitted. */}
-                  <WorkspacePaneOverlayLayers
-                    worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
-                    worktreePath={cwd && panelViewportSettled ? cwd : ''}
-                    isVisible={open}
-                    shouldMeasureHiddenWorktree={false}
-                    shouldColdParkTerminalPanes={false}
-                    isForceParked={false}
-                    activityTerminalPortals={NO_ACTIVITY_TERMINAL_PORTALS}
-                    backgroundMountTabIds={null}
-                    activationDeferredMountTabIds={null}
-                    mountRetainedBrowserOverlay={true}
-                    mountEmulatorOverlay={true}
-                    // Why: the active workspace's listener owns the chord while the panel overlays it.
-                    ownsNativeChatToggleShortcut={false}
-                  />
-                </div>
+                      <WorkspacePaneOverlayLayers
+                        worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+                        worktreePath={toolsEnabled && cwd && panelViewportSettled ? cwd : ''}
+                        isVisible={open && toolsEnabled}
+                        shouldMeasureHiddenWorktree={false}
+                        shouldColdParkTerminalPanes={false}
+                        isForceParked={false}
+                        activityTerminalPortals={NO_ACTIVITY_TERMINAL_PORTALS}
+                        backgroundMountTabIds={null}
+                        activationDeferredMountTabIds={null}
+                        mountRetainedBrowserOverlay={toolsEnabled}
+                        mountEmulatorOverlay={toolsEnabled}
+                        // Why: the active workspace's listener owns the chord while the panel overlays it.
+                        ownsNativeChatToggleShortcut={false}
+                      />
+                      {avatarEnabled ? (
+                        <RetainedPaneHost
+                          groupId={originalGroupId}
+                          isVisible={
+                            open &&
+                            paneProjection.avatarSelected &&
+                            visibleLayout !== null &&
+                            (visibleLayout.type === 'split' ||
+                              visibleLayout.groupId === originalGroupId)
+                          }
+                          onFocusOwningGroup={(groupId) =>
+                            useAppStore
+                              .getState()
+                              .focusGroup(FLOATING_TERMINAL_WORKTREE_ID, groupId)
+                          }
+                        >
+                          <AvatarPane
+                            visible={
+                              open &&
+                              paneProjection.avatarSelected &&
+                              visibleLayout !== null &&
+                              (visibleLayout.type === 'split' ||
+                                visibleLayout.groupId === originalGroupId)
+                            }
+                            focused={
+                              open &&
+                              paneProjection.avatarSelected &&
+                              focusedGroupId === originalGroupId
+                            }
+                          />
+                        </RetainedPaneHost>
+                      ) : null}
+                    </div>
+                    {narrow ? (
+                      <FloatingWorkspacePaneSwitcher
+                        groupIds={groupIds}
+                        focusedGroupId={focusedGroupId}
+                        originalGroupId={originalGroupId}
+                        avatarEnabled={avatarEnabled}
+                      />
+                    ) : null}
+                  </div>
+                </WorkspacePaneProjectionContext.Provider>
               ) : (
                 <FloatingTerminalEmptyState
                   onNewTerminal={() => createFloatingTerminalTab()}

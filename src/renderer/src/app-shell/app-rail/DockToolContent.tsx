@@ -16,7 +16,6 @@ const LoopsPanel = lazyWithRetry(() => import('@/fork-loops/LoopsPanel'))
 
 const SIDEBAR_PANEL: Partial<Record<DockToolId, ActiveRightSidebarTab>> = {
   'needs-you': 'needs-you',
-  avatar: 'avatar',
   files: 'explorer',
   'source-control': 'source-control',
   'folder-source-control': 'source-control',

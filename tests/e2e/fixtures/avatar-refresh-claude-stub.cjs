@@ -33,6 +33,14 @@ function answer(frame) {
   )
   fs.appendFileSync(`${launchLog}.avatar-turns`, `${prompt}\n`)
   const seed = prompt.includes("You are the user's avatar:")
+  if (!seed && scenario.recoveryCrashPrompt && prompt.includes(scenario.recoveryCrashPrompt)) {
+    // SC-5 only: the child receiving this conversation's send exits on its own.
+    // No success/result frame: production must observe and recover a real unexpected exit.
+    process.stderr.write('Avatar recovery fixture requested unexpected exit\n', () =>
+      process.exit(1)
+    )
+    return
+  }
   const full = !seed && prompt.includes(scenario.question)
   inputTokens = full ? (scenario.inputTokens ?? 160000) : 1000
   const gated = !seed && scenario.gatePrompt && prompt.includes(scenario.gatePrompt)

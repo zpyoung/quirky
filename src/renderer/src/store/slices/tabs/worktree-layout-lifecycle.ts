@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from '../../../../../shared/workspace-layout/floating-original-group'
 import type { AppState } from '../../types'
 import type { BrowserWorkspace } from '../../../../../shared/browser-workspace-types'
 import type { TerminalTab } from '../../../../../shared/terminal-tab-types'
@@ -56,6 +57,7 @@ function collapseEmptiedKeptGroups(
     const emptied = groups.filter(
       (group) =>
         group.tabOrder.length === 0 &&
+        !isFloatingOriginalGroup(worktreeId, group.id, groups) &&
         (before.find((prior) => prior.id === group.id)?.tabOrder.length ?? 0) > 0
     )
     for (const group of emptied) {

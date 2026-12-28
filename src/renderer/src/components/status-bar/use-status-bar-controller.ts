@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAvatarWorkspaceEnabled } from '../avatar/avatar-workspace'
+import { floatingWorkspaceUnavailableReason } from '@/lib/floating-workspace-availability'
 import { useShortcutLabel } from '@/hooks/useShortcutLabel'
 import { useAppStore } from '../../store'
 import { selectFloatingWorkspaceHasUnread } from '../../store/selectors'
@@ -40,7 +42,10 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   // Why: reuse the floating-button's unread dot so activity shows for either trigger location (see FloatingTerminalToggleButton).
   const hasFloatingUnread = useAppStore(selectFloatingWorkspaceHasUnread)
-  const floatingTerminalEnabled = settings?.floatingTerminalEnabled === true
+  const avatarWorkspaceEnabled = useAvatarWorkspaceEnabled()
+  const floatingTerminalEnabled =
+    floatingWorkspaceUnavailableReason() === null &&
+    (settings?.floatingTerminalEnabled === true || avatarWorkspaceEnabled)
   const floatingTerminalTriggerLocation =
     settings?.floatingTerminalTriggerLocation ?? 'floating-button'
   // Why: gate per-CLI bars on PATH detection so an uninstalled agent isn't shown a noisy empty bar (auto re-shows when installed).
@@ -302,6 +307,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     setStatusBarUsageMode,
     showEmptyUsageCta,
     showFloatingTerminalToggle,
+    avatarWorkspaceEnabled,
     showFloatingWorkspaceAttentionDot,
     showPorts,
     showResourceUsage,

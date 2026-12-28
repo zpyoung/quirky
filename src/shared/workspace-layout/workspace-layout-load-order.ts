@@ -1,3 +1,4 @@
+import { isFloatingOriginalGroup } from './floating-original-group'
 // The one tab order from stored data whose three orders can disagree (written by older builds).
 // Fixed precedence, no merging: the owning group's tab order, then tab-bar sortOrder, then row
 // sortOrder, then creation time.
@@ -53,5 +54,8 @@ export function resolveGroupOrder(args: {
     }
     group.tabOrder.push(candidate.id)
   }
-  return groups.filter((group) => group.tabOrder.length > 0)
+  return groups.filter(
+    (group) =>
+      group.tabOrder.length > 0 || isFloatingOriginalGroup(args.workspaceKey, group.id, groups)
+  )
 }

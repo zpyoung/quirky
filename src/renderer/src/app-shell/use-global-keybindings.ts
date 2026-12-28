@@ -6,10 +6,7 @@ import { fileSearchClaimsTextKey } from '../lib/file-search-shortcut-policy'
 import { getSelectedTextForFileSearch } from '../lib/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugin-command-execution'
-import {
-  findPluginCommandForKeybinding,
-  opensPluginDialog
-} from '@/lib/plugin-command-keybindings'
+import { findPluginCommandForKeybinding, opensPluginDialog } from '@/lib/plugin-command-keybindings'
 import { isEditableTarget } from '@/lib/editable-target'
 import {
   isFloatingWorkspacePanelFocused,
@@ -71,7 +68,9 @@ export function useGlobalKeybindings(args: {
     creationLayoutActive: layout.creationLayoutActive,
     floatingTerminalEnabled: floatingWorkspace.enabled,
     floatingTerminalOpen: floatingWorkspace.open,
-    floatingVisibleTabCount: floatingWorkspace.visibleTabCount,
+    floatingVisibleTabCount:
+      (floatingWorkspace.toolsEnabled ? floatingWorkspace.visibleTabCount : 0) +
+      (floatingWorkspace.avatarEnabled ? 1 : 0),
     keybindings,
     openFloatingWorkspaceMaximized: floatingWorkspace.openMaximized,
     pluginCommands,
@@ -147,6 +146,17 @@ export function useGlobalKeybindings(args: {
           platform: shortcutPlatform,
           keybindings
         })
+      }
+
+      // Main consumes native toggle chords before they reach the DOM. Keys that do reach
+      // this router still need the same command, including from Avatar's composer or xterm.
+      // Keep this ahead of the editable/terminal yield gates without claiming AltGr text.
+      if (
+        !input.altGraph &&
+        matchShortcut('floatingTerminal.toggle') &&
+        createAppCommandHandlers(state, input, context).get('floatingTerminal.toggle')?.()
+      ) {
+        return
       }
 
       const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)

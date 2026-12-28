@@ -2,6 +2,14 @@ import { useCallback, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { formatScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 import type { ScreenContext } from '../../../../shared/avatar/avatar-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { getActiveSidebarWorkspaceId, parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import {
+  getConnectionExecutionHostId,
+  isUnresolvedOwnerHostId,
+  parseExecutionHostId
+} from '../../../../shared/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/lib/execution-host-display-label'
 import { translate } from '@/i18n/i18n'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { useAppStore } from '@/store'
@@ -36,6 +44,7 @@ export type ScreenFacts = {
   view: string
   worktreeId: string | null
   hostId: string | null
+  hostLabel?: string | null
   worktreeName: string | null
   repoName: string | null
   tabType: string | null
@@ -45,8 +54,32 @@ export type ScreenFacts = {
 }
 
 function readScreenFacts(state: AppState): ScreenFacts {
-  const worktreeId = state.activeView === 'terminal' ? state.activeWorktreeId : null
-  const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
+  // Global selection belongs to the underlying workspace, not the floating overlay.
+  const activeWorkspaceId = getActiveSidebarWorkspaceId(
+    state.activeWorkspaceKey ?? null,
+    state.activeWorktreeId
+  )
+  const worktreeId =
+    state.activeView === 'terminal' && activeWorkspaceId !== FLOATING_TERMINAL_WORKTREE_ID
+      ? activeWorkspaceId
+      : null
+  const hostId = worktreeId ? (state.activeWorkspaceExecutionHostId ?? null) : null
+  const parsedHost =
+    hostId && !isUnresolvedOwnerHostId(hostId) ? parseExecutionHostId(hostId) : null
+  const scope = worktreeId ? parseWorkspaceKey(worktreeId) : null
+  const folder =
+    scope?.type === 'folder'
+      ? state.folderWorkspaces?.find(
+          (candidate) =>
+            candidate.id === scope.folderWorkspaceId &&
+            (candidate.executionHostId ?? getConnectionExecutionHostId(candidate.connectionId)) ===
+              (hostId ?? 'local')
+        )
+      : undefined
+  const worktree =
+    worktreeId && scope?.type !== 'folder'
+      ? state.getKnownWorktreeById(worktreeId, parsedHost?.id)
+      : undefined
   const repo = worktree
     ? state.repos.find((candidate) => candidate.id === worktree.repoId)
     : undefined
@@ -58,8 +91,12 @@ function readScreenFacts(state: AppState): ScreenFacts {
   return {
     view: state.activeView,
     worktreeId,
-    hostId: worktreeId ? (state.activeWorkspaceExecutionHostId ?? null) : null,
-    worktreeName: worktree?.displayName ?? null,
+    hostId,
+    hostLabel:
+      hostId && parsedHost && parsedHost.kind !== 'local'
+        ? selectExecutionHostDisplayLabel(state, parsedHost.id)
+        : null,
+    worktreeName: folder?.name ?? worktree?.displayName ?? null,
     repoName: repo?.displayName ?? null,
     tabType: tabId ? state.activeTabType : null,
     tabId,
@@ -112,7 +149,7 @@ export function buildScreenContext(facts: ScreenFacts, id: string): ScreenContex
           .join(' · ')
   return {
     windowId: id,
-    label: workspaceLabel || viewLabel(facts.view),
+    label: [facts.hostLabel, workspaceLabel || viewLabel(facts.view)].filter(Boolean).join(' / '),
     view: facts.view,
     worktreeId: facts.worktreeId,
     hostId: facts.hostId,
@@ -136,6 +173,8 @@ export type NextSendScreenContext = {
   clear: () => void
   /** The envelope to prepend to the message being sent, then shows the chip again. */
   takeEnvelope: () => string | null
+  /** Read without consuming, so a refused send does not reset a cleared suggestion. */
+  peekEnvelope: () => string | null
 }
 
 export function useNextSendScreenContext(): NextSendScreenContext {
@@ -144,12 +183,23 @@ export function useNextSendScreenContext(): NextSendScreenContext {
   const [clearedKey, setClearedKey] = useState<string | null>(null)
   const shown = clearedKey === key ? null : context
   const shownRef = useRef(shown)
+  const contextRef = useRef(context)
   shownRef.current = shown
-  const clear = useCallback(() => setClearedKey(key), [key])
-  const takeEnvelope = useCallback(() => {
+  contextRef.current = context
+  const clear = useCallback(() => {
+    shownRef.current = null
+    setClearedKey(key)
+  }, [key])
+  const peekEnvelope = useCallback(() => {
     const current = shownRef.current
-    setClearedKey(null)
     return current ? formatScreenContextEnvelope(current) : null
   }, [])
-  return { context: shown, clear, takeEnvelope }
+  const takeEnvelope = useCallback(() => {
+    const envelope = peekEnvelope()
+    // Keep sequential sends correct even before React commits the restored chip.
+    shownRef.current = contextRef.current
+    setClearedKey(null)
+    return envelope
+  }, [peekEnvelope])
+  return { context: shown, clear, takeEnvelope, peekEnvelope }
 }

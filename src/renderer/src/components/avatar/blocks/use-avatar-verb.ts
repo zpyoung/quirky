@@ -7,6 +7,7 @@ import { useAvatarChat } from './avatar-chat-context'
 /** The `avatar.*` methods a block may run for you. */
 export type AvatarUserVerb = 'avatar.answer' | 'avatar.reopen' | 'avatar.ruleConfirm'
 
+// SAFETY: outside a chat the Avatar owner is the local runtime.
 const LOCAL_TARGET = { kind: 'local' } as const
 
 /**
@@ -24,8 +25,12 @@ export function useAvatarVerb(): {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const refresh = feed?.refresh
+  const readOnly = feed?.readOnly === true
   const run = useCallback(
     async (method: AvatarUserVerb, params: Record<string, unknown>): Promise<boolean> => {
+      if (readOnly) {
+        return false
+      }
       setPending(true)
       setError(null)
       try {
@@ -41,7 +46,7 @@ export function useAvatarVerb(): {
         setPending(false)
       }
     },
-    [refresh, target]
+    [readOnly, refresh, target]
   )
-  return { pending, error, run }
+  return { pending: pending || readOnly, error, run }
 }

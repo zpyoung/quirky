@@ -1,4 +1,5 @@
 import { structuredLaunchSlotIds } from '@/lib/structured-agent-session-launch-persistence'
+import { isFloatingOriginalGroup } from '../../../../shared/workspace-layout/floating-original-group'
 import type { Tab, TabGroup, TabGroupLayoutNode } from '../../../../shared/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
 import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
@@ -202,7 +203,8 @@ export function buildHydratedTabState(
     })
     const hydratedGroups = validatedGroups.filter((group, index) => {
       const hadTabsBeforeHydration = groups[index]?.tabOrder.length > 0
-      if (group.tabOrder.length > 0) {
+      // The fixed conversation has no persisted tab, but still owns the floating root leaf.
+      if (group.tabOrder.length > 0 || isFloatingOriginalGroup(worktreeId, group.id, groups)) {
         return true
       }
       if (hadTabsBeforeHydration) {
