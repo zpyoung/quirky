@@ -38,6 +38,7 @@ export const WORKSTREAMS_LOCALES = {
     searchArchive: 'Search archive by name, tracker, or document text…',
     pipelines: {
       title: 'Pipeline',
+      createLabel: 'Pipeline for new workstream',
       none: 'None',
       selectPipeline: 'Select a pipeline',
       noPipelineHint:

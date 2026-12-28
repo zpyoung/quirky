@@ -372,7 +372,7 @@ async function openPanel({
     },
     selectByLabel: async function (label, value) {
       const node = root.find(function (item) {
-        return item.getAttribute('aria-label') === label
+        return item.tagName === 'select' && item.getAttribute('aria-label') === label
       })
       node.value = value
       node.listeners.get('change')({ target: node })
@@ -380,7 +380,7 @@ async function openPanel({
     },
     selectValue: function (label) {
       const node = root.find(function (item) {
-        return item.getAttribute('aria-label') === label
+        return item.tagName === 'select' && item.getAttribute('aria-label') === label
       })
       return node ? node.value : null
     },
@@ -1534,9 +1534,9 @@ function pipelineControlCalls() {
 
 it('offers an optional pipeline at creation and sends a stable operation id', async function () {
   const panel = await openPanel({ catalog: PIPELINE_CATALOG })
-  expect(panel.selectValue('Pipeline')).toBe('__none__')
+  expect(panel.selectValue('Pipeline for new workstream')).toBe('__none__')
   expect(panel.text()).toContain('No pipeline. The orchestrator works as it does today.')
-  await panel.selectByLabel('Pipeline', 'feature')
+  await panel.selectByLabel('Pipeline for new workstream', 'feature')
   expect(panel.text()).toContain('Build → Review')
   await panel.create()
   const createCall = invoke.mock.calls.find(function (call) {
@@ -1554,7 +1554,7 @@ it('does not create a second workstream when applying the chosen pipeline fails'
     catalog: PIPELINE_CATALOG,
     createPipelineResult: { ok: false, message: 'Gate host refused the pipeline.' }
   })
-  await panel.selectByLabel('Pipeline', 'feature')
+  await panel.selectByLabel('Pipeline for new workstream', 'feature')
   await panel.create()
   expect(panel.createCalls()).toBe(1)
   expect(panel.text()).toContain('Gate host refused the pipeline.')

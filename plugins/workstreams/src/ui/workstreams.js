@@ -153,10 +153,8 @@ function fmt(text, values) {
 }
 
 function randomId(prefix) {
-  const hasUuid = window.crypto ? typeof window.crypto.randomUUID === 'function' : false
-  const uuid = hasUuid
-    ? window.crypto.randomUUID()
-    : `${Date.now()}_${Math.random().toString(36).slice(2)}`
+  const uuid =
+    globalThis.crypto?.randomUUID?.() ?? `${Date.now()}_${Math.random().toString(36).slice(2)}`
   return `${prefix}${uuid}`
 }
 
@@ -1408,7 +1406,7 @@ function renderActiveTab() {
     })(),
     state.pipelineCatalog.available
       ? renderPipelinePicker({
-          label: t.pipelines.title,
+          label: t.pipelines.createLabel,
           definitions: pipelineDefinitions(),
           value: resolvePipelineSelection(pipelineDefinitions(), state.draftPipelinePicked, null)
             .value,

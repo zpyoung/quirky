@@ -206,7 +206,7 @@ it('opens a granted project session for a panel, without the worker projectActiv
     activity.openAgentSessionForPanel(panelPlugin, { projectKey: PROJECT, sessionId: 'chat-1' })
   ).resolves.toBe(true)
   expect(shown).toEqual([session.target])
-  expect(asked).toEqual([['worktree:main'], ['worktree:main']])
+  expect(asked).toEqual([['worktree:main']])
 })
 
 it('refuses a panel session outside the granted project, and one that is gone', async () => {
