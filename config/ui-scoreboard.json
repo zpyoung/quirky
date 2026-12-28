@@ -1188,6 +1188,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "ui-gallery",
+      "sourceSha": "cf2a2e4721607f60f4fd4699430bbe08b5b0e420",
+      "runId": 52379993688,
+      "specs": ["tests/e2e/app-theme-appearance.spec.ts", "tests/e2e/ui-gallery.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "terminal-editor-git-consolidation",
       "sourceSha": "273fd71be2a5fa955aea6b5abee4cf2c65ec6d81",
       "runId": 50993374833,
@@ -2238,13 +2245,6 @@
       "sourceSha": "04a92140e85aed3c72ad4c49743bf44a4b06d27e",
       "runId": 52129259044,
       "specs": ["tests/e2e/evaluations-loops.spec.ts"],
-      "artifacts": ["appearance-screenshots"]
-    },
-    {
-      "id": "ui-gallery",
-      "sourceSha": "cf2a2e4721607f60f4fd4699430bbe08b5b0e420",
-      "runId": 52379993688,
-      "specs": ["tests/e2e/app-theme-appearance.spec.ts", "tests/e2e/ui-gallery.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
   ]
