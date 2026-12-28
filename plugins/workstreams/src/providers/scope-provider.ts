@@ -27,7 +27,7 @@ import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-ty
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import {
   deliverPipelineHandoffs,
-  PIPELINE_APPLIED_REPORT_KIND,
+  isPipelineDirectionKind,
   queuePipelineHandoff
 } from '../domain/pipeline-handoff-delivery'
 import { acquireScopeLease, releaseScopeLease, renewScopeLease } from './scope-lease-ops'
@@ -235,7 +235,7 @@ export class WorkstreamsScopeProvider {
         reason: recorded.reason
       })
     }
-    if (params.kind === PIPELINE_APPLIED_REPORT_KIND) {
+    if (isPipelineDirectionKind(params.kind)) {
       queuePipelineHandoff(this.db, recorded.workstream, recorded.activityId, this.nowMs())
     }
     const result: ScopeReportResult = scopeReportResult.parse({

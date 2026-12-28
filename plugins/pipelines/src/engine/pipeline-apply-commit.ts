@@ -9,12 +9,18 @@ import {
   createInitialStagesMap,
   STARTED_LATER_SKIP_REASON,
   type OneOffMetadata,
-  type PipelineRunRecord
+  type PipelineRunRecord,
+  type StageRunState
 } from './run-state'
 import { pipelineRunId, type PipelineRunStore } from './run-store'
+import { createSkipFactCollector, readFreshScopeSnapshot } from './skip-facts'
 import type { WorkstreamsScopePort } from './scope-port'
 import type { SkipFacts } from './skip-evaluator'
-import { openNextEligibleStage, reportRunMilestone } from './stage-transitions'
+import {
+  openNextEligibleStage,
+  openNextEligibleStageWithSkips,
+  reportRunMilestone
+} from './stage-transitions'
 
 export type PipelineApplyInput = {
   scopeId: string
@@ -27,9 +33,44 @@ export type PipelineApplyInput = {
   /** Refuses a workstream with no coordinator session, so a person's start never leaves a run nobody works on. */
   requireCoordinator?: boolean
   skipFacts?: SkipFacts
+  /**
+   * The run being switched away from. Earlier stages it passed, matched by stage name, are
+   * preserved as passed (handoff, outputs and locked test included) when that proof is still
+   * safe to carry; sessions and gate evidence are never carried. Ignored unless it is the
+   * same project and scope at the same lifecycle epoch as the snapshot being applied.
+   */
+  previousRun?: PipelineRunRecord
   oneOff?: OneOffMetadata | null
   launchContext?: RunLaunchContext
   preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
+}
+
+/**
+ * Whether a passed stage's proof may be carried into a switched run. A stage with a live
+ * session (its agent may still change the workspace), broken proof, or applicability that no
+ * longer certifies a gate pass is not safe to carry. Sessions themselves are never carried.
+ */
+export function isSafelyPreservablePassedStage(state: StageRunState): boolean {
+  if (state.status !== 'passed') {
+    return false
+  }
+  if (state.sessions.some((session) => session.endedAt === null)) {
+    return false
+  }
+  if ((state.brokenProof?.length ?? 0) > 0) {
+    return false
+  }
+  const applicability = Object.values(state.applicability ?? {})
+  if (applicability.some((entry) => entry.applicability === 'stale')) {
+    return false
+  }
+  if (
+    state.passedBy === 'gate' &&
+    applicability.some((entry) => entry.applicability !== 'applies')
+  ) {
+    return false
+  }
+  return true
 }
 
 function runGoal({ oneOff, goal }: PipelineApplyInput): string | null {
@@ -123,21 +164,101 @@ export async function commitAppliedPipelineRun(
       )
     : 0
 
-  for (let i = 0; i < startIndex; i++) {
-    const s = run.stages[definition.stages[i]!.id]!
-    s.status = 'skipped'
-    s.skippedBy = 'user'
-    s.skipReason = STARTED_LATER_SKIP_REASON
-    s.finishedAt = nowIso
+  const previous = input.previousRun
+  const canPreserve =
+    previous !== undefined &&
+    previous.projectKey === projectKey &&
+    previous.scopeId === snapshot.scopeId &&
+    previous.scopeEpoch === snapshot.lifecycleEpoch &&
+    previous.runId !== runId
+  const preservedByName = new Map<string, StageRunState>()
+  if (canPreserve && previous) {
+    for (const oldStage of previous.definition.stages) {
+      const oldState = previous.stages[oldStage.id]
+      if (oldState && isSafelyPreservablePassedStage(oldState)) {
+        preservedByName.set(oldStage.name, oldState)
+      }
+    }
   }
 
-  const nextStatus = openNextEligibleStage(
-    run,
-    startIndex,
-    startingCommitByMember,
-    input.skipFacts,
-    nowIso
-  )
+  for (let i = 0; i < startIndex; i++) {
+    const s = run.stages[definition.stages[i]!.id]!
+    const matched = preservedByName.get(definition.stages[i]!.name)
+    if (matched) {
+      s.status = 'passed'
+      s.passedBy = matched.passedBy ?? 'gate'
+      s.handoffNote = matched.handoffNote
+      s.outputs = { ...matched.outputs }
+      s.declaredTest = matched.declaredTest ? { ...matched.declaredTest } : null
+      const locked = matched.lockedTest
+      const currentCommit = locked ? startingCommitByMember[locked.memberKey] : undefined
+      s.lockedTest =
+        locked && !(currentCommit && locked.commitOid && currentCommit !== locked.commitOid)
+          ? { ...locked }
+          : null
+      s.reproTestModifiedByFix = matched.reproTestModifiedByFix
+      s.openedAt = matched.openedAt
+      s.finishedAt = matched.finishedAt ?? nowIso
+    } else {
+      s.status = 'skipped'
+      s.skippedBy = 'user'
+      s.skipReason = STARTED_LATER_SKIP_REASON
+      s.finishedAt = nowIso
+    }
+  }
+
+  let nextStatus: 'running' | 'completed'
+  if (input.skipFacts) {
+    nextStatus = openNextEligibleStage(
+      run,
+      startIndex,
+      startingCommitByMember,
+      input.skipFacts,
+      nowIso
+    )
+  } else if (
+    definition.stages[startIndex] !== undefined &&
+    !definition.stages[startIndex]!.required &&
+    definition.stages[startIndex]!.skipConditions.length > 0
+  ) {
+    const fresh = await readFreshScopeSnapshot(deps.scope, run)
+    if (fresh) {
+      const backup = structuredClone(run)
+      const collector = createSkipFactCollector({
+        run,
+        members: fresh.members,
+        gates: deps.gates,
+        operationSalt: `${runId}:apply:${input.operationId}`
+      })
+      nextStatus = await openNextEligibleStageWithSkips(
+        run,
+        startIndex,
+        startingCommitByMember,
+        (stage) => collector.evaluateStage(stage),
+        nowIso
+      )
+      // a repeated apply may have saved the run while the host facts were read.
+      const savedAfterSkips = deps.runs.getRun(projectKey, runId)
+      if (savedAfterSkips) {
+        return savedAfterSkips
+      }
+      const freshAfter = await readFreshScopeSnapshot(deps.scope, run)
+      if (!freshAfter) {
+        Object.assign(run, backup)
+        nextStatus = openNextEligibleStage(
+          run,
+          startIndex,
+          startingCommitByMember,
+          undefined,
+          nowIso
+        )
+      }
+    } else {
+      nextStatus = openNextEligibleStage(run, startIndex, startingCommitByMember, undefined, nowIso)
+    }
+  } else {
+    nextStatus = openNextEligibleStage(run, startIndex, startingCommitByMember, undefined, nowIso)
+  }
   const committed = deps.runs.commitRun(run, 'absent', {
     launch: {
       members: snapshot.members,

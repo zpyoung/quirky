@@ -2,9 +2,6 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
 import { AgentSendResultSchema } from '../../shared/agent-send-wait-contract'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
-import { isTuiAgent } from '../../shared/tui-agent-config'
-import { isTuiAgentEnabled, pickTuiAgent } from '../../shared/tui-agent-selection'
 import type {
   SessionInspectResult,
   SessionLaunchParams,
@@ -42,7 +39,9 @@ import { readPluginChat, readPluginChatReply } from './plugin-chat-reads'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
 import { stopTerminal } from './plugin-session-terminal-stop'
-import { agentStarts } from './plugin-session-starts'
+import { createSessionAgentsLister, type SessionCatalogDeps } from './plugin-session-catalog'
+import { createSessionTurnCanceller } from './plugin-session-turn-cancel'
+import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { refused, sessionLaunchRequests } from './plugin-session-launch-request'
 import type { ProjectWorkspaces } from './plugin-session-workspaces'
 import type { SessionsPort } from './plugin-sessions'
@@ -80,7 +79,8 @@ export function sessionsOwner(
   runtime: QuirkyRuntimeService,
   profileDirectory: string,
   host: PluginSessionRuntime = pluginSessionRuntime(runtime),
-  evidence: PluginSessionEvidence = pluginSessionEvidence(runtime)
+  evidence: PluginSessionEvidence = pluginSessionEvidence(runtime),
+  catalogDeps?: SessionCatalogDeps
 ): SessionsPort & Required<Pick<SessionsPort, 'children'>> {
   const launchFile = join(profileDirectory, 'plugin-sessions.json')
   const launches = operationFile(launchFile, launchRow)
@@ -89,6 +89,7 @@ export function sessionsOwner(
     z.enum(['pending', 'sent'])
   )
   const launching = new Map<string, Promise<SessionLaunchResult>>()
+  const resolveSnapshotWorkspace = snapshotWorkspaceResolver(store, runtime)
   const receipts = new PluginSessionReceipts(profileDirectory, launches, host)
   installPluginSessionCloseGuard(runtime, async () =>
     (await launches.entries()).map(([, row]) => row)
@@ -114,6 +115,13 @@ export function sessionsOwner(
   }
   const chats = chatSessionLauncher(runtime, host, launches, launchRequest, recordLaunch)
   const continues = chatContinuer(store, runtime, host, launches, profileDirectory)
+  const cancelTurn = createSessionTurnCanceller(profileDirectory, host, findLaunched)
+  const listAgents = createSessionAgentsLister({
+    store,
+    host,
+    resolveSnapshotWorkspace,
+    catalogDeps
+  })
 
   const rename = async (session: SessionAddress, handle: string, title: string) => {
     if (session.surface === 'chat') {
@@ -214,7 +222,18 @@ export function sessionsOwner(
   const inspectLaunched = async (
     row: FoundLaunch,
     session: SessionAddress
-  ): Promise<Pick<SessionInspectResult, 'state' | 'waitingReason' | 'asleep'>> => {
+  ): Promise<
+    Pick<
+      SessionInspectResult,
+      | 'state'
+      | 'waitingReason'
+      | 'asleep'
+      | 'lastActivityAt'
+      | 'hasCompletedTurn'
+      | 'turnId'
+      | 'toolCalls'
+    >
+  > => {
     const { workspaceId } = row
     const of = (state: SessionInspectResult['state'], waitingReason: string | null = null) => ({
       state,
@@ -230,11 +249,23 @@ export function sessionsOwner(
       return { ...of('ended'), ...(asleep ? { asleep: true as const } : {}) }
     }
     if (session.surface === 'chat') {
+      const activity = await host.chatActivity?.(session.sessionId).catch(() => undefined)
+      const report = activity
+        ? {
+            lastActivityAt: activity.lastActivityAt,
+            hasCompletedTurn: activity.hasCompletedTurn,
+            turnId: activity.turnId,
+            toolCalls: activity.toolCalls
+          }
+        : {}
       const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
       if (!chat || !isLaunchedChatLive(row, chat)) {
-        return of('ended')
+        return { ...of('ended'), ...report }
       }
-      return of(chat.state, chat.state === 'waiting' ? 'Waiting for an answer.' : null)
+      return {
+        ...of(chat.state, chat.state === 'waiting' ? 'Waiting for an answer.' : null),
+        ...report
+      }
     }
     // absent only counts from a fresh process listing; this throws without one.
     const match =
@@ -380,6 +411,8 @@ export function sessionsOwner(
       }
     },
 
+    cancelTurn,
+
     async setTitle(pluginKey, params) {
       const session = (await findLaunched(pluginKey, params.projectKey, params.sessionId))?.session
       if (!session) {
@@ -393,56 +426,7 @@ export function sessionsOwner(
       return { ok: true }
     },
 
-    async agents(_pluginKey, params, scope, withStarts) {
-      const requested = params.workspaceId?.replace(/^(worktree|folder):/, '')
-      const candidates = [
-        ...scope.worktreeIds.map((id) => ({ id, key: id })),
-        ...scope.folderIds.map((id) => ({ id, key: `folder:${id}` }))
-      ].filter((candidate) => !requested || candidate.id === requested)
-      // A project can span hosts, so without a named workspace any served one answers.
-      let workspace: string | undefined
-      let unserved: string | null = null
-      for (const candidate of candidates) {
-        const reason = await host.unservedReason(candidate.key)
-        if (!reason) {
-          workspace = candidate.key
-          break
-        }
-        unserved ??= reason
-      }
-      if (!workspace && unserved) {
-        throw new Error(unserved)
-      }
-      const response = await host.call(
-        'preflight.detectAgents',
-        workspace ? { worktreeId: workspace } : {}
-      )
-      if (!response.ok) {
-        throw new Error(response.message)
-      }
-      const settings = store.getSettings()
-      const detected = z
-        .array(z.string())
-        .parse(response.result)
-        .filter(isTuiAgent)
-        .filter((agent) => isTuiAgentEnabled(agent, settings.disabledTuiAgents))
-      const preferred = pickTuiAgent(settings.defaultTuiAgent, detected, settings.disabledTuiAgents)
-      const agents = detected.slice(0, 100).map((id) => ({
-        id,
-        label: TUI_AGENT_DISPLAY_NAMES[id],
-        isDefault: id === preferred
-      }))
-      return {
-        agents: withStarts
-          ? await Promise.all(
-              agents.map(async (row) => ({
-                ...row,
-                starts: await agentStarts(host, row.id, workspace, settings)
-              }))
-            )
-          : agents
-      }
-    },
+    agents: listAgents,
 
     async list(pluginKey, params, scope) {
       const sessions = await open(pluginKey, params.projectKey, scope)

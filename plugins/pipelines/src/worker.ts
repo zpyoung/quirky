@@ -2,6 +2,9 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { PipelineRunStore } from './engine/run-store'
+import { stageCatalogReader } from './engine/stage-catalog'
+import { createRequestWorkerObservationPort } from './engine/worker-observation-port'
+import { LegacyHistoryStore } from './history/legacy-history-store'
 import { recheckProjectUsage } from './history/usage-recheck'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary } from './library/definition-library'
@@ -93,6 +96,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       projectKey: z.string().min(1),
       view: z.enum([
         'overview',
+        'agent-catalog',
+        'legacy-runs',
+        'legacy-run',
         'definition',
         'revisions',
         'diff',
@@ -112,13 +118,49 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       toRevision: z.number().int().positive().optional(),
       status: z.enum(['running', 'completed', 'stopped']).optional(),
       oneOffOnly: z.boolean().optional(),
-      cursor: z.string().optional()
+      cursor: z.string().optional(),
+      limit: z.number().int().positive().max(100).optional(),
+      legacyCursor: z.string().optional(),
+      legacyLimit: z.number().int().positive().optional(),
+      ownerHostId: z.string().optional(),
+      workstreamId: z.string().optional(),
+      legacyDigest: z.string().optional(),
+      legacyStageCursor: z.string().optional(),
+      legacyStageLimit: z.number().int().positive().optional()
     })
     .parse(rawInput)
   const opened = await openContextDb(context)
   const { db, library, history, runs, approved } = opened
   try {
     const projectKey = requireProject(approved, input.projectKey)
+    if (input.view === 'agent-catalog') {
+      if (context.invocation?.kind !== 'desktop') {
+        throw new Error('scope_denied')
+      }
+      return await stageCatalogReader(context)(projectKey, input.workspaceId)
+    }
+    if (input.view === 'legacy-runs') {
+      return new LegacyHistoryStore(db.db).listLegacyRuns(projectKey, {
+        cursor: input.legacyCursor,
+        limit: input.legacyLimit,
+        status: input.status
+      })
+    }
+    if (input.view === 'legacy-run') {
+      return new LegacyHistoryStore(db.db).getLegacyRunDetail(
+        projectKey,
+        {
+          ownerHostId: z.string().parse(input.ownerHostId),
+          workstreamId: z.string().parse(input.workstreamId),
+          runId: z.string().parse(input.runId)
+        },
+        {
+          expectedDigest: input.legacyDigest,
+          stageCursor: input.legacyStageCursor,
+          stageLimit: input.legacyStageLimit
+        }
+      )
+    }
     if (input.view === 'test-commands') {
       return await readTestCommandPreview(context, opened, projectKey, {
         pipelineId: z.string().parse(input.id),
@@ -149,7 +191,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
               .parse(scopes.result).items
           : [],
         definitions: library.list(projectKey, { includeArchived: true }),
-        runs: history.listRuns(projectKey, { limit: 25 }),
+        paired: context.invocation?.kind === 'paired-device',
+        catalogAvailable: context.contracts?.['sessions.catalog'] === 1 && workstreams.available,
+        runs: history.listRuns(projectKey, { limit: 25, workspaceId: input.workspaceId }),
         tierOverrides: library.getTierOverrides(projectKey),
         replayContent: readReplayPanel(opened, projectKey),
         workstreams
@@ -175,6 +219,8 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       return history.listRuns(projectKey, {
         status: input.status,
         oneOffOnly: input.oneOffOnly,
+        workspaceId: input.workspaceId,
+        limit: input.limit,
         cursor: input.cursor
       })
     }
@@ -276,6 +322,7 @@ export default definePlugin({
               approved: new Set(catalog.approved)
             }
             const { engine, scope, gates, oneOff } = buildRuntimeCoordinators(syncContext, opened)
+            const workerObservation = createRequestWorkerObservationPort(syncContext)
             runs.replay.artifacts.purgeExpired()
             for (let index = 0; index < catalog.approved.length; index += 2) {
               if (Date.now() >= deadline) {
@@ -284,7 +331,11 @@ export default definePlugin({
               await Promise.all(
                 catalog.approved.slice(index, index + 2).map(async (projectKey) => {
                   try {
-                    await syncScopeEvents(projectKey, { runs, engine, scope }, deadline)
+                    await syncScopeEvents(
+                      projectKey,
+                      { runs, engine, scope, gates, workerObservation },
+                      deadline
+                    )
                   } catch (error) {
                     console.error('Could not sync pipeline scope events', projectKey, error)
                   }

@@ -131,6 +131,30 @@
     ],
     "provides": [
       {
+        "name": "scope.agentCatalog",
+        "version": 1,
+        "handler": "provide.scope.agentCatalog",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
+        "name": "scope.observeWorker",
+        "version": 1,
+        "handler": "provide.scope.observeWorker",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
+        "name": "scope.interruptWorker",
+        "version": 1,
+        "handler": "provide.scope.interruptWorker",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
+        "name": "scope.answerWorker",
+        "version": 1,
+        "handler": "provide.scope.answerWorker",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
         "name": "scope.list",
         "version": 1,
         "handler": "provide.scope.list",
@@ -307,6 +331,9 @@
     ],
     "requests": [
       { "pluginKey": "quirky.pipelines", "name": "definitions.list", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "workstream.catalog", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "workstream.detail", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "workstream.control", "version": 1 },
       { "pluginKey": "quirky.project-resources", "name": "associations.list", "version": 1 },
       { "pluginKey": "quirky.project-resources", "name": "associations.candidates", "version": 1 },
       { "pluginKey": "quirky.project-resources", "name": "associations.link", "version": 1 },

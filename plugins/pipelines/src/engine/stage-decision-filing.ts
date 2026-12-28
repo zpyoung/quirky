@@ -16,7 +16,7 @@ import { withdrawEscalation } from './stage-referee'
 
 export type DecisionBinding = Pick<
   StageDecisionRecord,
-  'inputs' | 'covers' | 'gone' | 'ownerOnly' | 'startAsked'
+  'inputs' | 'covers' | 'gone' | 'ownerOnly' | 'startAsked' | 'sessionId' | 'options'
 >
 
 /** Passing the stage leaves unproven what an earlier recheck found, so the card names it and is the owner's. */
@@ -165,7 +165,8 @@ export async function sendStageFiling(
         : 'advisory',
     title: filing.title,
     body: filing.body,
-    options: decisionOptionsFor(kind)
+    // a worker's own choices travel with its escalated question; stage cards keep theirs.
+    options: filing.decision.options ?? decisionOptionsFor(kind)
   })
   // an answer, a stop or another reply may have settled this request while it was in flight.
   const latest = runs.getRun(run.projectKey, run.runId)

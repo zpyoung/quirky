@@ -1,6 +1,8 @@
 import type {
   SessionAgentsParams,
   SessionAgentsResult,
+  SessionCancelTurnParams,
+  SessionCancelTurnResult,
   SessionListParams,
   SessionListResult,
   SessionSendParams,
@@ -18,6 +20,8 @@ import type {
 import {
   sessionAgentsParams,
   sessionAgentsResult,
+  sessionCancelTurnParams,
+  sessionCancelTurnResult,
   sessionListParams,
   sessionListResult,
   sessionSendParams,
@@ -134,6 +138,8 @@ export type SessionsPort = {
     params: SessionLaunchParams & SessionChatBounds,
     custodyProjectKey: string
   ): Promise<ChatStart>
+  /** Cancels a turn without stopping the session. Absent on hosts without turn control. */
+  cancelTurn?(pluginKey: string, params: SessionCancelTurnParams): Promise<SessionCancelTurnResult>
   /** Asks `admit` before anything new is sent, never for a message an earlier call sent. */
   continueChat(
     pluginKey: string,
@@ -152,6 +158,7 @@ export type SessionOperationMethod =
   | 'sessions.inspect'
   | 'sessions.setTitle'
   | 'sessions.agents'
+  | 'sessions.cancelTurn'
   | 'sessions.list'
   | 'sessions.send'
   | 'sessions.startChat'
@@ -303,6 +310,23 @@ export async function dispatchScopedSessionOperation(
       const res = await port.agents(plugin.pluginKey, params, scope, withStarts)
       check()
       return sessionAgentsResult.parse(res)
+    }
+    case 'sessions.cancelTurn': {
+      requireSessions(plugin)
+      const params = sessionCancelTurnParams.parse(input)
+      if (!hasSessionGrant(plugin, params.projectKey, grants)) {
+        return sessionCancelTurnResult.parse({
+          status: 'refused',
+          code: 'scope_denied',
+          reason: 'This plugin is not granted this project.'
+        })
+      }
+      if (!port.cancelTurn) {
+        throw new Error('unsupported_contract')
+      }
+      const res = await port.cancelTurn(plugin.pluginKey, params)
+      check()
+      return sessionCancelTurnResult.parse(res)
     }
     case 'sessions.list': {
       const params = sessionListParams.parse(input)

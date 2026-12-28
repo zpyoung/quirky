@@ -5,9 +5,13 @@ import { usePluginPanelDialogStore } from '@/store/plugin-panel-dialog'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { i18n, translate } from '@/i18n/i18n'
 import { problemWords } from '@/components/chat/context/chat-context-words'
-import type { PanelCaptures } from '@/components/right-sidebar/plugin-panel-bridge-host'
+import type {
+  PanelAgentSessions,
+  PanelCaptures
+} from '@/components/right-sidebar/plugin-panel-bridge-host'
 import type { PluginHostListEntry } from '../../../preload/api-types'
 import { CAPTURE_LIMITS, type CaptureOffer } from '../../../shared/plugins/capture-draft'
+import { agentSessionOpenParams } from '../../../shared/plugins/project-activity'
 import { localWorkspaceProject } from './local-workspace-project'
 
 /** A plugin the user can save what they picked to. */
@@ -151,6 +155,38 @@ export function panelCaptures(pluginKey: string, sessionToken: string): PanelCap
       await openReview(found, () =>
         window.api.plugins.offerPanelCapture?.({ pluginKey: found.pluginKey, sessionToken, offer })
       )
+    }
+  }
+}
+
+/** Lets a plugin's panel open one of its granted project's sessions here. The host checks the grant and the session again. */
+export function panelAgentSessions(pluginKey: string, sessionToken: string): PanelAgentSessions {
+  return {
+    async open(target) {
+      const parsed = agentSessionOpenParams.safeParse(target)
+      // A click inside the panel's frame counts here too, and a script alone does not.
+      if (!parsed.success || !navigator.userActivation.isActive) {
+        return false
+      }
+      const { projectKey, sessionId } = parsed.data
+      const plugin = usePluginPanelsStore
+        .getState()
+        .plugins.find((entry) => entry.pluginKey === pluginKey)
+      if (!plugin || plugin.needsReconsent || !plugin.projectScopes?.includes(projectKey)) {
+        return false
+      }
+      try {
+        return (
+          (await window.api.plugins.openPanelAgentSession?.({
+            pluginKey,
+            sessionToken,
+            projectKey,
+            sessionId
+          })) === true
+        )
+      } catch {
+        return false
+      }
     }
   }
 }

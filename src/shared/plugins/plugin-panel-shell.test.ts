@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { onPanelSlot } from '@quirky/plugin-sdk/panel'
+import { onPanelSlot, openAgentSession } from '@quirky/plugin-sdk/panel'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -57,6 +57,7 @@ it('gives workflow documents only the slot bridge and does not forward links', a
     expect(Object.keys(api).sort()).toEqual(['call', 'on'])
     await expect(api.call('commands.invoke', { id: 'unsafe' })).rejects.toThrow()
     await expect(api.call('service.fetch', {})).rejects.toThrow()
+    await expect(api.call('agentSessions.open', {})).rejects.toThrow()
 
     const link = frame.document.createElement('a')
     link.href = 'https://example.com/'
@@ -193,6 +194,45 @@ describe('panel shell prelude client', () => {
     )
 
     await expect(pending).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 5000 })
+  })
+
+  it('posts an agent-session open from the SDK and answers only true', async () => {
+    installPrelude()
+    const post = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {})
+    const opened = openAgentSession({ projectKey: 'project:one', sessionId: 'chat-1' })
+    const sent = panelRequestEnvelope.parse(post.mock.calls[0][0])
+    expect(sent).toMatchObject({
+      action: 'agentSessions.open',
+      params: { projectKey: 'project:one', sessionId: 'chat-1' }
+    })
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window.parent,
+        data: {
+          type: 'quirky-panel-action-result',
+          requestId: sent.requestId,
+          ok: true,
+          value: true
+        }
+      })
+    )
+    await expect(opened).resolves.toBe(true)
+
+    const refused = openAgentSession({ projectKey: 'project:one', sessionId: 'chat-2' })
+    const refusedSent = panelRequestEnvelope.parse(post.mock.calls[1][0])
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: window.parent,
+        data: {
+          type: 'quirky-panel-action-result',
+          requestId: refusedSent.requestId,
+          ok: false,
+          errorCode: 'action_failed',
+          error: 'no'
+        }
+      })
+    )
+    await expect(refused).resolves.toBe(false)
   })
 })
 

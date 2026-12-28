@@ -3,6 +3,15 @@ import type { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import type { WorkstreamsScopePort } from './engine/scope-port'
 import { finalizeTerminalRun } from './engine/stage-transitions'
+import { primeStageSessionWaiting, tickStageSessionMonitors } from './engine/stage-session-monitor'
+import {
+  applySettledStageSessionDecision,
+  createStageSessionSettlementReconciler,
+  type StageSessionSettlementDeps
+} from './engine/stage-session-settlement'
+import type { WorkerObservationPort } from './engine/worker-observation-port'
+import { createRequestWorkerObservationPort } from './engine/worker-observation-port'
+import type { GateExecutionPorts } from './gates/gate-evaluator'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 
@@ -22,7 +31,14 @@ function boundedCleanup(scope: WorkstreamsScopePort, deadline: number): Workstre
 /** Delivers saved Workstream answers and lifecycle events without replaying the whole feed. */
 export async function syncScopeEvents(
   projectKey: string,
-  deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
+  deps: {
+    runs: PipelineRunStore
+    engine: PipelineEngine
+    scope: WorkstreamsScopePort
+    /** Monitor ports; absent on older wiring, which skips timer ticks entirely. */
+    gates?: GateExecutionPorts
+    workerObservation?: WorkerObservationPort | null
+  },
   deadline: number
 ): Promise<void> {
   // half the time is for cleanup, and no one run gets all of it, so answers are still read.
@@ -37,9 +53,34 @@ export async function syncScopeEvents(
       deps.runs
     )
   }
+  const settlement: StageSessionSettlementDeps | undefined = deps.workerObservation
+    ? {
+        runs: deps.runs,
+        workerObservation: deps.workerObservation,
+        launchStageWorker: (pk, input) => deps.engine.launchStageWorker(pk, input)
+      }
+    : undefined
   await afterEarlierDelivery(projectKey, deadline, () =>
-    deliverScopeEvents(projectKey, deps, deadline)
+    deliverScopeEvents(projectKey, { ...deps, settlement }, deadline)
   )
+  // after the events, so answers and endings are already on the runs being timed.
+  if (deps.workerObservation && deps.gates && Date.now() < deadline) {
+    await tickStageSessionMonitors(
+      {
+        runs: deps.runs,
+        scope: deps.scope,
+        gates: deps.gates,
+        workerObservation: deps.workerObservation,
+        reconcileSettlements: settlement
+          ? createStageSessionSettlementReconciler(settlement)
+          : undefined
+      },
+      projectKey,
+      deadline
+    ).catch((error: unknown) => {
+      console.error('Could not tick stage session monitors', projectKey, error)
+    })
+  }
 }
 
 // module-level because every command opens its own engine; two reading one page would apply it twice.
@@ -63,7 +104,12 @@ async function afterEarlierDelivery(
 
 async function deliverScopeEvents(
   projectKey: string,
-  deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
+  deps: {
+    runs: PipelineRunStore
+    engine: PipelineEngine
+    scope: WorkstreamsScopePort
+    settlement?: StageSessionSettlementDeps
+  },
   deadline: number
 ): Promise<void> {
   const operationId = 'scope-events'
@@ -75,7 +121,19 @@ async function deliverScopeEvents(
     const previousCursor = cursor
     const page = await deps.scope.changes(projectKey, { cursor, limit: 100 })
     for (const event of page.events) {
+      if (event.kind === 'scope.worker.waiting') {
+        await primeStageSessionWaiting(deps.runs, projectKey, event).catch((error: unknown) => {
+          console.error('Could not prime stage session waiting', projectKey, error)
+        })
+      }
       await deps.engine.handleScopeEvent(projectKey, event)
+      if (event.kind === 'scope.decision.settled' && deps.settlement) {
+        await applySettledStageSessionDecision(deps.settlement, projectKey, event).catch(
+          (error: unknown) => {
+            console.error('Could not apply stage session settlement', projectKey, error)
+          }
+        )
+      }
       deps.runs.saveReceipt(
         projectKey,
         operationId,
@@ -118,8 +176,18 @@ export async function syncScopeEventsBeforeAnswer(
   }
   try {
     const { runs } = opened
-    const { engine, scope } = buildRuntimeCoordinators(bounded, opened)
-    await syncScopeEvents(projectKey, { runs, engine, scope }, deadline)
+    const { engine, scope, gates } = buildRuntimeCoordinators(bounded, opened)
+    await syncScopeEvents(
+      projectKey,
+      {
+        runs,
+        engine,
+        scope,
+        gates,
+        workerObservation: createRequestWorkerObservationPort(bounded)
+      },
+      deadline
+    )
   } catch (error) {
     console.error('Could not apply pipeline scope events before answering', projectKey, error)
   }

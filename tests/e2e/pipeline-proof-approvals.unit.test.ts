@@ -156,6 +156,7 @@ describe('an approval given on A, after Pipelines read B', () => {
     await f.advance(runId, 'reproduce')
     await f.advance(runId, 'fix')
     await f.answer(runId, 'fix', 'approve')
+    await f.advance(runId, 'simplify')
     f.moveTo(B)
     await f.review(runId)
     f.moveTo(A)
@@ -252,6 +253,7 @@ describe('replacing an approval', () => {
     await f.advance(runId, 'fix')
     f.moveTo(B, 'web')
     await f.answer(runId, 'fix', 'approve')
+    await f.advance(runId, 'simplify')
 
     expect(f.read(runId).currentStageId).toBe('review')
     expect(f.cards(runId)).toHaveLength(1)
@@ -265,6 +267,7 @@ describe('replacing an approval', () => {
     f.dirty.add('service')
     await f.advance(runId, 'fix')
     await f.answer(runId, 'fix', 'approve')
+    await f.advance(runId, 'simplify')
     f.dirty.clear()
     f.moveTo(B)
     await f.review(runId)

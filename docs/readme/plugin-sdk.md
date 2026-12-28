@@ -547,7 +547,16 @@ that terminal. It rejects if the host can't find or close the terminal, and says
 With `sessions.directory@1`:
 
 - `ctx.sessions.agents({ projectKey, workspaceId? })` lists detected, enabled agents and
-  marks the user's default.
+  marks the user's default. With `details: true` each agent also carries `defaultModel` (the
+  model it starts with by the owner's settings, null for its own), `isStructuredNativeChat`
+  (whether this host can open a structured chat for it in the workspace) and `skills` (the
+  skill names it can load there, plugin skills as `<plugin>:<name>`), and the result carries
+  top-level `skills` for the workspace. Only pass `details` when
+  `context.contracts['sessions.catalog'] === 1`; an older host rejects the field.
+- `ctx.sessions.cancelTurn({ operationId, projectKey, sessionId, turnId? })` cancels the
+  current turn without stopping the session, only for sessions this plugin launched. With
+  `sessions.turnControl@1`, `inspect` also reports `lastActivityAt`, `hasCompletedTurn`,
+  `turnId` and minimal `toolCalls` (failures carry a `signature`, never raw output).
 - `ctx.sessions.list({ projectKey })` lists open agent chats and terminals in that project.
   `unavailable` says why one cannot take a prompt, such as a terminal agent Quirky did not
   start. Prompts, transcripts and paths are not included.
@@ -999,7 +1008,7 @@ Quirky doesn't have stays off there. A Quirky without this field refuses the man
 `>=__FIRST_V2_HOST__`, it becomes the version of the Quirky that packs the plugin.
 
 **An extension has its own approval, and every module starts off.** The owner turns modules on
-from **Modules inside &lt;agent&gt;** in Settings → Plugins, or on a host with no window:
+from **Modules inside <agent>** in Settings → Plugins, or on a host with no window:
 
 ```sh
 quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested] [--cards <mode>]
@@ -2558,6 +2567,15 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.catalog@1` (`sessions:manage`, needs `sessions@1`): richer `agents` answers with
+  `details: true` — each agent's default model, structured-chat support and loadable skills,
+  plus the workspace's skill names. Needs no entry in `requires`: check
+  `context.contracts['sessions.catalog'] === 1` before passing `details`, and let that call's
+  errors propagate. See [Agent sessions](#agent-sessions).
+- `sessions.turnControl@1` (`sessions:manage`, needs `sessions@1`): `cancelTurn` and the extra
+  `inspect` fields (last activity, completed-turn flag, current turn, minimal tool calls).
+  Needs no entry in `requires`: check `context.contracts['sessions.turnControl'] === 1` and
+  that `sessions.cancelTurn` exists before calling. See [Agent sessions](#agent-sessions).
 - `sessions.chats@1` (`sessions:manage`, needs `sessions@1`): start an agent as a chat without
   a tab, and read its state, cost and last reply. This one and the next four need no entry in
   `requires`. See [Agent sessions](#agent-sessions).

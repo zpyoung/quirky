@@ -52,6 +52,11 @@ export type PanelCaptures = {
   offer: (offer: unknown) => Promise<void>
 }
 
+/** Opens one session in this window, from the panel, on the user's click. Answers whether it opened. */
+export type PanelAgentSessions = {
+  open: (target: unknown) => Promise<boolean>
+}
+
 export type PanelBridgeHostOptions = {
   sessionToken: string
   /** The mounted panel iframe's contentWindow, or null when unmounted. */
@@ -64,6 +69,8 @@ export type PanelBridgeHostOptions = {
   onClose?: () => void
   /** Set only where this window can review one of the panel's own records. */
   captures?: PanelCaptures
+  /** Set only where this window can open one of the panel's plugin's granted-project sessions. */
+  agentSessions?: PanelAgentSessions
   /** Host-lane budget. Injectable for tests; defaults to the shared per-plugin budget. */
   budget?: PanelMessageBudget
   /** Own-plugin-lane budget: larger and faster, for calls into the plugin's own commands and services. */
@@ -319,6 +326,26 @@ export function createPanelBridgeMessageHandler(
               ok: false,
               errorCode: 'action_failed',
               error: 'capture_refused'
+            })
+        )
+      }
+      return
+    }
+    const { agentSessions } = options
+    if (agentSessions && rawAction === 'agentSessions.open') {
+      const request = panelRequestEnvelope.safeParse(event.data)
+      if (request.success) {
+        const { requestId, params } = request.data
+        Promise.resolve(agentSessions.open(params)).then(
+          (value) =>
+            respond({ type: PANEL_ACTION_RESULT_TYPE, requestId, ok: true, value: value === true }),
+          () =>
+            respond({
+              type: PANEL_ACTION_RESULT_TYPE,
+              requestId,
+              ok: false,
+              errorCode: 'action_failed',
+              error: 'agent_session_refused'
             })
         )
       }

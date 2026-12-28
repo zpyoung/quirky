@@ -45,6 +45,17 @@ export function offerCapture(offer) {
   )
 }
 
+export function openAgentSession(target) {
+  const call = window.quirky?.call
+  if (typeof call !== 'function') {
+    return Promise.resolve(false)
+  }
+  return call('agentSessions.open', target).then(
+    (value) => value === true,
+    () => false
+  )
+}
+
 function onTopic(name, handler) {
   return window.quirky.on('publish', ({ topic }) => {
     if (topic === name) {

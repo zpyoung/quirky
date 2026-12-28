@@ -25,7 +25,12 @@ vi.mock('../right-sidebar/plugin-panel-watchdog', () => ({
 }))
 
 import { openPluginPanelCommand } from '@/lib/ensure-plugin-tab'
-import { captureReviewers, offerCapture, panelCaptures } from '@/lib/plugin-capture-offer'
+import {
+  captureReviewers,
+  offerCapture,
+  panelAgentSessions,
+  panelCaptures
+} from '@/lib/plugin-capture-offer'
 import { usePluginPanelDialogStore } from '@/store/plugin-panel-dialog'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import PluginPanelDialog from './PluginPanelDialog'
@@ -216,6 +221,41 @@ describe('plugin panel dialog', () => {
     expect(offerPanelCapture.mock.calls).toEqual([
       [{ pluginKey: 'acme.hub', sessionToken: 'token', offer: { record } }]
     ])
+  })
+
+  it('opens a panel agent session only from a click, for a granted project', async () => {
+    const openPanelAgentSession = vi.fn().mockResolvedValue(true)
+    Object.assign(window.api.plugins, { openPanelAgentSession })
+    const activation = { isActive: false }
+    vi.stubGlobal('navigator', { ...navigator, userActivation: activation })
+    const sessions = panelAgentSessions('acme.hub', 'token')
+    const target = { projectKey: 'project:one', sessionId: 'chat-1' }
+
+    await expect(sessions.open(target)).resolves.toBe(false)
+    expect(openPanelAgentSession).not.toHaveBeenCalled()
+
+    activation.isActive = true
+    await expect(sessions.open({ projectKey: 'project:other', sessionId: 'chat-1' })).resolves.toBe(
+      false
+    )
+    await expect(panelAgentSessions('lab.other', 'token').open(target)).resolves.toBe(false)
+    await expect(sessions.open({ projectKey: 'project:one' })).resolves.toBe(false)
+    await expect(
+      sessions.open({ projectKey: 'project:one', sessionId: 'chat-1', workspaceId: '/secret' })
+    ).resolves.toBe(false)
+    expect(openPanelAgentSession).not.toHaveBeenCalled()
+
+    await expect(sessions.open(target)).resolves.toBe(true)
+    expect(openPanelAgentSession.mock.calls).toEqual([
+      [{ pluginKey: 'acme.hub', sessionToken: 'token', ...target }]
+    ])
+
+    openPanelAgentSession.mockRejectedValue(new Error('ipc broke'))
+    await expect(sessions.open(target)).resolves.toBe(false)
+
+    usePluginPanelsStore.getState().setPlugins([{ ...plugin, needsReconsent: true }])
+    openPanelAgentSession.mockResolvedValue(true)
+    await expect(sessions.open(target)).resolves.toBe(false)
   })
 
   it('closes when the plugin is disabled and drops its draft', async () => {

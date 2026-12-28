@@ -1,5 +1,4 @@
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
-import { stageUsesHandoffs } from '../domain/stage-sides'
 import { reportKey } from './reviewer-report-id'
 import type { PipelineRunRecord, StageRunState, StageSessionBinding } from './run-state'
 
@@ -18,7 +17,7 @@ export function endedStageSession(
   event: Extract<ScopeEvent, { kind: 'scope.worker.ended' }>
 ): boolean {
   const stage = run.definition.stages.find(({ id }) => id === run.currentStageId)
-  const state = stage && stageUsesHandoffs(stage) ? run.stages[stage.id] : undefined
+  const state = stage ? run.stages[stage.id] : undefined
   const { sessionId, at, outcome } = event
   const isIt = (known: StageSessionBinding) => known.sessionId === sessionId
   const session = state?.sessions.find(isIt)

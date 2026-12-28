@@ -1,5 +1,6 @@
 import { DEFINITION_CHANGE_TOOLS } from './worker-definition-tools'
 import { STAGE_BEHAVIOR_DEFINITION } from './stage-behavior'
+import { STAGE_TOOL_DEFINITIONS } from './stage-tools'
 
 const EXPECTED_REVISION_INPUT = {
   type: 'number',
@@ -213,6 +214,7 @@ export const PIPELINE_TOOL_DEFINITIONS = [
     }
   },
   STAGE_BEHAVIOR_DEFINITION,
+  ...STAGE_TOOL_DEFINITIONS,
   {
     name: 'runs_stop',
     description: 'Stop an active pipeline or one-off run.',

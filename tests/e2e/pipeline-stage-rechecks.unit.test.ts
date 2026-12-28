@@ -78,6 +78,7 @@ function setupRechecks(
     })
     await f.advance(runId, 'reproduce')
     expect((await f.advance(runId, 'fix')).outcome).toBe('passed')
+    expect((await f.advance(runId, 'simplify')).outcome).toBe('passed')
     return runId
   }
   const reviewAt = async (runId: string, engine: PipelineEngine = f.engine) => {

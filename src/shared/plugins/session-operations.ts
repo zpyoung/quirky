@@ -75,14 +75,52 @@ export const sessionInspectParams = z.strictObject({
   sessionId: handle
 })
 
+export const sessionToolCallSummary = z.strictObject({
+  name: z.string().min(1).max(200),
+  state: z.enum(['running', 'completed', 'failed']),
+  callId: handle.optional(),
+  exitCode: z.number().int().nullable().optional(),
+  /** Failed calls only: a stable signature of the failure, never raw output. */
+  signature: z.string().min(1).max(512).optional()
+})
+
 export const sessionInspectResult = z.strictObject({
   found: z.boolean(),
   state: z.enum(['active', 'idle', 'waiting', 'ended', 'missing']),
   workspaceId: handle.nullable(),
   hostId: handle.nullable(),
   waitingReason: z.string().max(500).nullable(),
-  asleep: z.literal(true).optional()
+  asleep: z.literal(true).optional(),
+  /** Only when the host can name it: ISO time of the newest journal activity. */
+  lastActivityAt: z.string().min(1).nullable().optional(),
+  /** Only when known: whether any turn finished. Null when it cannot be told. */
+  hasCompletedTurn: z.boolean().nullable().optional(),
+  /** Only when known: the running turn, else the newest turn. Null when there is none. */
+  turnId: handle.nullable().optional(),
+  /** Only for chats: the newest turn's tool calls, minimal and signature-only on failure. */
+  toolCalls: z.array(sessionToolCallSummary).max(50).optional()
 })
+
+export const sessionCancelTurnParams = z.strictObject({
+  operationId: token,
+  projectKey: projectScope,
+  sessionId: handle,
+  /** Fence: cancel only while this turn is current. Absent cancels whatever is in flight. */
+  turnId: handle.optional()
+})
+
+export const sessionCancelTurnResult = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('cancelled'),
+    /** The turn that was cancelled. Null when the host cannot name it (terminals). */
+    turnId: handle.nullable()
+  }),
+  z.strictObject({
+    status: z.literal('refused'),
+    code: z.enum(['not_found', 'not_active', 'turn_mismatch', 'scope_denied', 'cancel_failed']),
+    reason: z.string().min(1).max(1000)
+  })
+])
 
 export const sessionSetTitleParams = z.strictObject({
   projectKey: projectScope,
@@ -94,7 +132,13 @@ export const sessionSetTitleResult = z.strictObject({ ok: z.literal(true) })
 
 export const sessionAgentsParams = z.strictObject({
   projectKey: projectScope,
-  workspaceId: handle.optional()
+  workspaceId: handle.optional(),
+  /**
+   * Opt-in richer catalog: each agent's default model, structured-chat support and loadable
+   * skills, plus the top-level skill names. Absent on older hosts, which reject the field, so
+   * a caller that needs it retries without it and reads the legacy result only.
+   */
+  details: z.literal(true).optional()
 })
 
 export const sessionAgentsResult = z.strictObject({
@@ -105,10 +149,18 @@ export const sessionAgentsResult = z.strictObject({
         label: z.string().min(1).max(200),
         isDefault: z.boolean(),
         /** Only for plugins that require sessions.reviewedStart. */
-        starts: z.array(sessionStart).max(3).optional()
+        starts: z.array(sessionStart).max(3).optional(),
+        /** Only with `details`. The model this agent starts with by the owner's settings. */
+        defaultModel: z.string().min(1).max(128).nullable().optional(),
+        /** Only with `details`. Whether this host can open a structured chat for it here. */
+        isStructuredNativeChat: z.boolean().optional(),
+        /** Only with `details`. Skill names this agent can load here, sorted. */
+        skills: z.array(z.string().min(1).max(512)).max(4096).optional()
       })
     )
-    .max(100)
+    .max(100),
+  /** Only with `details`. Every skill name on this host for the workspace, sorted. */
+  skills: z.array(z.string().min(1).max(512)).max(4096).optional()
 })
 
 export const sessionListParams = z.strictObject({ projectKey: projectScope })
@@ -196,6 +248,9 @@ export type SessionStopParams = z.infer<typeof sessionStopParams>
 export type SessionStopResult = z.infer<typeof sessionStopResult>
 export type SessionInspectParams = z.infer<typeof sessionInspectParams>
 export type SessionInspectResult = z.infer<typeof sessionInspectResult>
+export type SessionToolCallSummary = z.infer<typeof sessionToolCallSummary>
+export type SessionCancelTurnParams = z.infer<typeof sessionCancelTurnParams>
+export type SessionCancelTurnResult = z.infer<typeof sessionCancelTurnResult>
 export type SessionSetTitleParams = z.infer<typeof sessionSetTitleParams>
 export type SessionSetTitleResult = z.infer<typeof sessionSetTitleResult>
 export type SessionAgentsParams = z.infer<typeof sessionAgentsParams>

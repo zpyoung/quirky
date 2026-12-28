@@ -29,6 +29,25 @@ function terminalStarts(agent: TuiAgent, settings: GlobalSettings): SessionStart
   ]
 }
 
+/**
+ * Whether this host answered that it can open a structured chat for the agent in the workspace.
+ * Undefined when no workspace was resolved or the host did not answer: unknown, not a refusal.
+ */
+export async function structuredChatSupported(
+  host: { call: PluginSessionRuntime['call'] },
+  agent: TuiAgent,
+  workspace: string | undefined
+) {
+  if (!workspace) {
+    return undefined
+  }
+  const support = await host.call('agentSession.createSupport', {
+    worktree: `id:${workspace}`,
+    agent
+  })
+  return support.ok ? createSupport.safeParse(support.result).data?.supported : undefined
+}
+
 /** Each way an agent can start in a workspace now, a chat first when this host can open one. */
 export async function agentStarts(
   host: Pick<PluginSessionRuntime, 'call'>,
@@ -36,10 +55,7 @@ export async function agentStarts(
   workspace: string | undefined,
   settings: GlobalSettings
 ): Promise<SessionStart[]> {
-  const support = workspace
-    ? await host.call('agentSession.createSupport', { worktree: `id:${workspace}`, agent })
-    : null
-  const opensChat = support?.ok && createSupport.safeParse(support.result).data?.supported
+  const opensChat = (await structuredChatSupported(host, agent, workspace)) === true
   return [...(opensChat ? [chatStart(agent, settings)] : []), ...terminalStarts(agent, settings)]
 }
 

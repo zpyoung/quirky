@@ -1,5 +1,6 @@
 import { launchOneOffStageAgent, oneOffStageAgentRole } from '../one-off/one-off-stage-launch'
 import type { PipelineEngine } from './pipeline-engine'
+import { openInteractiveStage } from './interactive-stage'
 import type { RunRecoveryGuard } from './run-recovery-guard'
 import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
@@ -61,7 +62,13 @@ async function resumeWaitingStage(
     await resendSavedQuestion(deps, run)
     return
   }
-  if (!run.oneOff || !oneOffStageAgentRole(run, stage)) {
+  if (!run.oneOff) {
+    await openInteractiveStage(deps.engine, deps.scope, run).catch((error: unknown) => {
+      console.error('Could not open interactive stage', runId, error)
+    })
+    return
+  }
+  if (!oneOffStageAgentRole(run, stage)) {
     return
   }
   const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {

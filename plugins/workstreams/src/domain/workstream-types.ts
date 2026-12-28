@@ -139,6 +139,8 @@ export type WorkstreamSummary = {
 
 export type WorkstreamSessionRecord = {
   sessionId: string
+  leaseId?: string
+  surface?: 'chat' | 'terminal'
   role: 'orchestrator' | 'liaison' | 'worker'
   memberKey: string | null
   hostId: string
@@ -332,6 +334,7 @@ export function buildOrchestratorPreamble(ws: WorkstreamRecord): string {
         ]
       : []),
     `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`,
+    `When a pipeline is applied, read stage_show with scopeId=${ws.id} in quirky.pipelines. Use stage_launch for stage workers and stage_advance after handoff. Interactive stages open for the owner; do not start another worker for them.`,
     `Before starting work, record its tasks with workstreams_todo_add, including review and merge steps required by the goal. When the goal is achieved, mark those tasks done with workstreams_todo_update and report the final outcome with workstreams_summary_set. Register every work workspace below. Completed tasks and merged member reviews let Workstreams move finished work to Archive automatically without deleting files or stopping agents. Idle or ended agents alone do not prove completion.`,
     `After each CLI worktree creation or agent launch, register it with workstreams_member_attach so the owner can see its agents and PR/MR. Discover the tool schema with quirky plugin tools quirky.workstreams --project ${JSON.stringify(ws.projectKey)} --json. Call it with quirky plugin call quirky.workstreams workstreams_member_attach --project ${JSON.stringify(ws.projectKey)} --input '<JSON>' --json. Use id=${ws.id}, expectedRevision from workstreams_show, workspaceId from the create result, hostId, label, isFolder, repoId and branch. Open agents on that workspace are registered automatically by the attachment tool. You can also include workers with sessionId and agent for ended or remote agents; use quirky agent list --json to find a terminal agent's session id, not its terminal handle. Register reviewers and later agents by calling the attachment tool again on the same member. On stale_revision, reread and retry the attachment, never relaunch the agent. CLI creation and launch alone do not populate Workstreams progress.`
   ].join('\n\n')

@@ -26,6 +26,13 @@ import {
 } from './worker-run-recovery'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
+import {
+  StageToolError,
+  handoffStageTool,
+  launchStageTool,
+  showStageTool,
+  skipStageTool
+} from './stage-tools'
 
 // these act for the owner, who is not held to a launch ID.
 const OWNER_CALLERS = new Set(['desktop', 'paired-device', 'avatar'])
@@ -238,6 +245,78 @@ export async function dispatchPipelineTools(
           })
         }
       }
+      case 'stage_show': {
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
+        const coordinators = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await showStageTool(
+            {
+              runs: opened.runs,
+              scope: coordinators.scope,
+              engine: coordinators.engine,
+              gates: coordinators.gates
+            },
+            context,
+            projectKey,
+            args
+          )
+        }
+      }
+      case 'stage_launch': {
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
+        const coordinators = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await launchStageTool(
+            {
+              runs: opened.runs,
+              scope: coordinators.scope,
+              engine: coordinators.engine,
+              gates: coordinators.gates
+            },
+            context,
+            projectKey,
+            args
+          )
+        }
+      }
+      case 'stage_skip_request': {
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
+        const coordinators = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await skipStageTool(
+            {
+              runs: opened.runs,
+              scope: coordinators.scope,
+              engine: coordinators.engine,
+              gates: coordinators.gates
+            },
+            context,
+            projectKey,
+            args
+          )
+        }
+      }
+      case 'stage_handoff': {
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
+        const coordinators = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await handoffStageTool(
+            {
+              runs: opened.runs,
+              scope: coordinators.scope,
+              engine: coordinators.engine,
+              gates: coordinators.gates
+            },
+            context,
+            projectKey,
+            args
+          )
+        }
+      }
       case 'stage_behavior': {
         const { scope } = buildRuntimeCoordinators(context, opened)
         return {
@@ -276,6 +355,9 @@ export async function dispatchPipelineTools(
     }
   } catch (error) {
     if (error instanceof LibraryError) {
+      return { ok: false, code: error.code, message: error.message }
+    }
+    if (error instanceof StageToolError) {
       return { ok: false, code: error.code, message: error.message }
     }
     throw error

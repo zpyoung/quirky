@@ -35,7 +35,59 @@ export const WORKSTREAMS_LOCALES = {
     restart: 'Restart agent',
     restarting: 'Restarting agent…',
     reopen: 'Reopen',
-    searchArchive: 'Search archive by name, tracker, or document text…'
+    searchArchive: 'Search archive by name, tracker, or document text…',
+    pipelines: {
+      title: 'Pipeline',
+      none: 'None',
+      selectPipeline: 'Select a pipeline',
+      noPipelineHint:
+        'No pipeline. The orchestrator works as it does today. You can add one later.',
+      defaultFor: 'default for {kind} issues',
+      stageOf: 'Stage {current} of {total}',
+      passed: '{count} passed',
+      remaining: '{count} remaining',
+      currentStage: 'Current stage',
+      gate: 'Gate',
+      round: 'Round {round}',
+      attempts: 'Attempts {count}',
+      pendingDecisions: 'Waiting on you',
+      checks: 'Checks',
+      outputs: 'Outputs',
+      handoffNote: 'Handoff note',
+      showHandoff: 'Show handoff note',
+      hideHandoff: 'Hide handoff note',
+      noHandoff: 'No handoff note yet.',
+      interactiveWaiting: 'Session open in the workstream folder and waiting for you.',
+      openSession: 'Open interactive worker',
+      openSessionUnavailable:
+        'Could not open the session here. Session {sessionId} is in the workstream folder — switch to that workspace tab to continue.',
+      askAdvance: 'Ask to advance',
+      advancing: 'Checking…',
+      advanceNotePlaceholder: 'Note for the next stage (optional)…',
+      advanceNoteLabel: 'Handoff note',
+      apply: 'Apply pipeline',
+      applying: 'Applying…',
+      changePipeline: 'Change pipeline',
+      switchPipeline: 'Switch pipeline',
+      startAt: 'Start at',
+      noPipelineRunning: 'No pipeline is running on this workstream.',
+      runningWarning:
+        'Changing the pipeline stops the current run. {sessions} sessions are still running and {decisions} decisions are waiting; their work may be interrupted.',
+      stopPipeline: 'Stop pipeline',
+      stopWarning:
+        'Stopping ends this pipeline run. Running sessions may be interrupted and unfinished stages will not advance. The workstream itself stays open.',
+      confirmStop: 'Confirm stop',
+      cancel: 'Cancel',
+      preserved: 'Preserved:',
+      skipped: 'Skipped:',
+      missingInputs:
+        'The start stage needs outputs from skipped stages, so those outputs will be missing.',
+      unavailable: 'Pipelines unavailable.',
+      failed: 'The pipeline action could not be completed.',
+      waitingCoordinator: 'Waiting for the coordinator…',
+      readOnly: 'Pipeline controls are off on this device. You can read the run here.',
+      createdPipelineFailed: 'Workstream created, but the pipeline was not applied.'
+    }
   },
   es: {
     title: 'Flujos de trabajo',
@@ -218,9 +270,11 @@ export function pickLocale(lang) {
   const short = String(lang || 'en')
     .slice(0, 2)
     .toLowerCase()
+  const chosen = WORKSTREAMS_LOCALES[short] || WORKSTREAMS_LOCALES.en
   return {
-    ...(WORKSTREAMS_LOCALES[short] || WORKSTREAMS_LOCALES.en),
+    ...chosen,
     progress: PROGRESS_LOCALES[short] || PROGRESS_LOCALES.en,
-    resources: LINKED_RESOURCE_LOCALES[short] || LINKED_RESOURCE_LOCALES.en
+    resources: LINKED_RESOURCE_LOCALES[short] || LINKED_RESOURCE_LOCALES.en,
+    pipelines: { ...WORKSTREAMS_LOCALES.en.pipelines, ...chosen.pipelines }
   }
 }

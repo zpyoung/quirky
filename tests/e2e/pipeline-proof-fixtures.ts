@@ -71,11 +71,12 @@ export function setup(members: Members = WORKTREE, gates: Partial<GateExecutionP
     withStageCompletions(f.runs.history.getRunDetail(project, runId), f.read(runId))!.stages.find(
       (stage) => stage.stageId === stageId
     )?.completion
-  /** Bug fix with its reproduction and fix accepted on commit A. */
+  /** Bug fix with its reproduction, fix and simplify accepted on commit A. */
   const fixedOnA = async () => {
     const runId = await f.apply('bug-fix', 'reproduce')
     await advance(runId, 'reproduce')
     expect((await advance(runId, 'fix')).outcome).toBe('passed')
+    expect((await advance(runId, 'simplify')).outcome).toBe('passed')
     return runId
   }
   return {

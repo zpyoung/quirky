@@ -4,6 +4,7 @@ import {
   offerCapture,
   onPanelShown,
   onPanelSlot,
+  openAgentSession,
   registerView
 } from '@quirky/plugin-sdk/panel'
 import {
@@ -14,12 +15,35 @@ import {
   renderStaleDraft
 } from './definition-changes-view.js'
 import { pickLocale } from './locales.js'
+import { createLegacyHistory } from './legacy-history.js'
 import { renderReplayContent } from './replay-content-view.js'
 import { formatCost, renderRequirements, renderRunStage } from './run-detail-view.js'
+import { pickRunDetailLocale } from './run-detail-locales.js'
+import { deliverRunExport } from './run-export.js'
+import { runHistoryKey, runHistoryPager } from './run-history-paging.js'
 import { followRunRecovery, isAccessLost } from './run-recovery-follow.js'
 import { createStageCopies } from './stage-exact-copies.js'
 import { renderStageHandoffs, usesHandoffs } from './stage-handoff-view.js'
 import { renderTestCommands } from './test-commands-view.js'
+import { renderPipelineCanvas } from './pipeline-canvas-view.js'
+import {
+  peClone,
+  peCleanTierOverrides,
+  peCreateEmptyStage,
+  peIsValidPipelineId,
+  peIssuesByStage,
+  peNormalizeDefinition,
+  peSlugifyPipelineId,
+  peUniqueStageId,
+  peValidateDefinition
+} from './pipeline-editor-model.js'
+import { renderStageInspector } from './pipeline-inspector-view.js'
+import {
+  LV_STARTERS,
+  renderNewPipelineDialog,
+  renderPipelineMetadata,
+  renderTierOverridesEditor
+} from './pipeline-library-views.js'
 
 const t = pickLocale(navigator.language)
 const state = {
@@ -29,6 +53,10 @@ const state = {
   definitions: [],
   selectedId: null,
   editorMode: 'visual',
+  paired: false,
+  agentCatalog: null,
+  startStageId: '',
+  agentPick: null,
   draft: null,
   revisions: [],
   comparison: null,
@@ -87,6 +115,8 @@ function el(tag, attrs = {}, children = []) {
   return node
 }
 
+const legacyHistory = createLegacyHistory({ el, invoke })
+
 const stageCopies = createStageCopies({
   el,
   t,
@@ -128,6 +158,8 @@ function selectedDefinition() {
 }
 
 function clearDefinitionView() {
+  state.startStageId = ''
+  state.agentPick = null
   state.draft = null
   state.revisions = []
   state.comparison = null
@@ -142,7 +174,11 @@ async function loadOverview() {
   const projectKey = state.projectKey
   statusLine.textContent = 'Loading…'
   const [data, saveTo] = await Promise.all([
-    invoke('panel.read', { projectKey, view: 'overview' }),
+    invoke('panel.read', {
+      projectKey,
+      view: 'overview',
+      ...(state.workspaceId ? { workspaceId: state.workspaceId } : {})
+    }),
     captureDestination()
   ])
   const preflight = state.workspaceId
@@ -156,7 +192,21 @@ async function loadOverview() {
     return
   }
   state.saveTo = saveTo
+  state.paired = Boolean(data.paired)
   state.preflight = preflight
+  if (data.catalogAvailable && !state.paired) {
+    const catalog = await invoke('panel.read', {
+      projectKey,
+      view: 'agent-catalog',
+      ...(state.workspaceId ? { workspaceId: state.workspaceId } : {})
+    }).catch(() => null)
+    if (version !== overviewVersion || projectKey !== state.projectKey) {
+      return
+    }
+    state.agentCatalog = catalog
+  } else {
+    state.agentCatalog = data.agentCatalog || null
+  }
   state.scopes = data.scopes || []
   state.definitions = data.definitions || []
   state.runs = data.runs?.runs || []
@@ -304,17 +354,18 @@ async function compareWith(kind, request, read) {
 
 async function changeDefinition(action, payload) {
   if (state.busy) {
-    return
+    return null
   }
+  let saved = null
   const { projectKey } = state
   const showRevisions = state.revisions.length > 0
   state.busy = true
   state.libraryError = ''
   render()
   try {
-    const saved = await invoke('panel.action', { projectKey, action, payload })
+    saved = await invoke('panel.action', { projectKey, action, payload })
     state.selectedId = saved.id
-    if (state.draft?.text === saved.rawYaml) {
+    if (action === 'definition.saveDefinition' || state.draft?.text === saved.rawYaml) {
       state.draft = null
     }
   } catch (error) {
@@ -333,6 +384,7 @@ async function changeDefinition(action, payload) {
     render()
     void openPendingSlot()
   }
+  return saved
 }
 
 async function loadRunDetail(runId) {
@@ -477,6 +529,7 @@ function renderLaunch(selected) {
   target.value = state.target
   target.addEventListener('change', () => {
     state.target = target.value
+    state.agentPick = null
     state.operationId = null
     state.launchError = ''
     render()
@@ -486,8 +539,75 @@ function renderLaunch(selected) {
     (r) => r.scopeId === state.target && r.status === 'running'
   )?.runId
   const blocked = onWorkspace ? workspaceBlock(selected) : ''
+  const stages = selected.definition?.stages ?? []
+  const startAt = el(
+    'select',
+    {
+      disabled: state.busy || undefined,
+      onChange: (event) => {
+        state.startStageId = event.target.value
+        state.operationId = null
+      }
+    },
+    stages.map((stage, index) =>
+      el('option', { value: stage.id, text: `${index + 1}. ${stage.name}` })
+    )
+  )
+  if (state.startStageId && stages.some(({ id }) => id === state.startStageId)) {
+    startAt.value = state.startStageId
+  } else {
+    state.startStageId = ''
+  }
+  const agents = state.agentCatalog?.agents ?? []
+  const agentPicker = el(
+    'select',
+    {
+      disabled: state.busy || undefined,
+      onChange: (event) => {
+        state.agentPick = event.target.value ? { agent: event.target.value } : null
+        state.operationId = null
+        render()
+      }
+    },
+    [
+      el('option', { value: '', text: 'Host default' }),
+      ...agents.map(({ agent }) => el('option', { value: agent, text: agent }))
+    ]
+  )
+  agentPicker.value = state.agentPick?.agent ?? ''
+  const options = el(
+    'details',
+    { open: state.startStageId || state.agentPick ? true : undefined },
+    [
+      el('summary', { text: 'Run options' }),
+      el('label', { text: 'Start at stage' }, [startAt]),
+      onWorkspace && agents.length
+        ? el('label', { text: 'Agent for stages without a cast' }, [agentPicker])
+        : null,
+      ...(onWorkspace && state.agentPick
+        ? ['model', 'effort'].map((field) =>
+            el('label', { text: field === 'model' ? 'Model' : 'Effort' }, [
+              el('input', {
+                value: state.agentPick[field] || '',
+                disabled: state.busy || undefined,
+                onInput: (event) => {
+                  const value = event.target.value.trim()
+                  if (value) {
+                    state.agentPick[field] = value
+                  } else {
+                    delete state.agentPick[field]
+                  }
+                  state.operationId = null
+                }
+              })
+            ])
+          )
+        : [])
+    ]
+  )
   const canStart = () =>
     !state.busy &&
+    !state.paired &&
     state.workstreams.available &&
     selected.valid &&
     !selected.archivedAt &&
@@ -519,6 +639,7 @@ function renderLaunch(selected) {
     [
       el('label', { text: 'Run on' }, [target]),
       el('label', { text: 'What you want' }, [goal]),
+      stages.length && !state.paired ? options : null,
       blocked ? el('p', { text: blocked }) : null,
       ...(onWorkspace && !blocked
         ? (state.preflight.warnings || []).map((warning) => el('p', { text: warning }))
@@ -553,6 +674,8 @@ function renderLaunch(selected) {
             payload: {
               operationId: state.operationId,
               pipelineId: selected.id,
+              ...(state.startStageId ? { startStageId: state.startStageId } : {}),
+              ...(state.agentPick ? { defaultAgent: state.agentPick } : {}),
               workspaceId: state.workspaceId,
               workspaceLabel: workspaceName(),
               goal: state.goal.trim()
@@ -564,6 +687,7 @@ function renderLaunch(selected) {
             payload: {
               operationId: state.operationId,
               pipelineId: selected.id,
+              ...(state.startStageId ? { startStageId: state.startStageId } : {}),
               scopeId: state.target,
               ...(state.goal.trim() ? { goal: state.goal.trim() } : {})
             }
@@ -594,6 +718,277 @@ function renderLaunch(selected) {
 
 function renderLibrary() {
   const selected = selectedDefinition()
+  const readOnly = Boolean(state.paired)
+  const editorKey = selected ? `${state.projectKey}:${selected.id}` : null
+  function freshEditor(definition, revision) {
+    const norm = definition ? peNormalizeDefinition(definition) : null
+    return {
+      key: editorKey,
+      def: norm ? peNormalizeDefinition(peClone(norm)) : null,
+      baseRevision: revision,
+      baseSnapshot: JSON.stringify(norm),
+      selectedStageId: null,
+      tab: 'instructions',
+      inspectorOpen: false,
+      stale: false,
+      fromYamlDraft: false,
+      switchError: ''
+    }
+  }
+  if (selected) {
+    if (!state.pipelineEditor || state.pipelineEditor.key !== editorKey) {
+      state.pipelineEditor = freshEditor(selected.definition, selected.revision)
+    } else if (state.pipelineEditor.baseRevision !== selected.revision) {
+      const current = state.pipelineEditor
+      const savedNorm = selected.definition ? peNormalizeDefinition(selected.definition) : null
+      if (JSON.stringify(current.def) === current.baseSnapshot) {
+        current.def = savedNorm ? peClone(savedNorm) : null
+        current.baseSnapshot = JSON.stringify(savedNorm)
+        current.baseRevision = selected.revision
+        current.stale = false
+        current.fromYamlDraft = false
+      } else {
+        current.stale = true
+      }
+    }
+  }
+  const editor = selected ? state.pipelineEditor : null
+  function editorDirty() {
+    return Boolean(editor && editor.def) && JSON.stringify(editor.def) !== editor.baseSnapshot
+  }
+  function applyDefinition(next, rerender = true) {
+    if (!editor) {
+      return
+    }
+    editor.def = peNormalizeDefinition(next)
+    editor.switchError = ''
+    if (rerender) {
+      render()
+    }
+  }
+  function applyStage(nextStage, rerender = true) {
+    if (!editor || !editor.def) {
+      return
+    }
+    const stages = [...editor.def.stages]
+    const idx = stages.findIndex((s) => s.id === editor.selectedStageId)
+    if (idx !== -1) {
+      stages[idx] = nextStage
+    } else {
+      stages.push(nextStage)
+    }
+    const prevId = editor.selectedStageId
+    applyDefinition({ ...editor.def, stages }, rerender)
+    if (nextStage.id !== prevId) {
+      editor.selectedStageId = nextStage.id
+    }
+  }
+  function moveStage(index, dir) {
+    if (!editor || !editor.def) {
+      return
+    }
+    const target = index + dir
+    if (target >= 0 && editor.def.stages.length > target) {
+      const stages = [...editor.def.stages]
+      const movingStage = stages[index]
+      stages[index] = stages[target]
+      stages[target] = movingStage
+      applyDefinition({ ...editor.def, stages })
+    }
+  }
+  function duplicateStage(index) {
+    if (!editor || !editor.def) {
+      return
+    }
+    const source = editor.def.stages[index]
+    if (!source) {
+      return
+    }
+    const copyId = peUniqueStageId(`${source.id}-copy`, editor.def.stages)
+    const cloned = { ...peClone(source), id: copyId, name: `${source.name || copyId} copy` }
+    const stages = [
+      ...editor.def.stages.slice(0, index + 1),
+      cloned,
+      ...editor.def.stages.slice(index + 1)
+    ]
+    applyDefinition({ ...editor.def, stages })
+    editor.selectedStageId = copyId
+    editor.inspectorOpen = true
+  }
+  function deleteStage(index) {
+    if (!editor || !editor.def || editor.def.stages.length === 1) {
+      return
+    }
+    const removed = editor.def.stages[index]
+    applyDefinition({ ...editor.def, stages: editor.def.stages.filter((_, i) => i !== index) })
+    if (removed && removed.id === editor.selectedStageId) {
+      editor.selectedStageId = null
+      editor.inspectorOpen = false
+    }
+  }
+  async function saveVisual() {
+    if (!editor || !editor.def || state.busy || editor.stale || readOnly || selected.archivedAt) {
+      return
+    }
+    const baseRevision = editor.baseRevision
+    const keepStage = editor.selectedStageId
+    const keepTab = editor.tab
+    const keepOpen = editor.inspectorOpen
+    const fromYaml = editor.fromYamlDraft
+    const saved = await changeDefinition('definition.saveDefinition', {
+      definition: editor.def,
+      expectedRevision: baseRevision,
+      ...(fromYaml && state.draft ? { baseYaml: state.draft.text } : {})
+    })
+    const now = selectedDefinition()
+    const ok = saved ? true : Boolean(now && now.revision !== baseRevision && !state.libraryError)
+    if (ok && now) {
+      state.pipelineEditor = freshEditor(now.definition, now.revision)
+      state.pipelineEditor.selectedStageId = keepStage
+      state.pipelineEditor.tab = keepTab
+      state.pipelineEditor.inspectorOpen = keepOpen
+      if (fromYaml) {
+        state.draft = followDefinition(null, now)
+      }
+    }
+    render()
+  }
+  function discardVisual() {
+    if (!editor || !selected) {
+      return
+    }
+    const norm = selected.definition ? peNormalizeDefinition(selected.definition) : null
+    editor.def = norm ? peClone(norm) : null
+    editor.baseSnapshot = JSON.stringify(norm)
+    editor.baseRevision = selected.revision
+    editor.stale = false
+    editor.fromYamlDraft = false
+    editor.switchError = ''
+    render()
+  }
+  const editorIssues =
+    editor && editor.def
+      ? peValidateDefinition(
+          editor.def,
+          (state.definitions || []).filter((d) => d.id !== selected.id)
+        )
+      : []
+  const editorIssuesByStage = peIssuesByStage(editorIssues)
+  if (!state.newPipeline) {
+    state.newPipeline = {
+      open: false,
+      starter: 'feature',
+      name: 'Feature copy',
+      id: 'feature-copy',
+      idEdited: false,
+      error: '',
+      importedText: null,
+      importedName: '',
+      importIssues: [],
+      importValid: false,
+      validatedKey: ''
+    }
+  }
+  const newDraft = state.newPipeline
+  function readUserFile(file) {
+    if (file && typeof file.text === 'function') {
+      return file.text()
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.onerror = () => reject(reader.error || new Error('Could not read that file.'))
+      reader.readAsText(file)
+    })
+  }
+  function importKey(id, text) {
+    return `${id}\n${text}`
+  }
+  async function importFileIntoDialog(file) {
+    newDraft.error = ''
+    try {
+      const text = await readUserFile(file)
+      newDraft.importedText = text
+      newDraft.importedName = file.name || ''
+      const match = /^\s*id:\s*([A-Za-z0-9_-]+)/m.exec(text)
+      if (match && peIsValidPipelineId(match[1])) {
+        newDraft.id = match[1]
+        newDraft.idEdited = true
+      }
+      const res = await invoke('panel.action', {
+        projectKey: state.projectKey,
+        action: 'definition.validateImport',
+        payload: { id: newDraft.id, rawYaml: text }
+      })
+      newDraft.importIssues = res.issues || []
+      newDraft.importValid = newDraft.importIssues.length === 0
+      newDraft.validatedKey = importKey(newDraft.id, text)
+    } catch (error) {
+      newDraft.importedText = null
+      newDraft.importValid = false
+      newDraft.error = definitionProblem(t, error)
+    }
+    render()
+  }
+  async function createFromDialog() {
+    if (state.busy || readOnly) {
+      return
+    }
+    newDraft.error = ''
+    let action
+    let payload
+    if (newDraft.importedText) {
+      if (
+        !newDraft.importValid ||
+        newDraft.validatedKey !== importKey(newDraft.id, newDraft.importedText)
+      ) {
+        newDraft.error = 'Validate the imported YAML before creating.'
+        render()
+        return
+      }
+      if (!peIsValidPipelineId(newDraft.id)) {
+        newDraft.error =
+          'ID must start with a lowercase letter or digit and use only lowercase letters, digits, _ or -.'
+        render()
+        return
+      }
+      action = 'definition.import'
+      payload = { id: newDraft.id.trim(), rawYaml: newDraft.importedText }
+    } else {
+      if (!newDraft.name.trim()) {
+        newDraft.error = 'Pipeline name is required.'
+        render()
+        return
+      }
+      if (!peIsValidPipelineId(newDraft.id.trim())) {
+        newDraft.error =
+          'ID must start with a lowercase letter or digit and use only lowercase letters, digits, _ or -.'
+        render()
+        return
+      }
+      action = 'definition.create'
+      payload = { id: newDraft.id.trim(), name: newDraft.name.trim(), starter: newDraft.starter }
+    }
+    state.busy = true
+    render()
+    try {
+      const saved = await invoke('panel.action', { projectKey: state.projectKey, action, payload })
+      newDraft.open = false
+      newDraft.importedText = null
+      newDraft.importValid = false
+      state.selectedId = saved.id
+      clearDefinitionView()
+      state.pipelineEditor = null
+      state.editorMode = 'visual'
+      await loadOverview()
+    } catch (error) {
+      newDraft.error = definitionProblem(t, error)
+    } finally {
+      state.busy = false
+      render()
+      void openPendingSlot()
+    }
+  }
   const sidebar = el('div', { className: 'card' }, [
     el('div', { className: 'row-actions' }, [
       el('button', {
@@ -601,10 +996,20 @@ function renderLibrary() {
         text: t.newPipeline,
         disabled: state.busy || undefined,
         onClick: () => {
-          const id = window.prompt('Pipeline id (kebab-case)', 'custom-flow')
-          if (id) {
-            void changeDefinition('definition.create', { id, starter: 'blank' })
-          }
+          Object.assign(newDraft, {
+            open: true,
+            starter: 'feature',
+            name: 'Feature copy',
+            id: 'feature-copy',
+            idEdited: false,
+            error: '',
+            importedText: null,
+            importedName: '',
+            importIssues: [],
+            importValid: false,
+            validatedKey: ''
+          })
+          render()
         }
       })
     ]),
@@ -672,11 +1077,97 @@ function renderLibrary() {
         el('button', {
           type: 'button',
           text: state.editorMode === 'visual' ? 'YAML' : 'Visual',
-          onClick: () => {
-            state.editorMode = state.editorMode === 'visual' ? 'yaml' : 'visual'
+          onClick: async () => {
+            if (state.editorMode === 'visual') {
+              if (editorDirty() && editor && editor.def && state.draft) {
+                state.busy = true
+                render()
+                try {
+                  const res = await invoke('panel.action', {
+                    projectKey: state.projectKey,
+                    action: 'definition.previewYaml',
+                    payload: { id: selected.id, definition: editor.def, rawYaml: state.draft.text }
+                  })
+                  if (res && typeof res.rawYaml === 'string') {
+                    state.draft = { ...state.draft, text: res.rawYaml }
+                    editor.fromYamlDraft = true
+                    editor.switchError = ''
+                    state.editorMode = 'yaml'
+                  } else {
+                    editor.switchError =
+                      'That change could not be shown in YAML yet. Your visual edits are unchanged.'
+                  }
+                } catch (error) {
+                  editor.switchError = definitionProblem(t, error)
+                } finally {
+                  state.busy = false
+                  render()
+                }
+                return
+              }
+              state.editorMode = 'yaml'
+              render()
+              return
+            }
+            if (state.draft && state.draft.text !== state.draft.base) {
+              state.busy = true
+              render()
+              try {
+                const res = await invoke('panel.action', {
+                  projectKey: state.projectKey,
+                  action: 'definition.validateImport',
+                  payload: { id: selected.id, rawYaml: state.draft.text }
+                })
+                if (res.definition) {
+                  editor.def = peNormalizeDefinition(res.definition)
+                  editor.baseRevision = state.draft.revision
+                  editor.baseSnapshot = JSON.stringify(
+                    selected.definition ? peNormalizeDefinition(selected.definition) : null
+                  )
+                  editor.fromYamlDraft = true
+                  editor.stale = editor.baseRevision !== selected.revision
+                  editor.switchError = ''
+                  state.editorMode = 'visual'
+                } else {
+                  editor.switchError =
+                    (res.issues || []).map((i) => i.message).join(' ') ||
+                    'That YAML cannot be shown as a form yet.'
+                }
+              } catch (error) {
+                editor.switchError = definitionProblem(t, error)
+              } finally {
+                state.busy = false
+                render()
+              }
+              return
+            }
+            state.editorMode = 'visual'
             render()
           }
         }),
+        state.editorMode === 'visual' && editorDirty()
+          ? el('button', {
+              type: 'button',
+              className: 'primary-action',
+              text: 'Save',
+              disabled:
+                state.busy ||
+                readOnly ||
+                editor.stale ||
+                editorIssues.length > 0 ||
+                selected.archivedAt ||
+                undefined,
+              onClick: () => void saveVisual()
+            })
+          : null,
+        state.editorMode === 'visual' && editorDirty()
+          ? el('button', {
+              type: 'button',
+              text: 'Discard changes',
+              disabled: state.busy || undefined,
+              onClick: discardVisual
+            })
+          : null,
         el('button', {
           type: 'button',
           text: t.revisions,
@@ -697,10 +1188,41 @@ function renderLibrary() {
       ]),
       state.libraryError ? el('p', { role: 'alert', text: state.libraryError }) : null,
       renderFileEdit(changes),
-      renderStaleDraft(changes)
+      renderStaleDraft(changes),
+      editor && editor.stale
+        ? el('div', { className: 'notice-banner', role: 'status' }, [
+            el('p', {
+              text: `This pipeline is now at r${selected.revision}. Your unsaved visual edits started from r${editor.baseRevision}.`
+            }),
+            el('div', { className: 'row-actions' }, [
+              el('button', {
+                type: 'button',
+                text: 'Keep my edits',
+                disabled: readOnly || undefined,
+                onClick: () => {
+                  editor.baseRevision = selected.revision
+                  editor.baseSnapshot = JSON.stringify(
+                    selected.definition ? peNormalizeDefinition(selected.definition) : null
+                  )
+                  editor.stale = false
+                  render()
+                }
+              }),
+              el('button', { type: 'button', text: 'Discard my edits', onClick: discardVisual })
+            ])
+          ])
+        : null,
+      editor && editor.switchError ? el('p', { role: 'alert', text: editor.switchError }) : null,
+      readOnly
+        ? el('p', {
+            className: 'notice-banner',
+            role: 'status',
+            text: 'Editing is available in Quirky on the computer that hosts this project.'
+          })
+        : null
     )
     detailChildren.push(renderLaunch(selected))
-    if (selected.issues?.length) {
+    if (selected.issues?.length && state.editorMode !== 'visual') {
       detailChildren.push(
         el(
           'ul',
@@ -709,49 +1231,157 @@ function renderLibrary() {
         )
       )
     }
-    if (state.editorMode === 'visual' && selected.definition) {
-      detailChildren.push(
-        el(
-          'div',
-          { className: 'stage-strip' },
-          selected.definition.stages.map((s) =>
-            el('div', {
-              className: 'stage-pill',
-              text: `${s.name} · gate: ${s.gate.kind}${s.required ? ' (required)' : ''}`
+    if (state.editorMode === 'visual') {
+      const catalog = state.agentCatalog || { agents: [], skills: [] }
+      const editDisabled = state.busy || readOnly || Boolean(selected.archivedAt)
+      if (editor && editor.def) {
+        const def = editor.def
+        const stageIndex = def.stages.findIndex((s) => s.id === editor.selectedStageId)
+        if (editorIssues.length > 0) {
+          detailChildren.push(
+            el('div', { className: 'notice-banner pipeline-problems' }, [
+              el('strong', {
+                text: `${selected.id}.yaml has ${editorIssues.length}${editorIssues.length === 1 ? ' error.' : ' errors.'}`
+              }),
+              el(
+                'ul',
+                {},
+                editorIssues.map((i) =>
+                  el('li', {
+                    text: `${i.stageId ? `${i.stageId} · ` : ''}${i.tab}: ${i.message}`
+                  })
+                )
+              ),
+              el('p', {
+                text: "This pipeline can't be picked for new workstreams until it's fixed. Running workstreams keep their own copy and aren't affected."
+              })
+            ])
+          )
+        }
+        detailChildren.push(
+          renderPipelineMetadata({
+            el,
+            definition: def,
+            fileName: `${selected.id}.yaml`,
+            disabled: editDisabled,
+            onChange: applyDefinition
+          }),
+          renderPipelineCanvas({
+            el,
+            stages: def.stages,
+            selectedStageId: editor.selectedStageId,
+            issuesByStage: editorIssuesByStage,
+            busy: state.busy,
+            disabled: editDisabled,
+            onSelectStage: (stageId, tab) => {
+              editor.selectedStageId = stageId
+              editor.tab = tab
+              editor.inspectorOpen = true
+              render()
+            },
+            onAddStage: () => {
+              const fresh = peCreateEmptyStage(def.stages)
+              const at = stageIndex !== -1 ? stageIndex + 1 : def.stages.length
+              applyDefinition({
+                ...def,
+                stages: [...def.stages.slice(0, at), fresh, ...def.stages.slice(at)]
+              })
+              editor.selectedStageId = fresh.id
+              editor.tab = 'instructions'
+              editor.inspectorOpen = true
+              render()
+            },
+            onMoveStage: (dir) => {
+              if (stageIndex !== -1) {
+                moveStage(stageIndex, dir)
+              }
+            },
+            onRemoveStage: () => {
+              if (stageIndex !== -1) {
+                deleteStage(stageIndex)
+              }
+            }
+          })
+        )
+        if (editor.inspectorOpen && stageIndex !== -1) {
+          const stage = def.stages[stageIndex]
+          detailChildren.push(
+            renderStageInspector({
+              el,
+              stage,
+              stageIndex,
+              totalStages: def.stages.length,
+              earlierStages: def.stages.slice(0, stageIndex),
+              issues: editorIssuesByStage.get(stage.id) || [],
+              activeTab: editor.tab,
+              catalog,
+              disabled: editDisabled,
+              onTabChange: (tab) => {
+                editor.tab = tab
+                render()
+              },
+              onChange: applyStage,
+              onMove: (dir) => moveStage(stageIndex, dir),
+              onDuplicate: () => duplicateStage(stageIndex),
+              onDelete: () => deleteStage(stageIndex),
+              onClose: () => {
+                editor.inspectorOpen = false
+                render()
+              }
             })
           )
-        ),
-        renderStageHandoffs(
-          {
-            el,
-            t,
-            busy: state.busy || Boolean(selected.archivedAt),
-            onChange: (choice) =>
-              changeDefinition('definition.setHandoff', {
-                id: selected.id,
-                expectedRevision: selected.revision,
-                ...choice
-              }),
-            renderCopies: ({ stageId, side, label, saved }) =>
-              stageCopies.render({
-                project: state.projectKey,
-                place: [selected.id, stageId, side],
-                label,
-                saved,
-                busy: state.busy || Boolean(selected.archivedAt),
-                onSave: (resources) =>
-                  void changeDefinition('definition.setHandoffCopies', {
+        }
+        if (selected.definition) {
+          detailChildren.push(
+            renderStageHandoffs(
+              {
+                el,
+                t,
+                busy: state.busy || readOnly || Boolean(selected.archivedAt),
+                onChange: (choice) =>
+                  changeDefinition('definition.setHandoff', {
                     id: selected.id,
                     expectedRevision: selected.revision,
-                    stageId,
-                    side,
-                    resources
+                    ...choice
+                  }),
+                renderCopies: ({ stageId, side, label, saved }) =>
+                  stageCopies.render({
+                    project: state.projectKey,
+                    place: [selected.id, stageId, side],
+                    label,
+                    saved,
+                    busy: state.busy || readOnly || Boolean(selected.archivedAt),
+                    onSave: (resources) =>
+                      void changeDefinition('definition.setHandoffCopies', {
+                        id: selected.id,
+                        expectedRevision: selected.revision,
+                        stageId,
+                        side,
+                        resources
+                      })
                   })
-              })
-          },
-          selected.definition.stages
+              },
+              selected.definition.stages
+            )
+          )
+        }
+      } else {
+        detailChildren.push(
+          el('div', { className: 'card' }, [
+            el('p', {
+              text: 'This pipeline cannot be shown as a form yet. Its YAML has errors that prevent rendering the canvas.'
+            }),
+            el('button', {
+              type: 'button',
+              text: 'Edit in YAML view',
+              onClick: () => {
+                state.editorMode = 'yaml'
+                render()
+              }
+            })
+          ])
         )
-      )
+      }
     } else {
       const textarea = el('textarea', {
         className: 'yaml-input',
@@ -761,33 +1391,100 @@ function renderLibrary() {
       textarea.addEventListener('input', (e) => {
         state.draft.text = e.target.value
       })
+      const yamlValidation =
+        state.yamlValidation && state.yamlValidation.text === state.draft.text
+          ? state.yamlValidation
+          : null
+      const yamlImported =
+        state.yamlImported && state.yamlImported.id === selected.id ? state.yamlImported : null
+      const importBlocked =
+        Boolean(yamlImported) && (!yamlValidation || (yamlValidation.issues || []).length > 0)
+      const importInput = el('input', {
+        type: 'file',
+        accept: '.yaml,.yml,text/yaml,text/plain',
+        'aria-label': 'Import a YAML file',
+        disabled: state.busy || readOnly || undefined,
+        onChange: async () => {
+          const file = importInput.files && importInput.files[0]
+          if (!file) {
+            return
+          }
+          try {
+            state.draft.text = await readUserFile(file)
+            state.yamlImported = { name: file.name || '', id: selected.id }
+            state.yamlValidation = null
+            statusLine.textContent = `Imported ${file.name || 'file'}. Validate it before saving.`
+          } catch {
+            statusLine.textContent = 'Could not read that file.'
+          }
+          render()
+        }
+      })
       detailChildren.push(
         textarea,
+        el('label', { className: 'yaml-import' }, [
+          el('span', { text: 'Import a YAML file (optional)' }),
+          importInput,
+          el('span', {
+            className: 'pi-field-hint',
+            text: yamlImported
+              ? `Imported ${yamlImported.name || 'file'}. Validate it before saving.`
+              : 'Only a file you choose is read.'
+          })
+        ]),
+        yamlImported && yamlValidation && (yamlValidation.issues || []).length > 0
+          ? el(
+              'ul',
+              { className: 'yaml-import-issues' },
+              yamlValidation.issues.map((i) => el('li', { text: i.message, role: 'alert' }))
+            )
+          : yamlImported && yamlValidation
+            ? el('p', {
+                className: 'pi-field-hint',
+                role: 'status',
+                text: 'YAML valid (not auto-executed)'
+              })
+            : null,
         el('div', { className: 'row-actions' }, [
           el('button', {
             type: 'button',
             text: t.saveYaml,
-            disabled: state.busy || state.draft.revision !== selected.revision || undefined,
-            onClick: () =>
-              void changeDefinition('definition.saveYaml', {
+            disabled:
+              state.busy ||
+              readOnly ||
+              importBlocked ||
+              state.draft.revision !== selected.revision ||
+              undefined,
+            onClick: async () => {
+              const saved = await changeDefinition('definition.saveYaml', {
                 id: selected.id,
                 rawYaml: state.draft.text,
                 expectedRevision: state.draft.revision
               })
+              if (saved || !state.libraryError) {
+                state.yamlImported = null
+                state.yamlValidation = null
+                state.pipelineEditor = null
+                render()
+              }
+            }
           }),
           el('button', {
             type: 'button',
             text: t.validateImport,
+            disabled: readOnly || undefined,
             onClick: async () => {
               const res = await invoke('panel.action', {
                 projectKey: state.projectKey,
                 action: 'definition.validateImport',
                 payload: { id: selected.id, rawYaml: state.draft.text }
               })
+              state.yamlValidation = { text: state.draft.text, issues: res.issues || [] }
               statusLine.textContent =
                 res.issues.length === 0
                   ? 'YAML valid (not auto-executed)'
                   : `${res.issues.length} validation issue(s)`
+              render()
             }
           })
         ])
@@ -797,7 +1494,51 @@ function renderLibrary() {
   }
   return el('div', { className: 'split-grid' }, [
     sidebar,
-    el('div', { className: 'card' }, detailChildren)
+    el('div', { className: 'card' }, detailChildren),
+    newDraft.open
+      ? renderNewPipelineDialog({
+          el,
+          draft: newDraft,
+          busy: state.busy,
+          onStarter: (kind) => {
+            newDraft.starter = kind
+            newDraft.error = ''
+            newDraft.importedText = null
+            newDraft.importedName = ''
+            newDraft.importIssues = []
+            newDraft.importValid = false
+            newDraft.validatedKey = ''
+            const starter = LV_STARTERS.find((s) => s.kind === kind)
+            if (!newDraft.idEdited && starter) {
+              newDraft.name = starter.defaultName
+              newDraft.id = peSlugifyPipelineId(starter.defaultName)
+            }
+            render()
+          },
+          onName: (value, rerender) => {
+            newDraft.name = value
+            if (!newDraft.idEdited) {
+              newDraft.id = peSlugifyPipelineId(value)
+            }
+            if (rerender) {
+              render()
+            }
+          },
+          onId: (value, rerender) => {
+            newDraft.id = value
+            newDraft.idEdited = true
+            if (rerender) {
+              render()
+            }
+          },
+          onFile: (file) => void importFileIntoDialog(file),
+          onCancel: () => {
+            newDraft.open = false
+            render()
+          },
+          onCreate: () => void createFromDialog()
+        })
+      : null
   ])
 }
 
@@ -821,15 +1562,113 @@ function saveButton(record) {
 }
 
 function renderHistory() {
-  const filtered = state.runs.filter(
-    (r) =>
-      (!state.statusFilter || r.status === state.statusFilter) && (!state.oneOffOnly || r.oneOff)
+  const rt = pickRunDetailLocale(navigator.language)
+  const pagerKey = runHistoryKey({
+    projectKey: state.projectKey,
+    workspaceId: state.workspaceId || undefined
+  })
+  const filtered = runHistoryPager
+    .sync(pagerKey, state.runs)
+    .filter(
+      (r) =>
+        (!state.statusFilter || r.status === state.statusFilter) && (!state.oneOffOnly || r.oneOff)
+    )
+  const exportSlot = el('div', { className: 'run-export-slot' })
+  const statusSelect = el(
+    'select',
+    {
+      'aria-label': rt.statusAll,
+      onChange: (event) => {
+        state.statusFilter = event.target.value
+        render()
+      }
+    },
+    [
+      el('option', { value: '', text: rt.statusAll }),
+      el('option', { value: 'running', text: rt.statusRunning }),
+      el('option', { value: 'completed', text: rt.statusCompleted }),
+      el('option', { value: 'stopped', text: rt.statusStopped })
+    ]
   )
+  statusSelect.value = state.statusFilter
+  const openSession = (sessionId) => openAgentSession({ projectKey: state.projectKey, sessionId })
+  async function advanceStage(stageId, handoffNote) {
+    const detail = state.selectedRunDetail
+    if (!detail?.advance || state.busy) {
+      return
+    }
+    state.busy = true
+    state.historyError = ''
+    render()
+    try {
+      const result = await invoke('panel.action', {
+        projectKey: state.projectKey,
+        action: 'run.advance',
+        payload: {
+          runId: detail.run.runId,
+          stageId,
+          expectedRevision: detail.advance.expectedRevision,
+          ...(handoffNote ? { handoffNote } : {})
+        }
+      })
+      if (result?.outcome === 'stale-discarded') {
+        state.historyError = `${rt.advanceStaleText} ${runRecovery.changedText}`
+        await loadRunDetail(detail.run.runId)
+        return
+      }
+      await loadOverview()
+      await loadRunDetail(detail.run.runId)
+    } catch (error) {
+      const isStale = String(error).includes('stale_run_revision')
+      state.historyError = isStale ? runRecovery.changedText : actionError(error, rt.advanceFailed)
+      if (isStale) {
+        await loadRunDetail(detail.run.runId)
+      }
+    } finally {
+      state.busy = false
+      render()
+      void openPendingSlot()
+    }
+  }
+  async function loadMoreRuns() {
+    if (state.busy || !runHistoryPager.hasMore()) {
+      return
+    }
+    const requestKey = pagerKey
+    const projectKey = state.projectKey
+    const workspaceId = state.workspaceId || undefined
+    const cursor = runHistoryPager.nextCursor()
+    state.busy = true
+    state.historyError = ''
+    render()
+    try {
+      const page = await invoke('panel.read', {
+        projectKey,
+        view: 'runs',
+        limit: 50,
+        ...(cursor ? { cursor } : {}),
+        ...(workspaceId ? { workspaceId } : {})
+      })
+      if (projectKey !== state.projectKey || runHistoryPager.current().key !== requestKey) {
+        return
+      }
+      runHistoryPager.append(requestKey, page)
+    } catch (error) {
+      if (projectKey === state.projectKey) {
+        state.historyError = actionError(error, rt.loadMoreFailed)
+      }
+    } finally {
+      state.busy = false
+      render()
+      void openPendingSlot()
+    }
+  }
   const list = el('div', { className: 'card' }, [
-    el('div', { className: 'row-actions' }, [
+    el('div', { className: 'run-filters' }, [
+      statusSelect,
       el('button', {
         type: 'button',
-        text: state.oneOffOnly ? 'All runs' : 'One-off only',
+        text: state.oneOffOnly ? rt.allRuns : rt.oneOffOnly,
         onClick: () => {
           state.oneOffOnly = !state.oneOffOnly
           render()
@@ -838,11 +1677,20 @@ function renderHistory() {
       el('button', {
         type: 'button',
         text: t.exportJson,
+        disabled: filtered.length === 0 || undefined,
         onClick: () => {
-          statusLine.textContent = `Exported ${filtered.length} redacted run summaries`
+          deliverRunExport({ el }, { runs: filtered, slot: exportSlot })
         }
       })
     ]),
+    el('p', {
+      className: 'run-list-meta',
+      text: rt.runCount.replace('{count}', String(filtered.length))
+    }),
+    ...(state.workspaceId
+      ? [el('p', { className: 'run-workspace-meta', text: workspaceName() })]
+      : []),
+    exportSlot,
     ...(filtered.length === 0
       ? [el('p', { text: t.noRuns })]
       : filtered.map((run) =>
@@ -855,9 +1703,27 @@ function renderHistory() {
               void loadRunDetail(run.runId)
             },
             disabled: state.busy || undefined,
-            text: `${run.pipelineName} · ${run.status} · ${formatCost(t, run.cost)}`
+            text: [
+              run.pipelineName,
+              run.status,
+              run.oneOff ? 'one-off' : '',
+              run.startedAt ? new Date(run.startedAt).toLocaleString() : '',
+              formatCost(t, run.cost)
+            ]
+              .filter(Boolean)
+              .join(' · ')
           })
-        ))
+        )),
+    ...(runHistoryPager.hasMore() && !state.busy
+      ? [
+          el('button', {
+            type: 'button',
+            className: 'run-load-more',
+            text: rt.loadMore,
+            onClick: () => void loadMoreRuns()
+          })
+        ]
+      : [])
   ])
 
   const stopElsewhere = runRecovery.stopElsewhere(state.selectedRunDetail?.run.status)
@@ -871,6 +1737,41 @@ function renderHistory() {
           id: state.selectedRunDetail.run.runId,
           title: state.selectedRunDetail.run.pipelineName
         }),
+        el('div', { className: 'run-detail-meta' }, [
+          el('div', {
+            text: [
+              state.selectedRunDetail.run.startedAt
+                ? rt.startedAt.replace(
+                    '{time}',
+                    new Date(state.selectedRunDetail.run.startedAt).toLocaleString()
+                  )
+                : '',
+              state.selectedRunDetail.run.finishedAt
+                ? new Date(state.selectedRunDetail.run.finishedAt).toLocaleString()
+                : ''
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }),
+          ...(state.selectedRunDetail.goal
+            ? [
+                el('div', { className: 'run-section-title', text: rt.goal }),
+                el('p', { className: 'run-goal', text: state.selectedRunDetail.goal })
+              ]
+            : []),
+          ...(state.selectedRunDetail.run.oneOff
+            ? [
+                state.selectedRunDetail.prUrl
+                  ? el('a', {
+                      href: state.selectedRunDetail.prUrl,
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                      text: rt.pullRequest
+                    })
+                  : el('div', { text: rt.noPullRequest })
+              ]
+            : [])
+        ]),
         state.selectedRunDetail.run.status === 'running' && !stopElsewhere
           ? el('button', {
               type: 'button',
@@ -926,7 +1827,11 @@ function renderHistory() {
               t,
               ...state.selectedRunDetail,
               outputs: state.selectedRunDetail.outputs || [],
-              saveButton
+              saveButton,
+              busy: state.busy || runRecovery.blocksControls(),
+              advance: state.selectedRunDetail.advance ?? null,
+              onAdvance: advanceStage,
+              openSession
             },
             stage
           )
@@ -955,10 +1860,45 @@ function launchNotice(launch) {
 }
 
 function renderSettings() {
-  const pre = el('pre', {
-    className: 'diff-view',
-    text: JSON.stringify(state.tierOverrides, null, 2)
-  })
+  const readOnly = Boolean(state.paired)
+  const savedTiers = peCleanTierOverrides(state.tierOverrides || {})
+  if (!state.tierDraft || state.tierDraftBase === undefined) {
+    state.tierDraft = peClone(state.tierOverrides || {})
+    state.tierDraftBase = JSON.stringify(savedTiers)
+  } else if (
+    JSON.stringify(peCleanTierOverrides(state.tierDraft)) === state.tierDraftBase &&
+    state.tierDraftBase !== JSON.stringify(savedTiers)
+  ) {
+    state.tierDraft = peClone(state.tierOverrides || {})
+    state.tierDraftBase = JSON.stringify(savedTiers)
+  }
+  const tierDirty =
+    JSON.stringify(peCleanTierOverrides(state.tierDraft || {})) !== state.tierDraftBase
+  async function saveTiers() {
+    if (state.busy || readOnly) {
+      return
+    }
+    const overrides = peCleanTierOverrides(state.tierDraft || {})
+    state.busy = true
+    state.tierError = ''
+    render()
+    try {
+      const saved = await invoke('panel.action', {
+        projectKey: state.projectKey,
+        action: 'settings.saveTiers',
+        payload: { overrides }
+      })
+      state.tierOverrides = saved || overrides
+      state.tierDraft = peClone(state.tierOverrides)
+      state.tierDraftBase = JSON.stringify(peCleanTierOverrides(state.tierOverrides || {}))
+    } catch {
+      state.tierError = 'Could not save tier overrides. Press Refresh, then try again.'
+    } finally {
+      state.busy = false
+      render()
+      void openPendingSlot()
+    }
+  }
   return el('div', { className: 'settings-cards' }, [
     renderReplayContent({
       el,
@@ -978,8 +1918,28 @@ function renderSettings() {
       onChange: changeReplayContent
     }),
     el('div', { className: 'card' }, [
-      el('strong', { text: 'Model Tier Overrides (plugin-owned)' }),
-      pre
+      renderTierOverridesEditor({
+        el,
+        catalog: state.agentCatalog || { agents: [], skills: [] },
+        tiers: state.tierDraft || {},
+        busy: state.busy,
+        disabled: state.busy || readOnly,
+        saveDisabled: !tierDirty,
+        onChange: (tiers, rerender) => {
+          state.tierDraft = tiers
+          if (rerender) {
+            render()
+          }
+        },
+        onSave: () => void saveTiers()
+      }),
+      state.tierError ? el('p', { role: 'alert', text: state.tierError }) : null,
+      readOnly
+        ? el('p', {
+            role: 'status',
+            text: 'Editing is available in Quirky on the computer that hosts this project.'
+          })
+        : null
     ])
   ])
 }
@@ -996,6 +1956,9 @@ function render() {
     viewRoot.appendChild(renderLibrary())
   } else if (state.tab === 'history') {
     viewRoot.appendChild(renderHistory())
+    if (state.projectKey && state.projects.length) {
+      viewRoot.appendChild(legacyHistory.render(state.projectKey, state.paired))
+    }
   } else {
     viewRoot.appendChild(renderSettings())
   }
@@ -1015,6 +1978,8 @@ for (const btn of document.querySelectorAll('[role="tab"]')) {
 scopeSelect.addEventListener('change', () => {
   viewTouched = true
   state.projectKey = scopeSelect.value
+  state.goal = ''
+  state.agentCatalog = null
   keptPipelineId = state.selectedId
   state.selectedId = null
   clearDefinitionView()
@@ -1098,6 +2063,8 @@ async function openPendingSlot() {
   viewTouched = true
   state.projectKey = projectKey
   scopeSelect.value = projectKey
+  state.goal = ''
+  state.agentCatalog = null
   state.workspaceId = workspaceKey || ''
   state.target = state.workspaceId ? WORKSPACE_TARGET : ''
   keptPipelineId = null

@@ -103,6 +103,41 @@ export async function startScopeWorker(
     }
     return refused(code, reason)
   }
+  if (params.continueSessionId) {
+    const previous = liveWorkers(ws).find((entry) => entry.sessionId === params.continueSessionId)
+    if (
+      !previous ||
+      previous.leaseId !== lease.leaseId ||
+      previous.memberKey !== member.memberKey ||
+      previous.agent !== params.agent ||
+      previous.model !== (params.model ?? null) ||
+      previous.surface !== 'chat' ||
+      params.role === 'check' ||
+      !deps.ports.sessions
+    ) {
+      return nothingStarted('scope_denied', 'The previous session is not available to this stage.')
+    }
+    const sent = await deps.ports.sessions.send({
+      projectKey,
+      operationId: `scope-continue:${params.operationId}`,
+      sessionId: previous.sessionId,
+      prompt: params.prompt
+    })
+    if (sent.status !== 'sent') {
+      return nothingStarted('scope_denied', sent.reason)
+    }
+    const result = scopeStartWorkerResult.parse({
+      status: 'started',
+      operationId: params.operationId,
+      sessionId: previous.sessionId,
+      surface: previous.surface,
+      agent: previous.agent,
+      model: previous.model,
+      startedAt: new Date(nowMs()).toISOString()
+    })
+    db.saveReceipt(projectKey, receiptId, 'scope.startWorker', result, nowMs())
+    return result
+  }
   if (ws.restricted) {
     await endEarlierOneOffWorkers(deps, projectKey, ws, params.operationId)
   }
@@ -143,7 +178,6 @@ export async function startScopeWorker(
       model: params.model,
       effort: params.effort,
       prompt: params.prompt,
-      continueSessionId: params.continueSessionId,
       interactive: params.interactive,
       leaseId: params.leaseId
     })
@@ -176,7 +210,13 @@ export async function startScopeWorker(
         return scopeStartWorkerResult.parse(saved.result)
       }
       const latest = db.getWorkstream(projectKey, ws.id)
-      const unwanted = movedOn(latest, ws.lifecycleEpoch, member.memberKey)
+      const unwanted =
+        db.getLease(lease.leaseId)?.releasedAt != null
+          ? {
+              code: 'scope_inactive' as const,
+              reason: 'The execution lease ended while the agent started.'
+            }
+          : movedOn(latest, ws.lifecycleEpoch, member.memberKey)
       if (unwanted) {
         // saved before the stop is asked, so a failed stop or an exit doesn't lose it.
         if (sessions) {
@@ -189,6 +229,8 @@ export async function startScopeWorker(
         latest.sessions.push({
           sessionId: launched.sessionId,
           role: 'worker',
+          leaseId: lease.leaseId,
+          surface: launched.surface,
           memberKey: member.memberKey,
           hostId: params.hostId,
           agent: params.agent,

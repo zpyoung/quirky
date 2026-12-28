@@ -13,7 +13,6 @@ import { createFakeScopePort } from '../../plugins/pipelines/src/engine/scope-po
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
 import { OneOffCoordinator } from '../../plugins/pipelines/src/one-off/one-off-coordinator'
-import { ONE_OFF_STAGE_AGENTS } from '../../plugins/pipelines/src/one-off/one-off-stage-launch'
 import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
 import { EFFECT_DECISION_FIXTURES } from '../../src/packages/plugin-sdk/effect-receipts-fixtures'
 
@@ -126,8 +125,7 @@ it('never sends the author\u2019s unanswered launch for a reviewer', async () =>
     stageId: 'work',
     memberKey: author.memberKey,
     role: 'check',
-    operationId: 'review-1',
-    enabledAgents: ONE_OFF_STAGE_AGENTS
+    operationId: 'review-1'
   })
 
   expect(startWorker.mock.calls[1]![1]).toMatchObject({ operationId: 'review-1', role: 'check' })

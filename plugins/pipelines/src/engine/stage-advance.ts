@@ -194,7 +194,7 @@ export async function advanceCurrentStage(
     state.testCommands = testCommands
   }
   closeInterruptedRechecks(run, deps.nowIso())
-  state.handoffNote = input.handoffNote ?? null
+  state.handoffNote = input.handoffNote ?? state.handoffNote
   state.status = 'checking-gate'
   if (input.askedByPerson) {
     const { sessions, attempts } = state
@@ -298,6 +298,7 @@ export async function advanceCurrentStage(
     const committed = await commitGateEvaluation({
       runs,
       scope,
+      gates: deps.gates,
       run: latest,
       stage,
       ...accepted,

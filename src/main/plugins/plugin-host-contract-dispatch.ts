@@ -100,6 +100,7 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.inspect':
     case 'sessions.setTitle':
     case 'sessions.agents':
+    case 'sessions.cancelTurn':
     case 'sessions.list':
     case 'sessions.send':
     case 'sessions.startChat':

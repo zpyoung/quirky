@@ -632,6 +632,11 @@
           },
           {
             "pluginKey": "quirky.workstreams",
+            "name": "scope.agentCatalog",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
             "name": "scope.startWorker",
             "version": 1
           },
@@ -670,6 +675,11 @@
           {
             "pluginKey": "quirky.workstreams",
             "name": "scope.get",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.agentCatalog",
             "version": 1
           },
           {
@@ -757,6 +767,11 @@
           {
             "pluginKey": "quirky.workstreams",
             "name": "scope.get",
+            "version": 1
+          },
+          {
+            "pluginKey": "quirky.workstreams",
+            "name": "scope.agentCatalog",
             "version": 1
           },
           {

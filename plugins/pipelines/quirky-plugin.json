@@ -20,6 +20,7 @@
     "jobs": 1,
     "schedules": 1,
     "tools": 1,
+    "toolSource": 1,
     "avatarActions": 1,
     "avatarReadActions": 1,
     "avatarPreviewActions": 1,
@@ -35,6 +36,7 @@
   },
   "capabilities": [
     { "kind": "projects:read" },
+    { "kind": "toolSource:read" },
     { "kind": "profile:own" },
     { "kind": "requests:verify" },
     { "kind": "requests:send" },
@@ -192,6 +194,24 @@
       }
     ],
     "provides": [
+      {
+        "name": "workstream.catalog",
+        "version": 1,
+        "handler": "provide.workstream.catalog",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "workstream.detail",
+        "version": 1,
+        "handler": "provide.workstream.detail",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "workstream.control",
+        "version": 1,
+        "handler": "provide.workstream.control",
+        "consumers": ["quirky.workstreams"]
+      },
       {
         "name": "captures.resolve",
         "version": 1,
@@ -721,6 +741,10 @@
     ],
     "requests": [
       { "pluginKey": "quirky.workstreams", "name": "scope.list", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.agentCatalog", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.observeWorker", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.interruptWorker", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.answerWorker", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.testMetadata", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.get", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.changes", "version": 1 },

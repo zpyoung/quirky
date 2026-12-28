@@ -23,6 +23,7 @@ import type {
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { stageBriefSchema } from './stage-brief-limit'
+import { stageCandidates, type ReadStageCatalog } from './stage-catalog'
 import { fileStageDecision, type DecisionBinding } from './stage-decision-filing'
 import {
   createStageHandoff,
@@ -45,6 +46,7 @@ export type StageLaunchDeps = {
   scope: WorkstreamsScopePort
   gates: GateExecutionPorts
   handoffs: StageHandoffSources
+  readCatalog?: ReadStageCatalog
   nowIso: () => string
 }
 
@@ -52,7 +54,7 @@ export type StageLaunchInput = {
   memberKey: string
   role: StageSessionRole
   operationId: string
-  enabledAgents: readonly EnabledAgentDescriptor[]
+  enabledAgents?: readonly EnabledAgentDescriptor[]
   skillAvailability?: SkillAvailabilityLookup | null
   promptOverride?: string
   relaunchOf?: string | null
@@ -145,11 +147,7 @@ export async function prepareStageLaunch(
   const { cast: roundCast, skill: stageSkill, continueSession } = stageSide(stage, input.role)
   const state = run.stages[stage.id]!
   const usesHandoffs = stageUsesHandoffs(stage)
-  if (
-    usesHandoffs &&
-    input.relaunchOf &&
-    state.relaunches >= stage.limits.relaunches + state.extraRelaunches
-  ) {
+  if (input.relaunchOf && state.relaunches >= stage.limits.relaunches + state.extraRelaunches) {
     return fileLaunchDecision(
       deps,
       run,
@@ -168,17 +166,29 @@ export async function prepareStageLaunch(
     text: stageInstructions(run, stage, input),
     checkpoint
   }
+  const catalog =
+    input.enabledAgents || !deps.readCatalog
+      ? null
+      : await deps.readCatalog(
+          run.projectKey,
+          member.ownership === 'home' ? undefined : member.workspaceId,
+          stageSkill
+        )
+  const candidates = input.enabledAgents
+    ? { enabledAgents: input.enabledAgents, skillAvailability: input.skillAvailability }
+    : stageCandidates(catalog, stageSkill)
+  const pick = run.oneOff?.defaultAgent
   const cast = resolveStageCast({
-    cast: roundCast,
+    cast: roundCast ?? (pick ? { primary: { kind: 'agent', ...pick }, fallbacks: [] } : null),
     override: state.castOverrides.at(-1) ?? null,
     role: input.role,
     stageSkill,
     allowPromptOnly: state.allowPromptOnly,
     isRemoteMember: member.remote,
     authorFamilies: run.authorFamiliesByMember[member.memberKey] ?? [],
-    enabledAgents: input.enabledAgents,
+    enabledAgents: candidates.enabledAgents,
     tierOverrides: deps.library.getTierOverrides(run.projectKey),
-    skillAvailability: input.skillAvailability
+    skillAvailability: candidates.skillAvailability
   })
   if (!cast.ok) {
     const isMissingSkill = cast.kind === 'missing-skill'
@@ -198,6 +208,53 @@ export async function prepareStageLaunch(
   const sendable = scopeStartWorkerParams
     .omit({ leaseId: true, token: true })
     .extend({ prompt: stageBriefSchema })
+  const previous = run.definition.stages
+    .slice(0, run.definition.stages.indexOf(stage))
+    .findLast((s) => run.stages[s.id]?.status === 'passed')
+  const prior =
+    previous &&
+    run.stages[previous.id]?.sessions.findLast(
+      (binding) =>
+        binding.memberKey === member.memberKey && !binding.endedAt && binding.role !== 'check'
+    )
+  const reuse =
+    catalog?.canContinue &&
+    !usesHandoffs &&
+    !input.relaunchOf &&
+    input.role !== 'check' &&
+    (continueSession ?? stage.continueSession) &&
+    prior &&
+    prior.agent === cast.agent &&
+    prior.model === cast.model &&
+    prior.hostId === member.hostId &&
+    prior.surface === 'chat'
+      ? prior
+      : null
+  const instructions = []
+  if (stageSkill && !state.allowPromptOnly) {
+    instructions.push(`Use the installed skill ${stageSkill} for this stage.`)
+  }
+  if (!handoff) {
+    if (previous) {
+      const note = run.stages[previous.id]?.handoffNote
+      if (note) {
+        instructions.push(`Previous handoff (${previous.name}): ${note}`)
+      }
+    }
+    for (const ref of stage.inputs) {
+      const path = run.stages[ref.stageId]?.outputs[ref.output]
+      instructions.push(`Input ${ref.stageId}.${ref.output}: ${path ?? 'not supplied'}`)
+    }
+  }
+  if (stage.outputs.length) {
+    instructions.push(
+      `Required outputs: ${stage.outputs.map(({ key, path }) => `${key}=${path}`).join(', ')}`
+    )
+  }
+  if (stage.handoffTemplate) {
+    instructions.push(`Handoff format:\n${stage.handoffTemplate}`)
+  }
+  instructions.push(text)
   const parsed = sendable.safeParse({
     operationId: input.operationId,
     scopeId: run.scopeId,
@@ -210,7 +267,8 @@ export async function prepareStageLaunch(
     model: cast.model,
     effort: cast.effort,
     skill: state.allowPromptOnly ? null : stageSkill,
-    prompt: text,
+    ...(reuse ? { continueSessionId: reuse.sessionId } : {}),
+    prompt: instructions.join('\n\n'),
     interactive: stage.interactive
   })
   if (!parsed.success) {

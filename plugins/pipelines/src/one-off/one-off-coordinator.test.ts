@@ -60,6 +60,89 @@ function setupOneOff(customGates?: Partial<GateExecutionPorts>) {
 }
 
 describe('OneOffCoordinator lifecycle and isolation invariants', () => {
+  it('resolves a later stage from the host catalog and binds its skill, model and effort', async () => {
+    const { db, library, runs, scope } = setupOneOff()
+    try {
+      const readCatalog = vi.fn(async () => ({
+        agents: [
+          {
+            agent: 'codex',
+            defaultModel: 'gpt-5.4',
+            isStructuredNativeChat: true,
+            skills: ['review-work']
+          }
+        ],
+        skills: ['review-work'],
+        canContinue: true
+      }))
+      const gates: GateExecutionPorts = {
+        readWorkspaceState: async () => ({ state: 'folder', activeSessions: 0 }),
+        runSnapshot: async () => {
+          throw new Error('Unexpected command')
+        }
+      }
+      const engine = new PipelineEngine({ runs, library, scope, gates, readCatalog })
+      const coordinator = new OneOffCoordinator({ runs, library, scope, gates, engine })
+      const startWorker = vi.spyOn(scope, 'startWorker')
+      const def = library.create('project:p1', {
+        id: 'verify',
+        starter: 'blank',
+        actor: 'owner'
+      }).definition!
+      const stage = def.stages[0]!
+      library.saveDefinition('project:p1', {
+        actor: 'owner',
+        expectedRevision: 1,
+        definition: {
+          ...def,
+          stages: [
+            stage,
+            {
+              ...stage,
+              id: 'review',
+              name: 'Review',
+              skill: 'review-work',
+              cast: {
+                primary: { kind: 'agent', agent: 'unavailable' },
+                fallbacks: [{ kind: 'agent', agent: 'codex', effort: 'high' }]
+              }
+            }
+          ]
+        }
+      })
+      const input = {
+        workspaceId: 'folder:example',
+        workspaceLabel: 'Example',
+        pipelineId: 'verify',
+        goal: 'Review',
+        startedBy: 'user' as const,
+        operationId: 'start-later',
+        startStageId: 'review'
+      }
+      const started = await coordinator.start('project:p1', input)
+      expect(started).toMatchObject({
+        status: 'started',
+        run: { currentStageId: 'review', stages: { work: { status: 'skipped' } } }
+      })
+      expect(readCatalog).toHaveBeenCalledWith('project:p1', input.workspaceId, 'review-work')
+      expect(startWorker.mock.calls[0]?.[1]).toMatchObject({
+        agent: 'codex',
+        model: 'gpt-5.4',
+        effort: 'high',
+        skill: 'review-work',
+        prompt: expect.stringContaining('review-work')
+      })
+      expect(
+        await coordinator.start('project:p1', { ...input, startStageId: 'work' })
+      ).toMatchObject({
+        status: 'refused',
+        code: 'operation_input_changed'
+      })
+    } finally {
+      db.close()
+    }
+  })
+
   it('refuses a failed pre-run check, releases its scope, and permits a fresh start', async () => {
     let disconnected = true
     const { db, coordinator, runs, scope } = setupOneOff({
@@ -351,7 +434,7 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
       status: 'refused',
       code: 'one_off_stage_agent_refused',
       reason:
-        'Claude could not start on Discovery: Claude is turned off in Settings. The run was stopped, so start it again once that is fixed.'
+        'The agent could not start on Discovery: Claude is turned off in Settings. The run was stopped, so start it again once that is fixed.'
     })
     expect(release).toHaveBeenCalled()
     expect(runs.getActiveOneOffByWorkspace('project:p1', 'worktree:wt-claude-off')).toBeNull()

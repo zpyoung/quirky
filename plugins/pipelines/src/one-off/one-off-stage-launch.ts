@@ -1,6 +1,5 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { authorSide, stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
-import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import { currentBrokenProof } from '../engine/broken-proof'
 import { stageBriefSchema } from '../engine/stage-brief-limit'
@@ -23,11 +22,6 @@ import {
 import { latestTest, lockedTestNote, needsDeclaredTest } from '../gates/declared-test'
 import { attemptKey } from '../replay/stage-records'
 import { sha256Hex } from '../store/pipelines-db'
-
-// the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
-export const ONE_OFF_STAGE_AGENTS: readonly EnabledAgentDescriptor[] = [
-  { agent: 'claude', defaultModel: null, isStructuredNativeChat: true }
-]
 
 const REVIEW_FINDINGS_MAX = 8000
 
@@ -361,7 +355,6 @@ export async function launchOneOffStageAgent(
       memberKey,
       role,
       operationId,
-      enabledAgents: ONE_OFF_STAGE_AGENTS,
       promptOverride: oneOffStageBrief(run, stage, role, {
         memberKey,
         launch: operationId,
@@ -382,7 +375,7 @@ export async function launchOneOffStageAgent(
     if (REFUSED_BEFORE_START.some((prefix) => message.startsWith(prefix))) {
       return {
         status: 'refused',
-        reason: `Claude could not start on ${stage.name}: ${refusalReason(message)} The run was stopped, so start it again once that is fixed.`
+        reason: `The agent could not start on ${stage.name}: ${refusalReason(message)} The run was stopped, so start it again once that is fixed.`
       }
     }
     return { status: 'unknown' }

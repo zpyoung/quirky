@@ -348,8 +348,18 @@ export async function releaseScopeLease(
   // a removed workspace leaves its claim nothing to protect, so a failed stop is owed instead.
   const waitsForStop = params.outcome !== 'worktree-removed'
   const stillRunning = () => {
-    const ws = stopsAgents && sessions ? heldRestrictedScope(db, lease) : null
-    return ws ? liveWorkers(ws).map(({ sessionId }) => sessionId) : []
+    if (!stopsAgents || !sessions) {
+      return []
+    }
+    const ws = lease.restricted
+      ? heldRestrictedScope(db, lease)
+      : db.getWorkstream(projectKey, lease.scopeId)
+    if (!ws || ws.lifecycleEpoch !== lease.lifecycleEpoch) {
+      return []
+    }
+    return liveWorkers(ws)
+      .filter((worker) => lease.restricted || worker.leaseId === lease.leaseId)
+      .map(({ sessionId }) => sessionId)
   }
   const asked = new Set<string>()
   const notAsked = () => stillRunning().filter((sessionId) => !asked.has(sessionId))

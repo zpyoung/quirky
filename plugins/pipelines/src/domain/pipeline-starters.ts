@@ -1,5 +1,38 @@
 export type StarterKind = 'feature' | 'bug-fix' | 'blank'
 
+const SIMPLIFY_STAGE_YAML = `  - id: simplify
+    name: Simplify
+    skill: null
+    prompt: null
+    interactive: false
+    cast: null
+    continueSession: false
+    gate:
+      kind: orchestrator
+    rounds:
+      mode: single-agent
+      max: 2
+      stopOnNoProgress: true
+      agent:
+        cast: null
+        skill: null
+        prompt: Review the changed code for clarity, duplication, and dead code, then simplify and re-verify tests.
+    inputs: []
+    outputs: []
+    handoffTemplate: |
+      - Simplifications applied or why none were needed
+    handoffApproval: false
+    skipConditions:
+      - kind: diff-lines-lt
+        lines: 20
+    required: false
+    limits:
+      softMinutes: 30
+      hardMinutes: 60
+      idleMinutes: 10
+      noProgressMinutes: 20
+      relaunches: 2`
+
 export const FEATURE_STARTER_YAML = `# Standard feature delivery pipeline
 id: feature
 name: Feature
@@ -93,38 +126,7 @@ stages:
       noProgressMinutes: 20
       relaunches: 2
 
-  - id: simplify
-    name: Simplify
-    skill: null
-    prompt: null
-    interactive: false
-    cast: null
-    continueSession: false
-    gate:
-      kind: orchestrator
-    rounds:
-      mode: single-agent
-      max: 2
-      stopOnNoProgress: true
-      agent:
-        cast: null
-        skill: null
-        prompt: Review the changed code for clarity, duplication, and dead code, then simplify and re-verify tests.
-    inputs: []
-    outputs: []
-    handoffTemplate: |
-      - Simplifications applied or why none were needed
-    handoffApproval: false
-    skipConditions:
-      - kind: diff-lines-lt
-        lines: 20
-    required: false
-    limits:
-      softMinutes: 30
-      hardMinutes: 60
-      idleMinutes: 10
-      noProgressMinutes: 20
-      relaunches: 2
+${SIMPLIFY_STAGE_YAML}
 
   - id: review
     name: Review
@@ -255,6 +257,8 @@ stages:
       idleMinutes: 10
       noProgressMinutes: 20
       relaunches: 2
+
+${SIMPLIFY_STAGE_YAML}
 
   - id: review
     name: Review

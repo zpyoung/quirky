@@ -1,7 +1,9 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pipeline-schema'
+import { applyPipelinePatchToYaml } from './domain/pipeline-yaml'
 import { LibraryError } from './library/definition-library'
+import { LegacyHistoryStore } from './history/legacy-history-store'
 import { presentOneOffStart } from './one-off/one-off-launch-state'
 import { advanceStageFromRequest } from './stage-advance-request'
 import { saveStageCopies } from './worker-frozen-inputs'
@@ -12,6 +14,12 @@ import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { saveTestCommand } from './worker-test-commands'
 
 const runRevision = z.number().int().positive().optional()
+const agentPick = z.strictObject({
+  agent: z.string().trim().min(1).max(64),
+  model: z.string().trim().min(1).max(256).optional(),
+  effort: z.string().trim().min(1).max(64).optional()
+})
+const tier = z.array(agentPick).max(32).optional()
 
 /** Changes the library, its settings or a run for the desktop, and the few a paired device may make. */
 export async function handlePanelAction(
@@ -32,6 +40,9 @@ export async function handlePanelAction(
       projectKey: z.string().min(1),
       action: z.enum([
         'definition.create',
+        'definition.import',
+        'definition.previewYaml',
+        'legacyHistory.import',
         'definition.saveYaml',
         'definition.saveDefinition',
         'definition.setHandoff',
@@ -73,6 +84,23 @@ export async function handlePanelAction(
     const projectKey = requireProject(approved, input.projectKey)
     const p = input.payload
     switch (input.action) {
+      case 'legacyHistory.import':
+        return new LegacyHistoryStore(db.db).importLegacyExport(
+          projectKey,
+          z.string().parse(p.exportText),
+          {
+            optIn: p.confirmed === true,
+            importedBy: caller.subject,
+            now: new Date().toISOString()
+          }
+        )
+      case 'definition.import':
+        return library.importYaml(
+          projectKey,
+          z.string().parse(p.id),
+          z.string().parse(p.rawYaml),
+          caller.subject
+        )
       case 'definition.create':
         return library.create(projectKey, {
           id: z.string().parse(p.id),
@@ -89,9 +117,17 @@ export async function handlePanelAction(
           summary: z.string().optional().parse(p.summary),
           reviewedFileDigest: z.string().optional().parse(p.reviewedFileDigest)
         })
+      case 'definition.previewYaml': {
+        const definition = pipelineDefinitionSchema.parse(p.definition)
+        if (p.id !== definition.id) {
+          throw new LibraryError('invalid_id', 'The pipeline ID cannot be changed.')
+        }
+        return { rawYaml: applyPipelinePatchToYaml(z.string().parse(p.rawYaml), definition) }
+      }
       case 'definition.saveDefinition':
         return library.saveDefinition(projectKey, {
           definition: pipelineDefinitionSchema.parse(p.definition),
+          baseYaml: z.string().optional().parse(p.baseYaml),
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject,
           summary: z.string().optional().parse(p.summary)
@@ -123,7 +159,10 @@ export async function handlePanelAction(
       case 'definition.validateImport':
         return library.validateImportYaml(z.string().parse(p.id), z.string().parse(p.rawYaml))
       case 'settings.saveTiers':
-        return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
+        return library.setTierOverrides(
+          projectKey,
+          z.strictObject({ cheap: tier, strong: tier }).parse(p.overrides)
+        )
       case 'settings.saveTestCommand':
         return saveTestCommand(opened, projectKey, p)
       case 'settings.changeReplayContent':
@@ -143,6 +182,8 @@ export async function handlePanelAction(
           hostId: z.string().optional().parse(p.hostId),
           workspaceLabel: z.string().parse(p.workspaceLabel ?? p.workspaceId),
           pipelineId: z.string().parse(p.pipelineId),
+          startStageId: z.string().min(1).optional().parse(p.startStageId),
+          defaultAgent: agentPick.optional().parse(p.defaultAgent),
           goal: z.string().parse(p.goal),
           startedBy: 'user'
         })
@@ -173,13 +214,16 @@ export async function handlePanelAction(
           scopeId: z.string().parse(p.scopeId),
           pipelineId: z.string().parse(p.pipelineId),
           operationId: z.string().parse(p.operationId),
-          startStageId: z.string().optional().parse(p.startStageId)
+          startStageId: z.string().optional().parse(p.startStageId),
+          runId: z.string().min(1).parse(p.runId),
+          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
+          requireCoordinator: true
         })
       }
       case 'run.advance': {
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         const coordinators = buildRuntimeCoordinators(context, opened)
-        return await advanceStageFromRequest(opened.runs, coordinators, projectKey, p)
+        return await advanceStageFromRequest(opened.runs, coordinators, projectKey, p, true)
       }
       case 'run.stop': {
         const { engine } = buildRuntimeCoordinators(context, opened)

@@ -84,6 +84,58 @@ function setup(projects?: Context['projects']) {
 }
 
 describe('pipeline workstream project boundary', () => {
+  it('starts one interactive session, rejects stale controls and switches only after validating the target', async () => {
+    const { close, ws, context, send, invoke, runs } = setup()
+    const scopeId = 'ws-interactive'
+    ws.seedScope({
+      projectKey,
+      scopeId,
+      members: [
+        {
+          memberKey: 'home',
+          workspaceId: 'folder:home',
+          hostId: 'local',
+          repoId: null,
+          label: 'Home',
+          kind: 'folder',
+          ownership: 'home',
+          remote: false
+        }
+      ]
+    })
+    context.invocation = {
+      kind: 'plugin',
+      subject: 'quirky.workstreams',
+      projectKeys: [projectKey],
+      authority: 'verified'
+    }
+    const control = (action: string, operationId: string, payload: object) =>
+      invoke('workstream.control', { scopeId, action, operationId, ...payload })
+    try {
+      const first = { pipelineId: 'feature' }
+      expect(await control('apply', 'launch', first)).toEqual({ ok: true })
+      expect(await control('apply', 'launch', first)).toEqual({ ok: true })
+      const run = runs.getActiveRunByScope(projectKey, scopeId)!
+      expect(run.stages.discovery?.sessions).toHaveLength(1)
+      expect(send.mock.calls.filter(([call]) => call.name === 'scope.startWorker')).toHaveLength(1)
+      const detail = await invoke('workstream.detail', { scopeId })
+      expect(detail).toMatchObject({ run: { runId: run.runId, currentStageId: 'discovery' } })
+      expect(JSON.stringify(detail)).not.toContain(run.lease!.token)
+      const seen = { runId: run.runId, expectedRevision: run.revision }
+      await expect(
+        control('switch', 'invalid', { ...seen, pipelineId: 'bug-fix', startStageId: 'gone' })
+      ).rejects.toThrow('unknown_start_stage')
+      expect(runs.getActiveRunByScope(projectKey, scopeId)?.runId).toBe(run.runId)
+      await control('switch', 'switch', { ...seen, pipelineId: 'bug-fix', startStageId: 'review' })
+      const next = runs.getActiveRunByScope(projectKey, scopeId)!
+      expect(next.currentStageId).toBe('review')
+      await expect(control('stop', 'stop', seen)).rejects.toThrow('stale_run_revision')
+      expect(runs.getActiveRunByScope(projectKey, scopeId)?.runId).toBe(next.runId)
+    } finally {
+      close()
+    }
+  })
+
   it.each([
     { legacy: false, secondProjectGranted: true, scopeReads: false },
     { legacy: true, secondProjectGranted: true, scopeReads: false },

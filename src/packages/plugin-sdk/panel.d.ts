@@ -68,6 +68,15 @@ export declare function offerCapture(offer: {
   record: { type: string; id: string; revision?: string }
 }): Promise<boolean>
 
+/**
+ * Opens one of your granted project's open sessions in this app, on the user's own click. It answers
+ * false when the session is gone, the project is not granted to your plugin, or the host is too old.
+ */
+export declare function openAgentSession(target: {
+  projectKey: string
+  sessionId: string
+}): Promise<boolean>
+
 /** Runs when the panel's tab is shown again after being hidden. Older hosts never call it. */
 export declare function onPanelShown(handler: () => void): () => void
 
