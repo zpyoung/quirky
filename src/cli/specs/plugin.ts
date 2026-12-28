@@ -54,8 +54,10 @@ export const PLUGIN_COMMAND_SPECS = [
   },
   {
     ...command('grant', 'Replace the projects a plugin may use on this host', 'key'),
-    usage: 'quirky plugin grant <key> --project <projectKey> [--project <projectKey> ...] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'key', 'project'],
+    usage:
+      'quirky plugin grant <key> --project <projectKey> [--project <projectKey> ...] [--auto-grant-future | --no-auto-grant-future] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'project', 'auto-grant-future', 'no-auto-grant-future'],
+    booleanFlags: ['auto-grant-future', 'no-auto-grant-future'],
     repeatableFlags: ['project']
   },
   {

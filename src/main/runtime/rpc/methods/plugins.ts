@@ -58,7 +58,8 @@ let pluginServiceForRpc: PluginService | null = null
 // closures instead of the store itself.
 let pluginConsentForRpc: ((request: PluginConsentRequest) => Promise<void>) | null = null
 let pluginEnablementForRpc: ((pluginKey: string, enabled: boolean) => Promise<void>) | null = null
-let pluginGrantsForRpc: ((pluginKey: string, projectKeys: string[]) => Promise<void>) | null = null
+type GrantProjects = (params: typeof PluginGrantProjectsParams._output) => Promise<void>
+let pluginGrantsForRpc: GrantProjects | null = null
 let pluginSystemForRpc: PluginSystemForRpc | null = null
 
 type PluginSystemForRpc = {
@@ -71,7 +72,7 @@ export function setPluginServiceForRpc(
   writes?: {
     applyConsent: (request: PluginConsentRequest) => Promise<void>
     applyEnablement: (pluginKey: string, enabled: boolean) => Promise<void>
-    applyProjectGrants?: (pluginKey: string, projectKeys: string[]) => Promise<void>
+    applyProjectGrants?: GrantProjects
   } & Partial<PluginSystemForRpc>
 ): void {
   installChatRegistry(service?.chat)
@@ -407,12 +408,11 @@ export const PLUGIN_METHODS = [
     params: PluginGrantProjectsParams,
     handler: async (params, context) => {
       requireLocalOwner(context)
-      const service = requirePluginService()
-      await service.whenReady()
+      await requirePluginService().whenReady()
       if (!pluginGrantsForRpc) {
         throw new Error('Plugin project grants are not available on this runtime')
       }
-      await pluginGrantsForRpc(params.pluginKey, params.projectKeys)
+      await pluginGrantsForRpc(params)
       return listForRpc()
     }
   }),

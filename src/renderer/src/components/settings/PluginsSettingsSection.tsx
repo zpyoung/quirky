@@ -260,8 +260,16 @@ export function PluginsSettingsSection({
     plugins.find((plugin) => plugin.pluginKey === grantPluginId) ??
     (selectedConsentPlugin?.needsProjectGrants ? selectedConsentPlugin : null)
 
-  const grantProjects = async (pluginKey: string, projectKeys: string[]): Promise<void> => {
-    const nextPlugins = await window.api.plugins.grantProjects?.({ pluginKey, projectKeys })
+  const grantProjects = async (
+    pluginKey: string,
+    projectKeys: string[],
+    autoGrantFuture?: boolean
+  ): Promise<void> => {
+    const nextPlugins = await window.api.plugins.grantProjects?.({
+      pluginKey,
+      projectKeys,
+      autoGrantFuture
+    })
     if (!nextPlugins || !mountedRef.current) {
       return
     }
