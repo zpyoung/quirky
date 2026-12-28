@@ -1,4 +1,5 @@
 import type { AgentType } from './agent-status-types'
+import { PI_BOLT_AGENT_ID } from './plugins/pi-bolt-agent-id'
 import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from './agent-session-interaction-mode'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
@@ -122,14 +123,20 @@ export function structuredLaunchSeedOptions(
   settings:
     | Pick<
         GlobalSettings,
-        'nativeChatSessionOptions' | 'nativeChatPermissionMode' | 'agentNativeChatPermissionModes'
+        | 'nativeChatSessionOptions'
+        | 'nativeChatPermissionMode'
+        | 'agentNativeChatPermissionModes'
+        | 'agentLaunchDefaults'
       >
     | null
     | undefined,
   agent: AgentType,
   executionHostId?: string
 ): Record<string, string> | undefined {
-  const selection = resolveStructuredLaunchSeedOptions(settings?.nativeChatSessionOptions, agent)
+  const preset = agent === PI_BOLT_AGENT_ID ? settings?.agentLaunchDefaults?.[agent] : undefined
+  const selection = preset?.model
+    ? narrowStructuredLaunchSeedOptions({ ...preset.optionValues, model: preset.model })
+    : resolveStructuredLaunchSeedOptions(settings?.nativeChatSessionOptions, agent)
   const permissionMode = newChatPermissionModeForSettings(agent, settings, executionHostId)
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }

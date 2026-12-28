@@ -33,8 +33,13 @@ import {
 } from '@/lib/launch-agent-session-continuation'
 import { useAppStore } from '@/store'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import { chooseInitialContinuationAgent } from './agent-session-continuation-selection'
+import {
+  chooseInitialContinuationAgent,
+  hasSpecificStartDirectory,
+  unsupportedChatStartDirectoryMessage
+} from './agent-session-continuation-selection'
 
 type AgentSessionContinuationDialogProps = {
   open: boolean
@@ -58,6 +63,7 @@ export function AgentSessionContinuationDialog({
   const [launchOverrides, setLaunchOverrides] = useState<AgentLaunchOverrides>()
   const [contextMode, setContextMode] = useState<AgentSessionContinuationContextMode>('focused')
   const [detecting, setDetecting] = useState(true)
+  const [selectedPiBolt, setSelectedPiBolt] = useState(false)
   const [detectionFailed, setDetectionFailed] = useState(false)
   const [starting, setStarting] = useState(false)
   const [showStarting, setShowStarting] = useState(false)
@@ -71,6 +77,11 @@ export function AgentSessionContinuationDialog({
     [detectedAgents, disabledAgents]
   )
   const hasFullContext = request ? hasFullAgentSessionContext(request.source) : false
+  const specificStartDirectory = hasSpecificStartDirectory(
+    request?.initialCwd,
+    request?.workspacePath
+  )
+  const piBoltStartDirectoryBlocked = selectedPiBolt && specificStartDirectory
 
   useEffect(() => {
     if (!open || !request) {
@@ -81,6 +92,7 @@ export function AgentSessionContinuationDialog({
     setDetectionFailed(false)
     setDetectedAgents([])
     setSelectedAgent(null)
+    setSelectedPiBolt(false)
     setLaunchOverrides(undefined)
     setContextMode('focused')
     void detectAgentSessionContinuationAgents(request.worktreeId)
@@ -96,6 +108,13 @@ export function AgentSessionContinuationDialog({
             sourceAgent: request.source.sourceAgent,
             defaultAgent: settings?.defaultTuiAgent
           })
+        )
+        // Why guard-aware: the chat default only applies where a chat can honor the
+        // requested start directory; otherwise the TUI choice stands.
+        setSelectedPiBolt(
+          settings?.defaultAgentOpensChat === true &&
+            settings?.newChatEngine?.agent === PI_BOLT_AGENT_ID &&
+            !hasSpecificStartDirectory(request.initialCwd, request.workspacePath)
         )
       })
       .catch((error) => {
@@ -115,7 +134,14 @@ export function AgentSessionContinuationDialog({
     return () => {
       cancelled = true
     }
-  }, [disabledAgents, open, request, settings?.defaultTuiAgent])
+  }, [
+    disabledAgents,
+    open,
+    request,
+    settings?.defaultTuiAgent,
+    settings?.defaultAgentOpensChat,
+    settings?.newChatEngine?.agent
+  ])
 
   useEffect(() => {
     if (!starting) {
@@ -128,7 +154,12 @@ export function AgentSessionContinuationDialog({
   }, [starting])
 
   const handleStart = async (): Promise<void> => {
-    if (!request || !selectedAgent || starting) {
+    if (
+      !request ||
+      (!selectedAgent && !selectedPiBolt) ||
+      piBoltStartDirectoryBlocked ||
+      starting
+    ) {
       return
     }
     const prompt = buildAgentSessionContinuationPrompt(request.source, contextMode)
@@ -137,7 +168,9 @@ export function AgentSessionContinuationDialog({
     }
     setStarting(true)
     const launched = await launchAgentSessionContinuation({
-      agent: selectedAgent,
+      ...(selectedPiBolt
+        ? { agent: 'chat' as const, engine: PI_BOLT_AGENT_ID }
+        : { agent: selectedAgent as TuiAgent }),
       ...(launchOverrides ? { launchOverrides } : {}),
       prompt,
       worktreeId: request.worktreeId,
@@ -156,7 +189,12 @@ export function AgentSessionContinuationDialog({
   const sourceAgentLabel = request?.source.sourceAgent
     ? getAgentLabel(request.source.sourceAgent)
     : null
-  const startDisabled = detecting || starting || agents.length === 0 || !selectedAgent
+  const startDisabled =
+    detecting ||
+    starting ||
+    piBoltStartDirectoryBlocked ||
+    (!selectedAgent && !selectedPiBolt) ||
+    (agents.length === 0 && !selectedPiBolt)
 
   return (
     <Dialog
@@ -208,9 +246,18 @@ export function AgentSessionContinuationDialog({
             <AgentLaunchPicker
               agents={agents.length ? agents : undefined}
               worktreeId={request?.worktreeId}
-              value={{ agent: selectedAgent, overrides: launchOverrides }}
+              allowPiBolt
+              value={
+                selectedPiBolt
+                  ? { agent: 'chat', engine: PI_BOLT_AGENT_ID, overrides: launchOverrides }
+                  : { agent: selectedAgent, overrides: launchOverrides }
+              }
               onValueChange={(pick) => {
-                if (isTuiAgent(pick.agent)) {
+                if (pick.agent === 'chat' && pick.engine === PI_BOLT_AGENT_ID) {
+                  setSelectedPiBolt(true)
+                  setLaunchOverrides(pick.overrides)
+                } else if (isTuiAgent(pick.agent)) {
+                  setSelectedPiBolt(false)
                   setSelectedAgent(pick.agent)
                   setLaunchOverrides(pick.overrides)
                 }
@@ -230,7 +277,7 @@ export function AgentSessionContinuationDialog({
                   'Could not detect Agents on this workspace host.'
                 )}
               </p>
-            ) : agents.length === 0 ? (
+            ) : agents.length === 0 && !selectedPiBolt ? (
               <p className="text-[11px] text-muted-foreground">
                 {translate(
                   'components.agentSessionContinuation.noAgents',
@@ -285,6 +332,9 @@ export function AgentSessionContinuationDialog({
             <div className="text-[11px] text-muted-foreground">
               {translate('components.agentSessionContinuation.startsIn', 'Starts in:')}{' '}
               <span className="break-all font-mono text-foreground/80">{request.initialCwd}</span>
+              {piBoltStartDirectoryBlocked ? (
+                <span className="text-destructive">{unsupportedChatStartDirectoryMessage()}</span>
+              ) : null}
             </div>
           ) : null}
         </div>

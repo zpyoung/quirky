@@ -13,7 +13,10 @@ import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   AGENT_TYPE_MAX_LENGTH
 } from '../../shared/agent-status-types'
-import { isDashboardLaunchOptions } from './dashboard-agent-launch-validation'
+import {
+  isDashboardLaunchOptions,
+  isDashboardPiBoltLaunchOptions
+} from './dashboard-agent-launch-validation'
 import {
   admitDashboardWorkspaces,
   isDashboardWorkspaceList
@@ -108,6 +111,7 @@ export function isDashboardSnapshot(value: unknown): value is DashboardSnapshot 
     (snapshot.showIdle === undefined || typeof snapshot.showIdle === 'boolean') &&
     isDashboardFilterOptions(snapshot.filterOptions) &&
     isDashboardLaunchOptions(snapshot.launchableAgentsByWorktreeId) &&
+    isDashboardPiBoltLaunchOptions(snapshot.piBoltLaunchableByWorktreeId) &&
     isDashboardRepoIcons(snapshot.repoIconsByRepoId)
   )
 }
@@ -139,6 +143,7 @@ export function admitDashboardSnapshot(value: unknown): DashboardSnapshotAdmissi
     (snapshot.showIdle !== undefined && typeof snapshot.showIdle !== 'boolean') ||
     !isDashboardFilterOptions(snapshot.filterOptions) ||
     !isDashboardLaunchOptions(snapshot.launchableAgentsByWorktreeId) ||
+    !isDashboardPiBoltLaunchOptions(snapshot.piBoltLaunchableByWorktreeId) ||
     !isDashboardRepoIcons(snapshot.repoIconsByRepoId)
   ) {
     return null

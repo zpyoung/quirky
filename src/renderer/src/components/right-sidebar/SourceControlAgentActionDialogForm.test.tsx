@@ -56,6 +56,8 @@ function renderForm(
       agentScopeNote: null,
       agentOptions: [],
       selectedAgent: 'codex',
+      selectedPiBolt: false,
+      allowPiBolt: true,
       statusCopy: null,
       agentArgsApply: true,
       launchOptions: {},
@@ -190,5 +192,31 @@ describe('CLI arguments field applicability', () => {
 
     expect(markup).not.toContain('source-control-agent-agent-args')
     expect(markup).not.toContain('CLI arguments')
+  })
+})
+
+describe('Pi-Bolt pick', () => {
+  // Why: a chat session reads no CLI arguments and saves no terminal recipe,
+  // so neither control may appear for a Pi-Bolt pick even if the retained
+  // terminal pick would have offered both.
+  it('hides CLI arguments and the save-recipe controls', () => {
+    const markup = renderForm({ selectedPiBolt: true, agentArgsApply: true })
+
+    expect(markup).not.toContain('source-control-agent-agent-args')
+    expect(markup).not.toContain('CLI arguments')
+    expect(markup).not.toContain('Save this prompt')
+    expect(markup).not.toContain('Save &amp; start agent')
+    expect(markup).toContain('Start agent')
+  })
+
+  it('keeps CLI arguments and save controls for a terminal pick', () => {
+    const markup = renderForm({
+      selectedPiBolt: false,
+      agentArgsApply: true,
+      selectedAgent: 'aider'
+    })
+
+    expect(markup).toContain('source-control-agent-agent-args')
+    expect(markup).toContain('Save &amp; start agent')
   })
 })

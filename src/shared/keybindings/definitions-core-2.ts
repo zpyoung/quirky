@@ -87,6 +87,26 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'tab.newPiBolt',
+    title: 'New Pi-Bolt tab',
+    group: 'Agents',
+    scope: 'tabs',
+    searchKeywords: [
+      'shortcut',
+      'tab',
+      'agent',
+      'new',
+      'pi-bolt',
+      'pi bolt',
+      'pi',
+      'bolt',
+      'chat',
+      'launch'
+    ],
+    // Why: no default chord — Pi-Bolt is opt-in per host, so the user binds it when they enable it.
+    defaultBindings: { darwin: [], linux: [], win32: [] }
+  },
+  {
     id: 'tab.newBrowser',
     title: 'New browser tab',
     group: 'Tabs',

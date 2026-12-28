@@ -20,6 +20,10 @@ export type UseSourceControlAgentActionDialogResult = {
   agentScopeNote: SourceControlAgentScopeNote | null
   agentOptions: ReturnType<typeof getAgentCatalog>
   selectedAgent: TuiAgent | null
+  /** True when the retained terminal pick is overridden by a Pi-Bolt chat pick. */
+  selectedPiBolt: boolean
+  /** Pi-Bolt is only offered on launches that already have a workspace to open chat in. */
+  allowPiBolt: boolean
   target?: AgentDetectionTarget
   statusCopy: string | null
   agentArgs?: string
@@ -35,7 +39,11 @@ export type UseSourceControlAgentActionDialogResult = {
   deliveryPlan: SourceControlAgentActionDeliveryPlanState
   canStart: boolean
   isStarting: boolean
-  onSelectedAgentChange: (agent: TuiAgent | null, options?: AgentLaunchOptionSelection) => void
+  onSelectedAgentChange: (
+    agent: TuiAgent | null,
+    options?: AgentLaunchOptionSelection,
+    selectedPiBolt?: boolean
+  ) => void
   onLaunchOverridesChange: (
     updater: (current: AgentLaunchOverrides) => AgentLaunchOverrides
   ) => void

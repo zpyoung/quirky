@@ -4,7 +4,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NewWorkspaceComposerCardProps } from './new-workspace/new-workspace-composer-card-props'
 
-const PI = 'pi-bolt-p0123456789'
+import { PI_BOLT_AGENT_ID as PI } from '../../../shared/plugins/pi-bolt-agent-id'
+import { getDefaultSettings } from '../../../shared/constants'
+
+vi.mock('@/runtime/use-switchable-harnesses', () => ({
+  useSwitchableHarnesses: () => [{ agent: PI, state: 'available' }]
+}))
 
 const composer = vi.hoisted(() => ({
   recipeId: null as string | null,
@@ -51,7 +56,27 @@ const originalState = useAppStore.getState()
 
 afterEach(() => {
   cleanup()
+  composer.recipeId = null
+  composer.submitQuick.mockClear()
   useAppStore.setState(originalState, true)
+})
+
+it('uses Pi-Bolt rather than the stored terminal choice when creating with the named default', () => {
+  useAppStore.setState({
+    activeModal: 'new-workspace-composer',
+    settings: {
+      ...getDefaultSettings('/tmp'),
+      defaultTuiAgent: 'claude',
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI }
+    }
+  })
+  render(<NewWorkspaceComposerModal />)
+  fireEvent.click(screen.getByRole('button', { name: 'create' }))
+  expect(composer.submitQuick).toHaveBeenCalledWith(PI, {
+    setupOnly: false,
+    requestedSurface: 'chat'
+  })
 })
 
 describe('a plugin agent picked before a VM recipe', () => {

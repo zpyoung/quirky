@@ -3,6 +3,7 @@ import type { Automation, AutomationRun } from '../../shared/automations-types'
 import { buildAutomationWorkspaceProvenance } from '../../shared/automation-workspace-provenance'
 import type { Repo } from '../../shared/repo-types'
 import { NO_SHARED_SETUP_APPROVAL_HASH } from '../../shared/quirky-hook-setup-config'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
 type HeadlessAutomationRunForWorkspace = Pick<AutomationRun, 'id' | 'title' | 'scheduledFor'>
@@ -34,6 +35,7 @@ export function buildHeadlessAutomationWorktreeCreateArgs({
   repo: Repo
   createdAt?: number
 }): RuntimeCreateManagedWorktreeArgs {
+  const agentId = automation.agentId
   return {
     repoSelector: repo.id,
     name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
@@ -43,11 +45,13 @@ export function buildHeadlessAutomationWorktreeCreateArgs({
       ? { approvedSetupHash: automation.approvedSetupHash ?? NO_SHARED_SETUP_APPROVAL_HASH }
       : {}),
     activate: false,
-    createdWithAgent: automation.agentId,
-    ...(automation.launchSurface === 'chat'
+    // Pi-Bolt is a structured chat engine, not a terminal startup agent: its new-per-run
+    // workspace is created agentless and the chat dispatcher launches it after.
+    ...(isTuiAgent(agentId) ? { createdWithAgent: agentId } : {}),
+    ...(automation.launchSurface === 'chat' || !isTuiAgent(agentId)
       ? {}
       : {
-          startupAgent: automation.agentId,
+          startupAgent: agentId,
           startupLaunchOverrides: automation.launchOverrides ?? undefined,
           startupPrompt: automation.prompt,
           ...(automation.extraAgentArgs ? { startupExtraAgentArgs: automation.extraAgentArgs } : {})

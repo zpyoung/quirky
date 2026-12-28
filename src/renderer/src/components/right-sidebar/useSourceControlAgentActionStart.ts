@@ -16,6 +16,8 @@ import { buildSourceControlAgentConnectionErrorPlan } from './source-control-age
 
 type UseSourceControlAgentActionStartArgs = {
   selectedAgent: TuiAgent | null
+  /** Pi-Bolt launches as a structured chat session, not through a terminal agent. */
+  selectedPiBolt?: boolean
   commandInput: string
   trimmedCommandInput: string
   agentArgs?: string
@@ -74,6 +76,7 @@ type UseSourceControlAgentActionStartResult = {
 
 export function useSourceControlAgentActionStart({
   selectedAgent,
+  selectedPiBolt = false,
   commandInput,
   trimmedCommandInput,
   agentArgs,
@@ -113,6 +116,7 @@ export function useSourceControlAgentActionStart({
       const currentDetectedAgents = agentsOverride ?? (await refreshDetectedAgents())
       return buildSourceControlAgentDeliveryPlan({
         selectedAgent,
+        selectedPiBolt,
         commandInput,
         // Why: the check must judge the arguments the launch will really apply.
         agentArgs: agentArgsApply ? agentArgs : undefined,
@@ -129,6 +133,7 @@ export function useSourceControlAgentActionStart({
       connectionUnavailable,
       refreshDetectedAgents,
       selectedAgent,
+      selectedPiBolt,
       launchPlatform,
       isRemote
     ]
@@ -139,7 +144,7 @@ export function useSourceControlAgentActionStart({
       detectedAgents: nextAgents,
       saveTargetValueOverride
     }: SourceControlAgentActionStartWithDetectedAgentsArgs): Promise<boolean> => {
-      if (!selectedAgent || isStartingRef.current) {
+      if ((!selectedAgent && !selectedPiBolt) || isStartingRef.current) {
         return false
       }
       if (connectionUnavailable) {
@@ -157,12 +162,17 @@ export function useSourceControlAgentActionStart({
         setDeliveryPlan(nextPlan)
         return await runSourceControlAgentActionStart({
           selectedAgent,
+          selectedPiBolt,
           trimmedCommandInput,
           agentArgs,
           agentArgsApply,
           launchOptions,
           commandTemplate,
-          saveTargetValue: saveLaunchRecipe ? (saveTargetValueOverride ?? saveTargetValue) : 'none',
+          // Why: a Pi-Bolt pick saves no terminal recipe, whatever the save controls last held.
+          saveTargetValue:
+            selectedPiBolt || !saveLaunchRecipe
+              ? 'none'
+              : (saveTargetValueOverride ?? saveTargetValue),
           actionId,
           repoId,
           settings,
@@ -212,20 +222,21 @@ export function useSourceControlAgentActionStart({
       saveTargetValue,
       settings,
       selectedAgent,
+      selectedPiBolt,
       trimmedCommandInput,
       worktreeId
     ]
   )
 
   const handleStart = useCallback(async () => {
-    if (!selectedAgent || isStartingRef.current) {
+    if ((!selectedAgent && !selectedPiBolt) || isStartingRef.current) {
       return
     }
     // Why: manual starts intentionally re-check the current host, while the
     // saved-receipt bypass reuses the detection result that unlocked it.
     const nextAgents = await refreshDetectedAgents()
     await startWithDetectedAgents({ detectedAgents: nextAgents })
-  }, [refreshDetectedAgents, selectedAgent, startWithDetectedAgents])
+  }, [refreshDetectedAgents, selectedAgent, selectedPiBolt, startWithDetectedAgents])
 
   return { deliveryPlan, resetDeliveryPlan, isStarting, handleStart, startWithDetectedAgents }
 }

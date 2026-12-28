@@ -229,7 +229,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   }
   if (command === 'agent models' && flag === 'agent') {
-    return '--agent <id>           Agent ID to list models for, e.g. codex or opencode'
+    return '--agent <id>           Agent ID to list models for, e.g. codex, opencode, or pi-bolt'
   }
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin'

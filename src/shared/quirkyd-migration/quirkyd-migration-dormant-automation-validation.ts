@@ -1,5 +1,5 @@
 import { assertAutomationExtraAgentArgs } from '../automation-extra-agent-args-record'
-import { isTuiAgent } from '../tui-agent-config'
+import { hasValidAutomationAgentSurface, isAutomationAgentId } from '../automation-agent-id'
 import type { Automation, AutomationRun } from '../automations-types'
 import { getAutomationRunRepoId } from '../automation-run-identity'
 import type { QuirkydMigrationAutomation } from './quirkyd-migration-manifest'
@@ -96,7 +96,13 @@ function isMigratedAutomation(value: unknown): value is QuirkydMigrationAutomati
   requiredString(record.name, 'quirkyd_migration_dormant_automation_name_invalid')
   requiredStringOrEmpty(record.prompt, 'quirkyd_migration_dormant_automation_prompt_invalid')
   parsePrecheck(record.precheck)
-  if (!isTuiAgent(record.agentId)) {
+  if (
+    !isAutomationAgentId(record.agentId) ||
+    !hasValidAutomationAgentSurface({
+      agentId: record.agentId,
+      launchSurface: record.launchSurface
+    })
+  ) {
     throw new Error('quirkyd_migration_dormant_automation_agent_invalid')
   }
   if (record.extraAgentArgs !== undefined && typeof record.extraAgentArgs !== 'string') {

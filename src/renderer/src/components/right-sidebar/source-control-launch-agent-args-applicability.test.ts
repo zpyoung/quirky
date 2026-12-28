@@ -11,6 +11,7 @@ vi.mock('@/lib/agent-session-launch-plan', () => ({
 vi.mock('@/store', () => ({ useAppStore: { getState: mocks.getState } }))
 
 import { sourceControlLaunchAppliesAgentArgs } from './source-control-launch-agent-args-applicability'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 
 describe('sourceControlLaunchAppliesAgentArgs', () => {
   beforeEach(() => {
@@ -46,6 +47,18 @@ describe('sourceControlLaunchAppliesAgentArgs', () => {
         worktreeId: 'wt-1'
       })
     ).toBe(true)
+  })
+
+  // Why: Pi-Bolt only ever launches as a structured chat session, so the route
+  // resolver is not consulted and CLI arguments never apply to it.
+  it('never applies arguments to Pi-Bolt', () => {
+    expect(
+      sourceControlLaunchAppliesAgentArgs({
+        agent: PI_BOLT_AGENT_ID,
+        worktreeId: 'wt-1'
+      })
+    ).toBe(false)
+    expect(mocks.resolveAgentSessionLaunchRoute).not.toHaveBeenCalled()
   })
 
   it('applies arguments while no agent is chosen yet', () => {

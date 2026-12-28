@@ -3,6 +3,7 @@ import { getRequiredStringFlag } from '../flags'
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime-client'
 import { parseCliAgent } from '../agent-launch-request'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import { getAgentSessionOptionLaunchCatalog } from '../../shared/agent-session-option-launch'
 import { finishedListingIds } from '../../shared/structured-agent-session-options'
 import type { AgentSessionModelCatalogResult } from '../../shared/agent-session-wire'
@@ -36,11 +37,17 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
 export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
   'agent models': async ({ flags, client, json }) => {
     const choice = parseCliAgent(getRequiredStringFlag(flags, 'agent'))
-    if (choice.kind !== 'agent') {
+    if (choice.kind === 'chat') {
       throw new RuntimeClientError('invalid_argument', '--agent must name an agent, not chat.')
     }
-    const { agent } = choice
-    if (!getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences) {
+    // Pi-Bolt's models come from its registered host agent, keyed by its registered id. The
+    // static Pi catalog carries no worker-launch gate, so no local catalog check applies to it;
+    // the host catalog answer (or its refusal) is the authority, as `listedCatalog` enforces.
+    const agent = choice.kind === 'pi-bolt' ? PI_BOLT_AGENT_ID : choice.agent
+    if (
+      choice.kind !== 'pi-bolt' &&
+      !getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences
+    ) {
       throw new RuntimeClientError(
         'capability_unsupported',
         `Agent ${agent} does not support --model at launch.`

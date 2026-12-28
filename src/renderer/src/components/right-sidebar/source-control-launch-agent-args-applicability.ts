@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import {
   workspaceKindForWorktreeId,
@@ -8,7 +9,7 @@ import { resolveAgentSessionLaunchRoute } from '@/lib/agent-session-launch-plan'
 import { useAppStore } from '@/store'
 
 export type SourceControlLaunchAgentArgsApplicabilityInput = {
-  agent: TuiAgent | null
+  agent: TuiAgent | string | null
   worktreeId?: string | null
   repoId?: string | null
   executionHostId?: ExecutionHostId
@@ -45,6 +46,10 @@ export function sourceControlLaunchAppliesAgentArgs(
   // control the user may need, matching the pre-structured-chat behaviour.
   if (!input.agent) {
     return true
+  }
+  // Why: Pi-Bolt only launches as a structured chat session, which reads no CLI arguments.
+  if (input.agent === PI_BOLT_AGENT_ID) {
+    return false
   }
   return (
     resolveAgentSessionLaunchRoute(useAppStore.getState(), {

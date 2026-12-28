@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { AutomationAgentId } from '../../../../shared/automation-agent-id'
 import { hostStableKey } from '../../../../shared/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
 import type { ExternalAutomationListEntry } from './external-automation-list-entries'
@@ -33,7 +33,7 @@ export type AutomationListViewItem =
       enabled: boolean
       lastRunAt: number | null
       lastRun: AutomationLastRunSnapshot
-      agentId: TuiAgent
+      agentId: AutomationAgentId
       row: AutomationListRow
     }
   | {
@@ -50,7 +50,7 @@ export type AutomationListViewItem =
 export type AutomationListFilter = {
   status: AutomationListStatusFilter
   lastRun: AutomationListLastRunFilter
-  agentIds: readonly TuiAgent[]
+  agentIds: readonly AutomationAgentId[]
   /** Catalog stable keys; empty (or absent, on older callers) means every host. */
   hostStableKeys?: readonly string[]
 }

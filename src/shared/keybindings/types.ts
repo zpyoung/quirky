@@ -23,6 +23,7 @@ export type KeybindingMatchOptions = {
 }
 
 export type AgentTabActionId = `tab.newAgent.${TuiAgent}`
+export type PiBoltTabActionId = 'tab.newPiBolt'
 export type PluginKeybindingActionId = `plugin:${string}`
 
 export type KeybindingActionId =
@@ -61,6 +62,7 @@ export type KeybindingActionId =
   | 'worktree.history.forward'
   | 'tab.newTerminal'
   | 'tab.newAgent'
+  | PiBoltTabActionId
   | AgentTabActionId
   | 'tab.newBrowser'
   | 'tab.newBrowserSplitRight'

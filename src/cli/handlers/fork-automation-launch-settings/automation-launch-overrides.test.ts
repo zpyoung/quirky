@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import {
   assertAutomationLaunchOverridesRuntimeSupported,
   getAutomationLaunchOverridesForCreate,
@@ -33,6 +34,28 @@ describe('automation CLI launch overrides', () => {
     expect(() =>
       getAutomationLaunchOverridesForCreate(flags({ model: 'inherit' }), 'claude')
     ).toThrow('only supported by automations edit')
+  })
+
+  it('validates Pi-Bolt models and efforts against the Pi catalog', () => {
+    expect(
+      getAutomationLaunchOverridesForCreate(
+        flags({ model: 'provider/model-x', effort: 'high' }),
+        PI_BOLT_AGENT_ID
+      )
+    ).toEqual({ model: 'provider/model-x', optionValues: { effort: 'high' } })
+    expect(() =>
+      getAutomationLaunchOverridesForCreate(
+        flags({ model: 'provider/model-x', effort: 'turbo' }),
+        PI_BOLT_AGENT_ID
+      )
+    ).toThrow('Agent pi-bolt model provider/model-x does not support effort turbo.')
+    expect(
+      getAutomationLaunchOverridesForEdit({
+        flags: flags({ effort: 'low' }),
+        agent: PI_BOLT_AGENT_ID,
+        current: { model: 'provider/model-x' }
+      })
+    ).toEqual({ model: 'provider/model-x', optionValues: { effort: 'low' } })
   })
 
   it('allows opaque models only for catalogs with unknown-model options', () => {

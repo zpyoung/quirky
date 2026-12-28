@@ -30,6 +30,7 @@ export function taskWorkspaceHookMountAdapters(
         workspaceCreateTargetConnectionId: connectionId,
         workspaceCreateTargetRepo: repo,
         workspaceDetectedAgentIds: null,
+        workspacePiBolt: null,
         workspaceSshState: null,
         workspaceSshConnecting: false
       })

@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/visible-overlay'
 import type { Automation, AutomationRun } from '../../../../shared/automations-types'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { AutomationRunPageFrame } from './AutomationRunPageFrame'
 import { useFullAutomationRun } from './use-full-automation-run'
 import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automation-run-history'
@@ -92,7 +93,8 @@ export function AutomationRunDetailsPage({
   }
   const runLaunchAgentId = run.launchSettings?.agentId
   const runLaunchAgentLabel =
-    getAgentCatalog().find((agent) => agent.id === runLaunchAgentId)?.label ?? runLaunchAgentId
+    getAgentCatalog().find((agent) => agent.id === runLaunchAgentId)?.label ??
+    (runLaunchAgentId ? structuredAgentLabel(runLaunchAgentId) : runLaunchAgentId)
   const runLaunchDisplay = runLaunchAgentLabel
     ? formatAutomationRunLaunchSettings(run.launchSettings, runLaunchAgentLabel)
     : null

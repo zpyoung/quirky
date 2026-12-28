@@ -8,6 +8,8 @@ import type {
   ForkSessionHandoffSettings,
   ForkSessionHandoffTemplate
 } from './handoff-settings-types'
+import { TUI_AGENT_CONFIG } from '../tui-agent-config'
+import { PI_BOLT_AGENT_ID } from '../plugins/pi-bolt-agent-id'
 
 const DEFAULT_TEMPLATE_IDS: ReadonlySet<string> = new Set(DEFAULT_FORK_SESSION_HANDOFF_TEMPLATE_IDS)
 
@@ -104,6 +106,15 @@ export function mergeForkSessionHandoffSettings(
     ...currentSettings,
     ...persistedPatch,
     ...(templatesWereUpdated || mutation.applied ? { templates } : {})
+  }
+  // Why: a lastAgent that is neither a built-in agent nor Pi-Bolt is stale or forged;
+  // retaining it would reseed a handoff dialog with an agent that cannot launch.
+  if (
+    merged.lastAgent !== undefined &&
+    merged.lastAgent !== PI_BOLT_AGENT_ID &&
+    !Object.hasOwn(TUI_AGENT_CONFIG, merged.lastAgent)
+  ) {
+    delete merged.lastAgent
   }
   if (merged.lastTemplateId) {
     const availableIds =

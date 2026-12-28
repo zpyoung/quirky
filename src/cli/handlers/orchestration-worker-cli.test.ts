@@ -23,6 +23,7 @@ import { formatCommandHelp } from '../help'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from '../specs/orchestration-worker-specs'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
 import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../../shared/agent-session-runtime-capabilities'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 
 describe('orchestration worker-start CLI contract', () => {
   beforeEach(() => {
@@ -192,6 +193,76 @@ describe('orchestration worker-start CLI contract', () => {
         new Map<string, string | boolean>([
           ['task', 'task_1'],
           ['agent', 'codex'],
+          ['engine', 'claude'],
+          ['from', 'term_coord']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+
+    expect(callMock).not.toHaveBeenCalled()
+  })
+
+  it('sends every Pi-Bolt spelling as the chat wire with the registered id as engine', async () => {
+    const forms = [
+      [['agent', 'pi-bolt']],
+      [['agent', PI_BOLT_AGENT_ID]],
+      [
+        ['agent', 'chat'],
+        ['engine', 'pi-bolt']
+      ],
+      [
+        ['agent', 'chat'],
+        ['engine', PI_BOLT_AGENT_ID]
+      ]
+    ] as const
+    for (const entries of forms) {
+      callMock.mockResolvedValueOnce({
+        result: { capabilities: [AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY] }
+      })
+      callMock.mockResolvedValueOnce({
+        result: {
+          runId: 'run_1',
+          taskId: 'task_1',
+          dispatchId: 'ctx_1',
+          state: 'ready',
+          effects: [],
+          residualResources: []
+        }
+      })
+
+      await invokeWorkerStart(new Map([['task', 'task_1'], ...entries, ['from', 'term_coord']]))
+
+      expect(callMock).toHaveBeenLastCalledWith(
+        'orchestration.workerStart',
+        expect.objectContaining({ agent: 'chat', engine: PI_BOLT_AGENT_ID })
+      )
+      const params = callMock.mock.calls.at(-1)?.[1]
+      expect(params).not.toHaveProperty('surface')
+    }
+  })
+
+  it('refuses a direct Pi-Bolt worker on a host that would reject the chat provider', async () => {
+    callMock.mockResolvedValueOnce({ result: { capabilities: [] } })
+
+    await expect(
+      invokeWorkerStart(
+        new Map([
+          ['task', 'task_1'],
+          ['agent', 'pi-bolt'],
+          ['from', 'term_coord']
+        ])
+      )
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+
+    expect(callMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses --engine beside a directly named Pi-Bolt before calling the host', async () => {
+    await expect(
+      invokeWorkerStart(
+        new Map([
+          ['task', 'task_1'],
+          ['agent', 'pi-bolt'],
           ['engine', 'claude'],
           ['from', 'term_coord']
         ])

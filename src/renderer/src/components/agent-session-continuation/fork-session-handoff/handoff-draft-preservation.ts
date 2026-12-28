@@ -1,10 +1,10 @@
 import type { ForkSessionHandoffIncludeToggles } from '../../../../../shared/fork-session-handoff/handoff-settings-types'
-import type { TuiAgent } from '../../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../../shared/agent-session-provider-handle'
 import type { DetachStaleReason } from '@/lib/fork-session-handoff/handoff-preview-detach'
 
 export type HandoffDraftSourceIdentity = {
   sourcePaneKey: string | null
-  vaultAgent: TuiAgent | null
+  vaultAgent: StructuredAgentId | null
   vaultSessionId: string | null
 }
 
@@ -12,7 +12,7 @@ export type PreservedHandoffDraft = {
   steeringNote: string
   includeToggles: ForkSessionHandoffIncludeToggles
   templateId: string | null
-  selectedAgent: TuiAgent | null
+  selectedAgent: StructuredAgentId | null
   targetWorktreeId: string
   preview:
     | { phase: 'attached' }

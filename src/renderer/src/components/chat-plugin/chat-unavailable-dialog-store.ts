@@ -13,6 +13,7 @@ import {
   type LaunchChatResult
 } from '@/lib/launch-chat-in-new-tab'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 
 type ChatLaunchRefused = Extract<LaunchChatResult, { kind: 'refused' }>
 
@@ -157,7 +158,7 @@ async function resolveDefaultAgent(worktreeId: string): Promise<TuiAgent | null>
 export async function startRefusedChatInTerminal(): Promise<void> {
   const current = state
   // A rerun is already deciding this request; starting a terminal too would run it twice.
-  if (!current || current.status === 'loading') {
+  if (!current || current.status === 'loading' || current.request.engine === PI_BOLT_AGENT_ID) {
     return
   }
   publish(null)

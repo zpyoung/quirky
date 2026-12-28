@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ForkSessionHandoffLineageRecord } from '../../shared/fork-session-handoff/session-lineage-types'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 import {
   parseForkSessionHandoffLineageEnrichment,
   parseForkSessionHandoffLineageFile,
@@ -56,6 +57,21 @@ describe('session lineage validation', () => {
     ])
     expect(parseForkSessionHandoffLineageFile({ version: 2, records: [] })).toBeNull()
     expect(parseForkSessionHandoffLineageFile({ version: 1, records: {} })).toBeNull()
+  })
+
+  it('accepts Pi-Bolt as a lineage child agent and still rejects unknown agents', () => {
+    expect(
+      parseForkSessionHandoffLineageRecord({
+        ...recordFixture(),
+        child: { ...recordFixture().child, agent: PI_BOLT_AGENT_ID }
+      })
+    ).toMatchObject({ child: { agent: PI_BOLT_AGENT_ID } })
+    expect(
+      parseForkSessionHandoffLineageRecord({
+        ...recordFixture(),
+        child: { ...recordFixture().child, agent: 'some-other-plugin-p0123456789' }
+      })
+    ).toBeNull()
   })
 
   it('drops only the unreadable records so one bad entry cannot erase the history', () => {

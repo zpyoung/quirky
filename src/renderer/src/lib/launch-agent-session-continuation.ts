@@ -2,16 +2,21 @@ import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { useAppStore } from '@/store'
 import { isTuiAgentEnabled } from '../../../shared/tui-agent-selection'
 import type { LaunchSource } from '../../../shared/agent-kind'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { translate } from '@/i18n/i18n'
 
 type LaunchAgentSessionContinuationArgs = {
-  agent: TuiAgent
+  /** A TUI agent, or the `chat` pick shape with `engine` naming the chat agent. */
+  agent: TuiAgent | 'chat'
+  engine?: StructuredAgentId
   launchOverrides?: AgentLaunchOverrides
   prompt: string
   worktreeId: string
@@ -63,6 +68,7 @@ async function ensureAgentAvailable(agent: TuiAgent, worktreeId: string): Promis
 
 export async function launchAgentSessionContinuation({
   agent,
+  engine,
   prompt,
   worktreeId,
   groupId,
@@ -70,6 +76,16 @@ export async function launchAgentSessionContinuation({
   launchSource,
   launchOverrides
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
+  if (agent === 'chat') {
+    return launchPiBoltSessionContinuation({
+      engine,
+      prompt,
+      worktreeId,
+      groupId,
+      launchSource,
+      launchOverrides
+    })
+  }
   if (!(await ensureAgentAvailable(agent, worktreeId))) {
     return false
   }
@@ -121,6 +137,61 @@ export async function launchAgentSessionContinuation({
       .catch((error) => {
         console.error('Agent session continuation prompt delivery failed', error)
         notifyDeliveryFailed(label, prompt)
+      })
+  }
+  return true
+}
+
+/**
+ * Pi-Bolt has no terminal launch, so the handoff goes through the approved chat route:
+ * the host's answer (approval, availability, capability) decides, and a refusal is
+ * reported as-is rather than falling back to a terminal.
+ */
+async function launchPiBoltSessionContinuation(args: {
+  engine?: StructuredAgentId
+  prompt: string
+  worktreeId: string
+  groupId?: string | null
+  launchSource: LaunchSource
+  launchOverrides?: AgentLaunchOverrides
+}): Promise<boolean> {
+  const label = getAgentLabel(PI_BOLT_AGENT_ID)
+  if (args.engine !== PI_BOLT_AGENT_ID) {
+    notifyLaunchFailed(label)
+    return false
+  }
+  const outcome = await launchChatInNewTab({
+    worktreeId: args.worktreeId,
+    engine: PI_BOLT_AGENT_ID,
+    ...(args.launchOverrides ? { launchOverrides: args.launchOverrides } : {}),
+    ...(args.groupId ? { groupId: args.groupId } : {}),
+    prompt: args.prompt,
+    promptDelivery: 'submit-after-ready',
+    launchSource: args.launchSource,
+    onPromptDelivered: () => {
+      toast.success(
+        translate(
+          'components.agentSessionContinuation.sent',
+          'Session context sent to {{agent}} in a new session.',
+          { agent: label }
+        )
+      )
+    }
+  })
+  if (outcome.kind === 'refused') {
+    toast.error(chatLaunchRefusalText(outcome.reason))
+    return false
+  }
+  if (outcome.launch.promptDeliveryResult) {
+    void outcome.launch.promptDeliveryResult
+      .then((delivery) => {
+        if (!delivery.delivered && !delivery.failureNotified) {
+          notifyDeliveryFailed(label, args.prompt)
+        }
+      })
+      .catch((error) => {
+        console.error('Agent session continuation prompt delivery failed', error)
+        notifyDeliveryFailed(label, args.prompt)
       })
   }
   return true

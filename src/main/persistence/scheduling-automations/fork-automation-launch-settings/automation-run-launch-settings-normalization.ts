@@ -3,7 +3,7 @@ import type {
   AutomationRunLaunchSettings,
   AutomationRunLaunchValueSource
 } from '../../../../shared/fork-automation-launch-settings/automation-run-launch-settings'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { isAutomationAgentId } from '../../../../shared/automation-agent-id'
 
 const AUTOMATION_RUN_LAUNCH_OPTIONS_MAX = 16
 const AUTOMATION_RUN_LAUNCH_KEY_MAX = 64
@@ -46,7 +46,7 @@ function normalizeAutomationRunLaunchSetting(value: unknown): AutomationRunLaunc
 export function normalizeAutomationRunLaunchSettings(
   value: AutomationRunLaunchSettings | null | undefined
 ): AutomationRunLaunchSettings | null {
-  if (!value || !isTuiAgent(value.agentId)) {
+  if (!value || !isAutomationAgentId(value.agentId)) {
     return null
   }
   const options: Record<string, AutomationRunLaunchSetting> = {}

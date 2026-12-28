@@ -64,12 +64,14 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'Use --precheck-timeout <seconds> to set the time limit (default 60 seconds). Skips appear in Quirky run history and quirky automations runs --id <automation-id> as skipped_precheck.',
       'Run now in Quirky and quirky automations run intentionally bypass the precheck so you can test or override the scheduled condition.',
       'Use --model and optional --effort for structured launch settings.',
+      '--provider pi-bolt (or its registered plugin id) creates a Pi-Bolt chat automation: it always runs as a chat, never a terminal, and its --model/--effort are Pi model and thinking-level values.',
       'On edit, pass inherit to --model or --effort to clear that saved value.',
       'Use --reuse-session only with existing-workspace automations to submit later runs to the previous live automation session when it is still available. Use --fresh-session to disable reuse.',
       'Use --extra-agent-args="--model opus --effort high" to add arguments after the host\'s default agent Arguments on each fresh run. Only model, effort, and a few safe options are accepted (Claude, Codex, CodeBuddy, Cursor, Grok, OMP); extras cannot be combined with --reuse-session. On edit, --extra-agent-args= clears them.'
     ],
     examples: [
       'quirky automations create --name "Daily review" --trigger daily --prompt "Review open changes" --provider codex',
+      'quirky automations create --name "Pi-Bolt review" --trigger daily --prompt "Review open changes" --provider pi-bolt --model provider/model-x --effort high',
       'quirky automations create --name "Weekday triage" --trigger "0 9 * * 1-5" --prompt "Triage issues" --provider claude --repo my-repo',
       'quirky automations create --name "PR review" --trigger hourly --precheck "gh pr list --json number -q .[0].number" --prompt "Review requested PRs" --provider codex',
       'quirky automations create --name "Docs pass" --trigger daily --prompt "Tidy the docs" --provider claude --extra-agent-args="--model opus --effort high --add-dir docs"'
@@ -96,6 +98,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: AUTOMATION_STATE_SWITCHES,
     positionalArgs: ['id'],
     notes: [
+      'Naming --provider pi-bolt pairs the edit with a chat surface, so a Pi-Bolt automation can never be edited onto a terminal launch.',
       'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.',
       'Omit --precheck to keep the saved precheck and its timeout; pass --precheck-timeout alone to retime the saved command, or --precheck "" to remove the precheck.',
       'Omit --base-branch to keep the saved base branch; pass --base-branch= or --base-branch "" to go back to the repository default base.'

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { PI_BOLT_AGENT_ID } from '../../../../../shared/plugins/pi-bolt-agent-id'
 import {
   clearHandoffDraft,
   getHandoffDraftSourceKey,
@@ -50,6 +51,13 @@ describe('handoff draft preservation', () => {
 
     expect(restoreHandoffDraft(paneSource)).toEqual(draft)
     expect(restoreHandoffDraft(vaultSource)).toBeNull()
+  })
+
+  it('round-trips a Pi-Bolt selection', () => {
+    const piBoltDraft = { ...draft, selectedAgent: PI_BOLT_AGENT_ID }
+
+    expect(preserveHandoffDraft(paneSource, piBoltDraft)).toBe(true)
+    expect(restoreHandoffDraft(paneSource)?.selectedAgent).toBe(PI_BOLT_AGENT_ID)
   })
 
   it('stores and returns isolated snapshots', () => {

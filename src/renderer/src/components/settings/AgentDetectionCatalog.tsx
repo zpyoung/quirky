@@ -8,6 +8,7 @@ import { SettingsBadge, SettingsSubsectionHeader } from './SettingsFormControls'
 
 export function AgentDetectionCatalog({
   detectedAgents,
+  piBolt,
   undetectedAgents,
   detectionPending,
   detectionFailed,
@@ -18,6 +19,7 @@ export function AgentDetectionCatalog({
   getRowProps
 }: {
   detectedAgents: AgentCatalogEntry[]
+  piBolt?: React.ReactNode
   undetectedAgents: AgentCatalogEntry[]
   detectionPending: boolean
   detectionFailed: boolean
@@ -29,7 +31,7 @@ export function AgentDetectionCatalog({
 }): React.JSX.Element {
   return (
     <>
-      {detectedAgents.length === 0 && !detectionPending && !detectionFailed && (
+      {detectedAgents.length === 0 && !piBolt && !detectionPending && !detectionFailed && (
         <div className="flex items-center justify-between gap-3 rounded-md border border-dashed border-border/50 px-3 py-3 text-sm text-muted-foreground">
           <span>
             {translate(
@@ -41,7 +43,7 @@ export function AgentDetectionCatalog({
         </div>
       )}
 
-      {detectedAgents.length > 0 && (
+      {(detectedAgents.length > 0 || piBolt) && (
         <section data-agent-catalog-section="" data-settings-row="" className="space-y-3">
           <SettingsSubsectionHeader
             settingKeys={
@@ -53,7 +55,7 @@ export function AgentDetectionCatalog({
               <span className="flex flex-wrap items-center gap-2">
                 {translate('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
                 <SettingsBadge tone="accent">
-                  {detectedAgents.length}{' '}
+                  {detectedAgents.length + (piBolt ? 1 : 0)}{' '}
                   {translate('auto.components.settings.AgentsPane.ed3e110e61', 'detected')}
                 </SettingsBadge>
                 {activeServerName ? (
@@ -93,6 +95,7 @@ export function AgentDetectionCatalog({
             }
           />
           <div className="divide-y divide-border/40">
+            {piBolt}
             {detectedAgents.map((agent) => (
               <AgentCatalogRow key={agent.id} {...getRowProps(agent, true)} />
             ))}

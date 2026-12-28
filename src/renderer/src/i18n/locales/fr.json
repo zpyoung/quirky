@@ -19852,6 +19852,7 @@
       "chatHostUpdate": "Mettez Quirky à jour sur cet hôte pour enregistrer une automatisation de chat.",
       "runChatNotOpen": "La conversation de cette exécution n’est plus ouverte.",
       "launchPicksFreshSession": "Ces options s’appliquent au démarrage d’une nouvelle session.",
+      "piBoltChatOnly": "Les automatisations Pi-Bolt s’exécutent dans le chat.",
       "runTerminalUnavailable": "Le terminal d'exécution est indisponible."
     },
     "jiraIssueTitleField": {
@@ -19864,6 +19865,7 @@
       "failed": "Impossible de générer un résumé à partir de la description."
     },
     "newWorkspace": {
+      "piBoltUnavailable": "Pi-Bolt n’est pas disponible sur cet hôte. Choisissez un autre agent ou vérifiez les extensions.",
       "agentOptional": "Agent (facultatif)",
       "createDescription": "Choisissez le projet et le nom de l'espace de travail. Sélectionnez un agent si vous souhaitez en démarrer un."
     },

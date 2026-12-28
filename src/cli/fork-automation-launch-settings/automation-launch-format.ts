@@ -5,6 +5,7 @@ import {
   getAgentSessionOptionCatalog
 } from '../../shared/agent-session-option-catalog'
 import type { Automation } from '../../shared/automations-types'
+import { formatCliAgentId } from '../agent-launch-request'
 
 /** Format persisted automation launch overrides for human-readable CLI output. */
 export function formatAutomationLaunchOverrides(
@@ -14,7 +15,7 @@ export function formatAutomationLaunchOverrides(
   if (!overrides) {
     return null
   }
-  const parts: string[] = [automation.agentId]
+  const parts: string[] = [formatCliAgentId(automation.agentId)]
   const catalog = getAgentSessionOptionCatalog(automation.agentId)
   const model = catalog && overrides.model ? findCatalogModel(catalog, overrides.model) : undefined
   if (overrides.model) {

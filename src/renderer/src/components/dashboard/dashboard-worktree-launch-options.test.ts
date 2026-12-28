@@ -1,11 +1,44 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { DASHBOARD_MAX_LAUNCH_WORKTREES } from '../../../../shared/dashboard-snapshot'
 import type { DashboardCard, DashboardWorkspace } from '../../../../shared/dashboard-snapshot'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
-import { buildDashboardWorktreeLaunchOptions } from './dashboard-worktree-launch-options'
+const mocks = vi.hoisted(() => ({
+  hostAgents: {} as Record<string, string[]>,
+  hosts: {} as Record<string, string>,
+  pluginStatus: null as unknown,
+  supported: true
+}))
+
+vi.mock('@/lib/chat-provider-agents', () => ({
+  chatProviderAgents: (executionHostId: string) => mocks.hostAgents[executionHostId] ?? []
+}))
+vi.mock('@/lib/plugin-agent-host-status', () => ({
+  readPluginAgentStatus: () => mocks.pluginStatus
+}))
+vi.mock('@/lib/agent-launch-routing', () => ({
+  structuredAgentLaunchSupport: () => ({ supported: mocks.supported })
+}))
+vi.mock('@/lib/agent-launch-route-input', () => ({
+  buildAgentLaunchRouteInput: (
+    _store: unknown,
+    args: { agent: string; workspace: { worktreeId?: string } }
+  ) => ({
+    agent: args.agent,
+    executionHostId:
+      (args.workspace.worktreeId && mocks.hosts[args.workspace.worktreeId]) || 'local'
+  }),
+  workspaceKindForWorktreeId: (worktreeId: string) =>
+    worktreeId.startsWith('folder:') ? 'folder' : 'worktree'
+}))
+
+import {
+  buildDashboardPiBoltLaunchOptions,
+  buildDashboardWorktreeLaunchOptions
+} from './dashboard-worktree-launch-options'
 
 type LaunchState = Parameters<typeof buildDashboardWorktreeLaunchOptions>[0]
 
@@ -175,5 +208,86 @@ describe('buildDashboardWorktreeLaunchOptions', () => {
     )
 
     expect(options).toEqual({ [worktreeId]: ['codex', 'goose'] })
+  })
+})
+
+describe('buildDashboardPiBoltLaunchOptions', () => {
+  beforeEach(() => {
+    mocks.hostAgents = { local: [PI_BOLT_AGENT_ID] }
+    mocks.hosts = {}
+    mocks.pluginStatus = null
+    mocks.supported = true
+  })
+
+  it('offers Pi-Bolt where its host lists it as runnable', () => {
+    const options = buildDashboardPiBoltLaunchOptions(state({ detectedAgentIds: ['codex'] }), [
+      card()
+    ])
+
+    expect(options).toEqual({ 'worktree-1': true })
+  })
+
+  it('scopes the offer to each workspace execution host', () => {
+    mocks.hosts = { 'runtime-worktree': 'runtime:hub-1' }
+    const options = buildDashboardPiBoltLaunchOptions(state({ detectedAgentIds: ['codex'] }), [
+      card(),
+      card({ paneKey: 'pane-2', worktreeId: 'runtime-worktree' })
+    ])
+
+    expect(options).toEqual({ 'worktree-1': true })
+  })
+
+  it('does not offer Pi-Bolt when another plugin is the listed agent', () => {
+    mocks.hostAgents = { local: ['other-p0123456789'] }
+
+    expect(buildDashboardPiBoltLaunchOptions(state(), [card()])).toEqual({})
+  })
+
+  it('does not offer Pi-Bolt while its plugin approval is pending', () => {
+    mocks.pluginStatus = { kind: 'approval-needed' }
+
+    expect(buildDashboardPiBoltLaunchOptions(state(), [card()])).toEqual({})
+  })
+
+  it('does not offer Pi-Bolt when the host cannot open it as a chat', () => {
+    mocks.supported = false
+
+    expect(buildDashboardPiBoltLaunchOptions(state(), [card()])).toEqual({})
+  })
+
+  it('does not offer a hidden provider', () => {
+    const options = buildDashboardPiBoltLaunchOptions(
+      state({
+        settings: {
+          nativeChatProviders: { [PI_BOLT_AGENT_ID]: false }
+        } as LaunchState['settings']
+      }),
+      [card()]
+    )
+
+    expect(options).toEqual({})
+  })
+
+  it('does not offer Pi-Bolt when the Chat setting is off', () => {
+    const options = buildDashboardPiBoltLaunchOptions(
+      state({
+        settings: { chatPluginEnabled: false } as LaunchState['settings']
+      }),
+      [card()]
+    )
+
+    expect(options).toEqual({})
+  })
+
+  it('excludes the floating workspace', () => {
+    const options = buildDashboardPiBoltLaunchOptions(state(), [
+      card({
+        paneKey: 'pane-float',
+        repoId: FLOATING_TERMINAL_WORKTREE_ID,
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID
+      })
+    ])
+
+    expect(options).toEqual({})
   })
 })

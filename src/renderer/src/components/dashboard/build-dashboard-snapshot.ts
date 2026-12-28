@@ -44,6 +44,7 @@ import {
 } from './dashboard-card-labels'
 import {
   buildDashboardWorktreeLaunchOptions,
+  buildDashboardPiBoltLaunchOptions,
   type DashboardLaunchDetectionState
 } from './dashboard-worktree-launch-options'
 import { buildDashboardSnapshotFilterOptions } from './dashboard-snapshot-filter-options'
@@ -72,7 +73,14 @@ export type DashboardSnapshotState = Pick<
   Partial<
     DashboardCardTerminalInputState &
       DashboardLaunchDetectionState &
-      Pick<AppState, 'runtimeEnvironments' | 'sshTargetLabels' | 'unifiedTabsByWorktree'>
+      Pick<
+        AppState,
+        | 'runtimeEnvironments'
+        | 'sshTargetLabels'
+        | 'unifiedTabsByWorktree'
+        | 'activeWorktreeId'
+        | 'activeWorkspaceExecutionHostId'
+      >
   >
 
 /**
@@ -287,6 +295,11 @@ export function buildDashboardSnapshot(
     ...(includeCardDetails
       ? {
           launchableAgentsByWorktreeId: buildDashboardWorktreeLaunchOptions(
+            state,
+            cards.filter((card) => !sessionOnlyWorkspaceIds.has(card.worktreeId)),
+            workspaces?.filter((workspace) => !sessionOnlyWorkspaceIds.has(workspace.worktreeId))
+          ),
+          piBoltLaunchableByWorktreeId: buildDashboardPiBoltLaunchOptions(
             state,
             cards.filter((card) => !sessionOnlyWorkspaceIds.has(card.worktreeId)),
             workspaces?.filter((workspace) => !sessionOnlyWorkspaceIds.has(workspace.worktreeId))

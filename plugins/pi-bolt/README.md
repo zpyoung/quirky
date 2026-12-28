@@ -38,6 +38,17 @@ folder (`~/.pi/agent`): sign-ins, settings, extensions and sessions.
 The chat view is approved separately, on the computer that shows the chat, because **it runs as
 part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-in view.
 
+## Start Pi-Bolt
+
+Choose **New agent → Pi-Bolt** on desktop or tap **Pi-Bolt** in **New Tab** on your phone.
+You can also run `quirky agent launch --agent pi-bolt`. Pi-Bolt always opens a chat,
+even when other agents open in a terminal.
+
+In **Settings → Agents**, choose Pi-Bolt as the default agent or set its model and effort.
+To assign a keyboard shortcut, search for **New Pi-Bolt tab** in **Settings → Shortcuts**.
+If the agent is missing, check that the computer running the workspace has the program
+installed and the plugin approved.
+
 ## Modules inside Pi-Bolt
 
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off

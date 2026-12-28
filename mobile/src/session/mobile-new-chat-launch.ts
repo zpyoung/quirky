@@ -6,7 +6,10 @@ import {
 } from './mobile-existing-agent-launch'
 import { structuredSessionOperationId } from './structured-session-operation-id'
 import { hostReadsAgentLaunchSurface } from '../tasks/agent-launch-request'
-import type { MobileNewTabChatOption } from './mobile-new-tab-agent-options'
+import type {
+  MobileNewTabChatOption,
+  MobileNewTabPiBoltOption
+} from './mobile-new-tab-agent-options'
 import type { NewTabChatLaunch, NewTabChatLaunchAttempt } from './new-tab-agent-host-launch'
 
 export const NEW_CHAT_HOST_UPDATE_MESSAGE = 'Update Quirky on your computer to start a chat here.'
@@ -25,13 +28,13 @@ export function hostStartsChatFromPhone(
 
 /** Why the Chat entry can't open the composer, or null when it can. */
 export function newChatUnavailableMessage(
-  option: MobileNewTabChatOption,
+  option: MobileNewTabChatOption | MobileNewTabPiBoltOption,
   hostCapabilities: readonly string[] | null | undefined
 ): string | null {
   if (option.unavailable === 'ssh') {
     return NEW_CHAT_SSH_MESSAGE
   }
-  if (option.unavailable === 'no-engine' || option.engine === null) {
+  if (option.kind === 'chat' && option.engine === null) {
     return NEW_CHAT_NO_ENGINE_MESSAGE
   }
   return hostStartsChatFromPhone(hostCapabilities) ? null : NEW_CHAT_HOST_UPDATE_MESSAGE

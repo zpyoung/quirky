@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 import { newChatStartHint } from './mobile-new-chat-launch'
 import { pluginAgentRow } from './mobile-plugin-agent.test-fixture'
 
@@ -7,6 +8,8 @@ import {
   buildMobileNewTabAgentOptions,
   buildMobileNewTabChatOption,
   buildMobileNewTabOptions,
+  buildMobileNewTabPiBoltOption,
+  openChatEngines,
   orderMobileNewTabAgents
 } from './mobile-new-tab-agent-options'
 
@@ -186,5 +189,58 @@ describe('plugin agents in the New tab chat entry', () => {
     )
     expect(chat?.engines).toEqual(['claude'])
     expect(chat).not.toHaveProperty('pluginAgents')
+  })
+})
+
+describe('the direct Pi-Bolt entry', () => {
+  const roster = [
+    pluginAgentRow('claude'),
+    pluginAgentRow(PI_BOLT_AGENT_ID, { displayName: 'Pi-Bolt' })
+  ]
+
+  it('keeps Pi-Bolt out of the generic Chat engines and chooser', () => {
+    const chat = buildMobileNewTabChatOption({}, ['claude'], { registeredAgents: roster })
+    expect(chat?.engines).toEqual(['claude'])
+    expect(chat).not.toHaveProperty('pluginAgents')
+    const listed = new Map([
+      [PI_BOLT_AGENT_ID, {}],
+      ['helper-pabcdef0123', {}]
+    ])
+    expect(chat && openChatEngines(chat, listed, 'claude')).toEqual([
+      'claude',
+      'helper-pabcdef0123'
+    ])
+  })
+
+  it('builds its own entry from the roster with saved model and effort', () => {
+    const settings = {
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID },
+      agentLaunchDefaults: {
+        [PI_BOLT_AGENT_ID]: { model: 'opus', optionValues: { effort: 'high' } }
+      }
+    }
+    expect(buildMobileNewTabPiBoltOption(settings, { registeredAgents: roster })).toMatchObject({
+      kind: 'pi-bolt',
+      agent: PI_BOLT_AGENT_ID,
+      label: 'Pi-Bolt',
+      sessionOptions: { model: 'opus', effort: 'high' }
+    })
+    const options = buildMobileNewTabOptions(settings, ['claude'], { registeredAgents: roster })
+    expect(options.map((option) => option.kind)).toEqual(['chat', 'pi-bolt', 'agent'])
+  })
+
+  it('is absent without a roster row or when switched off, and unavailable on SSH', () => {
+    expect(buildMobileNewTabPiBoltOption({}, { registeredAgents: null })).toBeNull()
+    expect(buildMobileNewTabPiBoltOption({}, {})).toBeNull()
+    expect(
+      buildMobileNewTabPiBoltOption(
+        { nativeChatProviders: { [PI_BOLT_AGENT_ID]: false } },
+        { registeredAgents: roster }
+      )
+    ).toBeNull()
+    expect(
+      buildMobileNewTabPiBoltOption({}, { registeredAgents: roster, ssh: true })
+    ).toMatchObject({ unavailable: 'ssh' })
   })
 })

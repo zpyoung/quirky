@@ -28,7 +28,6 @@ import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
-import type { TuiAgent } from '../../../src/shared/tui-agent'
 import type { RpcSendParams } from '../transport/rpc-params-contract'
 import type { WorkspaceCreateParams } from './workspace-create-params'
 
@@ -37,6 +36,8 @@ import type { WorkspaceCreateParams } from './workspace-create-params'
 export type AgentLaunchSupport = {
   /** The host deduplicates operationId durably and refuses unknown or expired outcomes. */
   replay: boolean
+  /** The host reads `surface`, so a chat-only launch can name its surface. */
+  surface?: boolean
 }
 
 /** Reads the host's advertised capabilities; unsupported stays plain `false`. */
@@ -46,7 +47,10 @@ export function readAgentLaunchSupport(
   if (!capabilities?.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {
     return false
   }
-  return { replay: capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY) }
+  return {
+    replay: capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY),
+    ...(hostReadsAgentLaunchSurface(capabilities) ? { surface: true } : {})
+  }
 }
 
 /** Whether the host reads `surface`; an older one strips it, so a phone naming one asks only hosts that do. */
@@ -57,8 +61,10 @@ export function hostReadsAgentLaunchSurface(
 }
 
 export type WorktreeCreateAgentLaunch = {
-  agent: TuiAgent
-  /** Resolved before the first create: an older host has no `agent.launch` at all. */
+  agent: string
+  /** A chat-only launch (Pi-Bolt): the host must settle it as a chat or the create fails. */
+  surface?: 'chat'
+  prompt?: AgentLaunchPrompt
   supported: AgentLaunchSupport | false | Promise<AgentLaunchSupport | false>
 }
 
@@ -70,13 +76,16 @@ export type AgentLaunchCreateOutcome = {
 }
 
 export function agentLaunchCreateParams(
-  agent: TuiAgent,
+  agent: string,
   create: WorkspaceCreateParams,
-  operationId?: string | null
+  operationId?: string | null,
+  extras?: Pick<WorktreeCreateAgentLaunch, 'surface' | 'prompt'>
 ): RpcSendParams<'agent.launch'> {
   return {
     agent,
     ...(operationId ? { operationId } : {}),
+    ...(extras?.surface ? { surface: extras.surface } : {}),
+    ...(extras?.prompt ? { prompt: extras.prompt } : {}),
     target: { kind: 'create-worktree', create: withoutReservedAgentCreateFields(create) }
   }
 }

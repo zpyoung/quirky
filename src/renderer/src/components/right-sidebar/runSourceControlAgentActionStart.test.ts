@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   focusTerminalTabSurface: vi.fn(),
   launchAgentInNewTab: vi.fn(),
+  launchChatInNewTab: vi.fn(),
+  chatLaunchRefusalText: vi.fn(() => 'Chat cannot start here.'),
   onClose: vi.fn(),
   onLaunched: vi.fn(),
   onSaveAgentDefault: vi.fn(),
@@ -18,11 +20,17 @@ vi.mock('@/lib/launch-agent-in-new-tab', () => ({
   launchAgentInNewTab: mocks.launchAgentInNewTab
 }))
 
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab: mocks.launchChatInNewTab,
+  chatLaunchRefusalText: mocks.chatLaunchRefusalText
+}))
+
 vi.mock('sonner', () => ({
   toast: { error: mocks.toastError }
 }))
 
 import { runSourceControlAgentActionStart } from './runSourceControlAgentActionStart'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 
 function buildArgs(
   overrides: Partial<Parameters<typeof runSourceControlAgentActionStart>[0]> = {}
@@ -415,5 +423,148 @@ describe('runSourceControlAgentActionStart CLI arguments applicability', () => {
       'resolveComments',
       expect.objectContaining({ agentArgs: '--model gpt-5' })
     )
+  })
+})
+
+describe('runSourceControlAgentActionStart Pi-Bolt chat launch', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  // Why: Pi-Bolt has no terminal launch. A retained terminal pick (here stock
+  // `pi`) must never be substituted for its canonical plugin id, and a
+  // caller-provided terminal onStart must never receive the pick instead.
+  it('launches Pi-Bolt through the chat route and saves no terminal recipe', async () => {
+    const onStart = vi.fn().mockResolvedValue(true)
+    const onLaunchAccepted = vi.fn()
+    mocks.launchChatInNewTab.mockResolvedValue({
+      kind: 'opened',
+      tabId: 'chat-1',
+      launch: {
+        surface: { kind: 'local-chat', tabId: 'chat-1' },
+        promptDeliveryResult: Promise.resolve({ delivered: true, failureNotified: false })
+      }
+    })
+
+    await expect(
+      runSourceControlAgentActionStart(
+        buildArgs({
+          selectedPiBolt: true,
+          selectedAgent: 'pi',
+          agentArgs: '--model terminal-only',
+          agentArgsApply: false,
+          launchOptions: { model: 'bolt-1', optionValues: { effort: 'high' } },
+          saveTargetValue: 'global',
+          promptDelivery: 'draft',
+          onStart,
+          onLaunchAccepted
+        })
+      )
+    ).resolves.toBe(true)
+
+    expect(mocks.launchChatInNewTab).toHaveBeenCalledTimes(1)
+    const call = mocks.launchChatInNewTab.mock.calls[0]?.[0]
+    expect(call).toMatchObject({
+      worktreeId: 'wt-1',
+      engine: PI_BOLT_AGENT_ID,
+      prompt: 'Fix the bug',
+      groupId: 'group-1',
+      promptDelivery: 'draft',
+      launchSource: 'source_control_recovery',
+      launchOverrides: { model: 'bolt-1', optionValues: { effort: 'high' } }
+    })
+    expect(call).not.toHaveProperty('agentArgs')
+    expect(call.launchOverrides).not.toHaveProperty('agentArgs')
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(onStart).not.toHaveBeenCalled()
+    expect(mocks.onSaveAgentDefault).not.toHaveBeenCalled()
+    expect(onLaunchAccepted).toHaveBeenCalledTimes(1)
+    expect(mocks.onLaunched).toHaveBeenCalledTimes(1)
+    expect(mocks.onClose).toHaveBeenCalledTimes(1)
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  // Why: the chat route owns host availability and approval; a refusal is
+  // reported as-is and must not fall back to any terminal launch.
+  it('reports a chat refusal without a terminal fallback', async () => {
+    const onLaunchAccepted = vi.fn()
+    const onLaunchAborted = vi.fn()
+    mocks.launchChatInNewTab.mockResolvedValue({
+      kind: 'refused',
+      reason: 'remote-execution-host'
+    })
+
+    await expect(
+      runSourceControlAgentActionStart(
+        buildArgs({ selectedPiBolt: true, selectedAgent: null, onLaunchAccepted, onLaunchAborted })
+      )
+    ).resolves.toBe(false)
+
+    expect(mocks.chatLaunchRefusalText).toHaveBeenCalledWith('remote-execution-host')
+    expect(mocks.toastError).toHaveBeenCalledWith('Chat cannot start here.')
+    expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(onLaunchAccepted).not.toHaveBeenCalled()
+    expect(onLaunchAborted).not.toHaveBeenCalled()
+    expect(mocks.onLaunched).not.toHaveBeenCalled()
+    expect(mocks.onClose).not.toHaveBeenCalled()
+    expect(mocks.onSaveAgentDefault).not.toHaveBeenCalled()
+  })
+
+  // Why: without an existing workspace there is nothing to open a chat in;
+  // routing the pick through a terminal onStart would start the wrong agent.
+  it('refuses a Pi-Bolt pick with no workspace instead of using onStart', async () => {
+    const onStart = vi.fn().mockResolvedValue(true)
+
+    await expect(
+      runSourceControlAgentActionStart(
+        buildArgs({
+          selectedPiBolt: true,
+          selectedAgent: null,
+          worktreeId: undefined,
+          groupId: undefined,
+          onStart
+        })
+      )
+    ).resolves.toBe(false)
+
+    expect(mocks.launchChatInNewTab).not.toHaveBeenCalled()
+    expect(onStart).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith('Could not start the selected agent.')
+    expect(mocks.onLaunched).not.toHaveBeenCalled()
+    expect(mocks.onClose).not.toHaveBeenCalled()
+  })
+
+  // Why: host writes hang off onLaunched, so a chat that opened but never
+  // received the prompt must abort its accepted state like a terminal launch.
+  it('aborts a Pi-Bolt launch whose prompt delivery fails', async () => {
+    const onLaunchAccepted = vi.fn()
+    const onLaunchAborted = vi.fn()
+    mocks.launchChatInNewTab.mockResolvedValue({
+      kind: 'opened',
+      tabId: 'chat-1',
+      launch: {
+        surface: { kind: 'local-chat', tabId: 'chat-1' },
+        promptDeliveryResult: Promise.resolve({ delivered: false, failureNotified: false })
+      }
+    })
+
+    await expect(
+      runSourceControlAgentActionStart(
+        buildArgs({
+          selectedPiBolt: true,
+          selectedAgent: null,
+          saveTargetValue: 'global',
+          onLaunchAccepted,
+          onLaunchAborted
+        })
+      )
+    ).resolves.toBe(false)
+
+    expect(onLaunchAccepted).toHaveBeenCalledTimes(1)
+    expect(onLaunchAborted).toHaveBeenCalledTimes(1)
+    expect(mocks.onLaunched).not.toHaveBeenCalled()
+    expect(mocks.onClose).not.toHaveBeenCalled()
+    expect(mocks.onSaveAgentDefault).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith('Could not start the selected agent.')
   })
 })

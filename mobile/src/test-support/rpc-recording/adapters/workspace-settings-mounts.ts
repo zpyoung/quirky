@@ -28,6 +28,7 @@ export function workspaceSettingsMounts(
         runtimeTaskSettings: { disabledTuiAgents: ['claude'] },
         trustedQuirkyHooks: {},
         workspaceDetectedAgentIds: new Set(['codex']),
+        workspacePiBolt: null,
         workspaceLastAutoName: '',
         ensureWorkspaceSshReady: async () => {},
         getWorkspaceTargetRepo: () => ({

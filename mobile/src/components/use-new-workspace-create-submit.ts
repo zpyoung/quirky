@@ -12,7 +12,7 @@ import {
   type SetupHookTrust
 } from '../tasks/setup-hook-trust'
 import { createWorkspaceFromComposerSource } from '../tasks/source-workspace-create'
-import { normalizeWorkspaceAgent } from '../tasks/workspace-agent-selection'
+import { normalizeWorkspaceAgent, piBoltProviderEnabled } from '../tasks/workspace-agent-selection'
 import type { WorkspaceCreateSetupDecision } from '../tasks/workspace-create-params'
 import type { AgentLaunchSupport } from '../tasks/agent-launch-request'
 import type { WorkspaceSshGate } from '../tasks/workspace-ssh-gate'
@@ -101,9 +101,15 @@ export function useNewWorkspaceCreateSubmit(args: {
       } catch {
         // The runtime validates the same setting before spawning.
       }
+      const isPiBolt = args.selectedAgent.id === 'pi-bolt'
       if (
-        args.selectedAgent.id !== '__blank__' &&
-        !isMobileTuiAgentEnabled(args.selectedAgent.id, latestRuntimeSettings?.disabledTuiAgents)
+        args.selectedAgent.id === 'pi-bolt'
+          ? !piBoltProviderEnabled(latestRuntimeSettings ?? {})
+          : args.selectedAgent.id !== '__blank__' &&
+            !isMobileTuiAgentEnabled(
+              args.selectedAgent.id,
+              latestRuntimeSettings?.disabledTuiAgents
+            )
       ) {
         args.setSelectedAgent(
           pickPreferredNewWorktreeAgent(latestRuntimeSettings, args.detectedAgentIds)
@@ -156,7 +162,9 @@ export function useNewWorkspaceCreateSubmit(args: {
       }
 
       const createdWithAgentId =
-        args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
+        args.selectedAgent.id !== '__blank__' && args.selectedAgent.id !== 'pi-bolt'
+          ? args.selectedAgent.id
+          : undefined
       const trimmedNote = args.note.trim() || undefined
       const selection = args.composer.createSelection
       const result = selection
@@ -179,6 +187,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             baseName,
             nameWasGenerated: !trimmedName,
             createdWithAgentId,
+            piBolt: isPiBolt,
             comment: trimmedNote,
             tags: args.tags,
             setupDecision,

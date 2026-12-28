@@ -10,6 +10,8 @@ import {
 } from '../../../shared/protocol-version'
 import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
 import { isChatProviderAgent } from '../../../shared/chat-provider'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
+import { isPiBoltCliAgent } from '../../agent-launch-request'
 import { callOrchestrationMutation } from './mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { isDevCliInvocation } from './runtime-compatibility'
@@ -64,7 +66,15 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     if (engine && !isChatProviderAgent(agent)) {
       throw new RuntimeClientError('invalid_argument', '--engine requires --agent chat')
     }
-    if (isChatProviderAgent(agent)) {
+    // Canonical Pi-Bolt (`pi-bolt` or its registered id) names a chat directly, as
+    // `--agent chat --engine pi-bolt` does: it rides the chat wire with itself as the
+    // engine and never falls back to a terminal. Stock Pi and third-party plugin agents
+    // are not Pi-Bolt and keep their existing meaning.
+    const piBoltDirect = agent !== undefined && isPiBoltCliAgent(agent)
+    const piBoltEngine = engine !== undefined && isPiBoltCliAgent(engine)
+    const wireAgent = piBoltDirect || piBoltEngine ? 'chat' : agent
+    const wireEngine = piBoltDirect || piBoltEngine ? PI_BOLT_AGENT_ID : engine
+    if (isChatProviderAgent(agent) || piBoltDirect) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (!status.result.capabilities?.includes(AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY)) {
         throw new RuntimeClientError(
@@ -95,8 +105,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         comment: getOptionalStringFlag(flags, 'comment'),
         setup: getOptionalStringFlag(flags, 'setup'),
         ...(keepOpen ? { keepOpen: true } : {}),
-        agent,
-        ...(engine ? { engine } : {}),
+        agent: wireAgent,
+        ...(wireEngine ? { engine: wireEngine } : {}),
         model,
         effort,
         terminal: targetTerminal,

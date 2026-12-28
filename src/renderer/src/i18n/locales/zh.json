@@ -19718,6 +19718,7 @@
       "chatHostUpdate": "请更新此主机上的 Quirky，以保存聊天自动化。",
       "runChatNotOpen": "本次运行的聊天已关闭。",
       "launchPicksFreshSession": "这些选项在启动新会话时生效。",
+      "piBoltChatOnly": "Pi-Bolt 自动化在聊天中运行。",
       "runTerminalUnavailable": "运行终端不可用。"
     },
     "jiraIssueTitleField": {
@@ -19730,6 +19731,7 @@
       "failed": "无法根据描述生成摘要。"
     },
     "newWorkspace": {
+      "piBoltUnavailable": "此主机无法使用 Pi-Bolt。请选择其他智能体或检查插件。",
       "agentOptional": "智能体 [可选]",
       "createDescription": "选择项目和工作区名称。如果想启动智能体，请选择一个。"
     },

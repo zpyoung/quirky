@@ -2,7 +2,9 @@
  * How the CLI starts an agent: through `agent.launch`, the host's one launch point that the desktop
  * and phone use too. An agent starts in a terminal; `--agent chat [--engine <agent>]` starts a chat,
  * and `--agent <agent> --surface chat` is the same chat spelled by its engine. The receipt says
- * which ran and why.
+ * which ran and why. Quirky's own Pi-Bolt plugin (`--agent pi-bolt`, or its registered id) is a
+ * direct agent like any other, but it only ever runs as a chat: it rides the chat wire below and
+ * never falls back to a terminal.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -13,6 +15,8 @@ import {
   type AgentLaunchModelPreferenceCheck
 } from '../shared/agent-launch-model-preferences'
 import { CHAT_PROVIDER_ID, isChatProviderAgent, type ChatProviderId } from '../shared/chat-provider'
+import { PI_BOLT_AGENT_ID } from '../shared/plugins/pi-bolt-agent-id'
+import { PI_THINKING_LEVELS } from '../shared/agent-session-option-catalog-pi'
 import { isStructuredAgentSessionIdFor } from '../shared/structured-agent-session-create'
 import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../shared/agent-session-runtime-capabilities'
 import {
@@ -44,13 +48,36 @@ export type CliAgentLaunchTarget =
   | { kind: 'existing'; worktree: string }
   | { kind: 'create-worktree'; create: Record<string, unknown> }
 
-/** What `--agent` named: the chat provider, or a terminal-capable agent. */
-export type CliAgentChoice = { kind: 'chat' } | { kind: 'agent'; agent: TuiAgent }
+/** What `--agent` named: the chat provider, a terminal-capable agent, or Pi-Bolt, which is
+ *  chat-only. Pi-Bolt is never a `TuiAgent`: widening that union would let it reach a terminal. */
+export type CliAgentChoice =
+  | { kind: 'chat' }
+  | { kind: 'agent'; agent: TuiAgent }
+  | { kind: 'pi-bolt' }
+
+/** The CLI-facing name of Quirky's canonical Pi-Bolt plugin agent. Its registered id
+ *  (`PI_BOLT_AGENT_ID`) names the same agent; no other plugin agent id is accepted here. */
+export const PI_BOLT_CLI_AGENT = 'pi-bolt'
+
+export function isPiBoltCliAgent(value: string): boolean {
+  return value === PI_BOLT_CLI_AGENT || value === PI_BOLT_AGENT_ID
+}
+
+export function isPiBoltLaunch(launch: CliAgentLaunch): boolean {
+  return launch.engine === PI_BOLT_AGENT_ID || launch.agent === PI_BOLT_AGENT_ID
+}
+
+/** How CLI text names a stored agent id: Pi-Bolt's registered hash reads as `pi-bolt`, the
+ *  name every other CLI surface takes for it. Any other id is shown as written. */
+export function formatCliAgentId(agentId: string): string {
+  return agentId === PI_BOLT_AGENT_ID ? PI_BOLT_CLI_AGENT : agentId
+}
 
 export type CliAgentLaunch = {
   agent: TuiAgent | ChatProviderId
-  /** The agent that runs a chat; set only with `agent: 'chat'`. */
-  engine?: TuiAgent
+  /** The agent that runs a chat; set only with `agent: 'chat'`. Pi-Bolt's name here is its
+   *  registered plugin id, which is not a `TuiAgent`. */
+  engine?: string
   prompt?: AgentLaunchPrompt
   sessionOptions?: Record<string, string>
   operationId?: string
@@ -73,6 +100,9 @@ export function parseCliAgent(value: string): CliAgentChoice {
   if (isChatProviderAgent(value)) {
     return { kind: 'chat' }
   }
+  if (isPiBoltCliAgent(value)) {
+    return { kind: 'pi-bolt' }
+  }
   return { kind: 'agent', agent: parseCliTuiAgent(value) }
 }
 
@@ -83,14 +113,48 @@ function parseCliTuiAgent(value: string): TuiAgent {
   return value
 }
 
-function readEngineFlag(flags: Flags, choice: CliAgentChoice): TuiAgent | undefined {
+/** The agent a chat runs on: a TUI agent, or Pi-Bolt under either of its names. */
+type CliEngineAgent = { kind: 'tui'; agent: TuiAgent } | { kind: 'pi-bolt' }
+
+function parseCliEngineAgent(value: string): CliEngineAgent {
+  if (isPiBoltCliAgent(value)) {
+    return { kind: 'pi-bolt' }
+  }
+  return { kind: 'tui', agent: parseCliTuiAgent(value) }
+}
+
+function readEngineFlag(flags: Flags, choice: CliAgentChoice): CliEngineAgent | undefined {
   if (!flags.has('engine')) {
     return undefined
   }
   if (choice.kind !== 'chat') {
     throw new RuntimeClientError('invalid_argument', '--engine requires --agent chat')
   }
-  return parseCliTuiAgent(getRequiredStringFlag(flags, 'engine'))
+  return parseCliEngineAgent(getRequiredStringFlag(flags, 'engine'))
+}
+
+/** Pi-Bolt's model and effort are Pi's: its catalog takes any provider model id and its thinking
+ *  levels as effort. The static catalog carries no worker-launch gate for Pi, so the effort list
+ *  is the whole local check; the host still validates the pair when it starts the chat. */
+function checkPiBoltModelPreferences(
+  model: string | undefined,
+  effort: string | undefined
+): AgentLaunchModelPreferenceCheck {
+  if (effort && !model) {
+    return { refusal: { code: 'invalid_argument', message: '--effort requires --model.' } }
+  }
+  if (!model) {
+    return { preferences: undefined }
+  }
+  if (effort && !PI_THINKING_LEVELS.some((level) => level === effort)) {
+    return {
+      refusal: {
+        code: 'invalid_argument',
+        message: `Agent ${PI_BOLT_CLI_AGENT} model ${model} does not support effort ${effort}.`
+      }
+    }
+  }
+  return { preferences: { model, ...(effort ? { effort } : {}) } }
 }
 
 /** A chat with no `--engine` runs on the engine its host picks, so only the shape of the pair is
@@ -117,19 +181,39 @@ export function readCliAgentLaunch(
   if (choice.kind === 'chat' && surface === 'terminal') {
     throw new RuntimeClientError('invalid_argument', '--surface terminal cannot start a chat')
   }
-  const modelAgent = choice.kind === 'chat' ? engine : choice.agent
+  if (choice.kind === 'pi-bolt' && surface === 'terminal') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--surface terminal cannot start Pi-Bolt. Pi-Bolt runs only as a chat.'
+    )
+  }
+  // Pi-Bolt rides the chat wire with itself as the engine, so every launch path that already
+  // refuses a chat it cannot open refuses Pi-Bolt the same way, with no terminal in its place.
+  const engineAgent: CliEngineAgent | undefined =
+    choice.kind === 'pi-bolt' ? { kind: 'pi-bolt' } : choice.kind === 'chat' ? engine : undefined
+  const resolvedEngine =
+    engineAgent === undefined
+      ? undefined
+      : engineAgent.kind === 'pi-bolt'
+        ? PI_BOLT_AGENT_ID
+        : engineAgent.agent
   const model = getOptionalStringFlag(flags, 'model')
   const effort = getOptionalStringFlag(flags, 'effort')
-  const checked = modelAgent
-    ? checkAgentLaunchModelPreferences({
-        agent: modelAgent,
-        model,
-        effort,
-        createsWorktree: target.createsWorktree,
-        // The execution host verifies an OpenCode model itself before it starts one.
-        openCodeModelLaunchSupported: true
-      })
-    : checkUnresolvedEngineModelPreferences(model, effort)
+  const modelPreferences = {
+    model,
+    effort,
+    createsWorktree: target.createsWorktree,
+    // The execution host verifies an OpenCode model itself before it starts one.
+    openCodeModelLaunchSupported: true
+  }
+  const checked =
+    engineAgent?.kind === 'pi-bolt'
+      ? checkPiBoltModelPreferences(model, effort)
+      : choice.kind === 'agent'
+        ? checkAgentLaunchModelPreferences({ agent: choice.agent, ...modelPreferences })
+        : engineAgent?.kind === 'tui'
+          ? checkAgentLaunchModelPreferences({ agent: engineAgent.agent, ...modelPreferences })
+          : checkUnresolvedEngineModelPreferences(model, effort)
   if ('refusal' in checked) {
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
   }
@@ -142,8 +226,8 @@ export function readCliAgentLaunch(
     throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
   }
   return {
-    agent: choice.kind === 'chat' ? CHAT_PROVIDER_ID : choice.agent,
-    ...(engine ? { engine } : {}),
+    agent: choice.kind === 'agent' ? choice.agent : CHAT_PROVIDER_ID,
+    ...(resolvedEngine ? { engine: resolvedEngine } : {}),
     ...(surface && choice.kind === 'agent' ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
     // A blank prompt is no prompt: the agent starts with nothing sent.
@@ -167,6 +251,11 @@ export const CHAT_NEEDS_ENGINE_MESSAGE = 'This host needs --engine to start a ch
 export const CHAT_UNSUPPORTED_MESSAGE =
   'This Quirky host cannot start a chat from the CLI. Update Quirky on the execution host.'
 
+export const PI_BOLT_UNSUPPORTED_MESSAGE =
+  'This Quirky host cannot start Pi-Bolt as a chat from the CLI. Update Quirky on the execution host.'
+
+export const PI_BOLT_DISABLED_MESSAGE = 'Agent pi-bolt is disabled. Choose an enabled agent.'
+
 /** The agent fields the host reads: the provider form on a host that knows it, else the engine
  *  form that every host with `surface` understands. */
 function launchAgentWireFields(
@@ -187,9 +276,32 @@ function launchAgentWireFields(
     throw new RuntimeClientError('incompatible_runtime', CHAT_NEEDS_ENGINE_MESSAGE)
   }
   if (!capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError('incompatible_runtime', CHAT_UNSUPPORTED_MESSAGE)
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      engine === PI_BOLT_AGENT_ID ? PI_BOLT_UNSUPPORTED_MESSAGE : CHAT_UNSUPPORTED_MESSAGE
+    )
   }
   return { agent: engine, surface: 'chat' }
+}
+
+/** Refuses a Pi-Bolt launch the user turned off in Settings, before anything is created. The
+ *  host projects that state as `piBoltEnabled`, present only when Pi-Bolt is turned off;
+ *  `disabledTuiAgents` never names Pi-Bolt. Absent reads as enabled — on a host that projects
+ *  the field that is its meaning, and on an older host the capability gate in
+ *  `launchAgentWireFields` plus the host's own launch refusal stay fail-closed. A replay
+ *  (`--retry-launch`) is exempt: it asks for the outcome of a launch already made. */
+async function assertPiBoltLaunchEnabled(client: RuntimeClient): Promise<void> {
+  let piBoltEnabled: unknown
+  try {
+    piBoltEnabled = (
+      await client.call<{ settings: { piBoltEnabled?: unknown } }>('settings.getAgentLaunch')
+    ).result.settings.piBoltEnabled
+  } catch {
+    return
+  }
+  if (piBoltEnabled === false) {
+    throw new RuntimeClientError('agent_unconfigured', PI_BOLT_DISABLED_MESSAGE)
+  }
 }
 
 export async function getAgentLaunchCapabilities(
@@ -220,6 +332,9 @@ export async function callAgentLaunch(
       'This Quirky host cannot safely carry launch prompts. Update Quirky on the execution host.'
     )
   }
+  if (isPiBoltLaunch(launch) && !launch.operationId) {
+    await assertPiBoltLaunchEnabled(client)
+  }
   const agentFields = launchAgentWireFields(launch, capabilities)
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
@@ -247,6 +362,9 @@ export async function callAgentLaunch(
 
 /** The engine a chat runs on, read from the provider-prefixed session id the host minted. */
 function engineOfChatSession(sessionId: string): string | undefined {
+  if (isStructuredAgentSessionIdFor(PI_BOLT_AGENT_ID, sessionId)) {
+    return PI_BOLT_CLI_AGENT
+  }
   return Object.keys(TUI_AGENT_CONFIG).find((agent) =>
     isStructuredAgentSessionIdFor(agent, sessionId)
   )

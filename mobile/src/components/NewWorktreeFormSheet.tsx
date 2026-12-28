@@ -8,7 +8,7 @@ import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { BottomDrawer } from './BottomDrawer'
 import { MobileAgentIcon } from './MobileAgentIcon'
-import type { NewWorktreeAgentOption } from './new-worktree-agent-selection'
+import { newWorktreeAgentIconId, type NewWorktreeAgentOption } from './new-worktree-agent-selection'
 import { newWorktreeFormStyles as styles } from './new-worktree-form-styles'
 import type { SetupRunPolicy } from './new-worktree-modal-types'
 import { NewWorktreeProjectTargetFields } from './NewWorktreeProjectTargetFields'
@@ -129,7 +129,7 @@ export function NewWorktreeFormSheet(props: {
               disabled={props.sshGate.requiresConnection}
               onPress={props.onOpenAgent}
             >
-              <MobileAgentIcon agentId={props.selectedAgent.id} size={16} />
+              <MobileAgentIcon agentId={newWorktreeAgentIconId(props.selectedAgent)} size={16} />
               <Text style={styles.fieldButtonText} numberOfLines={1}>
                 {props.sshGate.requiresConnection
                   ? 'Connect target first'

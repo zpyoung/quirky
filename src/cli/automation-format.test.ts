@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AUTOMATION_ORPHAN_ISSUES } from '../shared/automation-list-scope'
+import { PI_BOLT_AGENT_ID } from '../shared/plugins/pi-bolt-agent-id'
 import type { Automation } from '../shared/automations-types'
 import { formatAutomationList, formatAutomationShow } from './automation-format'
 
@@ -106,6 +107,26 @@ describe('automation names stay on one line', () => {
     const output = formatAutomationList({ automations: [automation({ name: 'Nightly\n  sweep' })] })
 
     expect(output.split('\n')[0]).toContain('  Nightly sweep  ')
+  })
+})
+
+describe('Pi-Bolt automations read as pi-bolt, never their registered hash', () => {
+  const piBolt = () =>
+    automation({
+      agentId: PI_BOLT_AGENT_ID,
+      launchSurface: 'chat',
+      launchOverrides: { model: 'provider/model-x', optionValues: { effort: 'high' } }
+    })
+
+  it('names pi-bolt in list and show output', () => {
+    const listed = formatAutomationList({ automations: [piBolt()] })
+    const shown = formatAutomationShow({ automation: piBolt() })
+
+    expect(listed).toContain('  pi-bolt  enabled')
+    expect(listed).not.toContain(PI_BOLT_AGENT_ID)
+    expect(shown).toContain('provider: pi-bolt')
+    expect(shown).toContain('Launch: pi-bolt · provider/model-x · effort: high')
+    expect(shown).not.toContain(PI_BOLT_AGENT_ID)
   })
 })
 

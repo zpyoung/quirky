@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionContinuationRequest } from '@/lib/agent-session-continuation'
 import type { HandoffBriefInputs } from '@/lib/fork-session-handoff/handoff-brief-composer'
 import type { HandoffTargetResolution } from '@/lib/fork-session-handoff/handoff-target-resolution'
+import { PI_BOLT_AGENT_ID } from '../../../../../shared/plugins/pi-bolt-agent-id'
 
 const mocks = vi.hoisted(() => ({
   launchForkSessionHandoff: vi.fn()
@@ -105,6 +106,55 @@ describe('useHandoffDialogStart required inputs', () => {
       expect(mocks.launchForkSessionHandoff).not.toHaveBeenCalled()
     }
   )
+
+  it('launches a Pi-Bolt pick through the chat shape when no TUI agent is selected', async () => {
+    mocks.launchForkSessionHandoff.mockResolvedValue({
+      ok: true,
+      tabId: 'tab-1',
+      deliveryOutcome: Promise.resolve('delivered')
+    })
+    const hook = renderHook(() =>
+      useHandoffDialogStart(
+        makeArgs({
+          selectedAgent: null,
+          selectedPiBolt: true,
+          previewPhase: { phase: 'detached', staleReasons: [] }
+        })
+      )
+    )
+
+    await expect(hook.result.current()).resolves.toBe(true)
+
+    expect(mocks.launchForkSessionHandoff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agent: 'chat',
+        engine: PI_BOLT_AGENT_ID,
+        briefText: expect.any(String)
+      })
+    )
+  })
+
+  it('surfaces the launch refusal message when the chat route refuses', async () => {
+    mocks.launchForkSessionHandoff.mockResolvedValue({
+      ok: false,
+      reason: 'launch-failed',
+      message: 'Chat is disabled.'
+    })
+    const setOperationError = vi.fn()
+    const hook = renderHook(() =>
+      useHandoffDialogStart(
+        makeArgs({
+          selectedAgent: null,
+          selectedPiBolt: true,
+          previewPhase: { phase: 'detached', staleReasons: [] },
+          setOperationError
+        })
+      )
+    )
+
+    await expect(hook.result.current()).resolves.toBe(false)
+    expect(setOperationError).toHaveBeenCalledWith('Chat is disabled.')
+  })
 
   it('keeps the disabled guard silent even when required inputs are missing', async () => {
     const setOperationError = vi.fn()

@@ -291,6 +291,7 @@ export default function OnboardingFlow({
               {currentStep.id === 'agent' && (
                 <AgentStep
                   selectedAgent={flow.selectedAgent}
+                  piBoltAvailable={flow.piBoltAvailable}
                   onSelect={flow.setSelectedAgent}
                   detectedSet={flow.detectedSet}
                   isDetecting={flow.isDetectingAgents}

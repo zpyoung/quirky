@@ -3,6 +3,8 @@ import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
 import { dispatchAppCommand } from '@/lib/app-command-dispatch'
 import type { KeybindingActionId } from '../../../shared/keybindings'
 import type { ChatProviderId } from '../../../shared/chat-provider'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { keybindingMatchesAction } from '../../../shared/keybindings'
 import { matchesRecentTabSwitcherChord } from '../../../shared/window-shortcut-policy'
@@ -86,12 +88,22 @@ export function handleTerminalWorkspaceKeyDown(
     if (agentShortcut.actionId) {
       event.preventDefault()
       notifyTerminalCapture(agentShortcut.actionId)
+      // Why: the app command owns the focused-workspace target (floating vs active), so a Pi-Bolt
+      // chord pressed in the floating panel goes there instead of opening behind it.
+      if (
+        floatingWorkspaceFocused &&
+        agentShortcut.chatEngine === PI_BOLT_AGENT_ID &&
+        dispatchAppCommand(agentShortcut.actionId, 'keyboard')
+      ) {
+        return
+      }
       const launchOrReport = (
         agent: TuiAgent | ChatProviderId | null,
-        context?: AgentTabLaunchContext
+        context?: AgentTabLaunchContext,
+        chatEngine?: StructuredAgentId
       ): void => {
         if (agent) {
-          handleNewAgentTab(agent, context)
+          handleNewAgentTab(agent, context, chatEngine)
           return
         }
         toast.message(
@@ -119,7 +131,7 @@ export function handleTerminalWorkspaceKeyDown(
           }
         })
       } else {
-        launchOrReport(agentShortcut.agent)
+        launchOrReport(agentShortcut.agent, undefined, agentShortcut.chatEngine)
       }
       return
     }

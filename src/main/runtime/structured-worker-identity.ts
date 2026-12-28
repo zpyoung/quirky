@@ -26,7 +26,7 @@ import {
 } from '../../shared/structured-agent-session-projection'
 import { isTerminalLeafId, makePaneKey, parsePaneKey } from '../../shared/stable-pane-id'
 import { isQuirkySessionId, type QuirkySessionId } from '../../shared/quirky-session-address'
-import type { TuiAgent } from '../../shared/tui-agent'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
 import {
   STRUCTURED_WORKER_HANDLE_PREFIX,
   isStructuredWorkerHandle
@@ -47,7 +47,7 @@ export type StructuredWorkerIdentity = {
    */
   sessionId: string
   /** Null when the entry was rehydrated from the durable row, which does not carry the provider. */
-  agent: TuiAgent | null
+  agent: StructuredAgentId | null
   paneKey: string
   processIncarnation: string
   worktreeId: string

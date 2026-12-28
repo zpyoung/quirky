@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { resolveOnboardingSettingsHydration } from './onboarding-settings-hydration'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_ONBOARDING_SELECTION } from './onboarding-agent-selection'
 
 const settings = {
   theme: 'light',
@@ -48,6 +50,27 @@ describe('resolveOnboardingSettingsHydration', () => {
       settingsHydrated: true,
       theme: 'light',
       selectedAgent: 'codex'
+    })
+  })
+
+  it('hydrates a saved Pi-Bolt chat default ahead of the TUI default', () => {
+    expect(
+      resolveOnboardingSettingsHydration({
+        settings: {
+          ...settings,
+          defaultAgentOpensChat: true,
+          newChatEngine: { agent: PI_BOLT_AGENT_ID }
+        },
+        settingsHydrated: false,
+        themeInteracted: false,
+        agentInteracted: false,
+        currentTheme: 'dark',
+        currentAgent: null
+      })
+    ).toEqual({
+      settingsHydrated: true,
+      theme: 'light',
+      selectedAgent: PI_BOLT_ONBOARDING_SELECTION
     })
   })
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 import {
   normalizeWorkspaceAgent,
   pickWorkspaceAgent,
@@ -33,6 +34,27 @@ describe('workspace agent selection', () => {
   ] as const)('%s', (_name, defaultTuiAgent, disabled, detected, expected) => {
     const settings = { defaultTuiAgent, disabledTuiAgents: [...disabled] }
     expect(pickWorkspaceAgent(settings, detected && new Set(detected))).toBe(expected)
+  })
+
+  it('picks Pi-Bolt only as the default chat when the roster offers it', () => {
+    const settings = {
+      defaultTuiAgent: 'codex' as const,
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID }
+    }
+    expect(pickWorkspaceAgent(settings, new Set(['codex']), { piBoltAvailable: true })).toBe(
+      'pi-bolt'
+    )
+    expect(pickWorkspaceAgent(settings, new Set(['codex']))).toBe('codex')
+    expect(
+      pickWorkspaceAgent(
+        { ...settings, nativeChatProviders: { [PI_BOLT_AGENT_ID]: false } },
+        new Set(['codex']),
+        { piBoltAvailable: true }
+      )
+    ).toBe('codex')
+    expect(normalizeWorkspaceAgent(PI_BOLT_AGENT_ID)).toBe('pi-bolt')
+    expect(workspaceAgentLabel('pi-bolt')).toBe('Pi-Bolt')
   })
 
   it('normalizes legacy blank sentinel and labels known choices', () => {

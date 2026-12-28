@@ -7,7 +7,10 @@ import {
 } from '../../../../shared/onboarding-defaults'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { OnboardingState } from '../../../../shared/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import {
+  onboardingAgentSettingsUpdates,
+  type OnboardingAgentSelection
+} from './onboarding-agent-selection'
 import { STEPS } from './use-onboarding-flow-types'
 
 export function shouldSkipIntegrationsStep(status: AppState['preflightStatus']): boolean {
@@ -88,7 +91,9 @@ type SkippedOnboardingPreferenceOptions = {
   currentStepId: OnboardingStepId
   themeBeforePreview: GlobalSettings['theme'] | null
   settingsTheme: GlobalSettings['theme'] | undefined
-  selectedAgent: TuiAgent | null
+  settings: GlobalSettings | null
+  selectedAgent: OnboardingAgentSelection | null
+  piBoltAvailable: boolean
   setTheme: (theme: GlobalSettings['theme']) => void
   applyTheme: (theme: GlobalSettings['theme']) => void
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -99,7 +104,9 @@ export async function prepareSkippedOnboardingPreferences({
   currentStepId,
   themeBeforePreview,
   settingsTheme,
+  settings,
   selectedAgent,
+  piBoltAvailable,
   setTheme,
   applyTheme,
   updateSettings,
@@ -117,7 +124,7 @@ export async function prepareSkippedOnboardingPreferences({
     }
     // Why: skipping bypasses step persistence, so save the visible agent choice before closing.
     if (currentStepId === 'agent' && selectedAgent) {
-      await updateSettings({ defaultTuiAgent: selectedAgent })
+      await updateSettings(onboardingAgentSettingsUpdates(settings, selectedAgent, piBoltAvailable))
     }
     return true
   } catch (err) {

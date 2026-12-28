@@ -13,6 +13,8 @@ import AgentSettingsDialog from '@/components/agent/AgentSettingsDialog'
 import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { parseExecutionHostId } from '../../../shared/execution-host'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../shared/plugins/pi-bolt-agent-id'
+import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/use-add-repo-hosted-controller'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
@@ -131,7 +133,7 @@ function QuickTabBody({
     onComposerNodeChange,
     nameInputRef,
     submitQuick,
-    createDisabled,
+    createDisabled: workspaceDisabled,
     selectAddedProjectRepo
   } = useComposerState({
     initialName: modalData.prefilledName ?? '',
@@ -204,14 +206,35 @@ function QuickTabBody({
   if (selection && selection.scope !== launchScope) {
     setSelection(undefined)
   }
+  const preferPiBolt =
+    piBoltIsDefault(settings) &&
+    quickAgentOverride === undefined &&
+    !cardProps.selectedEphemeralVmRecipeId &&
+    launchHost?.kind !== 'ssh' &&
+    (launchHost?.kind === 'runtime' || !cardProps.selectedRepoConnectionId)
   const launchPick = useMemo<AgentLaunchPick>(
     () =>
       selection?.scope === launchScope &&
       (selection.pick.agent === 'chat' || selection.pick.agent === quickAgent)
         ? selection.pick
-        : { agent: quickAgent },
-    [selection, launchScope, quickAgent]
+        : preferPiBolt
+          ? { agent: 'chat', engine: PI_BOLT_AGENT_ID }
+          : { agent: quickAgent },
+    [selection, launchScope, quickAgent, preferPiBolt]
   )
+  const piBoltChosen = launchPick.agent === 'chat' && launchPick.engine === PI_BOLT_AGENT_ID
+  const harnesses = useSwitchableHarnesses(
+    launchHost?.kind === 'runtime'
+      ? { kind: 'environment', environmentId: launchHost.environmentId }
+      : { kind: 'local' },
+    { hold: piBoltChosen }
+  )
+  const piBoltUnavailable =
+    piBoltChosen &&
+    (settings?.chatPluginEnabled === false ||
+      settings?.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false ||
+      !harnesses.some((entry) => entry.agent === PI_BOLT_AGENT_ID && entry.state === 'available'))
+  const createDisabled = workspaceDisabled || piBoltUnavailable
   const [quickSelectionCleared, setQuickSelectionCleared] = useState(false)
   const quickSetupOnly = quickAgent === null && quickSelectionCleared
 
@@ -227,12 +250,15 @@ function QuickTabBody({
   }, [])
 
   const handleCreate = useCallback(async (): Promise<void> => {
+    if (piBoltUnavailable) {
+      return
+    }
     await submitQuick(launchPick.agent === 'chat' ? (launchPick.engine ?? null) : quickAgent, {
       setupOnly: quickSetupOnly,
       ...(launchPick.agent === 'chat' ? { requestedSurface: 'chat' as const } : {}),
       ...(launchPick.overrides ? { launchOverrides: launchPick.overrides } : {})
     })
-  }, [launchPick, quickAgent, quickSetupOnly, submitQuick])
+  }, [launchPick, piBoltUnavailable, quickAgent, quickSetupOnly, submitQuick])
   // Why: Add Project layers over the composer as a nested dialog instead of
   // replacing it in the activeModal slot — closing the composer mid-flow (and
   // losing the typed name/prompt) was the old, abrupt behavior. Once opened it
@@ -336,6 +362,14 @@ function QuickTabBody({
           )}
         </DialogDescription>
       </DialogHeader>
+      {piBoltUnavailable && (
+        <p role="status" className="text-xs text-status-warning-foreground">
+          {translate(
+            'components.newWorkspace.piBoltUnavailable',
+            'Pi-Bolt isn’t available on this host. Choose another agent or check Plugins.'
+          )}
+        </p>
+      )}
       <NewWorkspaceComposerCard
         contextualTourSource={modalData.contextualTourSource}
         // Keep focus rings and the Advanced hover highlight inside the scroll padding.
@@ -360,6 +394,7 @@ function QuickTabBody({
         quickSetupOnly={quickSetupOnly}
         onQuickSetupOnlySelect={handleQuickSetupOnlySelect}
         {...cardProps}
+        createDisabled={createDisabled}
         primaryActionLabel={primaryActionLabel}
         onOpenAgentSettings={() => setAgentSettingsOpen(true)}
         onCreate={() => void handleCreate()}

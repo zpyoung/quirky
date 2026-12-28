@@ -7,6 +7,7 @@ import {
   hasExtraAgentArgs,
   supportsExtraAgentArgs
 } from '../../../../shared/automation-extra-agent-args'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS } from './automation-page-parts'
 import {
   draftExtraAgentArgsNeedFreshSession,
@@ -23,7 +24,8 @@ export function AutomationExtraAgentArgsField({
   draft,
   onDraftChange
 }: AutomationExtraAgentArgsFieldProps): React.JSX.Element {
-  const supported = supportsExtraAgentArgs(draft.agentId)
+  const tuiAgentId = isTuiAgent(draft.agentId) ? draft.agentId : null
+  const supported = tuiAgentId !== null && supportsExtraAgentArgs(tuiAgentId)
   const error = getDraftExtraAgentArgsError(draft)
   const needsFreshSession = supported && draftExtraAgentArgsNeedFreshSession(draft)
   const inputId = useId()
@@ -45,7 +47,7 @@ export function AutomationExtraAgentArgsField({
           disabled={!supported}
           aria-invalid={Boolean(error) || needsFreshSession}
           aria-describedby={messageId}
-          placeholder={getExtraAgentArgsPlaceholder(draft.agentId)}
+          placeholder={tuiAgentId ? getExtraAgentArgsPlaceholder(tuiAgentId) : ''}
           onChange={(event) =>
             onDraftChange((current) => ({
               ...current,

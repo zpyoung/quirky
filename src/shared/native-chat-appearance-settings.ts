@@ -1,4 +1,4 @@
-import type { TuiAgent } from './tui-agent'
+import type { NativeChatProviderChoices } from './native-chat-providers'
 
 export type NativeChatAppearanceSettings = {
   /** Chat text size in px, 12–20; absent = 14. */
@@ -18,7 +18,7 @@ export type NativeChatGlobalSettings = {
   /** Off keeps chats unnamed without running a naming agent. Absent means on. */
   nativeChatAutoName?: boolean
   /** Explicit chat provider choices; unlisted agents retain the chat launch default. */
-  nativeChatProviders?: Partial<Record<TuiAgent, boolean>>
+  nativeChatProviders?: NativeChatProviderChoices
 }
 
 export const DEFAULT_NATIVE_CHAT_FONT_SIZE = 14

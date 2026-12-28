@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/constants'
 import { getDefaultOnboardingState } from '../../../../shared/onboarding-defaults'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import {
   buildDismissedOnboardingFolderAgentStartup,
   buildOnboardingFolderAgentStartup,
@@ -34,6 +35,25 @@ describe('buildOnboardingFolderAgentStartup', () => {
         request_kind: 'new'
       }
     })
+  })
+
+  it('never seeds a terminal startup while Pi-Bolt is the chat default', () => {
+    const settings = {
+      ...getDefaultSettings('/tmp/quirky-workspaces'),
+      defaultTuiAgent: 'codex' as const,
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID }
+    }
+
+    expect(buildStartup(settings)).toBeUndefined()
+    expect(
+      buildDismissedOnboardingFolderAgentStartup(
+        settings,
+        { ...getDefaultOnboardingState(), outcome: 'dismissed' },
+        false,
+        HOST
+      )
+    ).toBeUndefined()
   })
 
   it('respects the blank terminal preference', () => {

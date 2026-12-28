@@ -21497,9 +21497,11 @@
       "chatHostUpdate": "Update Quirky on this host to save a Chat automation.",
       "runChatNotOpen": "The run chat is no longer open.",
       "launchPicksFreshSession": "These options apply when a fresh session starts.",
+      "piBoltChatOnly": "Pi-Bolt automations run as chat.",
       "runTerminalUnavailable": "Run terminal is unavailable."
     },
     "newWorkspace": {
+      "piBoltUnavailable": "Pi-Bolt isn’t available on this host. Choose another agent or check Plugins.",
       "agentOptional": "Agent [Optional]",
       "createDescription": "Choose the project and workspace name. Select an agent if you want to start one."
     },

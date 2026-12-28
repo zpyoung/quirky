@@ -5,6 +5,7 @@ import { assembleHandoffBriefForSend } from '@/lib/fork-session-handoff/handoff-
 import type { HandoffPreviewPhase } from '@/lib/fork-session-handoff/handoff-preview-detach'
 import type { HandoffTargetResolution } from '@/lib/fork-session-handoff/handoff-target-resolution'
 import { launchForkSessionHandoff } from '@/lib/fork-session-handoff/launch-session-handoff'
+import { PI_BOLT_AGENT_ID } from '../../../../../shared/plugins/pi-bolt-agent-id'
 import { useAppStore } from '@/store'
 import type { ForkSessionHandoffIncludeToggles } from '../../../../../shared/fork-session-handoff/handoff-settings-types'
 import type { ForkHandoffRelationship } from '../../../../../shared/fork-session-handoff/session-lineage-types'
@@ -26,6 +27,7 @@ type UseHandoffDialogStartArgs = {
   request: AgentSessionContinuationRequest | null
   forkSource: ForkSessionHandoffSource | undefined
   selectedAgent: TuiAgent | null
+  selectedPiBolt?: boolean
   launchOverrides?: AgentLaunchOverrides
   target: HandoffTargetResolution | null
   compositionInputs: HandoffBriefInputs | null
@@ -56,7 +58,12 @@ export function useHandoffDialogStart(args: UseHandoffDialogStartArgs): () => Pr
     if (args.startDisabled) {
       return false
     }
-    if (!args.request || !args.selectedAgent || !args.target || !args.compositionInputs) {
+    if (
+      !args.request ||
+      (!args.selectedAgent && args.selectedPiBolt !== true) ||
+      !args.target ||
+      !args.compositionInputs
+    ) {
       args.setOperationError(handoffLaunchError('launch-failed'))
       return false
     }
@@ -90,7 +97,9 @@ export function useHandoffDialogStart(args: UseHandoffDialogStartArgs): () => Pr
         return false
       }
       const result = await launchForkSessionHandoff({
-        agent: args.selectedAgent,
+        ...(args.selectedPiBolt === true
+          ? { agent: 'chat' as const, engine: PI_BOLT_AGENT_ID }
+          : { agent: args.selectedAgent as TuiAgent }),
         ...(args.launchOverrides ? { launchOverrides: args.launchOverrides } : {}),
         briefText: assembleHandoffBriefForSend(bodyResolution.body),
         target: launchTarget,
@@ -107,7 +116,7 @@ export function useHandoffDialogStart(args: UseHandoffDialogStartArgs): () => Pr
         }
       })
       if (!result.ok) {
-        args.setOperationError(handoffLaunchError(result.reason))
+        args.setOperationError(result.message ?? handoffLaunchError(result.reason))
         return false
       }
       args.launchedRef.current = true
@@ -119,7 +128,11 @@ export function useHandoffDialogStart(args: UseHandoffDialogStartArgs): () => Pr
         // writing the built-in catalog back would freeze its translated names and pin the
         // defaults against future changes.
         settings: {
-          lastAgent: args.selectedAgent,
+          ...(args.selectedPiBolt === true
+            ? { lastAgent: PI_BOLT_AGENT_ID }
+            : args.selectedAgent
+              ? { lastAgent: args.selectedAgent }
+              : {}),
           includeToggles: args.includeToggles,
           lastTemplateId: args.selectedTemplateId
         }

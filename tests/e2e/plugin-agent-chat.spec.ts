@@ -377,9 +377,11 @@ test.describe('plugin agent chats', () => {
       await allowAgent(page, standIn)
       await closeSettings(page)
 
-      const chat = await openNewChat(page, async (launcher) => {
-        const engines = launcher.getByRole('radiogroup', { name: 'Chat engine' })
-        await expect(engines.getByRole('radio', { name: /^Pi-Bolt/ })).toBeVisible()
+      const chat = await openNewChat(page, 'Pi-Bolt', async (launcher) => {
+        await expect(
+          launcher.getByRole('button', { name: 'Pi-Bolt', exact: true })
+        ).toHaveAttribute('aria-pressed', 'true')
+        await expect(launcher.getByRole('radiogroup', { name: 'Chat engine' })).toHaveCount(0)
         await capture(page, testInfo, 'new-agent-only-pi-bolt')
       })
       await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible()

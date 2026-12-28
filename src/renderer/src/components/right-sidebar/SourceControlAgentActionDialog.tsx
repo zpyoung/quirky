@@ -79,6 +79,8 @@ export function SourceControlAgentActionDialog(
     agentScopeNote,
     agentOptions,
     selectedAgent,
+    selectedPiBolt,
+    allowPiBolt,
     target,
     statusCopy,
     agentArgs,
@@ -117,6 +119,8 @@ export function SourceControlAgentActionDialog(
             agentScopeNote={agentScopeNote}
             agentOptions={agentOptions}
             selectedAgent={selectedAgent}
+            selectedPiBolt={selectedPiBolt}
+            allowPiBolt={allowPiBolt}
             target={target}
             statusCopy={statusCopy}
             agentArgs={agentArgs}

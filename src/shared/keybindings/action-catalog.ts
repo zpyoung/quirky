@@ -113,6 +113,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
 
   'tab.newTerminal': rpc('Open a new terminal tab in the active workspace.'),
   'tab.newAgent': rpc('Open a new tab with the default agent.'),
+  'tab.newPiBolt': rpc('Open a new Pi-Bolt chat tab.'),
   ...buildAgentTabEntries(),
   'tab.newBrowser': rpc('Open a new browser tab in the active workspace.'),
   'tab.newBrowserSplitRight': rpc(

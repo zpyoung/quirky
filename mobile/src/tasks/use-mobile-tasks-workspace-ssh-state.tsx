@@ -39,7 +39,8 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     workspaceCreateTargetConnectionId,
     workspaceCreateTargetRepo,
     workspaceDetectedAgentIds,
-    workspaceSshState
+    workspaceSshState,
+    workspacePiBolt
   } = model
   const connectWorkspaceSshRepo = useCallback(async (): Promise<void> => {
     if (!client || !tasksSupported || !workspaceCreateTargetConnectionId) {
@@ -147,13 +148,15 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     workspaceCreateSshStatus,
     workspaceCreateTargetRepo
   ])
+  const piBoltAvailable = !!workspacePiBolt
 
   const workspaceAgentSelection = resolveWorkspaceAgentSelection({
     selectionActive: tasksSupported && workspaceCreateDraft !== null,
     settings: runtimeTaskSettings,
     detectedAgentIds: workspaceDetectedAgentIds,
     agent: workspaceAgent,
-    overridden: workspaceAgentOverridden
+    overridden: workspaceAgentOverridden,
+    piBoltAvailable
   })
   if (
     workspaceAgentSelection.agent !== workspaceAgent ||
@@ -168,8 +171,10 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
   }
 
   const resolvedWorkspaceAgent = useMemo(
-    () => workspaceAgent ?? pickWorkspaceAgent(runtimeTaskSettings, workspaceDetectedAgentIds),
-    [runtimeTaskSettings, workspaceAgent, workspaceDetectedAgentIds]
+    () =>
+      workspaceAgent ??
+      pickWorkspaceAgent(runtimeTaskSettings, workspaceDetectedAgentIds, { piBoltAvailable }),
+    [runtimeTaskSettings, workspaceAgent, workspaceDetectedAgentIds, piBoltAvailable]
   )
   const workspaceAgentDetectionPending =
     workspaceCreateDraft != null &&

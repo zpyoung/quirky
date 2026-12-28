@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import type { TabCommandContext } from './app-command-tab-handlers'
 
 type MockState = {
@@ -53,11 +55,16 @@ vi.mock('../components/agent-tab-launch-context', () => ({
 }))
 
 import { TAB_COMMAND_FACTORIES } from './app-command-tab-handlers'
+import {
+  closeChatUnavailableDialog,
+  getChatUnavailableDialogState,
+  startRefusedChatInTerminal
+} from '../components/chat-plugin/chat-unavailable-dialog-store'
 
-function context(): TabCommandContext {
+function context(floatingWorkspaceFocused = false): TabCommandContext {
   return {
     options: {},
-    floatingWorkspaceFocused: false,
+    floatingWorkspaceFocused,
     decline: () => false,
     claim: (_id, run) => {
       run()
@@ -68,8 +75,22 @@ function context(): TabCommandContext {
   }
 }
 
-function runNewAgentChord(actionId: 'tab.newAgent' | 'tab.newAgent.codex'): boolean {
-  return TAB_COMMAND_FACTORIES[actionId]?.(context())() ?? false
+function runNewAgentChord(
+  actionId: 'tab.newAgent' | 'tab.newAgent.codex' | 'tab.newPiBolt',
+  floatingWorkspaceFocused = false
+): boolean {
+  return TAB_COMMAND_FACTORIES[actionId]?.(context(floatingWorkspaceFocused))() ?? false
+}
+
+function piBoltDefaultSettings() {
+  return {
+    settings: {
+      defaultTuiAgent: 'codex',
+      disabledTuiAgents: [],
+      defaultAgentOpensChat: true,
+      newChatEngine: { agent: PI_BOLT_AGENT_ID }
+    }
+  }
 }
 
 beforeEach(() => {
@@ -121,6 +142,79 @@ describe('the new agent tab chord', () => {
       expect(mocks.toastError).toHaveBeenCalledWith('refused: remote-execution-host')
     )
     expect(mocks.launchAgent).not.toHaveBeenCalled()
+  })
+
+  it('opens an explicit Pi-Bolt chat for the dedicated chord, never a terminal', () => {
+    expect(runNewAgentChord('tab.newPiBolt')).toBe(true)
+
+    expect(mocks.launchChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'wt-1',
+        groupId: 'group-1',
+        engine: PI_BOLT_AGENT_ID,
+        launchSource: 'shortcut'
+      })
+    )
+    expect(mocks.launchAgent).not.toHaveBeenCalled()
+  })
+
+  it('opens the Pi-Bolt chat in the floating workspace while it is focused', () => {
+    expect(runNewAgentChord('tab.newPiBolt', true)).toBe(true)
+
+    expect(mocks.launchChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        engine: PI_BOLT_AGENT_ID
+      })
+    )
+    expect(mocks.launchAgent).not.toHaveBeenCalled()
+  })
+
+  it('names Pi-Bolt explicitly when the default chord defaults to a Pi-Bolt chat', () => {
+    mocks.state = piBoltDefaultSettings()
+    mocks.detected = null
+
+    expect(runNewAgentChord('tab.newAgent')).toBe(true)
+
+    expect(mocks.launchChat).toHaveBeenCalledWith(
+      expect.objectContaining({ worktreeId: 'wt-1', engine: PI_BOLT_AGENT_ID })
+    )
+    expect(mocks.launchAgent).not.toHaveBeenCalled()
+  })
+
+  it('opens the default Pi-Bolt chat in the floating workspace while it is focused', () => {
+    mocks.state = piBoltDefaultSettings()
+
+    expect(runNewAgentChord('tab.newAgent', true)).toBe(true)
+
+    expect(mocks.launchChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        engine: PI_BOLT_AGENT_ID
+      })
+    )
+    expect(mocks.launchAgent).not.toHaveBeenCalled()
+  })
+
+  it('says why a refused Pi-Bolt chat did not start, and opens no terminal or other engine', async () => {
+    mocks.state = piBoltDefaultSettings()
+    mocks.launchChat.mockResolvedValue({ kind: 'refused', reason: 'runtime-capability' })
+
+    expect(runNewAgentChord('tab.newPiBolt')).toBe(true)
+
+    try {
+      await vi.waitFor(() =>
+        expect(getChatUnavailableDialogState()).toMatchObject({
+          status: 'error',
+          request: { engine: PI_BOLT_AGENT_ID, worktreeId: 'wt-1' }
+        })
+      )
+      await startRefusedChatInTerminal()
+      expect(mocks.launchChat).toHaveBeenCalledTimes(1)
+      expect(mocks.launchAgent).not.toHaveBeenCalled()
+    } finally {
+      closeChatUnavailableDialog()
+    }
   })
 
   it("keeps a per-agent chord on that agent's terminal even when Chat is the default", () => {

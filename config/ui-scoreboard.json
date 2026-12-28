@@ -2250,6 +2250,22 @@
       "runId": 52129259044,
       "specs": ["tests/e2e/evaluations-loops.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-direct-agent-launch",
+      "sourceSha": "caffd7c0e6130a905da1afdbcb263923f50fe0ae",
+      "runId": 52372445565,
+      "specs": [
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts",
+        "tests/e2e/golden-tab-bar-agent-launch.spec.ts",
+        "tests/e2e/headless-serve-mobile-native-chat-identity.spec.ts",
+        "tests/e2e/automation-chat-launch.spec.ts",
+        "tests/e2e/agent-dashboard-chat-navigation.spec.ts",
+        "tests/e2e/new-workspace-create-more.spec.ts",
+        "tests/e2e/onboarding.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

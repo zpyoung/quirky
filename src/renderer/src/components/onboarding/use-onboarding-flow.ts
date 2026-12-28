@@ -19,7 +19,16 @@ import {
 } from './onboarding-flow-state'
 
 import { useOnboardingFlowActions } from './use-onboarding-flow-actions'
+import {
+  onboardingAgentSelectionFromSettings,
+  type OnboardingAgentSelection
+} from './onboarding-agent-selection'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 export { STEPS } from './use-onboarding-flow-types'
+
+const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 export type { StepId, StepNumber } from './use-onboarding-flow-types'
 
 export function useOnboardingFlow(
@@ -40,6 +49,18 @@ export function useOnboardingFlow(
   // Why: renderToStaticMarkup uses Zustand's initial snapshot; the sync read keeps tests and the first client render aligned.
   const effectivePreflightStatus = preflightStatus ?? useAppStore.getState().preflightStatus
 
+  // Why: Pi-Bolt joins the initial chooser only while this host lists it as runnable — approved
+  // and available in the same roster the launch picker reads. It is never part of CLI detection:
+  // a plugin agent has no PATH binary to detect.
+  const piBoltHarnesses = useSwitchableHarnesses(LOCAL_RUNTIME_TARGET, { hold: true })
+  const piBoltSwitchedOff: Partial<Record<string, boolean>> = settings?.nativeChatProviders ?? {}
+  const piBoltAvailable =
+    settings?.chatPluginEnabled !== false &&
+    piBoltSwitchedOff[PI_BOLT_AGENT_ID] !== false &&
+    piBoltHarnesses.some(
+      (harness) => harness.agent === PI_BOLT_AGENT_ID && harness.state === 'available'
+    )
+
   const skipIntegrations = shouldSkipIntegrationsStep(effectivePreflightStatus)
   const skipOptions = useMemo(() => ({ skipIntegrations }), [skipIntegrations])
   const remappedLastCompletedStep = remapOpenOnboardingLastCompletedStep(onboarding)
@@ -49,10 +70,8 @@ export function useOnboardingFlow(
     'forward'
   )
   const [stepIndex, setStepIndex] = useState(initialStep)
-  const [selectedAgent, setSelectedAgent] = useState<TuiAgent | null>(
-    settings?.defaultTuiAgent && settings.defaultTuiAgent !== 'blank'
-      ? settings.defaultTuiAgent
-      : null
+  const [selectedAgent, setSelectedAgent] = useState<OnboardingAgentSelection | null>(
+    onboardingAgentSelectionFromSettings(settings)
   )
   const { yoloPermissions, yoloPermissionsChosen, setYoloPermissionsInteractive } =
     useOnboardingYoloPermissions(settings)
@@ -102,7 +121,7 @@ export function useOnboardingFlow(
   pathSourceRef.current = pathSource
   pathFailureReasonRef.current = pathFailureReason
   const setSelectedAgentInteractive = useCallback(
-    (value: TuiAgent | null, _fromCollapsedSection = false) => {
+    (value: OnboardingAgentSelection | null, _fromCollapsedSection = false) => {
       agentInteractedRef.current = true
       setSelectedAgent(value)
     },
@@ -214,6 +233,7 @@ export function useOnboardingFlow(
   const persistCurrentStep = usePersistCurrentStep({
     currentStepId: currentStep.id,
     selectedAgent,
+    piBoltAvailable,
     yoloPermissions,
     yoloPermissionsChosen,
     theme,
@@ -238,6 +258,7 @@ export function useOnboardingFlow(
     stepIndex,
     setStepIndex,
     selectedAgent,
+    piBoltAvailable,
     themeStepEntryThemeRef,
     setTheme,
     updateSettings,
@@ -252,6 +273,7 @@ export function useOnboardingFlow(
     progressStepIndex,
     currentStep,
     selectedAgent,
+    piBoltAvailable,
     setSelectedAgent: setSelectedAgentInteractive,
     yoloPermissions,
     setYoloPermissions: setYoloPermissionsInteractive,

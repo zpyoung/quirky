@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../tui-agent'
+import type { StructuredAgentId } from '../agent-session-provider-handle'
 
 /** A reusable operator-authored instruction block for a session handoff. */
 export type ForkSessionHandoffTemplate = {
@@ -36,7 +36,7 @@ export type ForkSessionHandoffIncludeToggles = {
 
 /** Global preferences for session handoffs. Context mode intentionally resets per handoff. */
 export type ForkSessionHandoffSettings = {
-  lastAgent?: TuiAgent
+  lastAgent?: StructuredAgentId
   includeToggles?: ForkSessionHandoffIncludeToggles
   lastTemplateId?: string | null
   templates?: ForkSessionHandoffTemplate[]

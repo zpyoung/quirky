@@ -1,12 +1,14 @@
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { OnboardingState } from '../../../shared/onboarding-state-types'
-import type { TuiAgent } from '../../../shared/tui-agent'
 import type { useAppStore } from '@/store'
 import { resolveAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
 import {
   planAgentSessionLaunch,
+  structuredAgentSessionLaunchFeasible,
   type AgentSessionLaunchPlan
 } from '@/lib/agent-session-launch-plan'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../shared/plugins/pi-bolt-agent-id'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import {
   buildOnboardingFolderAgentStartup,
@@ -18,7 +20,7 @@ import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/structured-agent-session-provisional-tab'
 
 export type OnboardingFolderAgentLaunch = {
-  agent: TuiAgent | null
+  agent: StructuredAgentId | null
   /** Null when no default agent applies. */
   plan: AgentSessionLaunchPlan | null
   startup?: OnboardingFolderAgentStartup
@@ -33,11 +35,43 @@ export function resolveDismissedOnboardingFolderAgentLaunch(args: {
   executionHostId: string
   worktreeId: string
 }): OnboardingFolderAgentLaunch {
-  const agent = onboardingFolderDefaultAgent(args.store.settings)
-  if (
-    !agent ||
-    !shouldSeedFolderAgentAfterDismissedOnboarding(args.onboarding, args.hasExistingProject)
-  ) {
+  if (!shouldSeedFolderAgentAfterDismissedOnboarding(args.onboarding, args.hasExistingProject)) {
+    return { agent: null, plan: null }
+  }
+  const settings = args.store.settings
+  if (piBoltIsDefault(settings)) {
+    const piBoltSwitchedOff: Partial<Record<string, boolean>> = settings?.nativeChatProviders ?? {}
+    // Why: Pi-Bolt is chat-only, so this folder gets its structured chat or no agent at all —
+    // never a terminal fallback to the stale TUI default. The chat is planned only when the
+    // host this folder runs on can run it: its structured support (listed agent, host
+    // capabilities, local or paired host) decides, and the host admits the launch itself.
+    if (settings?.chatPluginEnabled === false || piBoltSwitchedOff[PI_BOLT_AGENT_ID] === false) {
+      return { agent: PI_BOLT_AGENT_ID, plan: null }
+    }
+    const workspace = {
+      kind: 'folder' as const,
+      worktreeId: args.worktreeId,
+      executionHostId: args.executionHostId
+    }
+    if (
+      !structuredAgentSessionLaunchFeasible(args.store, {
+        agent: PI_BOLT_AGENT_ID,
+        requestedSurface: 'chat',
+        workspace
+      })
+    ) {
+      return { agent: PI_BOLT_AGENT_ID, plan: null }
+    }
+    const plan = planAgentSessionLaunch(args.store, {
+      requestId: newAgentLaunchRequestId(),
+      agent: PI_BOLT_AGENT_ID,
+      requestedSurface: 'chat',
+      workspace
+    })
+    return { agent: PI_BOLT_AGENT_ID, plan }
+  }
+  const agent = onboardingFolderDefaultAgent(settings)
+  if (!agent) {
     return { agent: null, plan: null }
   }
   // Resolved once per added folder: adding it is the one action this chat serves.

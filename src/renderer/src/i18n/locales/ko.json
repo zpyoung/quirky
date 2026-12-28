@@ -19731,6 +19731,7 @@
       "chatHostUpdate": "채팅 자동화를 저장하려면 이 호스트의 Quirky를 업데이트하세요.",
       "runChatNotOpen": "이 실행의 채팅은 더 이상 열려 있지 않습니다.",
       "launchPicksFreshSession": "이 옵션은 새 세션을 시작할 때 적용됩니다.",
+      "piBoltChatOnly": "Pi-Bolt 자동화는 채팅에서 실행됩니다.",
       "runTerminalUnavailable": "실행 터미널을 사용할 수 없습니다."
     },
     "jiraIssueTitleField": {
@@ -19743,6 +19744,7 @@
       "failed": "설명에서 요약을 생성하지 못했습니다."
     },
     "newWorkspace": {
+      "piBoltUnavailable": "이 호스트에서는 Pi-Bolt를 사용할 수 없습니다. 다른 에이전트를 선택하거나 플러그인을 확인하세요.",
       "agentOptional": "에이전트 [선택 사항]",
       "createDescription": "프로젝트와 워크스페이스 이름을 선택하세요. 원하면 시작할 에이전트를 선택하세요."
     },

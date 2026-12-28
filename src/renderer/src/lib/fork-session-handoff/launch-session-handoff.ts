@@ -5,6 +5,14 @@ import {
   type LaunchAgentInNewTabArgs,
   type LaunchAgentInNewTabResult
 } from '@/lib/launch-agent-in-new-tab'
+import {
+  chatLaunchRefusalText,
+  launchChatInNewTab,
+  type LaunchChatInNewTabArgs,
+  type LaunchChatResult
+} from '@/lib/launch-chat-in-new-tab'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { LaunchSource } from '../../../../shared/agent-kind'
@@ -30,7 +38,9 @@ import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 
 export type LaunchForkSessionHandoffArgs = {
-  agent: TuiAgent
+  /** A TUI agent, or the `chat` pick shape with `engine` naming the chat agent. */
+  agent: TuiAgent | 'chat'
+  engine?: StructuredAgentId
   launchOverrides?: AgentLaunchOverrides
   briefText: string
   target: HandoffTargetResolution
@@ -48,7 +58,7 @@ export type LaunchForkSessionHandoffResult =
       tabId: string | null
       deliveryOutcome: Promise<HandoffDeliveryOutcome>
     }
-  | { ok: false; reason: 'agent-unavailable' | 'launch-failed' }
+  | { ok: false; reason: 'agent-unavailable' | 'launch-failed'; message?: string }
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
@@ -64,6 +74,7 @@ export type LaunchForkSessionHandoffCollaborators = {
     connectionId?: string
   }) => Promise<void>
   launchAgent?: (args: LaunchAgentInNewTabArgs) => LaunchAgentInNewTabResult
+  launchChat?: (args: LaunchChatInNewTabArgs) => Promise<LaunchChatResult>
   submitPrompt?: typeof submitPromptToAgentPty
   resolveDeliveryEvidence?: (args: ResolveHandoffDeliveryEvidenceArgs) => HandoffDeliveryOutcome
   recordLineage?: (record: ForkSessionHandoffLineageRecord) => Promise<void>
@@ -182,6 +193,9 @@ export async function launchForkSessionHandoff(
   collaborators: LaunchForkSessionHandoffCollaborators = {}
 ): Promise<LaunchForkSessionHandoffResult> {
   const dependencies = resolveCollaborators(collaborators)
+  if (args.agent === 'chat') {
+    return launchPiBoltForkSessionHandoff(args, dependencies)
+  }
   const state = dependencies.getState()
   if (!dependencies.isAgentEnabled(args.agent, state)) {
     return { ok: false, reason: 'agent-unavailable' }
@@ -225,8 +239,69 @@ export async function launchForkSessionHandoff(
 
   // Why: v1.4.206 replaced the result's `tabId: string | null` with a surface union, where
   // host-published is the case that used to be null — the handoff waits on prompt delivery there.
-  const tabId = launchResult.surface.kind === 'host-published' ? null : launchResult.surface.tabId
-  let promptDeliveryResult = launchResult.promptDeliveryResult
+  return completeForkHandoffLaunch(args, dependencies, {
+    tabId: launchResult.surface.kind === 'host-published' ? null : launchResult.surface.tabId,
+    promptDeliveryResult: launchResult.promptDeliveryResult,
+    launchedAtMs,
+    callbackReportedDelivered: () => callbackReportedDelivered
+  })
+}
+
+/**
+ * Pi-Bolt has no terminal launch, so the handoff goes through the approved chat route:
+ * the host's answer (approval, availability, capability) decides, and a refusal is
+ * surfaced to the dialog unchanged rather than falling back to a terminal.
+ */
+async function launchPiBoltForkSessionHandoff(
+  args: LaunchForkSessionHandoffArgs,
+  dependencies: ResolvedCollaborators
+): Promise<LaunchForkSessionHandoffResult> {
+  if (args.engine !== PI_BOLT_AGENT_ID) {
+    return { ok: false, reason: 'launch-failed' }
+  }
+  let callbackReportedDelivered = false
+  const launchedAtMs = dependencies.now()
+  let outcome: LaunchChatResult
+  try {
+    outcome = await dependencies.launchChat({
+      worktreeId: args.target.worktreeId,
+      engine: PI_BOLT_AGENT_ID,
+      ...(args.launchOverrides ? { launchOverrides: args.launchOverrides } : {}),
+      ...(args.groupId ? { groupId: args.groupId } : {}),
+      prompt: args.briefText,
+      promptDelivery: 'submit-after-ready',
+      launchSource: args.launchSource,
+      onPromptDelivered: () => {
+        callbackReportedDelivered = true
+      }
+    })
+  } catch {
+    return { ok: false, reason: 'launch-failed' }
+  }
+  if (outcome.kind === 'refused') {
+    return { ok: false, reason: 'launch-failed', message: chatLaunchRefusalText(outcome.reason) }
+  }
+  return completeForkHandoffLaunch(args, dependencies, {
+    tabId: outcome.tabId,
+    promptDeliveryResult: outcome.launch.promptDeliveryResult,
+    launchedAtMs,
+    callbackReportedDelivered: () => callbackReportedDelivered
+  })
+}
+
+/** Shared tail of a handoff launch: brief retention, lineage, and delivery settlement. */
+async function completeForkHandoffLaunch(
+  args: LaunchForkSessionHandoffArgs,
+  dependencies: ResolvedCollaborators,
+  launched: {
+    tabId: string | null
+    promptDeliveryResult?: Promise<{ delivered: boolean; failureNotified: boolean }>
+    launchedAtMs: number
+    callbackReportedDelivered: () => boolean
+  }
+): Promise<LaunchForkSessionHandoffResult> {
+  const { tabId, launchedAtMs } = launched
+  let promptDeliveryResult = launched.promptDeliveryResult
   if (tabId === null) {
     if (!promptDeliveryResult) {
       return { ok: false, reason: 'launch-failed' }
@@ -270,7 +345,7 @@ export async function launchForkSessionHandoff(
   const deliveryOutcome = settleDeliveryOutcome({
     tabId,
     launchedAtMs,
-    callbackReportedDelivered: () => callbackReportedDelivered,
+    callbackReportedDelivered: launched.callbackReportedDelivered,
     promptDeliveryResult,
     dependencies
   })
@@ -294,6 +369,7 @@ function resolveCollaborators(
       // Why: the main process pre-trusts the workspace on every fresh agent spawn, honouring the user's setting.
       (async () => undefined),
     launchAgent: overrides.launchAgent ?? launchAgentInNewTab,
+    launchChat: overrides.launchChat ?? launchChatInNewTab,
     submitPrompt: overrides.submitPrompt ?? submitPromptToAgentPty,
     resolveDeliveryEvidence: overrides.resolveDeliveryEvidence ?? resolveHandoffDeliveryEvidence,
     recordLineage: overrides.recordLineage ?? recordSessionLineage,
@@ -308,6 +384,9 @@ async function preflightTrust(
   args: LaunchForkSessionHandoffArgs,
   dependencies: ResolvedCollaborators
 ): Promise<void> {
+  if (args.agent === 'chat') {
+    return
+  }
   const preset = TUI_AGENT_CONFIG[args.agent].preflightTrust
   if (!preset || !args.target.workspacePath) {
     return
@@ -336,7 +415,7 @@ function createLineageRecord(
     parent: args.lineage.parent,
     child: {
       paneKey: null,
-      agent: args.agent,
+      agent: args.agent === 'chat' ? PI_BOLT_AGENT_ID : args.agent,
       providerSessionId: null,
       transcriptPath: null,
       worktreeId: args.target.worktreeId,

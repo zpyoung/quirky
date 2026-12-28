@@ -5,6 +5,7 @@ export type RuntimeClientModuleMocks = {
   runtimeClientConstructorMock: Mock
   serveQuirkyAppMock: Mock
   getDefaultUserDataPathMock: Mock
+  streamMock?: Mock
 }
 
 export type WorktreeAwarenessMocks = {
@@ -26,6 +27,7 @@ export async function createRuntimeClientModuleMock(mocks: RuntimeClientModuleMo
   class RuntimeClient {
     readonly isRemote: boolean
     call = mocks.callMock
+    stream = mocks.streamMock ?? vi.fn(async () => undefined)
     getCliStatus = vi.fn()
     openQuirky = vi.fn()
 

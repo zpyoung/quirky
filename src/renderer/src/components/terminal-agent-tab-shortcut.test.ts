@@ -11,6 +11,7 @@ vi.mock('../store', () => ({
   useAppStore: { getState: () => store.current!.getState() }
 }))
 
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 
 // Why (#25804): the paired server's SSH workspace lists its agents under the server, not under
@@ -58,5 +59,64 @@ describe('resolveTerminalAgentTabShortcut', () => {
     await expect(shortcut.pendingAgent).resolves.toBe('claude')
     expect(ensureRuntimeDetectedAgents).toHaveBeenCalledWith('env-1', 'wt-1')
     expect(ensureDetectedAgents).not.toHaveBeenCalled()
+  })
+
+  it('resolves the dedicated chord to an explicit Pi-Bolt chat, with no host wait', () => {
+    store.current = createTestStore()
+
+    const shortcut = resolveTerminalAgentTabShortcut({
+      activeWorktreeId: 'wt-1',
+      keybindings: {},
+      matchShortcut: (actionId) => actionId === 'tab.newPiBolt'
+    })
+
+    expect(shortcut).toEqual({
+      actionId: 'tab.newPiBolt',
+      agent: 'chat',
+      chatEngine: PI_BOLT_AGENT_ID
+    })
+  })
+
+  it('names Pi-Bolt explicitly when the default chord defaults to a Pi-Bolt chat', () => {
+    store.current = createTestStore()
+    store.current.setState({
+      settings: {
+        ...store.current.getState().settings!,
+        defaultAgentOpensChat: true,
+        newChatEngine: { agent: PI_BOLT_AGENT_ID }
+      }
+    })
+
+    const shortcut = resolveTerminalAgentTabShortcut({
+      activeWorktreeId: 'wt-1',
+      keybindings: {},
+      matchShortcut: (actionId) => actionId === 'tab.newAgent'
+    })
+
+    expect(shortcut).toEqual({
+      actionId: 'tab.newAgent',
+      agent: 'chat',
+      chatEngine: PI_BOLT_AGENT_ID
+    })
+  })
+
+  it('leaves a non-Pi-Bolt chat default without an explicit engine', () => {
+    store.current = createTestStore()
+    store.current.setState({
+      settings: {
+        ...store.current.getState().settings!,
+        defaultAgentOpensChat: true,
+        newChatEngine: { agent: 'claude' }
+      }
+    })
+
+    const shortcut = resolveTerminalAgentTabShortcut({
+      activeWorktreeId: 'wt-1',
+      keybindings: {},
+      matchShortcut: (actionId) => actionId === 'tab.newAgent'
+    })
+
+    expect(shortcut).toEqual({ actionId: 'tab.newAgent', agent: 'chat' })
+    expect(shortcut.chatEngine).toBeUndefined()
   })
 })

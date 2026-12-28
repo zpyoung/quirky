@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import {
   Dialog,
   DialogContent,
@@ -94,13 +95,15 @@ export function ChatUnavailableDialog(): React.JSX.Element {
           >
             {translate('components.chatPlugin.slot.pluginSettings', 'Plugin settings')}
           </Button>
-          <Button
-            variant={status === 'error' ? 'default' : 'outline'}
-            disabled={loading}
-            onClick={() => void startRefusedChatInTerminal()}
-          >
-            {translate('components.chatPlugin.launch.startInTerminal', 'Start in terminal')}
-          </Button>
+          {dialog?.request.engine !== PI_BOLT_AGENT_ID && (
+            <Button
+              variant={status === 'error' ? 'default' : 'outline'}
+              disabled={loading}
+              onClick={() => void startRefusedChatInTerminal()}
+            >
+              {translate('components.chatPlugin.launch.startInTerminal', 'Start in terminal')}
+            </Button>
+          )}
           {status === 'error' ? null : (
             <Button disabled={loading} onClick={() => void enableChatAndRelaunch()}>
               {chatDisabled

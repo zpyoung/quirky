@@ -29,6 +29,11 @@ import {
 import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
+import {
+  PI_BOLT_AGENT_ID,
+  piBoltDefaultSettings,
+  piBoltIsDefault
+} from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -51,7 +56,8 @@ export function useAgentLaunchPickerHost(
   allowChat: boolean,
   agents: readonly AgentCatalogEntry[] | undefined,
   detectedAgents?: readonly TuiAgent[],
-  builtInEnginesOnly = false
+  builtInEnginesOnly = false,
+  allowPiBolt = false
 ) {
   const environmentId = target?.kind === 'runtime' ? target.environmentId : null
   const connectionId = target?.kind === 'ssh' ? target.connectionId : null
@@ -136,20 +142,27 @@ export function useAgentLaunchPickerHost(
       setPaired({ owner, settings: await mutateHostAgentLaunchSettings(owner, mutation) })
     } else if (connectionId === null) {
       const state = useAppStore.getState()
-      await state.updateSettings(agentLaunchSettingsMutationUpdates(state.settings ?? {}, mutation))
+      await state.updateSettings({
+        ...agentLaunchSettingsMutationUpdates(state.settings ?? {}, mutation),
+        ...(mutation.type === 'default' && piBoltIsDefault(state.settings)
+          ? { defaultAgentOpensChat: false }
+          : {})
+      })
     }
   }
 
-  const roster = useSwitchableHarnesses(runtimeTarget, {
-    hold: open && allowChat && connectionId === null
-  })
+  const chatAllowed = (allowChat || allowPiBolt) && connectionId === null && !needsServerUpdate
+  const roster = useSwitchableHarnesses(runtimeTarget, { hold: open && chatAllowed })
   const switchedOff: Partial<Record<string, boolean>> = localSettings?.nativeChatProviders ?? {}
-  const runnable =
-    allowChat && connectionId === null && !needsServerUpdate
-      ? roster.flatMap(({ agent, state }) =>
-          state === 'available' && switchedOff[agent] !== false ? [agent] : []
-        )
-      : []
+  const runnable = chatAllowed
+    ? roster.flatMap(({ agent, state }) =>
+        state === 'available' &&
+        switchedOff[agent] !== false &&
+        (allowChat || agent === PI_BOLT_AGENT_ID)
+          ? [agent]
+          : []
+      )
+    : []
   // A plugin's agent is not a detected CLI, so detection and the Agents settings don't apply to it.
   const engines: StructuredAgentId[] = [
     ...runnable
@@ -158,10 +171,25 @@ export function useAgentLaunchPickerHost(
         (agent) =>
           isTuiAgentEnabled(agent, settings?.disabledTuiAgents) && detectedIds?.includes(agent)
       ),
-    ...(builtInEnginesOnly ? [] : runnable.filter(isPluginAgentId))
+    ...runnable.filter(
+      (agent) =>
+        isPluginAgentId(agent) &&
+        (agent === PI_BOLT_AGENT_ID
+          ? (allowPiBolt || !builtInEnginesOnly) &&
+            target !== undefined &&
+            localSettings?.chatPluginEnabled !== false &&
+            pairedSettings?.piBoltEnabled !== false
+          : !builtInEnginesOnly)
+    )
   ]
   const enginePreference = localSettings?.newChatEngine?.agent
-  const preferredEngine = engines.find((agent) => agent === enginePreference) ?? engines[0]
+  const preferredEngine =
+    engines.find((agent) => agent === enginePreference && agent !== PI_BOLT_AGENT_ID) ??
+    engines.find((agent) => agent !== PI_BOLT_AGENT_ID)
+  const setPiBoltDefault = () => {
+    const state = useAppStore.getState()
+    void state.updateSettings(piBoltDefaultSettings(state.settings))
+  }
   const detected = useMemo(
     () => (detectedIds === null ? null : new Set(detectedIds)),
     [detectedIds]
@@ -192,6 +220,7 @@ export function useAgentLaunchPickerHost(
     localSettings,
     mutate,
     managedAgentSettings,
+    setPiBoltDefault,
     refreshDetection
   }
 }

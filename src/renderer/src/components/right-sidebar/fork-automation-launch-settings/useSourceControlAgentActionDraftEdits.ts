@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useMemo } from 'react'
 import type {
   AgentLaunchOptionSelection,
   AgentLaunchOverrides
@@ -28,13 +28,19 @@ export function useAgentLaunchOptionSelection(
 /** Reset a planned source-control delivery whenever the agent or its launch overrides change. */
 export function useSourceControlAgentActionDraftEdits(args: {
   resetDeliveryPlan: () => void
-  setSelectedAgent: Dispatch<SetStateAction<TuiAgent | null>>
-  setLaunchOverrides: Dispatch<SetStateAction<AgentLaunchOverrides>>
+  setSelectedAgent: (agent: TuiAgent | null) => void
+  setSelectedPiBolt: (value: boolean) => void
+  setLaunchOverrides: (updater: (current: AgentLaunchOverrides) => AgentLaunchOverrides) => void
 }) {
-  const { resetDeliveryPlan, setSelectedAgent, setLaunchOverrides } = args
+  const { resetDeliveryPlan, setSelectedAgent, setSelectedPiBolt, setLaunchOverrides } = args
   const onSelectedAgentChange = useCallback(
-    (agent: TuiAgent | null, options?: AgentLaunchOptionSelection): void => {
+    (
+      agent: TuiAgent | null,
+      options?: AgentLaunchOptionSelection,
+      selectedPiBolt?: boolean
+    ): void => {
       setSelectedAgent(agent)
+      setSelectedPiBolt(selectedPiBolt === true)
       setLaunchOverrides((current) => ({
         ...(options?.model ? { model: options.model } : {}),
         ...(options?.optionValues ? { optionValues: options.optionValues } : {}),
@@ -42,7 +48,7 @@ export function useSourceControlAgentActionDraftEdits(args: {
       }))
       resetDeliveryPlan()
     },
-    [resetDeliveryPlan, setLaunchOverrides, setSelectedAgent]
+    [resetDeliveryPlan, setLaunchOverrides, setSelectedAgent, setSelectedPiBolt]
   )
   const onLaunchOverridesChange = useCallback(
     (updater: (current: AgentLaunchOverrides) => AgentLaunchOverrides): void => {

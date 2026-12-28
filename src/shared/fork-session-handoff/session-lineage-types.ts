@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../tui-agent'
+import type { StructuredAgentId } from '../agent-session-provider-handle'
 
 export const FORK_SESSION_HANDOFF_LINEAGE_VERSION = 1 as const
 export const FORK_SESSION_HANDOFF_LINEAGE_CAP = 500
@@ -9,7 +9,7 @@ export type ForkHandoffRelationship = 'continues' | 'reviews' | 'branches-from'
 /** Identifies one end of a handoff across live panes and archived sessions. */
 export type LineageEndpointIdentity = {
   paneKey: string | null
-  agent: TuiAgent | null
+  agent: StructuredAgentId | null
   providerSessionId: string | null
   transcriptPath: string | null
   worktreeId: string | null

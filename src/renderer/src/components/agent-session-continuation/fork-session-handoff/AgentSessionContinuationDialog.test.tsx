@@ -22,8 +22,18 @@ vi.mock('@/components/ui/dialog', () => ({
   DialogTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>
 }))
 vi.mock('./HandoffDestinationControls', () => ({
-  HandoffDestinationControls: ({ disabled }: { disabled: boolean }) => (
-    <div data-testid="destination" data-disabled={disabled ? 'true' : 'false'} />
+  HandoffDestinationControls: ({
+    disabled,
+    selectedPiBolt
+  }: {
+    disabled: boolean
+    selectedPiBolt?: boolean
+  }) => (
+    <div
+      data-testid="destination"
+      data-disabled={disabled ? 'true' : 'false'}
+      data-pi-bolt={selectedPiBolt ? 'true' : 'false'}
+    />
   )
 }))
 vi.mock('./HandoffContentControls', () => ({ HandoffContentControls: () => null }))
@@ -82,6 +92,7 @@ function state(overrides: Record<string, unknown> = {}): Record<string, unknown>
     setRelationship: vi.fn(),
     agents: [],
     selectedAgent: 'codex',
+    selectedPiBolt: false,
     selectAgent: vi.fn(),
     detectingAgents: false,
     agentDetectionFailed: false,
@@ -157,6 +168,18 @@ describe('fork session handoff dialog', () => {
       button.textContent?.includes('Start New Session')
     )
     expect(startButton?.disabled).toBe(false)
+  })
+
+  it('passes a Pi-Bolt selection through to the destination controls', async () => {
+    mocks.state = state({ selectedPiBolt: true })
+
+    await act(async () =>
+      root.render(<AgentSessionContinuationDialog open request={request} onOpenChange={vi.fn()} />)
+    )
+
+    expect(
+      container.querySelector('[data-testid="destination"]')?.getAttribute('data-pi-bolt')
+    ).toBe('true')
   })
 
   it('links the mobile preview disclosure to its region', async () => {

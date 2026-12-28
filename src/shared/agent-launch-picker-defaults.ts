@@ -4,11 +4,11 @@ import type {
 } from './fork-automation-launch-settings/agent-launch-overrides'
 import { normalizeAgentLaunchOverrides } from './fork-automation-launch-settings/agent-launch-overrides'
 import type { SessionOptionValue } from './native-chat-session-options'
-import type { TuiAgent } from './tui-agent'
+import type { StructuredAgentId } from './agent-session-provider-handle'
 
 export const AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY = 'agent-launch-picker.v1' as const
 
-export type AgentLaunchDefaults = Partial<Record<TuiAgent, AgentLaunchOptionSelection>>
+export type AgentLaunchDefaults = Partial<Record<StructuredAgentId, AgentLaunchOptionSelection>>
 
 export function normalizeAgentLaunchDefault(
   value: unknown

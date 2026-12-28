@@ -29,6 +29,16 @@ describe('shortcut groups', () => {
     )
   })
 
+  it('exposes the dedicated Pi-Bolt tab action as a customizable Agents row', () => {
+    const agents = groupDefinitions([]).find((group) => group.title === 'Agents')
+
+    expect(agents?.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'tab.newPiBolt', title: 'New Pi-Bolt tab' })
+      ])
+    )
+  })
+
   it('exposes the agent dashboard toggle as a customizable Global row', () => {
     const global = groupDefinitions([]).find((group) => group.title === 'Global')
 

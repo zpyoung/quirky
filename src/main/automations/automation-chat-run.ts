@@ -13,6 +13,11 @@ import {
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
+import {
+  hasValidAutomationAgentSurface,
+  isPiBoltAutomationAgentId
+} from '../../shared/automation-agent-id'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import { launchHostChat } from '../agent-launch/host-chat-launch'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -29,6 +34,15 @@ export function automationChatDispatcher(
 ): HeadlessAutomationDispatcher {
   return async ({ automation, run, target, recordChatLaunch }) => {
     const agent = automation.agentId
+    // Fail closed: only a TUI engine or Quirky's canonical Pi-Bolt may start as automation
+    // chat, and Pi-Bolt only on the chat surface. launchHostChat then refuses any
+    // terminal fallback, so the run is structured-only end to end.
+    if (
+      !hasValidAutomationAgentSurface(automation) ||
+      (!isTuiAgent(agent) && !isPiBoltAutomationAgentId(agent))
+    ) {
+      throw new Error('This automation chat agent is not available on this host.')
+    }
     if (target.repo.connectionId) {
       throw new Error('This workspace needs a paired Quirky host to run a native chat.')
     }

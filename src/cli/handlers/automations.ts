@@ -64,6 +64,7 @@ import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automatio
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
+import { isPiBoltAutomationAgentId } from '../../shared/automation-agent-id'
 import {
   assertAutomationLaunchOverridesRuntimeSupported,
   getAutomationLaunchOverridesForCreate,
@@ -212,6 +213,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
       agentId,
+      // Pi-Bolt automations are chat automations: never a terminal launch, never a fallback.
+      ...(isPiBoltAutomationAgentId(agentId) ? { launchSurface: 'chat' as const } : {}),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
       ...(launchOverrides ? { launchOverrides } : {}),
@@ -249,6 +252,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       name: getOptionalStringFlag(flags, 'name'),
       prompt: getOptionalPromptFlag(flags),
       agentId,
+      // Naming Pi-Bolt as the provider pairs it with a chat surface in the same edit, so the
+      // stored record can never merge the plugin id onto a terminal surface.
+      ...(agentId && isPiBoltAutomationAgentId(agentId) ? { launchSurface: 'chat' as const } : {}),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
       ...(target.runContext ? { runContext: target.runContext } : {}),

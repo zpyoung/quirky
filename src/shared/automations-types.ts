@@ -1,6 +1,6 @@
+import type { AutomationAgentId } from './automation-agent-id'
 import type { AgentLaunchOptionSelection } from './fork-automation-launch-settings/agent-launch-overrides'
 import type { AutomationRunLaunchSettings } from './fork-automation-launch-settings/automation-run-launch-settings'
-import type { TuiAgent } from './tui-agent'
 import type { SetupDecision } from './worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from './task-source-context'
 
@@ -97,7 +97,8 @@ export type Automation = {
   name: string
   prompt: string
   precheck: AutomationPrecheck | null
-  agentId: TuiAgent
+  /** A TUI agent, or Pi-Bolt's plugin id for a Chat automation (see automation-agent-id). */
+  agentId: AutomationAgentId
   /** Absent on terminal records written before Chat runs. For Chat, agentId is the engine. */
   launchSurface?: 'terminal' | 'chat'
   /** Saved text appended to the host's default agent Arguments on each fresh run; absent means none. */
@@ -192,7 +193,7 @@ export type AutomationCreateInput = {
   name: string
   prompt: string
   precheck?: AutomationPrecheck | null
-  agentId: TuiAgent
+  agentId: AutomationAgentId
   launchSurface?: Automation['launchSurface']
   /** Empty or whitespace means no extras. */
   extraAgentArgs?: string

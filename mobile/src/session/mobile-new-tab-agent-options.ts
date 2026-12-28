@@ -2,6 +2,8 @@ import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-
 import { resolveNewChatEngine } from '../../../src/shared/chat-provider'
 import type { AgentSessionRegisteredAgent } from '../../../src/shared/agent-session-registered-agents'
 import { isPluginAgentId } from '../../../src/shared/plugins/plugin-agent-id'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
+import { narrowStructuredLaunchSeedOptions } from '../../../src/shared/native-chat-session-option-defaults'
 import { structuredChatEngineCapability } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import {
@@ -30,7 +32,7 @@ export type MobileNewTabAgentSettings = {
   newChatEngine?: unknown
   defaultAgentOpensChat?: unknown
   nativeChatProviders?: unknown
-  agentLaunchDefaults?: Partial<Record<TuiAgent, unknown>>
+  agentLaunchDefaults?: Record<string, unknown>
 }
 
 export type MobileNewTabAgentOption = {
@@ -57,8 +59,19 @@ export type MobileNewTabChatOption = {
   opensByDefault?: true
 }
 
+/** Quirky's own Pi-Bolt plugin, as its own New tab entry: a chat on the canonical plugin agent,
+ *  offered only when the host's roster lists it, never from CLI detection. */
+export type MobileNewTabPiBoltOption = {
+  kind: 'pi-bolt'
+  label: string
+  agent: string
+  sessionOptions?: Record<string, string>
+  unavailable?: 'ssh'
+}
+
 export type MobileNewTabOption =
   | MobileNewTabChatOption
+  | MobileNewTabPiBoltOption
   | ({ kind: 'agent' } & MobileNewTabAgentOption)
 
 function readNewChatEngineSetting(value: unknown): { agent: string; model?: string } | undefined {
@@ -112,8 +125,9 @@ export function mobileNewTabChatEngines(
       : isAgentSessionHandleProvider(agent) ||
         (agent === preferred && !structuredChatEngineCapability(agent))
   )
+  // Pi-Bolt is not a generic Chat engine: it has its own New tab entry below.
   return [...detected, ...(registeredAgentIds ?? []).filter(isPluginAgentId)].filter(
-    (agent) => switchedOff[agent] !== false
+    (agent) => agent !== PI_BOLT_AGENT_ID && switchedOff[agent] !== false
   )
 }
 
@@ -210,7 +224,29 @@ export function buildMobileNewTabAgentOptions(
   })
 }
 
-/** Chat first, then the agents that open terminals. */
+/** The direct Pi-Bolt entry, or null: only a host that listed the canonical plugin agent may
+ *  offer it, and only while the owner's Chat engines setting leaves it on. No roster, no tile. */
+export function buildMobileNewTabPiBoltOption(
+  settings: MobileNewTabAgentSettings | null | undefined,
+  options: MobileNewTabHostFacts = {}
+): MobileNewTabPiBoltOption | null {
+  const row = options.registeredAgents?.find((candidate) => candidate.agent === PI_BOLT_AGENT_ID)
+  if (!row || readNativeChatProviders(settings?.nativeChatProviders)[PI_BOLT_AGENT_ID] === false) {
+    return null
+  }
+  const saved = normalizeAgentLaunchDefault(settings?.agentLaunchDefaults?.[PI_BOLT_AGENT_ID])
+  return {
+    kind: 'pi-bolt',
+    label: row.displayName ?? 'Pi-Bolt',
+    agent: PI_BOLT_AGENT_ID,
+    sessionOptions:
+      saved &&
+      narrowStructuredLaunchSeedOptions({ model: saved.model, effort: saved.optionValues?.effort }),
+    ...(options.ssh ? { unavailable: 'ssh' as const } : {})
+  }
+}
+
+/** Chat first, then Pi-Bolt, then the agents that open terminals. */
 export function buildMobileNewTabOptions(
   settings: MobileNewTabAgentSettings | null | undefined,
   detectedAgentIds: Iterable<unknown> | null,
@@ -221,8 +257,10 @@ export function buildMobileNewTabOptions(
     return []
   }
   const agents = buildMobileNewTabAgentOptions(settings, detectedAgentIds)
+  const piBolt = buildMobileNewTabPiBoltOption(settings, options)
   return [
     chat,
+    ...(piBolt ? [piBolt] : []),
     ...agents.map((agent) => ({
       kind: 'agent' as const,
       ...agent,
@@ -246,6 +284,7 @@ export function openChatEngines(
   )
   const gained = [...listed.keys()].filter(
     (agent) =>
+      agent !== PI_BOLT_AGENT_ID &&
       isPluginAgentId(agent) &&
       !start.engines.includes(agent) &&
       !start.switchedOffPluginAgents?.includes(agent)

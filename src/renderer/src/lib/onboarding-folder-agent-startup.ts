@@ -12,6 +12,7 @@ import type { OnboardingState } from '../../../shared/onboarding-state-types'
 import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { tuiAgentToAgentKind } from '../../../shared/agent-kind'
+import { piBoltIsDefault } from '../../../shared/plugins/pi-bolt-agent-id'
 
 export type OnboardingFolderAgentStartup = {
   command: string
@@ -29,6 +30,12 @@ type OnboardingStartupHost = {
 }
 
 export function onboardingFolderDefaultAgent(settings: GlobalSettings | null): TuiAgent | null {
+  // Why: Pi-Bolt is chat-only, so while it is the default no terminal startup may be seeded —
+  // not even from a stale `defaultTuiAgent` it was chosen over. The folder launch plans the
+  // structured chat (or none) for that host instead.
+  if (piBoltIsDefault(settings)) {
+    return null
+  }
   const agent = settings?.defaultTuiAgent
   return agent && agent !== 'blank' && isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
     ? agent

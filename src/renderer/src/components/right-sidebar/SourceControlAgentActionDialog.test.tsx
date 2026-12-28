@@ -10,6 +10,7 @@ import type { SourceControlActionRecipe } from '../../../../shared/source-contro
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 
 const mocks = vi.hoisted(() => ({
   ensureDetectedAgents: vi.fn(),
@@ -20,11 +21,30 @@ const mocks = vi.hoisted(() => ({
   onLaunched: vi.fn(),
   onStart: vi.fn(),
   checkSourceControlAgentActionLaunch: vi.fn(),
+  launchChatInNewTab: vi.fn(),
+  chatLaunchRefusalText: vi.fn(() => 'Chat cannot start here.'),
   toastError: vi.fn()
 }))
 vi.mock('@/components/agent/AgentLaunchPicker', () => ({
-  default: ({ value }: { value: { agent: string | null } }) =>
-    React.createElement('div', { 'data-agent-value': value.agent ?? '' })
+  default: ({
+    value,
+    onValueChange
+  }: {
+    value: { agent: string | null }
+    onValueChange?: (pick: { agent: string; engine?: string }) => void
+  }) =>
+    React.createElement(
+      'div',
+      { 'data-agent-value': value.agent ?? '' },
+      React.createElement(
+        'button',
+        {
+          'data-pi-bolt-pick': 'true',
+          onClick: () => onValueChange?.({ agent: 'chat', engine: PI_BOLT_AGENT_ID })
+        },
+        'Pi-Bolt'
+      )
+    )
 }))
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ open, children }: { open: boolean; children?: ReactNode }) =>
@@ -57,6 +77,10 @@ vi.mock('@/lib/source-control-agent-action-launch-check', () => ({
 }))
 vi.mock('sonner', () => ({
   toast: { error: mocks.toastError }
+}))
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab: mocks.launchChatInNewTab,
+  chatLaunchRefusalText: mocks.chatLaunchRefusalText
 }))
 import { useAppStore, type AppState } from '@/store'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/local-runtime-capabilities'
@@ -382,5 +406,64 @@ describe('SourceControlAgentActionDialog', () => {
     await flushEffects()
     expect(mocks.onStart).toHaveBeenCalledTimes(1)
     expect(mocks.onLaunched).toHaveBeenCalledTimes(1)
+  })
+
+  // Why: a Pi-Bolt pick must start through the chat route with the edited
+  // prompt, never through the caller's terminal onStart, and the terminal
+  // arguments and save-recipe controls must disappear for it.
+  it('starts a Pi-Bolt pick through chat instead of the terminal onStart', async () => {
+    mocks.launchChatInNewTab.mockResolvedValue({
+      kind: 'opened',
+      tabId: 'chat-1',
+      launch: { surface: { kind: 'local-chat', tabId: 'chat-1' } }
+    })
+    const worktreeId = 'repo-1::wt-1'
+    resetStore(settingsWithGlobalRecipe(null), [
+      { ...repoWithSavedRecipe(), sourceControlAi: undefined }
+    ])
+    useAppStore.setState({
+      worktreesByRepo: { 'repo-1': [makeWorktree({ id: worktreeId, repoId: 'repo-1' })] }
+    })
+    renderControlledDialog({
+      worktreeId,
+      groupId: worktreeId,
+      repoId: 'repo-1',
+      connectionId: null
+    })
+    await vi.waitFor(() => expect(container.textContent).toContain('Launch agent'))
+
+    const pickButton = container.querySelector('[data-pi-bolt-pick]')
+    expect(pickButton).not.toBeNull()
+    await act(async () => {
+      pickButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-agent-value]')?.getAttribute('data-agent-value')).toBe(
+        'chat'
+      )
+    )
+    expect(container.querySelector('#source-control-agent-agent-args')).toBeNull()
+    expect(container.textContent).not.toContain('Save this prompt')
+
+    const startButton = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Start agent')
+    )
+    await vi.waitFor(() => expect(startButton?.disabled).toBe(false))
+    await act(async () => {
+      startButton?.click()
+    })
+
+    await vi.waitFor(() => expect(mocks.launchChatInNewTab).toHaveBeenCalledTimes(1))
+    expect(mocks.launchChatInNewTab).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'repo-1::wt-1',
+        engine: PI_BOLT_AGENT_ID,
+        prompt: 'Resolve conflicts.',
+        promptDelivery: 'submit-after-ready'
+      })
+    )
+    expect(mocks.onStart).not.toHaveBeenCalled()
+    expect(mocks.onSaveAgentDefault).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(mocks.onLaunched).toHaveBeenCalledTimes(1))
   })
 })

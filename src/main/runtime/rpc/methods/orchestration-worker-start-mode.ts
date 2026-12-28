@@ -17,7 +17,8 @@ import {
   type AgentLaunchModeVocabulary
 } from '../../../agent-launch/agent-launch-mode'
 import type { AgentLaunchSurface } from '../../../../shared/agent-launch-surface'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { canonicalPiBoltAgentId } from '../../../../shared/rpc-contract/orchestration-worker-start-params'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 
 export type WorkerStartMode = AgentLaunchMode
@@ -50,15 +51,21 @@ type WorkerStartModePlacement = {
 }
 
 /**
+ * Canonical Pi-Bolt names a chat directly under either spelling (`pi-bolt` or its registered
+ * id), so the adapter reads it as the registered id with `surface: 'chat'` unless the caller
+ * asked for a terminal outright — which the shared decision then refuses for a plugin agent
+ * rather than downgrading. Every other agent reaches the shared decision unchanged.
+ *
  * @throws AgentLaunchSurfaceUnavailableError for a chat worker this host cannot start.
  */
 export function decideWorkerStartMode(args: {
   params: WorkerStartModePlacement
 }): WorkerStartModeReceipt {
   const { surface, ...placement } = args.params
+  const piBoltAgent = canonicalPiBoltAgentId(placement.agent)
   return decideAgentLaunchMode({
-    placement,
-    ...(surface ? { surface } : {}),
+    placement: piBoltAgent ? { ...placement, agent: piBoltAgent } : placement,
+    ...(piBoltAgent ? { surface: surface ?? 'chat' } : surface ? { surface } : {}),
     vocabulary: WORKER_START_VOCABULARY
   })
 }
@@ -67,7 +74,7 @@ export async function resolveWorkerStartModeOnHost(
   runtime: Pick<QuirkyRuntimeService, 'getStructuredAgentSessionCreateSupport'>,
   mode: WorkerStartModeReceipt,
   worktreeId: string | undefined,
-  agent: TuiAgent | undefined
+  agent: StructuredAgentId | undefined
 ): Promise<WorkerStartModeReceipt> {
   return resolveAgentLaunchModeOnHost(runtime, mode, worktreeId, agent, WORKER_START_VOCABULARY)
 }

@@ -56,6 +56,7 @@ function buildAgentSettingsKeywords(): string[] {
     }
   ])
 
+  keywords.push(...expandAgentSearchText('Pi-Bolt'))
   for (const agent of getAgentCatalog()) {
     keywords.push(...expandAgentSearchText(agent.id), ...expandAgentSearchText(agent.label))
     keywords.push(...expandAgentSearchText(agent.cmd))

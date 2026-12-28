@@ -14,7 +14,7 @@ import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { QuirkyHooks } from '../../../../shared/quirky-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { AutomationAgentId } from '../../../../shared/automation-agent-id'
 import type { SetupDecision } from '../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco-find-widget'
@@ -41,7 +41,7 @@ export const AUTOMATION_EDITOR_SEGMENTED_ITEM_CLASS =
 export type AutomationDraft = {
   name: string
   prompt: string
-  agentId: TuiAgent
+  agentId: AutomationAgentId
   launchSurface?: 'terminal' | 'chat'
   /** Saved as-is; empty means none. */
   extraAgentArgs: string

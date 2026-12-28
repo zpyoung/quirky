@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 
 const launchAgentInNewTab = vi.hoisted(() => vi.fn())
+const launchChatInNewTab = vi.hoisted(() => vi.fn())
 const writeClipboardText = vi.hoisted(() => vi.fn(async () => undefined))
 const ensureDetectedAgentsForWorktree = vi.hoisted(() => vi.fn())
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn() }))
@@ -10,6 +12,10 @@ const store: { settings: { disabledTuiAgents: string[] } } = vi.hoisted(() => ({
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => store } }))
 vi.mock('@/lib/launch-agent-in-new-tab', () => ({ launchAgentInNewTab }))
+vi.mock('@/lib/launch-chat-in-new-tab', () => ({
+  launchChatInNewTab,
+  chatLaunchRefusalText: (reason: string) => `refused:${reason}`
+}))
 vi.mock('@/lib/agent-catalog', () => ({
   getAgentLabel: (agent: string) => (agent === 'codex' ? 'Codex' : 'Claude')
 }))
@@ -149,6 +155,79 @@ describe('launchAgentSessionContinuation', () => {
     )
     toast.warning.mock.calls[0][1].action.onClick()
     expect(writeClipboardText).toHaveBeenCalledWith('continue the unfinished task')
+  })
+
+  it('routes a Pi-Bolt pick through the chat launch, never a terminal', async () => {
+    launchChatInNewTab.mockResolvedValue({
+      kind: 'opened',
+      tabId: 'tab-chat',
+      launch: {
+        surface: { kind: 'local-chat', tabId: 'tab-chat' },
+        promptDeliveryResult: Promise.resolve({ delivered: true, failureNotified: false })
+      }
+    })
+    const { launchAgentSessionContinuation } = await import('./launch-agent-session-continuation')
+
+    await expect(
+      launchAgentSessionContinuation({
+        agent: 'chat',
+        engine: PI_BOLT_AGENT_ID,
+        prompt: 'continue the unfinished task',
+        worktreeId: 'wt-1',
+        groupId: 'group-1',
+        launchSource: 'sidebar',
+        launchOverrides: { model: 'pi-model' }
+      })
+    ).resolves.toBe(true)
+
+    expect(launchChatInNewTab).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'wt-1',
+        engine: PI_BOLT_AGENT_ID,
+        prompt: 'continue the unfinished task',
+        promptDelivery: 'submit-after-ready',
+        groupId: 'group-1',
+        launchSource: 'sidebar',
+        launchOverrides: { model: 'pi-model' }
+      })
+    )
+    expect(launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(ensureDetectedAgentsForWorktree).not.toHaveBeenCalled()
+  })
+
+  it('surfaces a chat refusal for Pi-Bolt instead of falling back to a terminal', async () => {
+    launchChatInNewTab.mockResolvedValue({ kind: 'refused', reason: 'chat-disabled' })
+    const { launchAgentSessionContinuation } = await import('./launch-agent-session-continuation')
+
+    await expect(
+      launchAgentSessionContinuation({
+        agent: 'chat',
+        engine: PI_BOLT_AGENT_ID,
+        prompt: 'continue',
+        worktreeId: 'wt-1',
+        launchSource: 'sidebar'
+      })
+    ).resolves.toBe(false)
+
+    expect(toast.error).toHaveBeenCalledWith('refused:chat-disabled')
+    expect(launchAgentInNewTab).not.toHaveBeenCalled()
+  })
+
+  it('refuses a chat pick that does not name Pi-Bolt without launching anything', async () => {
+    const { launchAgentSessionContinuation } = await import('./launch-agent-session-continuation')
+
+    await expect(
+      launchAgentSessionContinuation({
+        agent: 'chat',
+        engine: 'claude',
+        prompt: 'continue',
+        worktreeId: 'wt-1',
+        launchSource: 'sidebar'
+      })
+    ).resolves.toBe(false)
+
+    expect(launchChatInNewTab).not.toHaveBeenCalled()
+    expect(launchAgentInNewTab).not.toHaveBeenCalled()
   })
 
   it('still reports a confirmed delivery as a success', async () => {

@@ -3,6 +3,8 @@ import type { AgentLaunchOptionSelection } from '../../../../shared/fork-automat
 import { resolveSourceControlWorkspaceTerminalArgs } from '@/lib/source-control-terminal-launch'
 import { useAppStore } from '@/store'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { Repo } from '../../../../shared/repo-types'
@@ -19,7 +21,14 @@ import { sourceControlActionRecipeMatchesTarget } from './source-control-action-
 import { resolveSourceControlAgentSaveTarget } from './source-control-agent-action-dialog-support'
 
 type RunSourceControlAgentActionStartArgs = {
-  selectedAgent: TuiAgent
+  /** Null only when Pi-Bolt is selected and no terminal agent is retained. */
+  selectedAgent: TuiAgent | null
+  /**
+   * Pi-Bolt has no terminal launch: the pick goes through the structured chat
+   * route by its canonical plugin id, never through a retained terminal agent
+   * (in particular never the stock `pi` TUI agent) and never through `onStart`.
+   */
+  selectedPiBolt?: boolean
   trimmedCommandInput: string
   agentArgs?: string
   /** False when the launch would be structured native chat, which reads no CLI arguments. */
@@ -63,6 +72,7 @@ type RunSourceControlAgentActionStartArgs = {
 
 export async function runSourceControlAgentActionStart({
   selectedAgent,
+  selectedPiBolt = false,
   trimmedCommandInput,
   agentArgs,
   agentArgsApply,
@@ -97,6 +107,71 @@ export async function runSourceControlAgentActionStart({
     }
     launchAcceptedNotified = true
     onLaunchAccepted?.()
+  }
+  const failLaunch = (): false => {
+    if (launchAcceptedNotified) {
+      onLaunchAborted?.()
+    }
+    if (!launchFailureNotified) {
+      toast.error(
+        translate(
+          'auto.components.right.sidebar.SourceControlAgentActionDialog.8e856842d1',
+          'Could not start the selected agent.'
+        )
+      )
+    }
+    return false
+  }
+  if (selectedPiBolt) {
+    // Why: the chat route needs a real workspace and decides availability,
+    // host capability and approval itself; refusing here must not fall back
+    // to a terminal agent or to a caller-provided terminal `onStart`.
+    if (!worktreeId || !trimmedCommandInput) {
+      return failLaunch()
+    }
+    const outcome = await launchChatInNewTab({
+      worktreeId,
+      engine: PI_BOLT_AGENT_ID,
+      // Why: structured options only; raw terminal arguments never reach a chat launch.
+      ...(launchOptions.model || launchOptions.optionValues
+        ? {
+            launchOverrides: {
+              ...(launchOptions.model ? { model: launchOptions.model } : {}),
+              ...(launchOptions.optionValues ? { optionValues: launchOptions.optionValues } : {})
+            }
+          }
+        : {}),
+      prompt: trimmedCommandInput,
+      groupId: groupId ?? worktreeId,
+      promptDelivery,
+      launchSource
+    })
+    if (outcome.kind === 'refused') {
+      toast.error(chatLaunchRefusalText(outcome.reason))
+      return false
+    }
+    notifyLaunchAccepted()
+    const promptDeliveryResult = outcome.launch.promptDeliveryResult
+    if (promptDeliveryResult) {
+      try {
+        const deliveryResult = await promptDeliveryResult
+        if (!deliveryResult.delivered) {
+          launchFailureNotified = deliveryResult.failureNotified
+          return failLaunch()
+        }
+      } catch (error) {
+        console.error('promptDeliveryResult rejected', error)
+        return failLaunch()
+      }
+    }
+    // Why: a Pi-Bolt pick is not a terminal recipe — the saved-recipe schema
+    // stores terminal agents and CLI arguments, so nothing is saved for it.
+    onLaunched?.()
+    onClose()
+    return true
+  }
+  if (!selectedAgent) {
+    return false
   }
   if (onStart) {
     launched = await onStart({
@@ -148,18 +223,7 @@ export async function runSourceControlAgentActionStart({
     }
   }
   if (!launched) {
-    if (launchAcceptedNotified) {
-      onLaunchAborted?.()
-    }
-    if (!launchFailureNotified) {
-      toast.error(
-        translate(
-          'auto.components.right.sidebar.SourceControlAgentActionDialog.8e856842d1',
-          'Could not start the selected agent.'
-        )
-      )
-    }
-    return false
+    return failLaunch()
   }
 
   const saveTarget = resolveSourceControlAgentSaveTarget(saveTargetValue, repoId)

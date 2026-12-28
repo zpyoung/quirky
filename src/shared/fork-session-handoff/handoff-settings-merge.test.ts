@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GlobalSettings } from '../global-settings-types'
+import { PI_BOLT_AGENT_ID } from '../plugins/pi-bolt-agent-id'
 import { mergeForkSessionHandoffSettings } from './handoff-settings-merge'
 
 function applyPatch(current: GlobalSettings, updates: Partial<GlobalSettings>): GlobalSettings {
@@ -22,6 +23,18 @@ describe('mergeForkSessionHandoffSettings', () => {
     expect(
       applyPatch(current, { forkSessionHandoff: { lastAgent: 'codex' } }).forkSessionHandoff
     ).toEqual({ templates: [originalTemplate], lastAgent: 'codex' })
+  })
+
+  it('persists Pi-Bolt as lastAgent and drops a stale lastAgent', () => {
+    const current = { forkSessionHandoff: { lastAgent: 'claude' } } as GlobalSettings
+
+    expect(
+      applyPatch(current, { forkSessionHandoff: { lastAgent: PI_BOLT_AGENT_ID } })
+        .forkSessionHandoff
+    ).toEqual({ lastAgent: PI_BOLT_AGENT_ID })
+    expect(
+      applyPatch(current, { forkSessionHandoff: { lastAgent: 'not-an-agent' } }).forkSessionHandoff
+    ).toEqual({})
   })
 
   it('preserves preferences and reconciles selection when templates change', () => {

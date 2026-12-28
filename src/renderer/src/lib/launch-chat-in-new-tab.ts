@@ -1,4 +1,5 @@
 import { resolveNewChatEngine } from '../../../shared/chat-provider'
+import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { LaunchSource } from '../../../shared/agent-kind'
@@ -206,8 +207,12 @@ function chatRefusalFor(
   if (isWebClientLocation()) {
     return 'client-capability'
   }
+  const state = useAppStore.getState()
+  if (agent === PI_BOLT_AGENT_ID && !listRunnableChatEngines(state, worktreeId).includes(agent)) {
+    return 'agent-without-structured-session'
+  }
   const support = structuredAgentLaunchSupport(
-    buildAgentLaunchRouteInput(useAppStore.getState(), {
+    buildAgentLaunchRouteInput(state, {
       agent,
       requestedSurface: 'chat',
       workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId }

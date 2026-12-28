@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 import type { NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
@@ -37,7 +38,9 @@ export function NewAgentLaunchMenu({
   const selected =
     preferChat && chat?.engine
       ? { agent: 'chat' as const, engine: chat.engine }
-      : { agent: firstTerminal?.agent ?? null }
+      : !firstTerminal && chat?.engine === PI_BOLT_AGENT_ID
+        ? { agent: 'chat' as const, engine: PI_BOLT_AGENT_ID }
+        : { agent: firstTerminal?.agent ?? null }
   return (
     <DropdownMenuSub open={open} onOpenChange={setOpen}>
       <DropdownMenuSubTrigger disabled={disabled}>

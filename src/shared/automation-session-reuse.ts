@@ -4,7 +4,6 @@
  */
 import type { AgentType } from './agent-status-types'
 import type { AutomationRun } from './automations-types'
-import type { TuiAgent } from './tui-agent'
 
 export type ReusableAutomationRun = AutomationRun & {
   terminalPaneKey: string
@@ -18,7 +17,7 @@ export function automationRunRecency(run: AutomationRun): number {
 
 export function findReusableAutomationRun<Session>(args: {
   automationId: string
-  agentId: TuiAgent
+  agentId: string
   worktreeId: string
   currentRunId: string
   runs: readonly AutomationRun[]
@@ -60,10 +59,7 @@ function isReusableRun(run: AutomationRun, worktreeId: string): run is ReusableA
   )
 }
 
-function isIdleAgentOf(
-  status: { state: string; agentType?: AgentType },
-  agentId: TuiAgent
-): boolean {
+function isIdleAgentOf(status: { state: string; agentType?: AgentType }, agentId: string): boolean {
   if (status.state !== 'done') {
     return false
   }

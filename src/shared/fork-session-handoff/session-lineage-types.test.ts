@@ -4,6 +4,7 @@ import {
   FORK_SESSION_HANDOFF_LINEAGE_VERSION,
   type ForkSessionHandoffLineageFile
 } from './session-lineage-types'
+import { PI_BOLT_AGENT_ID } from '../plugins/pi-bolt-agent-id'
 
 describe('session lineage schema', () => {
   it('pins the file version and bounded record capacity', () => {
@@ -29,7 +30,7 @@ describe('session lineage schema', () => {
           },
           child: {
             paneKey: 'child-pane',
-            agent: 'codex',
+            agent: PI_BOLT_AGENT_ID,
             providerSessionId: 'child-session',
             transcriptPath: null,
             worktreeId: 'worktree-child',

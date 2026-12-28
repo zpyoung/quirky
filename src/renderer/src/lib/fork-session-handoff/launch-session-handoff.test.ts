@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { useAppStore } from '@/store'
 import type { LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
+import { chatLaunchRefusalText, type LaunchChatResult } from '@/lib/launch-chat-in-new-tab'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
 import type { ForkSessionHandoffLineageRecord } from '../../../../shared/fork-session-handoff/session-lineage-types'
 import {
@@ -100,6 +102,15 @@ function baseCollaborators(
     isAgentEnabled: () => true,
     markAgentTrusted: async () => undefined,
     launchAgent: () => launchResult(Promise.resolve({ delivered: true, failureNotified: false })),
+    launchChat: async () =>
+      ({
+        kind: 'opened',
+        tabId: TAB_ID,
+        launch: {
+          surface: { kind: 'local-chat', tabId: TAB_ID },
+          promptDeliveryResult: Promise.resolve({ delivered: true, failureNotified: false })
+        }
+      }) as LaunchChatResult,
     submitPrompt: async () => true,
     resolveDeliveryEvidence: ({ deliveryReported }) =>
       deliveryReported ? 'delivered' : 'unobservable',
@@ -117,6 +128,97 @@ afterEach(() => {
 })
 
 describe('launchForkSessionHandoff', () => {
+  it('launches a Pi-Bolt handoff through the chat route without terminal checks', async () => {
+    const isAgentEnabled = vi.fn(() => true)
+    const detectAgents = vi.fn(async () => ['codex' as const])
+    const markAgentTrusted = vi.fn(async () => undefined)
+    const launchAgent = vi.fn(() => launchResult())
+    const recordLineage = vi.fn(async (_record: ForkSessionHandoffLineageRecord) => undefined)
+    const clearDraft = vi.fn(() => true)
+    const launchChat = vi.fn(async (args: { onPromptDelivered?: () => void }) => {
+      args.onPromptDelivered?.()
+      return {
+        kind: 'opened' as const,
+        tabId: TAB_ID,
+        launch: {
+          surface: { kind: 'local-chat' as const, tabId: TAB_ID },
+          promptDeliveryResult: Promise.resolve({ delivered: true, failureNotified: false })
+        }
+      } as LaunchChatResult
+    })
+
+    const result = await launchForkSessionHandoff(
+      { ...launchArgs, agent: 'chat' as const, engine: PI_BOLT_AGENT_ID },
+      baseCollaborators({
+        isAgentEnabled,
+        detectAgents,
+        markAgentTrusted,
+        launchAgent,
+        launchChat,
+        recordLineage,
+        clearDraft
+      })
+    )
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.tabId).toBe(TAB_ID)
+      await expect(result.deliveryOutcome).resolves.toBe('delivered')
+    }
+    expect(launchChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'worktree-2',
+        engine: PI_BOLT_AGENT_ID,
+        prompt: launchArgs.briefText,
+        promptDelivery: 'submit-after-ready',
+        groupId: 'source-group',
+        launchSource: 'sidebar'
+      })
+    )
+    expect(isAgentEnabled).not.toHaveBeenCalled()
+    expect(detectAgents).not.toHaveBeenCalled()
+    expect(markAgentTrusted).not.toHaveBeenCalled()
+    expect(launchAgent).not.toHaveBeenCalled()
+    expect(clearDraft).toHaveBeenCalledWith({
+      sourcePaneKey: launchArgs.lineage.parent.paneKey,
+      vaultAgent: 'claude',
+      vaultSessionId: 'parent-session'
+    })
+    expect(recordLineage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        relationship: 'reviews',
+        parent: launchArgs.lineage.parent,
+        child: expect.objectContaining({
+          agent: PI_BOLT_AGENT_ID,
+          worktreeId: 'worktree-2',
+          tabId: TAB_ID
+        })
+      })
+    )
+  })
+
+  it('surfaces a chat refusal for a Pi-Bolt handoff without recording lineage', async () => {
+    const launchAgent = vi.fn(() => launchResult())
+    const recordLineage = vi.fn(async (_record: ForkSessionHandoffLineageRecord) => undefined)
+    const launchChat = vi.fn(async () => ({
+      kind: 'refused' as const,
+      reason: 'chat-disabled' as const
+    }))
+
+    const result = await launchForkSessionHandoff(
+      { ...launchArgs, agent: 'chat' as const, engine: PI_BOLT_AGENT_ID },
+      baseCollaborators({ launchAgent, launchChat, recordLineage })
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'launch-failed',
+      message: chatLaunchRefusalText('chat-disabled')
+    })
+    expect(launchAgent).not.toHaveBeenCalled()
+    expect(recordLineage).not.toHaveBeenCalled()
+  })
+
   it('rechecks availability before trust and launches with the hardened prompt path', async () => {
     const events: string[] = []
     const delivery = deferred<{ delivered: boolean; failureNotified: boolean }>()

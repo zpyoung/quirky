@@ -5,7 +5,8 @@ import type {
 } from '../../shared/fork-session-handoff/session-lineage-types'
 import { FORK_SESSION_HANDOFF_LINEAGE_VERSION } from '../../shared/fork-session-handoff/session-lineage-types'
 import { TUI_AGENT_CONFIG } from '../../shared/tui-agent-config'
-import type { TuiAgent } from '../../shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
+import type { StructuredAgentId } from '../../shared/agent-session-provider-handle'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const RELATIONSHIPS = new Set<ForkHandoffRelationship>(['continues', 'reviews', 'branches-from'])
@@ -34,14 +35,19 @@ function readOptionalIdentityString(value: unknown, present: boolean): string | 
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined
 }
 
-function readAgent(value: unknown): TuiAgent | null | undefined {
+function readAgent(value: unknown): StructuredAgentId | null | undefined {
   if (value === null) {
     return null
   }
-  if (typeof value !== 'string' || !Object.hasOwn(TUI_AGENT_CONFIG, value)) {
+  if (typeof value !== 'string') {
     return undefined
   }
-  return value as TuiAgent
+  // Why only Pi-Bolt among plugin agents: it is the one agent a handoff can launch as a
+  // chat child today; any other plugin id in a record is stale or forged.
+  if (value !== PI_BOLT_AGENT_ID && !Object.hasOwn(TUI_AGENT_CONFIG, value)) {
+    return undefined
+  }
+  return value
 }
 
 function parseEndpoint(value: unknown): LineageEndpointIdentity | null {

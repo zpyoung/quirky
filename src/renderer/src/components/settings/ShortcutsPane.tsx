@@ -41,6 +41,41 @@ import { getClientCreationActionPolicy } from '@/lib/client-creation-action-poli
 import { getShortcutPlatform } from '@/lib/shortcut-platform'
 import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { workspaceKindForWorktreeId } from '../../../../shared/workspace-launch-kind'
+import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
+import { buildAgentLaunchRouteInput } from '@/lib/agent-launch-route-input'
+import { readPluginAgentStatus } from '@/lib/plugin-agent-host-status'
+import { readHostStructuredAgents } from '@/runtime/host-structured-agents'
+import type { AppState } from '../../store/types'
+
+type ShortcutsPaneState = AppState
+
+/**
+ * Whether the active workspace's host has approved Quirky's Pi-Bolt plugin agent and Pi-Bolt is
+ * still an enabled chat engine there. A saved Pi-Bolt binding persists while this is false; its
+ * settings row is only hidden, and its chord still refuses at launch instead of opening a terminal.
+ */
+function isPiBoltTabEnabled(state: ShortcutsPaneState): boolean {
+  if (state.settings?.chatPluginEnabled === false) {
+    return false
+  }
+  if (state.settings?.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false) {
+    return false
+  }
+  const worktreeId = state.activeWorktreeId ?? ''
+  const { executionHostId } = buildAgentLaunchRouteInput(state, {
+    agent: PI_BOLT_AGENT_ID,
+    requestedSurface: 'chat',
+    workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId }
+  })
+  const listed = readHostStructuredAgents(executionHostId, state.runtimeStatusByEnvironmentId)
+  if (!listed?.some((row) => row.agent === PI_BOLT_AGENT_ID)) {
+    return false
+  }
+  const status = readPluginAgentStatus(state, executionHostId, PI_BOLT_AGENT_ID)
+  return status?.kind !== 'approval-needed' && status?.kind !== 'plugin-off'
+}
 
 export function ShortcutsPane(): React.JSX.Element {
   useTranslation()
@@ -71,6 +106,9 @@ export function ShortcutsPane(): React.JSX.Element {
   const agentDashboardEnabled = useAppStore(
     (state) => state.settings?.experimentalAgentDashboardPopout === true
   )
+  // Why: host agent lists live outside the store, so subscribe to their version to re-check approval.
+  useHostStructuredAgentsVersion()
+  const piBoltTabEnabled = useAppStore((state) => isPiBoltTabEnabled(state))
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<Partial<Record<KeybindingActionId, string>>>({})
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
@@ -137,12 +175,14 @@ export function ShortcutsPane(): React.JSX.Element {
         managedBrowserCreationEnabled,
         mobileEmulatorCreationEnabled,
         agentDashboardEnabled,
+        piBoltTabEnabled,
         settingsSearchQuery: searchQuery,
         shortcutQuery,
         shortcutFilter
       }),
     [
       agentDashboardEnabled,
+      piBoltTabEnabled,
       conflictByAction,
       groups,
       keybindings,

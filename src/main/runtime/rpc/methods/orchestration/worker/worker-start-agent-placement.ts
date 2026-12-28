@@ -14,7 +14,8 @@
  */
 
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session-host-authority'
-import type { TuiAgent } from '../../../../../../shared/tui-agent'
+import type { StructuredAgentId } from '../../../../../../shared/agent-session-provider-handle'
+import { requireTerminalLaunchAgent } from '../../../../../agent-launch/agent-launch-terminal-agent'
 import { executeAgentLaunch } from '../../../../../agent-launch/agent-launch-executor'
 import type { AgentLaunchSurfaceFactory } from '../../../../../agent-launch/agent-launch-surface-factories'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
@@ -61,7 +62,7 @@ type WorkerAgentPlacementArgs = {
   resolvedWorktree: PlacedWorktree | undefined
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
-  agent: TuiAgent | undefined
+  agent: StructuredAgentId | undefined
   launchPreferences: AgentLaunchPreferences | undefined
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
@@ -186,7 +187,7 @@ async function launchWorkerAgent(
  *  and mailbox, or a `worker-<task>` terminal that leaves the sidebar where the user has it. */
 function workerSurfaceFactory(
   args: WorkerAgentPlacementArgs,
-  agent: TuiAgent,
+  agent: StructuredAgentId,
   onStructuredSession: (session: WorkerStructuredSession) => void
 ): AgentLaunchSurfaceFactory {
   const recordSurfaceStage = (worktreeId: string): void => {
@@ -220,7 +221,9 @@ function workerSurfaceFactory(
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
-        agent,
+        // A terminal surface runs a terminal agent only; canonical Pi-Bolt never reaches
+        // here, and asking for one as a terminal is refused rather than downgraded.
+        agent: requireTerminalLaunchAgent(agent),
         ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
         taskId: args.taskId,
         effects: args.effects
@@ -245,7 +248,7 @@ function requireWorktree(worktree: PlacedWorktree | undefined): PlacedWorktree {
 }
 
 /** Validation refuses a fresh launch with no agent; this only narrows the type. */
-function requireAgent(agent: TuiAgent | undefined): TuiAgent {
+function requireAgent(agent: StructuredAgentId | undefined): StructuredAgentId {
   if (!agent) {
     throw new Error('Worker topology did not resolve an agent.')
   }

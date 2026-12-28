@@ -8,6 +8,7 @@ import type {
 import type { WorkspaceAgentChoice, SparsePreset } from './mobile-tasks-dependencies'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
 import type { JiraIssue } from '../../../src/shared/jira-types'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 
 export type TaskItem =
   | {
@@ -140,7 +141,13 @@ export function sortSparsePresetsByName(presets: SparsePreset[]): SparsePreset[]
 }
 
 export function workspaceAgentIconId(agent: WorkspaceAgentChoice): string {
-  return agent === 'blank' ? '__blank__' : agent
+  if (agent === 'blank') {
+    return '__blank__'
+  }
+  if (agent === 'pi-bolt') {
+    return PI_BOLT_AGENT_ID
+  }
+  return agent
 }
 
 export type ProjectRepoNotInQuirkyPrompt = {

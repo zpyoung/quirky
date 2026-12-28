@@ -6,8 +6,12 @@ import {
 } from '../../../../shared/onboarding-defaults'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { OnboardingState } from '../../../../shared/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
 import { applyAgentPermissionMode } from '../../../../shared/tui-agent-permissions'
+import {
+  isPiBoltOnboardingSelection,
+  onboardingAgentSettingsUpdates,
+  type OnboardingAgentSelection
+} from './onboarding-agent-selection'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-chat-permission-mode'
 import type { StepId } from './use-onboarding-flow-types'
 
@@ -20,10 +24,6 @@ export async function persistStep(
     lastCompletedStep: Math.max(stepNumber, -1),
     ...updates
   })
-}
-
-function selectedAgentOrBlank(agent: TuiAgent | null): TuiAgent | 'blank' {
-  return agent ?? 'blank'
 }
 
 /** Yolo mode covers chats too, once flipped in this flow; like the Arguments it writes, a custom
@@ -92,7 +92,9 @@ export function useCloseWith({ onOnboardingChange, setError }: CloseWithDeps) {
 
 type PersistCurrentStepDeps = {
   currentStepId: StepId
-  selectedAgent: TuiAgent | null
+  selectedAgent: OnboardingAgentSelection | null
+  /** Whether this host can run Pi-Bolt now; a Pi-Bolt choice is persisted only while it can. */
+  piBoltAvailable: boolean
   yoloPermissions: boolean
   /** Whether the person flipped Yolo mode in this flow; a replay left untouched keeps chats as set. */
   yoloPermissionsChosen: { readonly current: boolean }
@@ -111,6 +113,7 @@ export type PersistCurrentStepResult = {
 export function usePersistCurrentStep({
   currentStepId,
   selectedAgent,
+  piBoltAvailable,
   yoloPermissions,
   yoloPermissionsChosen,
   theme,
@@ -126,9 +129,8 @@ export function usePersistCurrentStep({
     }
     try {
       if (currentStepId === 'agent') {
-        const defaultTuiAgent = selectedAgentOrBlank(selectedAgent)
         await updateSettings({
-          defaultTuiAgent,
+          ...onboardingAgentSettingsUpdates(settings, selectedAgent, piBoltAvailable),
           ...applyAgentPermissionMode({
             mode: yoloPermissions ? 'yolo' : 'manual',
             agentDefaultArgs: settings.agentDefaultArgs,
@@ -140,7 +142,9 @@ export function usePersistCurrentStep({
             yoloPermissionsChosen.current
           )
         })
-        const choseAgent = defaultTuiAgent !== 'blank'
+        const choseAgent =
+          selectedAgent !== null &&
+          !(isPiBoltOnboardingSelection(selectedAgent) && !piBoltAvailable)
         onOnboardingChange(
           await persistStep(1, {
             checklist: { ...onboardingChecklist, choseAgent }
@@ -178,6 +182,7 @@ export function usePersistCurrentStep({
     currentStepId,
     onboardingChecklist,
     onOnboardingChange,
+    piBoltAvailable,
     selectedAgent,
     settings,
     theme,

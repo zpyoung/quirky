@@ -44,6 +44,7 @@ import { main } from '../index'
 import { useWorktreeAwarenessEnvironment } from '../index-test-harness'
 import { localRepoDestinationFixtures, okFixture, queueFixtures } from '../test-fixtures'
 import { AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 
 describe('quirky cli automation launch overrides', () => {
   useWorktreeAwarenessEnvironment({
@@ -217,6 +218,131 @@ describe('quirky cli automation launch overrides', () => {
         updates: expect.objectContaining({
           agentId: 'codex',
           launchOverrides: { model: 'gpt-5.3-codex' }
+        })
+      })
+    )
+  })
+
+  it('creates a Pi-Bolt automation as a chat with its model and effort', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_status', {
+        capabilities: [AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY]
+      }),
+      ...localRepoDestinationFixtures('repo-1'),
+      okFixture('req_automation_create', {
+        automation: { id: 'auto-1', name: 'Pi-Bolt review' }
+      })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      [
+        'automations',
+        'create',
+        '--name',
+        'Pi-Bolt review',
+        '--trigger',
+        'daily',
+        '--prompt',
+        'Review open changes',
+        '--provider',
+        'pi-bolt',
+        '--repo',
+        'id:repo-1',
+        '--model',
+        'provider/model-x',
+        '--effort',
+        'high',
+        '--json'
+      ],
+      '/tmp/repo'
+    )
+
+    expect(callMock).toHaveBeenCalledWith(
+      'automation.create',
+      expect.objectContaining({
+        agentId: PI_BOLT_AGENT_ID,
+        launchSurface: 'chat',
+        launchOverrides: {
+          model: 'provider/model-x',
+          optionValues: { effort: 'high' }
+        }
+      })
+    )
+  })
+
+  it('pairs a provider change to Pi-Bolt with a chat surface and clears its overrides', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_show', {
+        automation: {
+          id: 'auto-1',
+          agentId: 'claude',
+          launchOverrides: { model: 'sonnet', optionValues: { effort: 'high' } }
+        }
+      }),
+      okFixture('req_status', {
+        capabilities: [AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY]
+      }),
+      okFixture('req_update', {
+        automation: { id: 'auto-1', name: 'Pi-Bolt review' }
+      })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(['automations', 'edit', 'auto-1', '--provider', 'pi-bolt', '--json'], '/tmp/repo')
+
+    expect(callMock).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        id: 'auto-1',
+        updates: expect.objectContaining({
+          agentId: PI_BOLT_AGENT_ID,
+          launchSurface: 'chat',
+          launchOverrides: null
+        })
+      })
+    )
+  })
+
+  it('merges launch overrides onto a stored Pi-Bolt automation by its registered id', async () => {
+    queueFixtures(
+      callMock,
+      okFixture('req_status', {
+        capabilities: [AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY]
+      }),
+      okFixture('req_show', {
+        automation: {
+          id: 'auto-1',
+          agentId: PI_BOLT_AGENT_ID,
+          launchSurface: 'chat',
+          launchOverrides: {
+            model: 'provider/model-x',
+            optionValues: { effort: 'high' }
+          }
+        }
+      }),
+      okFixture('req_update', {
+        automation: { id: 'auto-1', name: 'Pi-Bolt review' }
+      })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      ['automations', 'edit', 'auto-1', '--model', 'provider/model-y', '--json'],
+      '/tmp/repo'
+    )
+
+    expect(callMock).toHaveBeenCalledWith(
+      'automation.update',
+      expect.objectContaining({
+        id: 'auto-1',
+        updates: expect.objectContaining({
+          launchOverrides: {
+            model: 'provider/model-y',
+            optionValues: { effort: 'high' }
+          }
         })
       })
     )

@@ -1,6 +1,7 @@
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { isTuiAgent } from '../../../../../../shared/tui-agent-config'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { canonicalPiBoltAgentId } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
 
 type WorkerAgentTarget = { repo?: string; worktree?: string }
@@ -10,7 +11,9 @@ export async function resolveWorkerConfiguredAgentParams<T extends { agent?: str
   params: T,
   resolveTarget: () => Promise<WorkerAgentTarget>
 ): Promise<T> {
-  if (!params.agent || isTuiAgent(params.agent)) {
+  // Canonical Pi-Bolt under either spelling is the registered chat agent itself, never a
+  // configured executable alias selector — resolving one could turn it into a terminal agent.
+  if (!params.agent || isTuiAgent(params.agent) || canonicalPiBoltAgentId(params.agent)) {
     return params
   }
   const agent = await runtime.resolveOrchestrationAgentLauncherForTarget(

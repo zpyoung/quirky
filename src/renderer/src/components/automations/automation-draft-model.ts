@@ -1,10 +1,11 @@
-import { getAgentCatalog } from '@/lib/agent-catalog'
 import type { AutomationPrecheck } from '../../../../shared/automations-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   hasExtraAgentArgs,
   parseExtraAgentArgs
 } from '../../../../shared/automation-extra-agent-args'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { AutomationDraft } from './AutomationEditorDialog'
 
 export const AUTOMATION_DEFAULT_TIME = '09:00'
@@ -38,7 +39,7 @@ export function buildDraftPrecheck(draft: AutomationDraft): AutomationPrecheck |
 }
 
 export function getAgentLabel(agentId: string): string {
-  return getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId
+  return structuredAgentLabel(agentId)
 }
 
 /** The field's error, or null when the draft's extras can be saved. */
@@ -48,8 +49,13 @@ export function getDraftExtraAgentArgsError(
   if (!hasExtraAgentArgs(draft.extraAgentArgs)) {
     return null
   }
+  // Extras are terminal CLI arguments; a Pi-Bolt structured chat takes none.
+  const agentId = draft.agentId
+  if (!isTuiAgent(agentId)) {
+    return "Extra arguments aren't supported for this agent yet."
+  }
   const parsed = parseExtraAgentArgs({
-    agent: draft.agentId,
+    agent: agentId,
     extraAgentArgs: draft.extraAgentArgs
   })
   return parsed.ok ? null : parsed.error

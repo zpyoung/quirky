@@ -9,6 +9,8 @@ import type { RepoIcon } from '../../../../shared/repo-icon'
 import { buildDashboardSnapshot, type DashboardSnapshotState } from './build-dashboard-snapshot'
 import { createWorktreeAgentRowsCache } from './worktree-agent-rows-cache'
 import { launchDashboardAgent } from './launch-dashboard-agent'
+import { subscribeHostStructuredAgents } from '@/runtime/host-structured-agents'
+import { subscribeHostStructuredAgentAvailability } from '@/runtime/host-structured-agent-availability'
 
 // Why: cap snapshot rebuilds during bursts of agent-status pings. The board is a
 // glanceable surface, so ~4 updates/sec is plenty and keeps the cross-worktree
@@ -88,7 +90,10 @@ export function dashboardSnapshotInputsChanged(
       previousState.restoredRuntimeHostIdByWorkspaceSessionKey ||
     state.runtimeEnvironments !== previousState.runtimeEnvironments ||
     state.runtimeEnvironmentCatalogHydrated !== previousState.runtimeEnvironmentCatalogHydrated ||
-    state.removedRuntimeEnvironmentIds !== previousState.removedRuntimeEnvironmentIds
+    state.removedRuntimeEnvironmentIds !== previousState.removedRuntimeEnvironmentIds ||
+    // Pi-Bolt launchability resolves through the active workspace host.
+    state.activeWorktreeId !== previousState.activeWorktreeId ||
+    state.activeWorkspaceExecutionHostId !== previousState.activeWorkspaceExecutionHostId
   )
 }
 
@@ -234,6 +239,10 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       }
     }
 
+    // Pi-Bolt eligibility reads host agent/availability caches outside the
+    // store, so an approval publishing there must republish the board too.
+    const offHostAgents = subscribeHostStructuredAgents(publishThrottled)
+    const offHostAvailability = subscribeHostStructuredAgentAvailability(publishThrottled)
     const offOpenChanged = window.api.dashboard.onPopoutOpenChanged((next) => setOpen(next))
     // Popout mount asks for a fresh snapshot (its cached one may be stale).
     const offRequested = window.api.dashboard.onSnapshotRequested(() => {
@@ -251,6 +260,8 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
 
     return () => {
       disposed = true
+      offHostAgents()
+      offHostAvailability()
       offOpenChanged?.()
       offRequested?.()
       unsubscribeStore?.()

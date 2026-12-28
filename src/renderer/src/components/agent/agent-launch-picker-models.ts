@@ -13,6 +13,10 @@ import type {
 } from '../../../../shared/native-chat-session-options'
 import { carryEffort } from '../../../../shared/native-chat-picker-rules'
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import type { AgentCatalogEntry } from '@/lib/agent-catalog'
+import { searchAgentPickerEntries } from '@/lib/agent-picker-search'
 
 const NO_MODELS: AgentSessionModelOption[] = []
 const seeds = new Map<StructuredAgentId, AgentSessionModelOption[]>()
@@ -46,6 +50,33 @@ export function launchPickerModels(
   })
   seeds.set(agent, models)
   return models
+}
+
+export function searchLaunchModels(
+  query: string,
+  entries: readonly AgentCatalogEntry[],
+  plugins: readonly StructuredAgentId[],
+  executionHostId: string,
+  catalogOf: (agent: StructuredAgentId) => AgentSessionModelCatalogResult | undefined
+) {
+  const namedAgents = new Set(searchAgentPickerEntries(entries, query).map(({ id }) => id))
+  const compact = query.replace(/[\s_-]/g, '')
+  const candidates = [
+    ...entries.map(({ id, label }) => ({ agent: id, label, named: namedAgents.has(id) })),
+    ...plugins.map((agent) => {
+      const label = structuredAgentLabel(agent, executionHostId)
+      const named =
+        label.toLocaleLowerCase().includes(query) ||
+        (agent === PI_BOLT_AGENT_ID && compact !== '' && 'pibolt'.includes(compact))
+      return { agent, label, named }
+    })
+  ]
+  return candidates.flatMap(({ agent, label, named }) => {
+    const matches = launchPickerModels(agent, catalogOf(agent)).filter(
+      (model) => named || `${model.id} ${model.label}`.toLocaleLowerCase().includes(query)
+    )
+    return matches.length > 0 || named ? [{ agent, label, matches }] : []
+  })
 }
 
 type LaunchOptionDescriptor = SessionOptionDescriptor & {

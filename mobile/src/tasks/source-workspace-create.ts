@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../src/shared/tui-agent'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
 import type { RpcClient } from '../transport/rpc-client'
 import { resolveComposerMrBase, resolveComposerPrBase } from './composer-source-base-resolve'
 import type {
@@ -57,10 +57,17 @@ export async function createWorkspaceFromComposerSource(
 }
 
 function resolveComposerAgentLaunch(
-  agentId: TuiAgent | undefined,
-  supported: WorktreeCreateAgentLaunch['supported']
+  args: CreateWorkspaceFromComposerArgs
 ): WorktreeCreateAgentLaunch | undefined {
-  return agentId ? { agent: agentId, supported } : undefined
+  if (args.agent.choice === 'pi-bolt') {
+    return {
+      agent: PI_BOLT_AGENT_ID,
+      surface: 'chat',
+      supported: args.agentLaunchSupported
+    }
+  }
+  const agentId = args.agent.choice === 'blank' ? undefined : args.agent.choice
+  return agentId ? { agent: agentId, supported: args.agentLaunchSupported } : undefined
 }
 
 function toTaskItem(item: MobileLinkedWorkItem, targetRepoId: string): WorkspaceCreateTaskItem {
@@ -154,14 +161,21 @@ async function createWorkItemWorkspace(
   // buildTaskWorkspaceCreateParams computes the name; reuse it as the retry base
   // so collisions still append -2, -3, ... like the blank path does.
   const baseName = String(params.name)
-  // Deliberately NOT routed through `agent.launch`: an agent-carrying work-item create pre-fills
-  // the issue/PR URL as an unsent `startupDraft`, and a structured session has nowhere to put one
-  // — routing it would submit the URL as the first turn. Keep the terminal until drafts land.
+  // Terminal agents keep their startup draft. Pi-Bolt carries the same URL as an unsent chat draft.
   return createWorktreeWithNameRetry({
     client,
     baseName,
     tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
+    agentLaunch:
+      agent.choice === 'pi-bolt'
+        ? {
+            agent: PI_BOLT_AGENT_ID,
+            surface: 'chat',
+            prompt: { text: item.url, delivery: 'draft' },
+            supported: args.agentLaunchSupported
+          }
+        : undefined,
     buildParams: (name) => ({ ...params, name })
   })
 }
@@ -179,8 +193,9 @@ async function createBranchWorkspace(
     nameIsAutoManaged,
     note
   } = args
-  const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const createdWithAgentId =
+    agent.choice === 'blank' || agent.choice === 'pi-bolt' ? undefined : agent.choice
+  const agentLaunch = resolveComposerAgentLaunch(args)
   const comment = note?.trim()
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const applyCommon = (params: WorkspaceCreateParams): WorkspaceCreateParams => {
@@ -265,8 +280,9 @@ async function createNewBranchWorkspace(
     nameIsAutoManaged,
     note
   } = args
-  const createdWithAgentId = agent.choice === 'blank' ? undefined : agent.choice
-  const agentLaunch = resolveComposerAgentLaunch(createdWithAgentId, args.agentLaunchSupported)
+  const createdWithAgentId =
+    agent.choice === 'blank' || agent.choice === 'pi-bolt' ? undefined : agent.choice
+  const agentLaunch = resolveComposerAgentLaunch(args)
   const manualDisplayName = nameIsAutoManaged === true ? undefined : workspaceName?.trim()
   const comment = note?.trim()
   // A brand-new branch off the repo's default base. The typed name is kept as the

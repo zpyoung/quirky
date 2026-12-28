@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 
 const {
   handlers,
@@ -267,6 +268,21 @@ describe('registerDashboardPopoutHandlers', () => {
 
     handlers.get('dashboardPopout:spawnAgent')!({ sender: popoutSender } as never, args)
     expect(sendToTrustedMock).toHaveBeenCalledWith('ui:spawnDashboardAgent', args)
+
+    // Pi-Bolt as a chat relays; any other engine does not.
+    const piBoltArgs = { worktreeId: 'worktree-1', agent: 'chat', engine: PI_BOLT_AGENT_ID }
+    handlers.get('dashboardPopout:spawnAgent')!({ sender: popoutSender } as never, {
+      worktreeId: 'worktree-1',
+      agent: 'chat',
+      engine: 'other-p0123456789'
+    })
+    expect(sendToTrustedMock).not.toHaveBeenCalledWith('ui:spawnDashboardAgent', {
+      worktreeId: 'worktree-1',
+      agent: 'chat',
+      engine: 'other-p0123456789'
+    })
+    handlers.get('dashboardPopout:spawnAgent')!({ sender: popoutSender } as never, piBoltArgs)
+    expect(sendToTrustedMock).toHaveBeenCalledWith('ui:spawnDashboardAgent', piBoltArgs)
   })
 
   it('relays only valid sleep requests from the popout', () => {

@@ -7,6 +7,7 @@ import type {
   ExternalAutomationManager
 } from '../../../../shared/automations-types'
 import type { AutomationHostFilter } from '../../../../shared/automation-host-filter'
+import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { SshConnectionState } from '../../../../shared/ssh-types'
 import type { ProjectHostSetup } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
@@ -168,6 +169,9 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   // Hosts moved into the Filters menu, so its toolbar row is the focus fallback now.
   const toolbarRef = useRef<HTMLDivElement>(null)
   const pendingKeyboardScrollRef = useRef(false)
+  const hasPiBoltAutomation = sortedListItems.some(
+    (item) => item.kind === 'local' && item.agentId === PI_BOLT_AGENT_ID
+  )
   // Why: keyboard traversal and focus recovery read render order, which the sort owns.
   const rowKeys = React.useMemo(
     () => sortedListItems.filter((item) => item.kind === 'local').map((item) => item.id),
@@ -302,6 +306,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         listFilter={listFilter}
         onListFilterChange={onListFilterChange}
         hostEntries={hostCatalog.entries}
+        piBoltApplies={hasPiBoltAutomation}
         onRefresh={onRefresh}
         isRefreshing={isRefreshing}
         onOpenRuns={onOpenRuns}

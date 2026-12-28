@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Automation } from '../../shared/automations-types'
 import type { Repo } from '../../shared/repo-types'
 import { buildHeadlessAutomationWorktreeCreateArgs } from './headless-workspace-create'
+import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
 
 const repoPath = path.join('tmp', 'quirky')
 
@@ -87,6 +88,24 @@ describe('headless automation workspace create args', () => {
         hostId: 'ssh:ssh-target-1'
       }
     })
+  })
+
+  it('creates a Pi-Bolt chat workspace agentless, with no terminal startup agent', () => {
+    const args = buildHeadlessAutomationWorktreeCreateArgs({
+      automation: { ...automation, agentId: PI_BOLT_AGENT_ID, launchSurface: 'chat' },
+      run: {
+        id: 'run-1',
+        title: 'Nightly review run',
+        scheduledFor: Date.UTC(2026, 0, 2, 3, 4, 5)
+      },
+      repo,
+      createdAt: 123
+    })
+
+    expect(args).not.toHaveProperty('createdWithAgent')
+    expect(args).not.toHaveProperty('startupAgent')
+    expect(args).not.toHaveProperty('startupPrompt')
+    expect(args).not.toHaveProperty('startupLaunchOverrides')
   })
 
   it('falls back to skip for legacy automations without a saved setup decision', () => {
