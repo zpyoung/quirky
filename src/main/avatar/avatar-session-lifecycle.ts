@@ -161,6 +161,11 @@ export class AvatarSessionLifecycle {
       await this.goDown('no-eligible-engine')
       return { ...this.runtime.state() }
     }
+    // An explicit recovery gets a new automatic-restart budget. A background start must
+    // never clear it, nor may an idempotent enable of an already-running session.
+    if (owner && this.runtime.state().status === 'down') {
+      this.runtime.update({ restarts: [] })
+    }
     this.stopDeathWatch ??= await this.deps.launcher.onDeath((died) => this.runtime.onDeath(died))
     const host = await this.runtime.host()
     const { sessionId } = this.runtime.state()

@@ -9,14 +9,22 @@ const MIN_RATIO = 0.15
 const MAX_RATIO = 0.85
 const MIN_STRIP_WIDTH = 120
 
+function containsGroup(node: TabGroupLayoutNode, groupId: string): boolean {
+  return node.type === 'leaf'
+    ? node.groupId === groupId
+    : containsGroup(node.first, groupId) || containsGroup(node.second, groupId)
+}
+
 export function ResizeHandle({
   direction,
+  hidden = false,
   secondPaneMinWidth,
   onResizeStart,
   onResizeEnd,
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
+  hidden?: boolean
   secondPaneMinWidth?: number
   onResizeStart: () => void
   onResizeEnd?: () => void
@@ -144,6 +152,7 @@ export function ResizeHandle({
       className={`tab-group-split-resize-handle ${
         isHorizontal ? 'is-vertical' : 'is-horizontal'
       }${dragging ? ' is-dragging' : ''}`}
+      style={{ display: hidden ? 'none' : undefined }}
       onPointerDown={onPointerDown}
     />
   )
@@ -152,6 +161,7 @@ export function ResizeHandle({
 function SplitNode({
   node,
   nodePath,
+  projectedGroupId,
   worktreeId,
   focusedGroupId,
   isWorktreeActive,
@@ -170,6 +180,7 @@ function SplitNode({
 }: {
   node: TabGroupLayoutNode
   nodePath: string
+  projectedGroupId?: string
   worktreeId: string
   focusedGroupId?: string
   isWorktreeActive: boolean
@@ -189,16 +200,17 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
+    const isVisible = isWorktreeActive && (!projectedGroupId || node.groupId === projectedGroupId)
     return (
       <TabGroupPanel
         groupId={node.groupId}
         worktreeId={worktreeId}
-        isVisible={isWorktreeActive}
+        isVisible={isVisible}
         // Why: hidden worktrees stay mounted so their PTYs and split layouts
         // survive worktree switches, but only the visible worktree may own the
         // global terminal shortcuts. If an offscreen group's pane stays
         // "focused", Cmd/Ctrl+W and split shortcuts can hit the wrong worktree.
-        isFocused={isWorktreeActive && node.groupId === focusedGroupId}
+        isFocused={isVisible && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         touchesRightEdge={touchesRightEdge}
@@ -223,9 +235,14 @@ function SplitNode({
   }
 
   const isHorizontal = node.direction === 'horizontal'
+  const projecting = projectedGroupId !== undefined
   const ratio = node.ratio ?? 0.5
   const secondPaneMinWidth =
-    isHorizontal && touchesTopEdge && touchesRightEdge && reservedTopRightWidth !== undefined
+    !projecting &&
+    isHorizontal &&
+    touchesTopEdge &&
+    touchesRightEdge &&
+    reservedTopRightWidth !== undefined
       ? reservedTopRightWidth + MIN_STRIP_WIDTH
       : undefined
 
@@ -234,10 +251,18 @@ function SplitNode({
       className="flex flex-1 min-w-0 min-h-0 overflow-hidden"
       style={{ flexDirection: isHorizontal ? 'row' : 'column' }}
     >
-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${ratio} 1 0%` }}>
+      <div
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{
+          flex: projecting ? '1 1 0%' : `${ratio} 1 0%`,
+          display:
+            projectedGroupId && !containsGroup(node.first, projectedGroupId) ? 'none' : undefined
+        }}
+      >
         <SplitNode
           node={node.first}
           nodePath={nodePath.length > 0 ? `${nodePath}.first` : 'first'}
+          projectedGroupId={projectedGroupId}
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
@@ -245,20 +270,21 @@ function SplitNode({
           reservedTopRightWidth={reservedTopRightWidth}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           touchesTopEdge={touchesTopEdge}
-          touchesRightEdge={isHorizontal ? false : touchesRightEdge}
+          touchesRightEdge={isHorizontal && !projecting ? false : touchesRightEdge}
           touchesLeftEdge={touchesLeftEdge}
-          touchesBottomEdge={isHorizontal ? touchesBottomEdge : false}
+          touchesBottomEdge={isHorizontal || projecting ? touchesBottomEdge : false}
           suppressLeftBorder={suppressLeftBorder}
           // Why: the resize handle paints the inner seam — pane borders here
           // stack into a triple-line bar beside the divider.
-          suppressRightBorder={isHorizontal ? true : suppressRightBorder}
-          suppressBottomBorder={isHorizontal ? suppressBottomBorder : true}
+          suppressRightBorder={isHorizontal && !projecting ? true : suppressRightBorder}
+          suppressBottomBorder={isHorizontal || projecting ? suppressBottomBorder : true}
           isTabDragActive={isTabDragActive}
           hoveredTabInsertion={hoveredTabInsertion}
         />
       </div>
       <ResizeHandle
         direction={node.direction}
+        hidden={projecting}
         secondPaneMinWidth={secondPaneMinWidth}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
@@ -269,7 +295,9 @@ function SplitNode({
       <div
         className="flex min-w-0 min-h-0 overflow-hidden"
         style={{
-          flex: `${1 - ratio} 1 0%`,
+          flex: projecting ? '1 1 0%' : `${1 - ratio} 1 0%`,
+          display:
+            projectedGroupId && !containsGroup(node.second, projectedGroupId) ? 'none' : undefined,
           minWidth:
             secondPaneMinWidth === undefined
               ? undefined
@@ -279,17 +307,18 @@ function SplitNode({
         <SplitNode
           node={node.second}
           nodePath={nodePath.length > 0 ? `${nodePath}.second` : 'second'}
+          projectedGroupId={projectedGroupId}
           worktreeId={worktreeId}
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
           reservedTopRightWidth={reservedTopRightWidth}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-          touchesTopEdge={isHorizontal ? touchesTopEdge : false}
+          touchesTopEdge={isHorizontal || projecting ? touchesTopEdge : false}
           touchesRightEdge={touchesRightEdge}
-          touchesLeftEdge={isHorizontal ? false : touchesLeftEdge}
+          touchesLeftEdge={isHorizontal && !projecting ? false : touchesLeftEdge}
           touchesBottomEdge={touchesBottomEdge}
-          suppressLeftBorder={isHorizontal ? true : suppressLeftBorder}
+          suppressLeftBorder={isHorizontal && !projecting ? true : suppressLeftBorder}
           suppressRightBorder={suppressRightBorder}
           suppressBottomBorder={suppressBottomBorder}
           isTabDragActive={isTabDragActive}
@@ -310,6 +339,7 @@ function SplitNode({
  */
 export function TabGroupSplitNodeTree({
   layout,
+  projectedGroupId,
   worktreeId,
   focusedGroupId,
   isWorktreeActive,
@@ -320,6 +350,8 @@ export function TabGroupSplitNodeTree({
   rootTouchesBottomEdge = false
 }: {
   layout: TabGroupLayoutNode
+  /** Show one leaf at full size without remounting the saved tree or its focused editor. */
+  projectedGroupId?: string
   worktreeId: string
   focusedGroupId?: string
   isWorktreeActive: boolean
@@ -336,10 +368,11 @@ export function TabGroupSplitNodeTree({
     <SplitNode
       node={layout}
       nodePath=""
+      projectedGroupId={projectedGroupId}
       worktreeId={worktreeId}
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
-      hasSplitGroups={layout.type === 'split'}
+      hasSplitGroups={layout.type === 'split' && projectedGroupId === undefined}
       reservedTopRightWidth={reservedTopRightWidth}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       touchesTopEdge={true}

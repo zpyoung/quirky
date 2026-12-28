@@ -28,6 +28,7 @@ import {
 import { collectLayoutLeafIdsInOrder } from '../terminal-pane-tree'
 import { editorRowHost } from '../../session-tab-file-host'
 import { groupsInLayoutOrder } from './old-client-group-order'
+import { isFloatingOriginalGroup } from '../floating-original-group'
 import {
   BLANK_BROWSER_TAB_STATE,
   type DesktopLayoutView,
@@ -99,7 +100,11 @@ export function projectSessionTabs(
         tabOrder.push(publishedTabOrderId(tab))
       }
     }
-    if (tabOrder.length === 0) {
+    // The floating root hosts a renderer-only conversation, not a publishable tool row.
+    if (
+      tabOrder.length === 0 &&
+      !isFloatingOriginalGroup(workspace.worktreeId, group.id, workspace.groups)
+    ) {
       continue
     }
     const shown = new Set(tabOrder)

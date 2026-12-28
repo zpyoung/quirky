@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../shared/structured-agent-session-reducer'
@@ -153,12 +153,19 @@ describe('stopped Avatar history', () => {
         avatar={{ header: null, takeMessagePrefix: () => null, focusRequest: 0, readOnly: true }}
       />
     )
-    const reply = screen.getByText('Your last review is waiting.')
+    const history = screen.getByRole('group', { name: 'Conversation history (read only)' })
+    const reply = within(history).getByText('Your last review is waiting.')
     const range = document.createRange()
     range.selectNodeContents(reply)
     const selection = window.getSelection()
-    selection?.removeAllRanges()
-    selection?.addRange(range)
+    if (!selection) {
+      throw new Error('History text selection is unavailable')
+    }
+    selection.removeAllRanges()
+    selection.addRange(range)
+    expect(selection.rangeCount).toBe(1)
+    expect(selection.getRangeAt(0).commonAncestorContainer).toBe(reply)
+    expect(selection.toString()).toBe('Your last review is waiting.')
 
     for (const type of [
       'pointerdown',
@@ -175,10 +182,12 @@ describe('stopped Avatar history', () => {
     }
     expect(fireEvent.keyDown(reply, { key: 'c', code: 'KeyC', metaKey: true })).toBe(true)
     expect(fireEvent.copy(reply)).toBe(true)
-    expect(selection?.toString()).toBe('Your last review is waiting.')
+    expect(selection.toString()).toBe('Your last review is waiting.')
 
-    const link = screen.getByRole('link', { name: 'Read review' })
-    const label = screen.getByText('review', { selector: 'strong' })
+    const link = within(history).getByRole('link', { name: 'Read review' })
+    const label = within(link).getByText('review')
+    expect(label).not.toBe(link)
+    expect(link).toContainElement(label)
     for (const type of ['click', 'auxclick']) {
       const activate = vi.fn()
       link.addEventListener(type, activate)

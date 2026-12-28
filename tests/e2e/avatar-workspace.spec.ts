@@ -40,6 +40,36 @@ async function expectPinnedFirst(page: Page): Promise<void> {
   ).toBe(true)
 }
 
+async function expectAvatarFillsGroup(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        avatarPane(page).evaluate((pane) => {
+          const panel = pane.closest('[data-floating-terminal-panel]')
+          const frame = panel?.querySelector('[data-floating-workspace-surface-frame]')
+          const body = panel?.querySelector('[data-tab-group-body-id]')
+          const host = pane.closest('[data-retained-pane-host]')
+          const chat = pane.querySelector('[data-chat-view-surface="avatar"]')
+          if (!frame || !body || !host || !chat) {
+            throw new Error('Avatar workspace geometry is unavailable')
+          }
+          const groupRect = body.getBoundingClientRect()
+          return Math.max(
+            ...[frame, host, pane, chat].flatMap((element) => {
+              const rect = element.getBoundingClientRect()
+              return [
+                Math.abs(rect.width - groupRect.width),
+                Math.abs(rect.left - groupRect.left),
+                Math.abs(rect.right - groupRect.right)
+              ]
+            })
+          )
+        }),
+      { message: 'Chat-only conversation must fill the group, including below window controls' }
+    )
+    .toBeLessThanOrEqual(1)
+}
+
 async function expectTerminalWorks(page: Page, tabId: string): Promise<void> {
   const terminal = workspacePanel(page).locator('.xterm-helper-textarea:visible')
   await terminal.focus()
@@ -118,6 +148,17 @@ for (const theme of ['dark', 'light'] as const) {
       ).toBeVisible({ timeout: 30_000 })
       // SAFETY: existing Rules navigation must remain available in the native header.
       await expect(avatarPane(page).getByRole('button', { name: /Rules/ })).toBeVisible()
+      await expectAvatarFillsGroup(page)
+      const activeTabAppearance = (tab: Element) => {
+        const style = getComputedStyle(tab)
+        return {
+          backgroundColor: style.backgroundColor,
+          color: style.color,
+          boxShadow: style.boxShadow
+        }
+      }
+      const avatarAppearance = await avatarTab(page).evaluate(activeTabAppearance)
+      expect(avatarAppearance.boxShadow).not.toBe('none')
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc1-chat-${theme}`)
       await avatarComposer(page).fill('Keep this draft while I use the terminal')
       // SAFETY: the toggle must escape the editable composer without sending or losing its draft.
@@ -126,7 +167,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(workspacePanel(page)).toHaveCount(0)
       await page.keyboard.press(WORKSPACE_SHORTCUT)
       await expectAvatarSelected(page)
-      await expect(avatarComposer(page)).toHaveValue('Keep this draft while I use the terminal')
+      await expect(avatarComposer(page)).toHaveText('Keep this draft while I use the terminal')
       expect(await avatarThread(page)).toEqual(thread)
       const terminalId = await addWorkspaceTerminal(page)
       // SAFETY: selecting a tool must deselect chat rather than select a hidden backing terminal.
@@ -134,6 +175,11 @@ for (const theme of ['dark', 'light'] as const) {
       // SAFETY: the conversation is not the visible pane while a same-group tool owns it.
       await expect(avatarPane(page)).toBeHidden()
       await expectTerminalWorks(page, terminalId)
+      expect(
+        await workspacePanel(page)
+          .locator(`[data-tab-id="${terminalId}"]`)
+          .evaluate(activeTabAppearance)
+      ).toEqual(avatarAppearance)
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc1-terminal-${theme}`)
       await page.keyboard.press(WORKSPACE_SHORTCUT)
       // SAFETY: the actual configured keyboard handler hides the panel.
@@ -150,9 +196,10 @@ for (const theme of ['dark', 'light'] as const) {
       // SAFETY: explicit Avatar focus preserves the still-open tool tab.
       await expect(workspacePanel(page).locator(`[data-tab-id="${terminalId}"]`)).toBeVisible()
       // SAFETY: the same mounted conversation retains unsent input across tool switches and hide/reopen.
-      await expect(avatarComposer(page)).toHaveValue('Keep this draft while I use the terminal')
+      await expect(avatarComposer(page)).toHaveText('Keep this draft while I use the terminal')
       // SAFETY: retaining UI text alone cannot prove thread ownership remained unchanged.
       expect(await avatarThread(page)).toEqual(thread)
+      await expectAvatarFillsGroup(page)
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc1-returned-${theme}`)
       await closeWorkspaceTab(page, terminalId)
       await expectAvatarSelected(page)
@@ -165,7 +212,8 @@ for (const theme of ['dark', 'light'] as const) {
       await page.keyboard.press(WORKSPACE_SHORTCUT)
       await expectAvatarSelected(page)
       // SAFETY: reopening selected chat preserves its unsent draft instead of mounting a new conversation.
-      await expect(avatarComposer(page)).toHaveValue('Keep this draft while I use the terminal')
+      await expect(avatarComposer(page)).toHaveText('Keep this draft while I use the terminal')
+      await expectAvatarFillsGroup(page)
     })
 
     test('SC-2: a narrow split keeps the focused note and restores the original split', async ({
@@ -180,7 +228,16 @@ for (const theme of ['dark', 'light'] as const) {
       // SAFETY: splitting must work with only one tool; pinned Avatar keeps the source group alive.
       await expect(workspacePanel(page).locator('[data-tab-id]')).toHaveCount(1)
       await expect(avatarTab(page)).toBeVisible()
+      await expect(avatarTab(page)).toHaveAttribute('aria-selected', 'false')
+      await expect(avatarPane(page)).toBeHidden()
       await moveWorkspaceTabRight(page, noteId)
+      // SAFETY: the owner/frame round trip must retain the empty chat group before any repair click.
+      await expect(avatarPane(page)).toBeVisible()
+      await expect(
+        workspacePanel(page).locator(
+          `[data-tab-group-strip-id="${rootGroup}"] [data-testid="avatar-workspace-tab"]`
+        )
+      ).toBeVisible()
       await avatarTab(page).click()
       const note = workspacePanel(page).locator(`[data-tab-id="${noteId}"]`)
       await note.click()
@@ -190,6 +247,8 @@ for (const theme of ['dark', 'light'] as const) {
       if (!rootGroup || !noteGroup || rootGroup === noteGroup) {
         throw new Error('The note did not split from the original group')
       }
+      // SAFETY: activating the other group's note cannot deselect the original group's chat.
+      await expect(avatarTab(page)).toHaveAttribute('aria-selected', 'true')
       // SAFETY: both native chat and real editor must own visible panes before narrowing.
       await expect(avatarPane(page)).toBeVisible()
       // SAFETY: two live bodies are the wide split, not a saved-layout-only assertion.
@@ -200,6 +259,10 @@ for (const theme of ['dark', 'light'] as const) {
       // SAFETY: the note must actually render its file contents, not just an active tab and an empty body.
       await expect(noteEditor).toContainText(/Keep\s+this\s+note\s+open\./)
       await noteEditor.click()
+      const retainedNoteEditor = await noteEditor.elementHandle()
+      if (!retainedNoteEditor) {
+        throw new Error('The focused note editor is unavailable')
+      }
       // SAFETY: the real note editor, not merely its tab strip, owns renderer focus before resizing.
       await expect
         .poll(() => noteEditor.evaluate((editor) => editor.contains(document.activeElement)))
@@ -219,10 +282,33 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(workspacePanel(page).locator('[data-tab-group-body-id]:visible')).toHaveCount(1)
       // SAFETY: the unfocused conversation may not cover the note in narrow mode.
       await expect(avatarPane(page)).toBeHidden()
-      // SAFETY: narrowing must retain actual note input focus, not only a saved group id.
+      // SAFETY: narrowing must retain the same editor DOM and input focus, not remount a replacement.
       await expect
-        .poll(() => noteEditor.evaluate((editor) => editor.contains(document.activeElement)))
+        .poll(() =>
+          retainedNoteEditor.evaluate(
+            (editor) => editor.isConnected && editor.contains(document.activeElement)
+          )
+        )
         .toBe(true)
+      // SAFETY: the focused leaf must expand across the surface, not keep half of the saved split.
+      await expect
+        .poll(() =>
+          workspacePanel(page)
+            .locator(`[data-tab-group-body-id="${noteGroup}"]`)
+            .evaluate((body) => {
+              const frame = body.closest('[data-floating-workspace-surface-frame]')
+              if (!frame) {
+                throw new Error('Floating workspace frame is unavailable')
+              }
+              const groupRect = body.getBoundingClientRect()
+              const frameRect = frame.getBoundingClientRect()
+              return Math.max(
+                Math.abs(groupRect.left - frameRect.left),
+                Math.abs(groupRect.right - frameRect.right)
+              )
+            })
+        )
+        .toBeLessThanOrEqual(1)
       // SAFETY: collapsing is a projection; it must not destroy saved split topology.
       expect(
         await page.evaluate(
@@ -241,10 +327,16 @@ for (const theme of ['dark', 'light'] as const) {
       await page.setViewportSize({ width: 1440, height: 1000 })
       // SAFETY: widening must restore both original group bodies.
       await expect(workspacePanel(page).locator('[data-tab-group-body-id]:visible')).toHaveCount(2)
-      // SAFETY: restored split geometry must not steal renderer input focus from the note.
+      // SAFETY: restoring the split must preserve the same editor and its renderer input focus.
       await expect
-        .poll(() => noteEditor.evaluate((editor) => editor.contains(document.activeElement)))
+        .poll(() =>
+          retainedNoteEditor.evaluate(
+            (editor) => editor.isConnected && editor.contains(document.activeElement)
+          )
+        )
         .toBe(true)
+      await expect(avatarPane(page)).toBeVisible()
+      await expect(avatarTab(page)).toHaveAttribute('aria-selected', 'true')
       // SAFETY: widening preserves the note's focus without another activation click.
       expect(
         await page.evaluate(
@@ -276,18 +368,41 @@ for (const theme of ['dark', 'light'] as const) {
       const switcher = workspacePanel(page).getByLabel('Workspace panes', { exact: true })
       await switcher.getByRole('button', { name: 'Avatar pane', exact: true }).click()
       await expectAvatarSelected(page)
+      await expectAvatarFillsGroup(page)
+      await expect(avatarComposer(page)).toBeFocused()
+      await expect(
+        workspacePanel(page).locator(`[data-tab-group-body-id="${noteGroup}"]`)
+      ).toBeHidden()
+      await expect(workspacePanel(page).locator('[data-tab-group-body-id]:visible')).toHaveCount(1)
+      await expect(
+        switcher.getByRole('button', { name: 'Avatar pane', exact: true })
+      ).toHaveAttribute('aria-pressed', 'true')
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc2-narrow-chat-${theme}`)
       await switcher.getByRole('button', { name: 'Notes.md', exact: true }).click()
       // SAFETY: the narrow pane switcher must let the user return to the same note.
       await expect(note).toBeVisible()
-      // SAFETY: switching back to the note must hide the other leaf again.
+      // SAFETY: switching back to the note must hide the other leaf again without deselecting chat.
       await expect(avatarPane(page)).toBeHidden()
+      await expect(noteEditor).toContainText(/Keep\s+this\s+note\s+open\./)
+      await expect(switcher.getByRole('button', { name: 'Notes.md', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+      expect(
+        await page.evaluate(
+          (id) => window.__store?.getState().layoutByWorktree[id],
+          FLOATING_WORKSPACE_ID
+        )
+      ).toEqual(split)
       await page.setViewportSize({ width: 1440, height: 1000 })
+      await expect(avatarPane(page)).toBeVisible()
+      await expect(avatarTab(page)).toHaveAttribute('aria-selected', 'true')
       await closeWorkspaceTab(page, noteId)
       await expectAvatarSelected(page)
       await expectPinnedFirst(page)
       // SAFETY: removing the last tool collapses to the original chat group.
       await expect(workspacePanel(page).locator('[data-tab-group-body-id]:visible')).toHaveCount(1)
+      await expectAvatarFillsGroup(page)
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc2-chat-only-${theme}`)
 
       // Close All uses the existing editor command; the projected tab is never a closable editor.
@@ -299,6 +414,7 @@ for (const theme of ['dark', 'light'] as const) {
       await expectPinnedFirst(page)
       // SAFETY: the command must really remove both tools; merely preserving chat would be vacuous.
       await expect(workspacePanel(page).locator('[data-tab-id]')).toHaveCount(0)
+      await expectAvatarFillsGroup(page)
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc2-close-all-${theme}`)
     })
 
@@ -390,9 +506,30 @@ for (const theme of ['dark', 'light'] as const) {
       await captureAvatarWorkspace(page, testInfo, `avatar-workspace-sc5-tools-usable-${theme}`)
       await workspaceLauncher(page).click()
       await banner.getByRole('button', { name: 'Restart', exact: true }).click()
+      // SAFETY: Restart must escape the exhausted automatic-retry budget immediately,
+      // not leave the old stopped owner in place until the ten-minute window expires.
+      await expect
+        .poll(
+          async () => {
+            const after = await runningAvatarState(page)
+            return {
+              status: after.status,
+              downReason: after.downReason,
+              replaced: after.sessionId !== stoppedSessionId
+            }
+          },
+          { timeout: 30_000 }
+        )
+        .toEqual({ status: 'running', downReason: null, replaced: true })
       await expectAvatarReady(page)
+      // SAFETY: the enabled native composer must belong to the replacement runtime session.
+      expect((await avatarThread(page)).sessionId).toBe((await runningAvatarState(page)).sessionId)
+      await expect(avatarPane(page)).toHaveAttribute('data-avatar-availability', 'running')
       // SAFETY: successful recovery removes the stale error and its recovery-only surface.
       await expect(banner).toBeHidden()
+      await expect(
+        avatarPane(page).getByRole('textbox', { name: 'Message the avatar', exact: true })
+      ).toHaveCount(0)
       await avatarComposer(page).fill('What needs me?')
       await avatarComposer(page).press('Enter')
       // SAFETY: sending is truly restored through the provider, not just an enabled-looking button.

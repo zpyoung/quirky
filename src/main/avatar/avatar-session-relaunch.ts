@@ -112,14 +112,18 @@ export class AvatarRelaunch {
       await this.host.goDown('crashed')
       return
     }
-    const now = this.host.now()
-    const recent = this.host.state().restarts.filter((at) => now - at < AVATAR_RESTART_WINDOW_MS)
-    if (recent.length >= AVATAR_MAX_RESTARTS) {
-      this.host.update({ restarts: recent })
-      await this.host.goDown('restart-budget')
-      return
+    // The owner's attempt is not an automatic retry. If it fails, crashed() re-enters
+    // without owner authority and every subsequent retry is metered as usual.
+    if (!owner) {
+      const now = this.host.now()
+      const recent = this.host.state().restarts.filter((at) => now - at < AVATAR_RESTART_WINDOW_MS)
+      if (recent.length >= AVATAR_MAX_RESTARTS) {
+        this.host.update({ restarts: recent })
+        await this.host.goDown('restart-budget')
+        return
+      }
+      this.host.update({ restarts: [...recent, now] })
     }
-    this.host.update({ restarts: [...recent, now] })
     // a session the probe rejected or that never started is replaced, never continued
     const providerSessionId =
       reason === 'died' || reason === 'crashed'

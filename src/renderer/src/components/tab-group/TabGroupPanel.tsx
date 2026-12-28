@@ -5,6 +5,7 @@ import { useCallback, useMemo } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { useAppStore } from '../../store'
 import TabBar from '../tab-bar/TabBar'
+import { getTabRootStateClasses } from '../tab-bar/drop-indicator'
 
 import { TabBarQuickCommandsButton } from '../tab-bar/TabBarQuickCommandsButton'
 import { TabGroupPaneActionsMenu } from './TabGroupPaneActionsMenu'
@@ -146,12 +147,8 @@ export default function TabGroupPanel({
             role="tab"
             data-testid="avatar-workspace-tab"
             aria-selected={avatarSelected}
-            className={cn(
-              'flex h-full shrink-0 items-center gap-1.5 rounded-md px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-              avatarSelected
-                ? 'bg-accent text-accent-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-            )}
+            data-active={avatarSelected ? 'true' : 'false'}
+            className={cn(getTabRootStateClasses(avatarSelected), 'shrink-0 gap-1.5')}
             onClick={projection?.selectAvatar}
           >
             <Bot className="size-3.5" />

@@ -161,9 +161,10 @@ export function renderFloatingTerminalPanelSurface({
                     className="absolute inset-0 flex flex-col"
                     data-floating-workspace-surface-frame
                   >
-                    <div className="relative flex min-h-0 flex-1">
+                    <div className="relative flex min-h-0 min-w-0 flex-1">
                       <TabGroupSplitNodeTree
-                        layout={visibleLayout ?? surface.layout}
+                        layout={surface.layout}
+                        projectedGroupId={narrow ? focusedGroupId : undefined}
                         worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
                         focusedGroupId={focusedGroupId}
                         isWorktreeActive={open}

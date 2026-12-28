@@ -151,7 +151,7 @@ export default function AvatarPane({
       data-testid="avatar-pane"
       data-avatar-pane-state={paneState}
       data-avatar-availability={availability}
-      className="flex h-full min-h-0 flex-col"
+      className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
     >
       {readable ? (
         <>
