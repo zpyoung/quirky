@@ -73,7 +73,12 @@ export function createSessionTurnCanceller(
       const match =
         launchedTerminal(host, session, await readTerminals(host)) ??
         launchedTerminal(host, session, await readFreshTerminals(host))
-      if (!match || match.exitCause || match.verdict === 'exited') {
+      if (
+        !match ||
+        match.exitCause ||
+        match.verdict === 'exited' ||
+        (match.quirkySessionId && match.quirkySessionId !== session.sessionId)
+      ) {
         return refused('not_active', 'The terminal agent is not running.')
       }
       const response = await host.call('terminal.send', {
@@ -86,7 +91,7 @@ export function createSessionTurnCanceller(
       const accepted = z
         .object({ send: z.object({ accepted: z.boolean() }) })
         .safeParse(response.result).data?.send.accepted
-      if (accepted === false) {
+      if (accepted !== true) {
         return refused('cancel_failed', 'The terminal did not accept the interrupt.')
       }
       return settle({ status: 'cancelled', turnId: null })

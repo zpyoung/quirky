@@ -107,7 +107,7 @@ export default definePlugin({ prepare(registry) {
       ], requirements: [{ id: 'WEEK-1', state: 'missing' }, { id: 'WEEK-2', state: 'met' }] }
     }
     return {
-      definitions: ['bug-fix', 'feature'].map(id => ({ id, name: id === 'feature' ? 'Feature' : 'Bug fix', revision: 1, valid: true, archivedAt: null, definition: { stages: (id === 'feature' ? ['Discovery', 'Tech spec', 'Implement', 'Simplify', 'Review', 'Draft PR'] : ['Reproduce', 'Fix', 'Simplify', 'Review', 'Draft PR']).map(name => ({ name, gate: { kind: name === 'Discovery' ? 'approval' : 'evidence' } })) } })),
+      definitions: ['bug-fix', 'feature'].map(id => ({ id, name: id === 'feature' ? 'Feature' : 'Bug fix', revision: 1, valid: true, archivedAt: null, definition: { id, name: id === 'feature' ? 'Feature' : 'Bug fix', stages: (id === 'feature' ? ['Discovery', 'Tech spec', 'Implement', 'Simplify', 'Review', 'Draft PR'] : ['Reproduce', 'Fix', 'Simplify', 'Review', 'Draft PR']).map(name => ({ id: name.toLowerCase().replaceAll(' ', '-'), name, prompt: name, gate: name === 'Discovery' ? {kind:'approval'} : {kind:'evidence', check:'tests-pass', attempts:3, timeoutSeconds:600} })) } })),
       scopes: input.projectKey === 'project:digest' ? [{ scopeId: 'ws_fea51022d66d', name: 'Mute a repository' }] : [],
       workstreams: { available: true }, runs: { runs: run ? [run] : [] }
     }

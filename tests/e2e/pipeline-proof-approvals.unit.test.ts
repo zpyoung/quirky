@@ -489,6 +489,9 @@ describe('a read that fails', () => {
     const f = setup(WORKTREE, {
       ...gates,
       inspectRepository: async (query) => {
+        if (query.kind === 'default-base') {
+          return { state: 'missing' }
+        }
         broken.on = true
         return {
           state: 'draft',

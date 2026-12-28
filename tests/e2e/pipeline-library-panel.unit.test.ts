@@ -303,20 +303,24 @@ it('saves what new agents inherit for one stage, and changes nothing else in the
   await vi.waitFor(() => expect(shown(/^Feature \(r4\)$/)).toBeTruthy())
   expect((await f.read('feature')).rawYaml).toBe(commented)
 })
-function byLabel(label: string): HTMLElement | null {
-  return document.querySelector(`[aria-label="${label.replaceAll('"', '')}"]`)
+function byLabel<T extends HTMLElement = HTMLElement>(label: string): T | null {
+  return document.querySelector<T>(`[aria-label="${label.replaceAll('"', '')}"]`)
 }
 
-function setText(node: HTMLElement, value: string) {
-  const input = node as HTMLInputElement | HTMLTextAreaElement
+function setText(input: HTMLElement, value: string) {
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) {
+    throw new Error('Expected a text input')
+  }
   input.focus()
   input.value = value
   input.dispatchEvent(new Event('input'))
   input.dispatchEvent(new Event('change'))
 }
 
-function choose(node: HTMLElement, value: string) {
-  const select = node as HTMLSelectElement
+function choose(select: HTMLElement, value: string) {
+  if (!(select instanceof HTMLSelectElement)) {
+    throw new Error('Expected a dropdown')
+  }
   select.value = value
   select.dispatchEvent(new Event('change'))
 }
@@ -327,17 +331,17 @@ function inspectorTab(label: string) {
 }
 
 async function openInspector(tab = 'Instructions') {
-  const panel = document.querySelector('[data-stage-id="discovery"]')
-  expect(panel, 'discovery stage node').toBeTruthy()
-  ;(panel as HTMLElement).click()
+  const title = document.querySelector<HTMLButtonElement>(
+    '[data-stage-id="discovery"] .pipeline-stage-title'
+  )
+  expect(title, 'discovery stage node').toBeTruthy()
+  title!.click()
   await vi.waitFor(() => expect(inspectorTab(tab)).toBeTruthy())
   if (inspectorTab(tab)?.getAttribute('aria-selected') !== 'true') {
     inspectorTab(tab)!.click()
   }
   await vi.waitFor(() => expect(inspectorTab(tab)?.getAttribute('aria-selected')).toBe('true'))
 }
-
-// Definitions are parsed inline in each test below via parsePipelineYaml.
 
 it('saves visual edits, keeps the file comment, and keeps exact copies with a new handoff policy', async () => {
   const f = await open()
@@ -365,6 +369,7 @@ it('saves visual edits, keeps the file comment, and keeps exact copies with a ne
   const commented = (await f.read('feature')).rawYaml.replace('stages:', '# team note\nstages:')
   await f.act('definition.saveYaml', { id: 'feature', rawYaml: commented, expectedRevision: 3 })
   await press(/^Refresh$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r4\)$/)).toBeTruthy())
   await openInspector('Instructions')
   setText(byLabel('Prompt')!, 'Explore requirements and verify the design.')
   await vi.waitFor(() => expect(shown(/^Save$/)).toBeTruthy())
@@ -385,14 +390,13 @@ it('saves visual edits, keeps the file comment, and keeps exact copies with a ne
 it('adds, moves, duplicates and deletes stages on the canvas, and blocks an invalid save', async () => {
   const f = await open()
   await openInspector('Instructions')
-  const pressNamed = (label: string) => byLabel(label)
-  pressNamed('Add stage')!.click()
+  byLabel('Add stage')!.click()
   await vi.waitFor(() => expect(document.querySelector('[data-stage-id="stage-7"]')).toBeTruthy())
-  expect(page()).toContain('Describe what this stage should do.')
+  setText(byLabel('Prompt')!, 'Write release notes.')
   byLabel('Move stage earlier')!.click()
   await vi.waitFor(() => expect(byLabel('Stage name')).toBeTruthy())
   const panel = [...document.querySelectorAll('.pipeline-stage-panel')]
-  expect(panel.map((p) => p.getAttribute('data-stage-id'))).toContain('stage-7')
+  expect(panel.at(-2)?.getAttribute('data-stage-id')).toBe('stage-7')
   byLabel('Duplicate stage')!.click()
   await vi.waitFor(() => expect(page()).toContain('copy'))
   byLabel('Delete stage')!.click()
@@ -408,6 +412,7 @@ it('adds, moves, duplicates and deletes stages on the canvas, and blocks an inva
   const stages =
     parsePipelineYaml('feature', (await f.read('feature')).rawYaml).definition?.stages ?? []
   expect(stages.map((s) => s.id)).not.toContain('stage-7-copy')
+  expect(stages.at(-2)).toMatchObject({ id: 'stage-7', prompt: 'Write release notes.' })
   expect(stages.find((s) => s.id === 'discovery')?.prompt).toBe('Explore requirements and design.')
 })
 
@@ -450,7 +455,7 @@ it('edits cast fallbacks, rounds, inputs, outputs and limits, then saves them al
   setText(byLabel('Cast 2 agent')!, 'gemini')
   inspectorTab('Rounds')!.click()
   await vi.waitFor(() => expect(byLabel('Run in rounds')).toBeTruthy())
-  const roundsBox = byLabel('Run in rounds') as HTMLInputElement
+  const roundsBox = byLabel<HTMLInputElement>('Run in rounds')!
   roundsBox.checked = true
   roundsBox.dispatchEvent(new Event('change'))
   await vi.waitFor(() => expect(byLabel('Max rounds')).toBeTruthy())
@@ -484,22 +489,11 @@ it('creates a pipeline from the New dialog starter, and refuses a bad id without
   const f = await open()
   await press(/^New pipeline$/)
   await vi.waitFor(() => expect(byLabel('File ID')).toBeTruthy())
-  const starter = (kind: string) =>
-    document.querySelector(`[data-starter="${kind}"]`) as HTMLElement
-  starter('blank')!.click()
-  await vi.waitFor(() =>
-    expect(
-      (
-        document.querySelector(
-          '[role="dialog"] [aria-label="Name"]'
-        ) as HTMLElement as HTMLInputElement
-      ).value
-    ).toBe('Custom')
-  )
-  setText(
-    (document.querySelector('[role="dialog"] [aria-label="Name"]') as HTMLElement)!,
-    'Triage Flow'
-  )
+  document.querySelector<HTMLButtonElement>('[data-starter="blank"]')!.click()
+  const name = () =>
+    document.querySelector<HTMLInputElement>('[role="dialog"] [aria-label="Name"]')!
+  await vi.waitFor(() => expect(name().value).toBe('Custom'))
+  setText(name(), 'Triage Flow')
   await vi.waitFor(() => expect(page()).toContain('triage-flow.yaml'))
   setText(byLabel('File ID')!, 'Not Valid!')
   await press(/^Create pipeline$/)
@@ -526,7 +520,7 @@ it('imports a YAML file into the editor only after choosing it, and cannot save 
   await press(/^YAML$/)
   const imported = original.replace('name: Feature', 'name: Imported')
   const file = new File([imported], 'imported.yaml', { type: 'text/yaml' })
-  const input = document.querySelector('[aria-label="Import a YAML file"]') as HTMLInputElement
+  const input = byLabel<HTMLInputElement>('Import a YAML file')!
   expect(input).toBeTruthy()
   await chooseFile(input, file)
   await vi.waitFor(() => expect(editor().value).toContain('name: Imported'))
@@ -547,14 +541,12 @@ it('creates a pipeline from an imported YAML file only after it validates', asyn
     .replace('defaultFor:\n  - task', 'defaultFor: []')
   await press(/^New pipeline$/)
   await vi.waitFor(() => expect(byLabel('File ID')).toBeTruthy())
-  const input = document.querySelector(
+  const input = document.querySelector<HTMLInputElement>(
     '[role="dialog"] [aria-label="Import a YAML file"]'
-  ) as HTMLInputElement
+  )!
   await chooseFile(input, new File([imported], 'imported.yaml', { type: 'text/yaml' }))
   await vi.waitFor(() => expect(page()).toContain('YAML valid. Creating uses this file.'))
-  await vi.waitFor(() =>
-    expect((byLabel('File ID') as HTMLInputElement).value).toBe('imported-flow')
-  )
+  await vi.waitFor(() => expect(byLabel<HTMLInputElement>('File ID')!.value).toBe('imported-flow'))
   await press(/^Create pipeline$/)
   await vi.waitFor(() => expect(shown(/^Imported Flow \(r1\)$/)).toBeTruthy())
   expect((await f.read('imported-flow')).name).toBe('Imported Flow')
@@ -562,7 +554,7 @@ it('creates a pipeline from an imported YAML file only after it validates', asyn
 
 it('saves tier overrides for this project and shows them again after leaving Settings', async () => {
   const f = await open()
-  const settingsTab = document.querySelector('[data-tab="settings"]') as HTMLElement
+  const settingsTab = document.querySelector<HTMLButtonElement>('[data-tab="settings"]')!
   settingsTab.click()
   await vi.waitFor(() => expect(page()).toContain('Cheap tier'))
   const addCheap = [...document.querySelectorAll('button')].find((b) =>
@@ -573,16 +565,16 @@ it('saves tier overrides for this project and shows them again after leaving Set
   setText(byLabel('cheap candidate 1 agent')!, 'claude')
   setText(byLabel('cheap candidate 1 model')!, 'haiku')
   await press(/^Save tier overrides$/)
-  const overview = (await f.fromPhone('panel.read', { view: 'overview' })) as {
-    tierOverrides: { cheap?: { agent: string; model?: string }[] }
-  }
-  expect(overview.tierOverrides.cheap).toEqual([{ agent: 'claude', model: 'haiku' }])
-  const libraryTab = document.querySelector('[data-tab="library"]') as HTMLElement
+  const overview = await f.fromPhone('panel.read', { view: 'overview' })
+  expect(overview).toMatchObject({
+    tierOverrides: { cheap: [{ agent: 'claude', model: 'haiku' }] }
+  })
+  const libraryTab = document.querySelector<HTMLButtonElement>('[data-tab="library"]')!
   libraryTab.click()
   await vi.waitFor(() => expect(page()).toContain('Feature'))
   settingsTab.click()
   await vi.waitFor(() =>
-    expect((byLabel('cheap candidate 1 agent') as HTMLInputElement).value).toBe('claude')
+    expect(byLabel<HTMLInputElement>('cheap candidate 1 agent')!.value).toBe('claude')
   )
 })
 
@@ -592,6 +584,7 @@ it('previews visual edits into YAML without saving, then saves them from the for
   const commented = original.replace('stages:', '# keep this comment\nstages:')
   await f.act('definition.saveYaml', { id: 'feature', rawYaml: commented, expectedRevision: 1 })
   await press(/^Refresh$/)
+  await vi.waitFor(() => expect(shown(/^Feature \(r2\)$/)).toBeTruthy())
   await openInspector('Instructions')
   setText(byLabel('Prompt')!, 'A prompt only seen in YAML first.')
   await vi.waitFor(() => expect(shown(/^Save$/)).toBeTruthy())

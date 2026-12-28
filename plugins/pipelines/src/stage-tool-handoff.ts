@@ -153,6 +153,7 @@ export async function handoffStageTool(
     }
   }
   state.handoffNote = input.note
+  state.pendingHandoff = true
   if (input.outputs) {
     state.outputs = { ...state.outputs, ...input.outputs }
   }

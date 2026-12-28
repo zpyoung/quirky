@@ -62,6 +62,14 @@ describe('runHistoryPager', () => {
     expect(must(pager.current().runs[1]).runId).toBe('b')
   })
 
+  it('clears older pages when a project loses access to its runs', () => {
+    const pager = createRunHistoryPager()
+    pager.sync(keyA, [run('a')], 'older')
+    pager.append(keyA, { runs: [run('b')], cursor: 'next' })
+    expect(pager.sync(keyA, [], null)).toEqual([])
+    expect(pager.hasMore()).toBe(false)
+  })
+
   it('offers nothing before any run is loaded', () => {
     const pager = createRunHistoryPager()
     pager.sync(keyA, [])

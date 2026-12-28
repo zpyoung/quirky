@@ -118,7 +118,7 @@ function piCheck(el, opts) {
 }
 
 function piButton(el, attrs, text) {
-  return el('button', { type: 'button', text, ...attrs })
+  return el('button', { type: 'button', 'aria-label': text, text, ...attrs })
 }
 function piSelectorRow(view, selector, index, total, commit) {
   const { el, catalog, disabled } = view
@@ -283,6 +283,7 @@ export function renderCastField(view) {
         piButton(
           el,
           {
+            'aria-label': 'Customize cast',
             disabled,
             onClick: () =>
               view.onChange(

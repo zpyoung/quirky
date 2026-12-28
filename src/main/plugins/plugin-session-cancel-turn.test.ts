@@ -51,7 +51,7 @@ beforeEach(() => {
               worktreeId: WORKTREE,
               worktreePath: '/work/a',
               title: 'Claude',
-              paneTitle: null,
+              paneTitle: 'Claude',
               writable: true
             }
           ]

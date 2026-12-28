@@ -194,7 +194,8 @@ export async function advanceCurrentStage(
     state.testCommands = testCommands
   }
   closeInterruptedRechecks(run, deps.nowIso())
-  state.handoffNote = input.handoffNote ?? state.handoffNote
+  state.handoffNote = input.handoffNote ?? (state.pendingHandoff ? state.handoffNote : null)
+  delete state.pendingHandoff
   state.status = 'checking-gate'
   if (input.askedByPerson) {
     const { sessions, attempts } = state

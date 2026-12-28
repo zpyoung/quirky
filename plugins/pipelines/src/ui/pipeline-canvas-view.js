@@ -307,27 +307,36 @@ function pcStagePanel(view, stage, index, issues) {
     )
   }
   children.push(
-    pcButton(
-      el,
+    el(
+      'div',
       {
         className: 'pipeline-stage-panel',
         'data-stage-id': stage.id,
         'data-selected': stage.id === selectedStageId ? 'true' : 'false',
         'data-invalid': issues.length > 0 ? 'true' : 'false',
-        'aria-label': `${
-          index + 1
-        } · ${stage.name || stage.id}${issues.length > 0 ? `, ${issues.length} errors` : ''}`,
-        disabled: disabled || undefined,
-        onClick: () => onSelectStage(stage.id, 'instructions')
+        onClick: (event) => {
+          if (!disabled && event.target === event.currentTarget) {
+            onSelectStage(stage.id, 'instructions')
+          }
+        }
       },
       [
-        el('span', { className: 'pipeline-stage-title' }, [
-          el('span', { text: `${index + 1} · ${stage.name || stage.id}` }),
-          el('span', {
-            className: 'pipeline-stage-kind',
-            text: stage.required ? 'required' : 'optional'
-          })
-        ]),
+        pcButton(
+          el,
+          {
+            className: 'pipeline-stage-title',
+            disabled: disabled || undefined,
+            'aria-label': `${index + 1} · ${stage.name || stage.id}${issues.length > 0 ? `, ${issues.length} errors` : ''}`,
+            onClick: () => onSelectStage(stage.id, 'instructions')
+          },
+          [
+            el('span', { text: `${index + 1} · ${stage.name || stage.id}` }),
+            el('span', {
+              className: 'pipeline-stage-kind',
+              text: stage.required ? 'required' : 'optional'
+            })
+          ]
+        ),
         work,
         errorBadge
       ]

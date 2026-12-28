@@ -219,9 +219,8 @@ export async function handlePanelAction(
           pipelineId: z.string().parse(p.pipelineId),
           operationId: z.string().parse(p.operationId),
           startStageId: z.string().optional().parse(p.startStageId),
-          runId: z.string().min(1).parse(p.runId),
-          expectedRevision: z.number().int().positive().parse(p.expectedRevision),
-          requireCoordinator: true
+          runId: z.string().min(1).optional().parse(p.runId),
+          expectedRevision: runRevision.parse(p.expectedRevision)
         })
       }
       case 'run.advance': {

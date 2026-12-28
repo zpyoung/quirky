@@ -98,7 +98,8 @@ async function setup(args: { interactive?: boolean } = {}) {
   const db = new PipelinesDb(':memory:', { inMemory: true })
   const runs = new PipelineRunStore(db)
   let now = T0
-  const ws = new FakeWorkstreamsProvider({ nowMs: () => now })
+  // Drive the stage clock independently of the provider's fixed, non-renewing 30-minute lease.
+  const ws = new FakeWorkstreamsProvider({ nowMs: () => T0 })
   const scope = createFakeScopePort(ws)
   ws.seedScope({ scopeId: 'ws_1', projectKey: PROJECT, members: [member] })
   const acquired = await scope.acquire(PROJECT, {

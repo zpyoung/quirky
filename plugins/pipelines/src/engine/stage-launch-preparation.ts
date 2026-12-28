@@ -235,12 +235,7 @@ export async function prepareStageLaunch(
     instructions.push(`Use the installed skill ${stageSkill} for this stage.`)
   }
   if (!handoff) {
-    if (previous) {
-      const note = run.stages[previous.id]?.handoffNote
-      if (note) {
-        instructions.push(`Previous handoff (${previous.name}): ${note}`)
-      }
-    }
+    // Free-form notes are audit-only unless a handoff policy explicitly selects them.
     for (const ref of stage.inputs) {
       const path = run.stages[ref.stageId]?.outputs[ref.output]
       instructions.push(`Input ${ref.stageId}.${ref.output}: ${path ?? 'not supplied'}`)

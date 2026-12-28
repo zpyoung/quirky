@@ -101,7 +101,7 @@ function el(tag, attrs = {}, children = []) {
       node.className = v
     } else if (k.startsWith('on') && typeof v === 'function') {
       node.addEventListener(k.slice(2).toLowerCase(), v)
-    } else if (v !== undefined && v !== null) {
+    } else if (v !== undefined && v !== null && (v !== false || k.startsWith('aria-'))) {
       node.setAttribute(k, String(v))
     }
   }
@@ -161,6 +161,9 @@ function clearDefinitionView() {
   state.startStageId = ''
   state.agentPick = null
   state.draft = null
+  state.yamlImported = null
+  state.yamlValidation = null
+  state.newPipeline = null
   state.revisions = []
   state.comparison = null
   state.libraryError = ''
@@ -210,6 +213,7 @@ async function loadOverview() {
   state.scopes = data.scopes || []
   state.definitions = data.definitions || []
   state.runs = data.runs?.runs || []
+  state.runsCursor = data.runs?.cursor ?? null
   state.workstreams = data.workstreams || { available: false }
   state.tierOverrides = data.tierOverrides || {}
   state.replayContent = data.replayContent || null
@@ -778,10 +782,21 @@ function renderLibrary() {
       stages.push(nextStage)
     }
     const prevId = editor.selectedStageId
-    applyDefinition({ ...editor.def, stages }, rerender)
     if (nextStage.id !== prevId) {
       editor.selectedStageId = nextStage.id
+      for (let i = idx + 1; i < stages.length; i++) {
+        const later = stages[i]
+        if (later.inputs.some((input) => input.stageId === prevId)) {
+          stages[i] = {
+            ...later,
+            inputs: later.inputs.map((input) =>
+              input.stageId === prevId ? { ...input, stageId: nextStage.id } : input
+            )
+          }
+        }
+      }
     }
+    applyDefinition({ ...editor.def, stages }, rerender)
   }
   function moveStage(index, dir) {
     if (!editor || !editor.def) {
@@ -811,20 +826,20 @@ function renderLibrary() {
       cloned,
       ...editor.def.stages.slice(index + 1)
     ]
-    applyDefinition({ ...editor.def, stages })
     editor.selectedStageId = copyId
     editor.inspectorOpen = true
+    applyDefinition({ ...editor.def, stages })
   }
   function deleteStage(index) {
     if (!editor || !editor.def || editor.def.stages.length === 1) {
       return
     }
     const removed = editor.def.stages[index]
-    applyDefinition({ ...editor.def, stages: editor.def.stages.filter((_, i) => i !== index) })
     if (removed && removed.id === editor.selectedStageId) {
       editor.selectedStageId = null
       editor.inspectorOpen = false
     }
+    applyDefinition({ ...editor.def, stages: editor.def.stages.filter((_, i) => i !== index) })
   }
   async function saveVisual() {
     if (!editor || !editor.def || state.busy || editor.stale || readOnly || selected.archivedAt) {
@@ -870,7 +885,7 @@ function renderLibrary() {
     editor && editor.def
       ? peValidateDefinition(
           editor.def,
-          (state.definitions || []).filter((d) => d.id !== selected.id)
+          state.definitions.filter((d) => d.id !== selected.id && !d.archivedAt)
         )
       : []
   const editorIssuesByStage = peIssuesByStage(editorIssues)
@@ -994,7 +1009,7 @@ function renderLibrary() {
       el('button', {
         type: 'button',
         text: t.newPipeline,
-        disabled: state.busy || undefined,
+        disabled: state.busy || readOnly || undefined,
         onClick: () => {
           Object.assign(newDraft, {
             open: true,
@@ -1178,7 +1193,7 @@ function renderLibrary() {
           : el('button', {
               type: 'button',
               text: t.archive,
-              disabled: state.busy || undefined,
+              disabled: state.busy || readOnly || undefined,
               onClick: () =>
                 void changeDefinition('definition.archive', {
                   id: selected.id,
@@ -1221,7 +1236,9 @@ function renderLibrary() {
           })
         : null
     )
-    detailChildren.push(renderLaunch(selected))
+    if (state.workstreams.available && !readOnly && !selected.archivedAt) {
+      detailChildren.push(renderLaunch(selected))
+    }
     if (selected.issues?.length && state.editorMode !== 'visual') {
       detailChildren.push(
         el(
@@ -1282,14 +1299,13 @@ function renderLibrary() {
             onAddStage: () => {
               const fresh = peCreateEmptyStage(def.stages)
               const at = stageIndex !== -1 ? stageIndex + 1 : def.stages.length
+              editor.selectedStageId = fresh.id
+              editor.tab = 'instructions'
+              editor.inspectorOpen = true
               applyDefinition({
                 ...def,
                 stages: [...def.stages.slice(0, at), fresh, ...def.stages.slice(at)]
               })
-              editor.selectedStageId = fresh.id
-              editor.tab = 'instructions'
-              editor.inspectorOpen = true
-              render()
             },
             onMoveStage: (dir) => {
               if (stageIndex !== -1) {
@@ -1388,8 +1404,13 @@ function renderLibrary() {
         'aria-label': 'Pipeline YAML editor'
       })
       textarea.value = state.draft.text
+      textarea.readOnly = readOnly
       textarea.addEventListener('input', (e) => {
         state.draft.text = e.target.value
+        if (state.yamlImported && state.yamlValidation?.text !== state.draft.text) {
+          state.yamlValidation = null
+          viewRoot.querySelector('[data-save-yaml]').disabled = true
+        }
       })
       const yamlValidation =
         state.yamlValidation && state.yamlValidation.text === state.draft.text
@@ -1449,6 +1470,7 @@ function renderLibrary() {
           el('button', {
             type: 'button',
             text: t.saveYaml,
+            'data-save-yaml': '',
             disabled:
               state.busy ||
               readOnly ||
@@ -1474,12 +1496,17 @@ function renderLibrary() {
             text: t.validateImport,
             disabled: readOnly || undefined,
             onClick: async () => {
+              const draft = state.draft
+              const text = draft.text
               const res = await invoke('panel.action', {
                 projectKey: state.projectKey,
                 action: 'definition.validateImport',
-                payload: { id: selected.id, rawYaml: state.draft.text }
+                payload: { id: selected.id, rawYaml: text }
               })
-              state.yamlValidation = { text: state.draft.text, issues: res.issues || [] }
+              if (draft !== state.draft || text !== draft.text) {
+                return
+              }
+              state.yamlValidation = { text, issues: res.issues || [] }
               statusLine.textContent =
                 res.issues.length === 0
                   ? 'YAML valid (not auto-executed)'
@@ -1568,7 +1595,7 @@ function renderHistory() {
     workspaceId: state.workspaceId || undefined
   })
   const filtered = runHistoryPager
-    .sync(pagerKey, state.runs)
+    .sync(pagerKey, state.runs, state.runsCursor)
     .filter(
       (r) =>
         (!state.statusFilter || r.status === state.statusFilter) && (!state.oneOffOnly || r.oneOff)
@@ -1944,7 +1971,23 @@ function renderSettings() {
   ])
 }
 
+viewRoot.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.isComposing || state.busy) {
+    return
+  }
+  if (state.newPipeline?.open) {
+    state.newPipeline.open = false
+  } else if (state.pipelineEditor?.inspectorOpen && state.tab === 'library') {
+    state.pipelineEditor.inspectorOpen = false
+  } else {
+    return
+  }
+  event.preventDefault()
+  render()
+})
+
 function render() {
+  const scrollLeft = viewRoot.querySelector('.pipeline-flow')?.scrollLeft
   scopeSelect.disabled = state.busy
   refreshBtn.disabled = state.busy
   for (const btn of document.querySelectorAll('[role="tab"]')) {
@@ -1954,6 +1997,10 @@ function render() {
   viewRoot.replaceChildren()
   if (state.tab === 'library') {
     viewRoot.appendChild(renderLibrary())
+    const flow = viewRoot.querySelector('.pipeline-flow')
+    if (flow && scrollLeft) {
+      flow.scrollLeft = scrollLeft
+    }
   } else if (state.tab === 'history') {
     viewRoot.appendChild(renderHistory())
     if (state.projectKey && state.projects.length) {

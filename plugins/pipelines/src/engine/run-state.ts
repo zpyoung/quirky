@@ -317,6 +317,7 @@ export type StageRunState = {
   /** One per member and hand-over; absent on runs older than it. */
   outputSnapshots?: StageOutputSnapshot[]
   handoffNote: string | null
+  pendingHandoff?: true
   decisions: StageDecisionRecord[]
   filing?: StageDecisionFiling | null
   applicability?: Record<string, StageApplicability>

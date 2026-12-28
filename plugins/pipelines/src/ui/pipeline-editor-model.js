@@ -95,7 +95,7 @@ export function peCreateEmptyStage(existing) {
     id: candidate,
     name: `Stage ${index}`,
     skill: null,
-    prompt: 'Describe what this stage should do.',
+    prompt: null,
     interactive: false,
     cast: null,
     continueSession: false,

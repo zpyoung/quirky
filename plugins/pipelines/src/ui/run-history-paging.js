@@ -1,8 +1,7 @@
 /**
  * Accumulates Run History pages for one project (and, when a workspace asked
- * for its history, one workspace). The overview answer carries only the
- * newest page and no cursor the panel may keep, so "Load more" pages through
- * the `runs` read instead and merges by run ID. A page fetched for a key
+ * for its history, one workspace). Start with the overview cursor when
+ * available; older hosts need a first `runs` read. A page fetched for a key
  * that is no longer current is dropped, never appended to the new list.
  */
 export function runHistoryKey({ projectKey, workspaceId }) {
@@ -34,14 +33,15 @@ export function createRunHistoryPager() {
      * changed, then folds the newest overview page in front of older pages
      * already loaded. Returns the accumulated runs.
      */
-    sync(nextKey, overviewRuns) {
-      if (key !== nextKey) {
+    sync(nextKey, overviewRuns, overviewCursor) {
+      if (key !== nextKey || !overviewRuns.length || !runs.length) {
         key = nextKey
-        runs = []
-        cursor = null
-        exhausted = false
+        runs = overviewRuns
+        cursor = overviewCursor ?? null
+        exhausted = overviewCursor === null
+      } else if (overviewRuns !== runs) {
+        runs = mergeRunPage(overviewRuns, runs)
       }
-      runs = mergeRunPage(overviewRuns, runs)
       return runs
     },
     /** Appends one fetched page. Answers false when the page is stale. */
