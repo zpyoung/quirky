@@ -1,0 +1,18 @@
+/* The renderer locks the body to the native window; only this canvas should scroll. */
+body:has(#storybook-root [data-controls-gallery]) {
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+  user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:has(#storybook-root [data-controls-gallery]) *,
+  body:has(#storybook-root [data-controls-gallery]) *::before,
+  body:has(#storybook-root [data-controls-gallery]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

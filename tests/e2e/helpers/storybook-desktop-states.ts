@@ -287,6 +287,7 @@ export const desktopSurfaces = {
   'Settings/Server Access':
     'HostVerification KeyPassphraseQueue RevokedSession IncorrectServer BatchUpdate',
   'Settings/MCP Sign-in': 'Authorization ManualCallback FailedAndRetry',
+  'Controls/Gallery': 'Populated Long Empty Loading ErrorState Disconnected',
   'Controls/Actions':
     'PrimaryButton ButtonVariants IconButton DisabledButton BusyButton HorizontalButtonGroup ' +
     'VerticalButtonGroup UnpressedToggle PressedToggle DisabledToggle',

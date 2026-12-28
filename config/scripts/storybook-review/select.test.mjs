@@ -227,6 +227,18 @@ describe('selectStories', () => {
     ).toEqual([selected(primary, 'related')])
   })
 
+  it('preserves the initial capture policy of a removed story', () => {
+    const removed = { ...secondary, tags: ['snapshot-initial'] }
+    expect(
+      selectStories({
+        changes: null,
+        headIndex: index(primary),
+        baseIndex: index(primary, removed),
+        files: []
+      })
+    ).toEqual([{ ...selected(removed, 'removed'), snapshotInitial: true }])
+  })
+
   it('keeps a prototype tag edit local to its story file', () => {
     const catalog = index(primary, input)
     expect(

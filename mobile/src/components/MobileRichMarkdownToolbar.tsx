@@ -58,40 +58,47 @@ export const MOBILE_RICH_MARKDOWN_TOOLBAR_COMMANDS = TOOLBAR_ITEMS.map((item) =>
 
 export const MobileRichMarkdownToolbar = memo(function MobileRichMarkdownToolbar({
   editable,
+  wrap = false,
   onCommand
 }: {
   editable: boolean
+  wrap?: boolean
   onCommand: (command: MobileRichMarkdownCommand) => void
 }) {
   useMobileColorScheme()
+  const commands = TOOLBAR_ITEMS.map((item) => {
+    const Icon = item.icon
+    return (
+      <Pressable
+        key={item.command}
+        disabled={!editable}
+        accessibilityRole="button"
+        accessibilityLabel={item.label}
+        onPress={() => onCommand(item.command)}
+        style={({ pressed }) => [
+          styles.toolbarButton,
+          pressed && editable ? styles.toolbarButtonPressed : null,
+          !editable ? styles.toolbarButtonDisabled : null
+        ]}
+      >
+        <Icon size={15} color={editable ? colors.textPrimary : colors.textMuted} />
+      </Pressable>
+    )
+  })
   return (
     <View style={styles.toolbar}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.toolbarContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        {TOOLBAR_ITEMS.map((item) => {
-          const Icon = item.icon
-          return (
-            <Pressable
-              key={item.command}
-              disabled={!editable}
-              accessibilityRole="button"
-              accessibilityLabel={item.label}
-              onPress={() => onCommand(item.command)}
-              style={({ pressed }) => [
-                styles.toolbarButton,
-                pressed && editable ? styles.toolbarButtonPressed : null,
-                !editable ? styles.toolbarButtonDisabled : null
-              ]}
-            >
-              <Icon size={15} color={editable ? colors.textPrimary : colors.textMuted} />
-            </Pressable>
-          )
-        })}
-      </ScrollView>
+      {wrap ? (
+        <View style={[styles.toolbarContent, styles.wrapped]}>{commands}</View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.toolbarContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {commands}
+        </ScrollView>
+      )}
     </View>
   )
 })
@@ -102,6 +109,10 @@ const styles = themedStyleSheet(() => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle,
     backgroundColor: colors.bgPanel
+  },
+  wrapped: {
+    flexDirection: 'row',
+    flexWrap: 'wrap'
   },
   toolbarContent: {
     alignItems: 'center',

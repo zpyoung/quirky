@@ -61,7 +61,7 @@ pnpm dev:fresh [--keep] [--seed-from[=<profile dir>]]   # temporary profile, rem
 - Quirky supports macOS only. Don't add Windows or Linux code paths.
 - Work must hold up against local repositories, remote servers, and SSH worktrees.
 - Keep generic behavior provider-neutral; guard integration-specific logic behind explicit checks.
-- For UI work, follow [`docs/STYLEGUIDE.md`](../docs/STYLEGUIDE.md).
+- Start UI changes with the [design plan and Storybook gallery](../docs/STYLEGUIDE.md#ui-review). Implementing agents must get a fresh AI review of the screenshots and report the findings. No second GitHub account or approval is required.
 - Project-owned type declarations go in `.ts` files. Keep `.d.ts` for ambient shims.
 - Use a descriptive branch name such as `fix/ctrl-backspace-delete-word`.
 - Follow [`AGENTS.md`](../AGENTS.md) for tests and typechecking.

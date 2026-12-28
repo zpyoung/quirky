@@ -5,6 +5,7 @@ import { colors, paletteForScheme } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useWorkingRingRotation } from './use-working-ring-rotation'
+import { useReducedMotionEnabled } from '../platform/use-reduced-motion'
 
 // Per-agent state indicator, 1:1 with desktop AgentStateDot
 // (src/renderer/src/components/AgentStateDot.tsx): blue spinner for 'working',
@@ -30,14 +31,8 @@ export const AGENT_WORKING_COLOR = paletteForScheme('dark').statusBlue
  *  mark rather than a state claim. */
 export function AgentStateDot({ state }: { state: AgentDotState }) {
   useMobileColorScheme()
-  const rotate = useWorkingRingRotation(state === 'working')
-
   if (state === 'working') {
-    return (
-      <View style={styles.wrapper}>
-        <Animated.View style={[styles.spinner, { transform: [{ rotate }] }]} />
-      </View>
-    )
+    return <WorkingDot />
   }
 
   if (state === 'monitoring') {
@@ -59,6 +54,16 @@ export function AgentStateDot({ state }: { state: AgentDotState }) {
   return (
     <View style={styles.wrapper}>
       <View style={[styles.dot, { backgroundColor: dotColors()[state] }]} />
+    </View>
+  )
+}
+
+function WorkingDot() {
+  const reducedMotion = useReducedMotionEnabled()
+  const rotate = useWorkingRingRotation(reducedMotion === false)
+  return (
+    <View style={styles.wrapper}>
+      <Animated.View style={[styles.spinner, { transform: [{ rotate }] }]} />
     </View>
   )
 }

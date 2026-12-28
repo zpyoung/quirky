@@ -9,7 +9,7 @@ const DESKTOP = { width: 960, height: 760 }
 const MOBILE = { width: 375, height: 760 }
 const STORY_ROOT = '#storybook-root'
 const OVERLAYS =
-  'dialog[open], :popover-open, [role="dialog"], [role="alertdialog"], [role="tooltip"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]'
+  'dialog[open], :popover-open, [role="dialog"], [role="alertdialog"], [role="tooltip"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper], [data-sonner-toast]'
 const PREVIEW_CHROME =
   '#storybook-docs, .sb-nopreview, .sb-errordisplay, .sb-preparing-story, .sb-preparing-docs'
 // Portals can be outside the canvas, but preview scaffolding is never story content.
@@ -110,6 +110,12 @@ async function waitForPaint(frame, selector, portals, played = false) {
       const root = document.querySelector(selector)
       if (!root || document.readyState !== 'complete' || document.fonts.status !== 'loaded') {
         return false
+      }
+      // The workflow host replaces its fallback after the sandbox reports its height.
+      for (const panel of root.querySelectorAll('iframe[data-workflow-panel]')) {
+        if (getComputedStyle(panel).opacity === '0') {
+          return false
+        }
       }
       const visible = (element) =>
         element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
@@ -217,7 +223,16 @@ async function waitForFrames(frame, selector, portals) {
     }
     // Resolve through the live locator: an iframe can be replaced during mount, and
     // an inline sandbox can paint without a Playwright URL transition.
-    const documentBody = await iframe.contentFrame().locator('body:not(:empty)').elementHandle()
+    const body = iframe.contentFrame().locator('body:not(:empty)')
+    if (
+      await iframe.evaluate(
+        (element) => element.hasAttribute('sandbox') && !element.sandbox.contains('allow-scripts')
+      )
+    ) {
+      await body.waitFor({ state: 'visible' })
+      continue
+    }
+    const documentBody = await body.elementHandle()
     const child = await documentBody.ownerFrame()
     await documentBody.dispose()
     if (!child) {

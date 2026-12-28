@@ -130,6 +130,7 @@ export default defineMain({
           'react-dom/server',
           'react-i18next',
           'react-markdown',
+          'react-native',
           'rehype-raw',
           'rehype-sanitize',
           'remark-breaks',
@@ -151,7 +152,10 @@ export default defineMain({
         ]
       },
       resolve: {
+        dedupe: ['react', 'react-dom'],
         alias: {
+          'react-native': resolve('mobile/node_modules/react-native-web'),
+          'lucide-react-native': resolve('node_modules/lucide-react'),
           ...markdownParserAliases,
           ...panelSdkAliases,
           '@renderer': rendererRoot,

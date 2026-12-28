@@ -317,6 +317,9 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts \
             src/main/quirkyd/external-chromium-browser-process.integration.test.ts
 
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: github.event_name == 'schedule'
+
       - name: Exercise the full Storybook catalog
         if: github.event_name == 'schedule'
         env:

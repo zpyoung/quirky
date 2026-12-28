@@ -85,7 +85,6 @@ export function AutomationWorkspaceField({
           <WorkspaceCombobox
             worktrees={worktrees}
             value={draft.workspaceId}
-            triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
             onValueChange={(workspaceId) =>
               onDraftChange((current) => ({ ...current, workspaceId }))
             }

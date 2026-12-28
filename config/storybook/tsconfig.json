@@ -12,6 +12,7 @@
       "@/*": ["../../src/renderer/src/*"]
     }
   },
+  "exclude": ["./Controls/gallery-mobile-preview.js"],
   "include": [
     "./**/*",
     "../../src/renderer/src/**/*.d.ts",

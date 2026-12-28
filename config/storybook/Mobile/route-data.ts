@@ -64,6 +64,8 @@ const diff: GitDiffTextResult = {
   modifiedIsBinary: false
 }
 
+declare const QUIRKY_REVIEW_HTML_MARKER: boolean
+
 export function createMobileRouteFixture(query: URLSearchParams) {
   const routeKey = query.get('route')
   const routeEntry = Object.entries(mobileRoutePatterns).find(([key]) => key === routeKey)
@@ -126,8 +128,12 @@ export function createMobileRouteFixture(query: URLSearchParams) {
     params.relativePath = name
   }
   const route = { pathname, params }
+  // The screenshot E2E decodes this patch of color to prove the scriptless document painted.
+  const htmlMarker = QUIRKY_REVIEW_HTML_MARKER
+    ? '<div aria-hidden="true" style="width:64px;height:32px;background:#f0f"></div>'
+    : ''
   const text = name.endsWith('.html')
-    ? '<!doctype html><html lang="en"><title>Mobile release</title><main><h1>Mobile release notes</h1><p>The workspace is ready for review.</p></main></html>'
+    ? `<!doctype html><html lang="en"><title>Mobile release</title><main>${htmlMarker}<h1>Mobile release notes</h1><p>The workspace is ready for review.</p></main></html>`
     : name.endsWith('.txt')
       ? 'Mobile release notes\nThe workspace is ready for review.\n'
       : markdown
