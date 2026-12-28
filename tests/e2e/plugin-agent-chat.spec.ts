@@ -22,6 +22,8 @@ import {
   openNewChat,
   piBoltRow,
   lookAtPiBolt,
+  applyModelPicker,
+  cancelModelPicker,
   send,
   expectIdle,
   expectReply,
@@ -81,12 +83,11 @@ test.describe('plugin agent chats', () => {
 
       let chat = await openNewChat(page)
       const picker = await lookAtPiBolt(page, chat, async (open) => {
-        await expect(piBoltRow(open)).toContainText('plugin')
+        await expect(piBoltRow(open)).toHaveAttribute('aria-checked', 'true')
         await expect(open.getByText('Stub Large').first()).toBeVisible()
       })
       await capture(page, testInfo, 'choose-the-agent-default')
-      await page.keyboard.press('Escape')
-      await expect(picker).toBeHidden()
+      await applyModelPicker(picker)
       await expect(chat.getByRole('button', { name: /^Model and effort: Pi-Bolt/ })).toBeVisible()
       await capture(page, testInfo, 'built-in-view-empty')
 
@@ -213,8 +214,7 @@ test.describe('plugin agent chats', () => {
       const picker = await lookAtPiBolt(page, chat, async (open) => {
         await expect(open.getByText('Stub Large').first()).toBeVisible()
       })
-      await page.keyboard.press('Escape')
-      await expect(picker).toBeHidden()
+      await applyModelPicker(picker)
       await send(page, chat, 'hello from quirky')
       await expectReply(chat, 'Stand-in reply to: hello from quirky')
       await expect(
@@ -270,8 +270,7 @@ test.describe('plugin agent chats', () => {
       const picker = await lookAtPiBolt(page, chat, async (open) => {
         await expect(open.getByText('Stub Large').first()).toBeVisible()
       })
-      await page.keyboard.press('Escape')
-      await expect(picker).toBeHidden()
+      await applyModelPicker(picker)
       await send(page, chat, 'hello from quirky')
       await expectReply(chat, 'Stand-in reply to: hello from quirky')
       await expect(chat.getByText(/^Pinned context is off because Quirky hasn’t/)).toBeVisible({
@@ -392,6 +391,58 @@ test.describe('plugin agent chats', () => {
     }
   })
 
+  test('browse the model picker, cancel without changing the active route, then apply Pi-Bolt', async ({
+    claudeStub
+  }, testInfo) => {
+    test.setTimeout(180_000)
+    const standIn = createPiBoltStandIn()
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await closeSettings(page)
+
+      const chat = await openNewChat(page)
+      const trigger = chat.getByRole('button', { name: /^Model and effort:/ })
+      await expect(trigger).toBeVisible()
+      // The seeded native engine is active before anything is browsed.
+      const active = await trigger.getAttribute('aria-label')
+      expect(active).toMatch(/^Model and effort: /)
+      expect(active).not.toContain('Pi-Bolt')
+
+      let picker = await lookAtPiBolt(page, chat, async (open) => {
+        await expect(open.getByRole('radio', { name: /Stub Large/ })).toBeVisible()
+      })
+      await expect(piBoltRow(picker)).toBeVisible()
+      await picker.getByRole('searchbox', { name: 'Search models' }).fill('Stub Small')
+      await expect(picker.getByRole('radio', { name: /Stub Large/ })).toHaveCount(0)
+      const stubSmall = picker.getByRole('radio', { name: /Stub Small/ })
+      await expect(stubSmall).toBeVisible()
+      await stubSmall.click()
+      // Browsing stages a draft: the composer still names the active route.
+      await expect(trigger).toHaveAttribute('aria-label', active ?? '')
+      await capture(page, testInfo, 'model-picker-pi-bolt-draft')
+      await cancelModelPicker(picker)
+      await expect(trigger).toHaveAttribute('aria-label', active ?? '')
+      expect(standIn.chatLaunches()).toEqual([])
+
+      picker = await lookAtPiBolt(page, chat, async (open) => {
+        await expect(open.getByRole('radio', { name: /Stub Large/ })).toBeVisible()
+      })
+      await picker.getByRole('radio', { name: /Stub Small/ }).click()
+      await applyModelPicker(picker)
+      const applied = await trigger.getAttribute('aria-label')
+      expect(applied).toMatch(/^Model and effort: Pi-Bolt/)
+      expect(applied).toContain('Stub Small')
+      expect(standIn.chatLaunches()).toEqual([])
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
   test('a newly allowed agent is asked for its models', async ({ claudeStub }, testInfo) => {
     test.setTimeout(180_000)
     const standIn = createPiBoltStandIn()
@@ -433,7 +484,7 @@ test.describe('plugin agent chats', () => {
       const page = await quirky.restart()
 
       await lookAtPiBolt(page, await openNewChat(page), async (open) => {
-        await expect(piBoltRow(open)).toContainText('not installed on')
+        await expect(open).toContainText('Install Pi-Bolt on')
         await expect(piBoltRow(open)).toHaveAttribute('aria-disabled', 'true')
         await expect(piBoltRow(open).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
           ratio: 0.9
@@ -464,7 +515,7 @@ test.describe('plugin agent chats', () => {
       await closeSettings(page)
 
       await lookAtPiBolt(page, await openNewChat(page), async (open) => {
-        await expect(piBoltRow(open)).toContainText('version 0.9.2 isn’t supported')
+        await expect(open).toContainText(/Pi-Bolt 0\.9\.2 on .+ isn’t supported/)
         await expect(piBoltRow(open)).toHaveAttribute('aria-disabled', 'true')
         await expect(piBoltRow(open).getByText('Pi-Bolt', { exact: true })).toBeInViewport({
           ratio: 0.9

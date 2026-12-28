@@ -3,7 +3,7 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ switchDraft: vi.fn() }))
+const mocks = vi.hoisted(() => ({ switchDraft: vi.fn(), remember: vi.fn() }))
 
 vi.mock('@/store', () => ({
   useAppStore: (select: (state: unknown) => unknown) => select({ settings: {} })
@@ -24,10 +24,20 @@ vi.mock('@/lib/structured-agent-session-launch-registry', () => ({
 vi.mock('@/runtime/use-switchable-harnesses', () => ({
   useHostAgentRoster: () => ({ registered: [] })
 }))
+vi.mock('./route-shortcuts-storage', function () {
+  return { rememberPickerRoute: mocks.remember }
+})
 vi.mock('./use-host-harness-catalog', () => ({
   useHostHarnessCatalog: () => ({
     harnesses: [],
+    hostId: 'local',
     hostLabel: 'This Mac',
+    modelsOf: function () {
+      return null
+    },
+    catalogSettled: function () {
+      return false
+    },
     prepare: () => {},
     pluginAgent: () => undefined
   })
@@ -64,6 +74,43 @@ describe("an unsent chat whose engine can't run", () => {
     choose('codex')
 
     expect(mocks.switchDraft).toHaveBeenCalledWith(expect.objectContaining({ engine: 'claude' }))
+  })
+})
+
+describe('browsing and picking an exact model', function () {
+  it('exposes the host id and loads choices until the catalog settles', function () {
+    const result = choose('claude')
+
+    expect(result.engineChoice.hostId).toBe('local')
+    expect(result.engineChoice.choicesFor?.('claude')).toEqual({ state: 'loading' })
+  })
+
+  it('seeds the exact model and effort through the draft switch and remembers it', function () {
+    mocks.switchDraft.mockReturnValue({ sessionId: 'session-2' })
+    const result = choose('claude')
+
+    result.engineChoice.onPick('codex', { model: 'gpt-5', effort: 'high' })
+
+    expect(mocks.switchDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        engine: 'codex',
+        options: { model: 'gpt-5', effort: 'high' }
+      })
+    )
+    expect(mocks.remember).toHaveBeenCalledWith('local', {
+      agent: 'codex',
+      model: 'gpt-5',
+      effort: 'high'
+    })
+  })
+
+  it('does not remember a pick whose draft switch did not happen', function () {
+    mocks.switchDraft.mockReturnValue(null)
+    const result = choose('claude')
+
+    result.engineChoice.onPick('codex', { model: 'gpt-5', effort: 'high' })
+
+    expect(mocks.remember).not.toHaveBeenCalled()
   })
 })
 

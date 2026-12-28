@@ -3,7 +3,7 @@ import type {
   AgentSessionModelCatalogResult,
   AgentSessionModelOption
 } from '../../../../../shared/agent-session-wire'
-import { getExecutionHostLabel } from '../../../../../shared/execution-host'
+import { getExecutionHostLabel, type ExecutionHostId } from '../../../../../shared/execution-host'
 import { isPluginAgentId } from '../../../../../shared/plugins/plugin-agent-id'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/host-setting-overrides'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -27,9 +27,14 @@ const CATALOG_READ = { newLaunch: false, seedsModel: false } as const
 /** The host's listed models for `agent`, its default first; null while nothing is listed. */
 export function listedModels(
   target: RuntimeClientTarget,
-  agent: string
+  agent: string,
+  worktreeId?: string
 ): readonly AgentSessionModelOption[] | null {
-  const catalog = readHostModelCatalogSnapshot(target, agent, CATALOG_READ)
+  const catalog = readHostModelCatalogSnapshot(
+    target,
+    agent,
+    worktreeId ? { newLaunch: false, worktree: worktreeId, seedsModel: false } : CATALOG_READ
+  )
   if (!catalog || catalog.origin === 'unknown' || catalog.models.length === 0) {
     return null
   }
@@ -37,24 +42,32 @@ export function listedModels(
 }
 
 /**
- * Reads the host's account-level catalog for `agent` into the snapshot store, and when the host
- * reports its first listing still running, holds a second read until that listing lands. A failed
+ * Reads the host's catalog for `agent` (in `worktreeId` when given) into the snapshot store, and
+ * when the host reports its first listing still running, holds a second read until it lands. A failed
  * read records nothing: it is not evidence the host has no list. Answers whether the host said
  * there is nothing to pick for want of a sign-in.
  */
-async function loadHostCatalog(target: RuntimeClientTarget, agent: string): Promise<boolean> {
-  const read = (params: { agent: string; waitForListing?: true }) =>
+async function loadHostCatalog(
+  target: RuntimeClientTarget,
+  agent: string,
+  worktreeId?: string
+): Promise<boolean> {
+  const read = (params: { agent: string; worktree?: string; waitForListing?: true }) =>
     callStructuredAgentSession<AgentSessionModelCatalogResult>(
       target,
       'agentSession.modelCatalog',
       params
     )
   try {
-    let catalog = await read({ agent })
-    recordHostModelCatalogSnapshot(target, agent, null, catalog)
+    let catalog = await read({ agent, ...(worktreeId ? { worktree: worktreeId } : {}) })
+    recordHostModelCatalogSnapshot(target, agent, worktreeId ?? null, catalog)
     if (catalog.listingInProgress === true) {
-      catalog = await read({ agent, waitForListing: true })
-      recordHostModelCatalogSnapshot(target, agent, null, catalog)
+      catalog = await read({
+        agent,
+        ...(worktreeId ? { worktree: worktreeId } : {}),
+        waitForListing: true
+      })
+      recordHostModelCatalogSnapshot(target, agent, worktreeId ?? null, catalog)
     }
     return (
       catalog.unavailable?.reason === 'notSignedIn' ||
@@ -126,6 +139,8 @@ export type HostHarnessCatalog = {
   harnesses: readonly SwitchableHarness[]
   /** Whether Settings > Chat engines switched `agent` off. */
   switchedOff: (agent: string) => boolean
+  /** The stable execution host id this catalog belongs to. */
+  hostId: ExecutionHostId
   hostLabel: string
   /** The models listed for `agent`, or null while unread or unlisted. */
   modelsOf: (agent: string) => readonly AgentSessionModelOption[] | null
@@ -147,9 +162,10 @@ export type HostPluginAgentFacts = {
  */
 export function useHostHarnessCatalog(
   target: RuntimeClientTarget,
-  options: { hold: boolean }
+  options: { hold: boolean; worktreeId?: string }
 ): HostHarnessCatalog & HostPluginAgentFacts {
   const roster = useSwitchableHarnesses(target, { hold: options.hold })
+  const worktreeId = options.worktreeId
   const settings = useAppStore((state) => state.settings)
   const hostId = executionHostIdForStructuredTarget(target)
   const hostLabel =
@@ -167,7 +183,7 @@ export function useHostHarnessCatalog(
     (agent: string) => {
       catalogRequests.current.add(agent)
       setAsked((current) => new Set(current).add(agent))
-      void loadHostCatalog(target, agent).then((noSignIn) => {
+      void loadHostCatalog(target, agent, worktreeId).then((noSignIn) => {
         setSignedOut((current) => {
           const next = new Set(current)
           if (noSignIn) {
@@ -177,26 +193,28 @@ export function useHostHarnessCatalog(
           }
           return next
         })
-        setReadCatalogs((current) => new Map(current).set(agent, listedModels(target, agent)))
+        setReadCatalogs((current) =>
+          new Map(current).set(agent, listedModels(target, agent, worktreeId))
+        )
       })
     },
-    [target]
+    [target, worktreeId]
   )
   const prepare = useCallback(
     (agent: string) => {
-      if (!listedModels(target, agent) && !catalogRequests.current.has(agent)) {
+      if (!listedModels(target, agent, worktreeId) && !catalogRequests.current.has(agent)) {
         readCatalog(agent)
       }
     },
-    [readCatalog, target]
+    [readCatalog, target, worktreeId]
   )
   const modelsOf = useCallback(
-    (agent: string) => readCatalogs.get(agent) ?? listedModels(target, agent),
-    [readCatalogs, target]
+    (agent: string) => readCatalogs.get(agent) ?? listedModels(target, agent, worktreeId),
+    [readCatalogs, target, worktreeId]
   )
   const catalogSettled = useCallback(
-    (agent: string) => readCatalogs.has(agent) || listedModels(target, agent) !== null,
-    [readCatalogs, target]
+    (agent: string) => readCatalogs.has(agent) || listedModels(target, agent, worktreeId) !== null,
+    [readCatalogs, target, worktreeId]
   )
   const harnesses = useMemo(
     () => roster.filter((entry) => !switchedOff(entry.agent)),
@@ -239,6 +257,7 @@ export function useHostHarnessCatalog(
     roster,
     harnesses,
     switchedOff,
+    hostId,
     hostLabel,
     modelsOf,
     catalogSettled,

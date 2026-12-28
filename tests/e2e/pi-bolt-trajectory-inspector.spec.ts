@@ -403,11 +403,11 @@ test.describe('pi-bolt trajectory inspector', () => {
       await closeSettings(page)
       const chat = await openNewChat(page)
       const picker = await openModelPicker(page, chat)
-      const refused = picker.getByRole('radio', {
-        name: /Pi-Bolt plugin version 1\.4\.0 isn’t supported/
-      })
+      await picker.getByRole('button', { name: 'Unavailable' }).click()
+      const refused = picker.getByRole('radio', { name: /^Pi-Bolt/ })
       await expect(refused).toBeVisible()
-      await expect(refused).toBeDisabled()
+      await expect(refused).toHaveAttribute('aria-disabled', 'true')
+      await expect(picker).toContainText(/Pi-Bolt 1\.4\.0 on .+ isn’t supported/)
       await page.keyboard.press('Escape')
       await expect(picker).toBeHidden()
       await send(page, chat, 'hello there')
