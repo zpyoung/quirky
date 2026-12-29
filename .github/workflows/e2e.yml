@@ -538,6 +538,48 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      - name: Rehearse the UI evidence workflow on the unchanged Issues settings tab
+        if: contains(matrix.lane.specs, 'tests/e2e/issue-project-settings.spec.ts')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ needs.plan.outputs.source_sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { mkdirSync, writeFileSync } from 'node:fs'
+          import { loadProof } from './config/scripts/ui-review-evidence.mjs'
+          import { prepareGroups } from './config/scripts/ui-review-packet.mjs'
+          import { isUiSource } from './config/scripts/ui-review-plan.mjs'
+          const spec = 'tests/e2e/issue-project-settings.spec.ts'
+          const projectFiles = ['records.js', 'tracker.js', 'tracker.css', 'tracker.html']
+          for (const file of projectFiles) {
+            console.log(`Automatic review routing: ${file} = ${isUiSource('plugins/issues/src/ui/' + file)}`)
+          }
+          const proof = await loadProof({
+            specs: [spec], sourceSha: process.env.SOURCE, runId: Number(process.env.GITHUB_RUN_ID)
+          }, true)
+          const plan = {
+            intent: 'Set the issue ID prefix and stale threshold for one project, then manage its labels.',
+            reference: 'Issues > Decisions',
+            referenceSpec: spec, referenceImage: 'issues-decisions',
+            interactions: 'Navigate with Enter. Reject malformed prefixes, reserved prefixes and out-of-range days. Save values and switch scopes.',
+            states: ['empty', 'saved', 'error'], remote: false,
+            surfaces: [{ platform: 'desktop', prefix: 'issues-settings', spec }]
+          }
+          mkdirSync('ui-review-packet')
+          const groups = prepareGroups(plan, proof)
+          writeFileSync('ui-review-packet/manifest.json', JSON.stringify({ groups, audit: true }, null, 2))
+          const images = new Map(groups.flatMap(group => group.images.map(({label, path}) => [path, label])))
+          writeFileSync('ui-review-packet/review.md', [...images].map(([path, label]) => `![${label}](${path})`).join('\n\n'))
+          console.log(`Verified ${groups.length} Issues Settings captures against the Playwright receipt.`)
+          NODE
+      - uses: actions/upload-artifact@v7
+        if: contains(matrix.lane.specs, 'tests/e2e/issue-project-settings.spec.ts')
+        with:
+          name: issues-settings-review
+          path: ui-review-packet/
+          retention-days: 14
+          if-no-files-found: error
+
   ssh-browser-network-route:
     name: ssh browser network route
     needs: [plan]
