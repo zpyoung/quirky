@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "storybook-environments-and-tokens",
+      "sourceSha": "c4e2129b45728c5320496ed8e95adce1ce2a29b2",
+      "runId": 52570745961,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-queue-drawer",
       "sourceSha": "a9cdabb8d55957e7697e8093ea21e50924fe5686",
       "runId": 52565950997,
