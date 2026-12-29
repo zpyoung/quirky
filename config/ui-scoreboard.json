@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "storybook-issues",
+      "sourceSha": "fac9dead60a1b5f17007ac6072c1ac778b1bdf1b",
+      "runId": 52558263526,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-future-project-access",
       "sourceSha": "edea97035ec71a00f22c2f5ad51dbaf58f0ba365",
       "runId": 52401691860,
