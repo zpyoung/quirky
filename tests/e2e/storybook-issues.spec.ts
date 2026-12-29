@@ -61,14 +61,14 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
 
     await page.goto(`${origin}/?path=/story/plugins-issues--list`)
     const preview = page.frameLocator('#storybook-preview-iframe')
-    await expect(preview.locator(panelSelector)).toHaveAttribute('sandbox', 'allow-scripts')
     const list = preview.frameLocator(panelSelector)
     const row = list.getByRole('button', { name: issueRow })
+    await expect(row).toBeVisible({ timeout: 30_000 })
+    await expect(preview.locator(panelSelector)).toHaveAttribute('sandbox', 'allow-scripts')
     await expect(list.getByRole('button', { name: 'List', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
-    await expect(row).toBeVisible({ timeout: 30_000 })
     await capture(page, testInfo, 'storybook-issues-list')
 
     await row.click()
@@ -222,8 +222,11 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
         connection: 'remote',
         data: 'empty'
       })
-      const project = panel.getByRole('combobox', { name: 'Project or folder' })
-      await expect(project.getByRole('option', { name: /Folder/i })).toHaveText(/Remote/i)
+      const project = panel.getByRole('combobox', { name: 'Project or folder', exact: true })
+      await expect(project).toBeVisible()
+      await expect(
+        project.getByRole('option', { name: 'Quirky Remote Folder (folder)', exact: true })
+      ).toHaveJSProperty('selected', true)
       await expect(panel.locator('html')).toHaveClass('light')
       await expect(panel.getByText(emptyMessage, { exact: true })).toBeVisible()
       await capture(page, testInfo, 'storybook-issues-remote-folder-empty')
@@ -235,14 +238,18 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
 
       const defaults = await openStory('list')
       await expect(defaults.getByRole('button', { name: issueRow })).toBeVisible()
-      await expect(project.getByRole('option', { name: /Folder|Remote/i })).toHaveCount(0)
+      const defaultProject = defaults.getByRole('combobox', {
+        name: 'Project or folder',
+        exact: true
+      })
+      await expect(defaultProject.getByRole('option')).toHaveText(['Quirky'])
       await expect(defaults.locator('html')).toHaveClass('dark')
     })
 
     await test.step('Issues designs handle empty, overloaded, and difficult content fixtures', async () => {
       await page.goto(design('queue', { workspace: 'folder', data: 'empty' }))
-      await expect(page.getByText(/Folder/i).first()).toBeVisible()
-      await expect(page.getByText('No matching issues')).toBeVisible()
+      await expect(page.getByText('Quirky Folder', { exact: true })).toBeVisible()
+      await expect(page.getByText('No matching issues', { exact: true })).toBeVisible()
       await expect(page.getByRole('status')).toHaveText('0 issues')
 
       await page.goto(design('queue', { workspace: 'worktree', data: 'overloaded' }))
@@ -261,12 +268,14 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
       ] as const) {
         await page.goto(design('queue', { content }))
         await page.getByLabel('Search issues').fill(query)
-        await expect(page.getByRole('button', { name: new RegExp(query) }).first()).toBeVisible()
+        await expect(
+          page.getByRole('button', { name: new RegExp(`QRK-1\\b.*${query}`) })
+        ).toBeVisible()
       }
 
       await page.setViewportSize({ width: 375, height: 760 })
       await page.goto(design('workbench', { content: 'longPaths', connection: 'remote' }))
-      await expect(page.getByText(/Remote/i).first()).toBeVisible()
+      await expect(page.getByText('Quirky Remote', { exact: true })).toBeVisible()
       const longTitle = inspector.getByRole('heading', { name: /packages\/workspaces\// })
       await expect(longTitle).toBeVisible()
       await expect(inspector.getByText(/^packages\/workspaces\//)).toBeVisible()
@@ -297,7 +306,9 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
       const light = page.getByRole('region', { name: 'Light', exact: true })
       for (const region of [dark, light]) {
         await expect(region.getByText('--background', { exact: true })).toBeVisible()
-        await expect(region.getByText(/contrast/i).first()).toBeVisible()
+        await expect(
+          region.getByRole('heading', { name: 'Semantic colors and contrast', exact: true })
+        ).toBeVisible()
       }
       const [darkBackground, lightBackground] = await Promise.all(
         [dark, light].map((region) =>

@@ -45,10 +45,11 @@ export default defineMain({
       options: { publishCollections: false, collectionDir: process.env.STORYBOOK_COLAB_DIR }
     }
   ],
-  typescript: { reactDocgen: false },
+  typescript: { reactDocgen: false, docgenSpecifier: 'typescript-api' },
   viteFinal(config) {
     return mergeConfig(config, {
       plugins: [react(), tailwindcss(), panelScript],
+      optimizeDeps: { include: ['i18next', 'react-i18next'] },
       resolve: {
         alias: {
           '@': resolve('src/renderer/src'),
