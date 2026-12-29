@@ -1,0 +1,48 @@
+import { resolve } from 'node:path'
+import { defineMain } from '@storybook/react-vite/node'
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { build } from 'esbuild'
+import { mergeConfig, type Plugin } from 'vite'
+
+// The sandbox accepts inline scripts only. Bundle the panel's imports, not the host or worker.
+const pluginRoot = `${resolve('plugins')}/`
+const panelScript: Plugin = {
+  name: 'quirky-panel-script',
+  enforce: 'pre',
+  async load(id) {
+    if (!id.startsWith(pluginRoot) || !id.endsWith('.js?inline')) {
+      return
+    }
+    const bundle = await build({
+      entryPoints: [id.slice(0, -'?inline'.length)],
+      alias: { '@quirky/plugin-sdk/panel': resolve('src/packages/plugin-sdk/panel.js') },
+      bundle: true,
+      format: 'iife',
+      platform: 'browser',
+      write: false,
+      metafile: true
+    })
+    for (const input of Object.keys(bundle.metafile.inputs)) {
+      this.addWatchFile(resolve(input))
+    }
+    return `export default ${JSON.stringify(bundle.outputFiles[0].text)}`
+  }
+}
+
+export default defineMain({
+  framework: '@storybook/react-vite',
+  stories: ['./**/*.stories.tsx'],
+  typescript: { reactDocgen: false },
+  viteFinal(config) {
+    return mergeConfig(config, {
+      plugins: [react(), tailwindcss(), panelScript],
+      resolve: {
+        alias: {
+          '@': resolve('src/renderer/src'),
+          '@quirky/plugin-sdk/panel.css': resolve('src/packages/plugin-sdk/panel.css')
+        }
+      }
+    })
+  }
+})
