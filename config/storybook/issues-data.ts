@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { agent, samples, type Sample } from './issue-samples'
 import { issuesLookDuplicate } from '../../plugins/issues/src/issue-similarity'
 import {
   ISSUE_DEFAULT_STALE_DAYS,
@@ -31,7 +32,6 @@ export const projectKey = 'project:p-quirky'
 const target = { project: projectKey }
 const day = 86_400_000
 const human: IssueActor = { kind: 'human' }
-const agent: IssueActor = { kind: 'agent', tool: 'Codex', model: null, session: {} }
 const listQuery = IssueListQuerySchema.omit({ target: true }).extend({
   before: z.number().int().positive().optional()
 })
@@ -57,82 +57,7 @@ function parseLocation(value: string | null | undefined): IssueLocation | null {
     : { path: value.slice(0, colon), line: Number(value.slice(colon + 1)) }
 }
 
-type Sample = {
-  issue: Pick<IssueRecord, 'title' | 'kind' | 'priority' | 'status'> &
-    Partial<Pick<IssueRecord, 'description' | 'location' | 'filedBy' | 'cancelReason'>>
-  labels: string[]
-  age: number
-}
-
-const samples: Sample[] = [
-  {
-    issue: {
-      title: 'Keep the selected issue visible after refresh',
-      kind: 'bug',
-      priority: 'high',
-      status: 'in_progress',
-      description:
-        'Refreshing the tracker while a report is open should preserve the selection and list scroll position. Check both the split view and the narrow layout.',
-      location: { path: 'plugins/issues/src/ui/tracker.js' }
-    },
-    labels: ['Desktop', 'Tracker'],
-    age: 6
-  },
-  {
-    issue: {
-      title: 'Make keyboard focus clearer in the filter bar',
-      kind: 'task',
-      priority: 'medium',
-      status: 'todo'
-    },
-    labels: ['Accessibility', 'Tracker'],
-    age: 5
-  },
-  {
-    issue: {
-      title: 'Cover reconnecting with an unsent issue draft',
-      kind: 'test_gap',
-      priority: 'urgent',
-      status: 'triage',
-      filedBy: agent
-    },
-    labels: ['Drafts'],
-    age: 4
-  },
-  {
-    issue: {
-      title: 'Show a keyboard shortcut for switching board lanes',
-      kind: 'idea',
-      priority: 'low',
-      status: 'backlog'
-    },
-    labels: ['Accessibility'],
-    age: 3
-  },
-  {
-    issue: {
-      title: 'Explain why an issue cannot be moved',
-      kind: 'task',
-      priority: 'none',
-      status: 'done'
-    },
-    labels: ['Tracker'],
-    age: 2
-  },
-  {
-    issue: {
-      title: 'Add a second refresh button to the issue list',
-      kind: 'idea',
-      priority: 'none',
-      status: 'canceled',
-      cancelReason: 'wont_do'
-    },
-    labels: ['Desktop'],
-    age: 1
-  }
-]
-
-export function createIssuesData(empty: boolean): (id: string, args: unknown) => unknown {
+export function createIssuesData(empty: boolean) {
   const session = {
     owner: true,
     reviewer: true,
@@ -475,7 +400,7 @@ export function createIssuesData(empty: boolean): (id: string, args: unknown) =>
     }
   }
 
-  return (id, args) => {
+  function request(id: string, args: unknown) {
     try {
       return invoke(id, args)
     } catch (error) {
@@ -485,4 +410,6 @@ export function createIssuesData(empty: boolean): (id: string, args: unknown) =>
       throw error
     }
   }
+
+  return { invoke: request, records, detail: (id: string) => issues.get(id) ?? null }
 }

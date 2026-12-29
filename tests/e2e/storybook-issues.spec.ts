@@ -1,3 +1,4 @@
+import { cp } from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { expect, test } from '@stablyai/playwright-test'
@@ -11,7 +12,13 @@ const issueTitle = 'Keep the selected issue visible after refresh'
 const issueRow = /QRK-1\b.*Keep the selected issue visible after refresh/
 const emptyMessage = 'No issues here. Change filters or file a new issue.'
 
-test('renders and exercises the sandboxed Issues stories', async ({ request, page }, testInfo) => {
+test('exercises the Issues plugin, its design alternatives and CoLab review', async ({
+  request,
+  page
+}, testInfo) => {
+  // CoLab saves comments in the collection itself, never in our tracked copy during tests.
+  const collectionDir = testInfo.outputPath('collections')
+  await cp('config/storybook/collections', collectionDir, { recursive: true })
   const { port, release } = await reserveLocalPort()
   await release()
   const origin = `http://127.0.0.1:${port}`
@@ -27,9 +34,9 @@ test('renders and exercises the sandboxed Issues stories', async ({ request, pag
         '127.0.0.1',
         '--port',
         String(port),
-        '--no-open'
+        '--exact-port'
       ],
-      env: { ...process.env, STORYBOOK_DISABLE_TELEMETRY: '1' },
+      env: { ...process.env, STORYBOOK_DISABLE_TELEMETRY: '1', STORYBOOK_COLAB_DIR: collectionDir },
       timeoutMs: null,
       signal: stop.signal,
       terminationBarrier: true
@@ -126,6 +133,105 @@ test('renders and exercises the sandboxed Issues stories', async ({ request, pag
     const restored = await openStory('list')
     await expect(restored.getByRole('button', { name: issueRow })).toBeVisible()
     await expect(restored.getByText(draftTitle)).toHaveCount(0)
+
+    const design = (id: string) =>
+      `${origin}/iframe.html?id=plugins-issues-designs--${id}&viewMode=story`
+    await page.goto(design('queue'))
+    const first = page.locator('#queue-QRK-1')
+    await expect(first).toContainText(issueTitle)
+    await capture(page, testInfo, 'issues-queue')
+    await first.focus()
+    await first.press('j')
+    await expect(page.locator('#queue-QRK-7')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toContainText('Restore the last filter')
+    await page.keyboard.press('Escape')
+    await page.getByLabel('Search issues').fill('QRK-3')
+    await expect(first).toHaveCount(0)
+    await expect(page.locator('#queue-QRK-3')).toBeVisible()
+
+    await page.goto(design('workbench'))
+    const inspector = page.getByRole('region', { name: 'Issue inspector' })
+    await expect(inspector.getByRole('heading', { name: issueTitle })).toBeVisible()
+    await capture(page, testInfo, 'issues-workbench')
+    await page.locator('#workbench-QRK-3').click()
+    await expect(inspector).toContainText('unsent issue draft')
+    await page.getByLabel('Comment', { exact: true }).fill('Keep the draft when reconnecting.')
+    await page.getByRole('button', { name: 'Add comment' }).click()
+    await expect(inspector.getByRole('article')).toContainText('Keep the draft when reconnecting.')
+    await page.setViewportSize({ width: 375, height: 760 })
+    await page.getByTestId('workbench-back').click()
+    await expect(page.locator('#workbench-QRK-1')).toBeVisible()
+    await page.setViewportSize({ width: 1280, height: 900 })
+
+    await page.goto(`${design('flow')}&globals=theme:light`)
+    await expect(page.getByTestId('flow-lane-in_progress')).toContainText(issueTitle)
+    await capture(page, testInfo, 'issues-flow')
+    await page.getByRole('button', { name: 'Move QRK-1 from In progress' }).click()
+    await page.getByRole('menuitem', { name: /Done/ }).click()
+    await page.getByTestId('flow-closed').click()
+    await expect(page.getByTestId('flow-lane-done')).toContainText(issueTitle)
+    await page.locator('#new-issue').click()
+    await page.getByLabel('Title', { exact: true }).fill(draftTitle)
+    await page.getByRole('button', { name: 'File issue' }).click()
+    await expect(page.getByRole('dialog')).toContainText(draftTitle)
+
+    await page.goto(`${origin}/?path=/story/colab-collection-issues-designs--collection`)
+    for (const id of ['queue', 'workbench', 'flow']) {
+      const story = preview.frameLocator(`iframe[src*="plugins-issues-designs--${id}"]`)
+      await expect(story.locator(`#${id}-QRK-1`)).toContainText(issueTitle, { timeout: 30_000 })
+    }
+    await capture(page, testInfo, 'issues-colab')
+    await preview.locator('[data-colab-comments-toggle]').click()
+    const surface = preview.locator('[data-colab-comment-surface="workbench"]')
+    await expect(surface).toBeVisible()
+    const target = preview
+      .frameLocator('iframe[src*="plugins-issues-designs--workbench"]')
+      .locator('#new-issue')
+    // CoLab scales each iframe and intercepts clicks on the covering comment surface.
+    const point = await target.evaluate((button) => {
+      const rect = button.getBoundingClientRect()
+      return {
+        x: (rect.x + rect.width / 2) / innerWidth,
+        y: (rect.y + rect.height / 2) / innerHeight
+      }
+    })
+    const box = await surface.boundingBox()
+    if (!box) {
+      throw new Error('CoLab did not display the comment surface')
+    }
+    await page.mouse.click(box.x + box.width * point.x, box.y + box.height * point.y)
+    const draft = preview.locator('[data-colab-draft]')
+    await expect(draft).toContainText('New issue')
+    const feedback = 'Keep the new issue action next to the project name.'
+    await draft.getByRole('textbox').fill(feedback)
+    await draft.getByRole('button', { name: 'Comment', exact: true }).click()
+    await expect(preview.locator('[data-colab-pin]')).toHaveCount(1)
+    await capture(page, testInfo, 'issues-colab-comment')
+    const rpc = await request.post(`${origin}/colab/mcp`, {
+      headers: { Accept: 'application/json, text/event-stream' },
+      data: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'list_threads',
+          arguments: { collectionId: 'issues-designs', waitingOn: 'agent' }
+        }
+      }
+    })
+    expect(rpc.ok()).toBeTruthy()
+    const response = await rpc.json()
+    expect(JSON.parse(response.result.content[0].text).threads).toContainEqual(
+      expect.objectContaining({
+        body: feedback,
+        location: expect.objectContaining({
+          storyId: 'plugins-issues-designs--workbench',
+          type: 'element',
+          name: 'New issue'
+        })
+      })
+    )
   } catch (error) {
     stop.abort()
     await testInfo.attach('storybook-server', { body: await server, contentType: 'text/plain' })

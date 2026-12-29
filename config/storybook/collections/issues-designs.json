@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 3,
+  "id": "issues-designs",
+  "name": "Issues · Design review",
+  "description": "Compare the same issues in three layouts. Press C to comment on a control.",
+  "view": "columns",
+  "viewport": { "width": 960 },
+  "createdAt": "2026-12-29T16:15:50.000Z",
+  "updatedAt": "2026-12-29T16:15:50.000Z",
+  "items": [
+    {
+      "id": "queue",
+      "storyId": "plugins-issues-designs--queue",
+      "note": "Scan and prioritize with the keyboard.",
+      "height": 760
+    },
+    {
+      "id": "workbench",
+      "storyId": "plugins-issues-designs--workbench",
+      "note": "Read the discussion without losing your place in the list.",
+      "height": 760
+    },
+    {
+      "id": "flow",
+      "storyId": "plugins-issues-designs--flow",
+      "note": "See work by stage and move cards between lanes.",
+      "height": 760
+    }
+  ],
+  "threads": []
+}

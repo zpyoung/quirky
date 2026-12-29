@@ -30,7 +30,7 @@ function IssuesPanel({ screen, dark }: { screen: Screen; dark: boolean }) {
     const root = document.documentElement.classList
     const wasDark = root.contains('dark')
     root.toggle('dark', dark)
-    const invoke = createIssuesData(screen === 'Empty')
+    const { invoke } = createIssuesData(screen === 'Empty')
     const receive = createPanelBridgeMessageHandler({
       sessionToken: crypto.randomUUID(),
       getPanelWindow: () => panel.current?.contentWindow ?? null,
@@ -80,7 +80,7 @@ function IssuesPanel({ screen, dark }: { screen: Screen; dark: boolean }) {
       title="Issues"
       sandbox="allow-scripts"
       onLoad={restoreView}
-      className="block h-dvh w-full border-0"
+      className="block h-dvh min-h-96 w-full border-0"
     />
   )
 }
