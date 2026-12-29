@@ -16,6 +16,8 @@ export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.node.json', heapGib: 7 },
   { config: 'config/tsconfig.tc.web.json', heapGib: 6 },
   { config: 'config/tsconfig.tc.cli.json', heapGib: 2 },
+  // The catalog and browser runner share a graph without renderer unit tests.
+  { config: 'config/storybook/tsconfig.json', heapGib: 4 },
   // Root projects exclude workspace package tests.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
 ]

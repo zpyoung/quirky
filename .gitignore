@@ -162,17 +162,28 @@ validation-screenshots/
 test-results/
 playwright-report/
 
-# Agent skill installations (machine-local, populated by agent tooling).
-# Exclude directory *contents* rather than the directory itself, so fork-owned
-# skills below can be re-included — git cannot re-include a path whose parent
-# directory is itself excluded.
+# Ignore personal installs. Storybook wrappers live in .agents; Claude uses relative links.
+/.agents/skills/*
+!/.agents/skills/component-docs/
+!/.agents/skills/storybook-setup/
+!/.agents/skills/storybook-upgrade/
+!/.agents/skills/test-stories/
+!/.agents/skills/ui-review/
+!/.agents/skills/write-stories/
+/.agents/skills/*/*
+!/.agents/skills/*/SKILL.md
 /.claude/skills/*
-# Fork-owned, versioned with the repo (not an installation).
+!/.claude/skills/component-docs
+!/.claude/skills/storybook-setup
+!/.claude/skills/storybook-upgrade
+!/.claude/skills/test-stories
+!/.claude/skills/ui-review
+!/.claude/skills/write-stories
+/.claude/skills/*/
+# Fork-owned skills.
 !/.claude/skills/release/
 !/.claude/skills/upstream-review/
 !/.claude/skills/upstream-port/
-/.agents/skills/
-/skills-lock.json
 # Machine-local agent settings; carries this checkout's remote test-host address.
 /.claude/settings.local.json
 

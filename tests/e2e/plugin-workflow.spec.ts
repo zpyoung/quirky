@@ -30,6 +30,7 @@ import { CHAT_WORKFLOW_CAPABILITY, type ChatEvent } from '../../src/shared/plugi
 import { expectInactiveTracker } from './helpers/inactive-tracker'
 import { linkWorkflow, linkWorkflowPanel } from './helpers/workflow-delivery'
 import { approveWorkflow, configureWorkflowStub, openWorkflowChat } from './helpers/workflow-chat'
+import { dismissHostNotices } from './mercury-signed/journey-avatar'
 
 const workflowAct = 'agentSession.workflow.act'
 type LiveWorkflow = Extract<WorkflowSnapshot, { suspended: false }>
@@ -293,6 +294,7 @@ for (const name of projects) {
         })
       legacySocket.close()
       let route = (await catalog()).find((r) => r.pluginKey === key)!
+      await dismissHostNotices(page)
       const chat = await openWorkflowChat(page, phone, route, worktreeId, sessionId)
       const frames = workflowFrames(chat)
       const card = frames.first().contentFrame()
@@ -638,6 +640,7 @@ for (const name of projects) {
       const catalog = () => phone.call<WorkflowRoute[]>('plugins.workflowCatalog', {})
       await expect.poll(async () => (await catalog()).map((r) => r.pluginKey)).toContain(linked.key)
       const route = (await catalog()).find((r) => r.pluginKey === linked.key)!
+      await dismissHostNotices(page)
       const chat = await openWorkflowChat(page, phone, route, worktreeId, sessionId)
       const frames = workflowFrames(chat)
       const card = frames.first().contentFrame()

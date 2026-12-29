@@ -157,13 +157,13 @@ Issues are the only surface, and they win on any disagreement. BUGS.md, DEFERRED
 TEST_BACKLOG.md, proposals.md and docs/adr/ are legacy — read them for history, never append to
 them. BUGS.md and DEFERRED.md were migrated; TEST_BACKLOG.md was not, so its entries live only in
 markdown until someone files them. The `quirk:typed-artifacts` skill and the `/quirk:artifacts:*`
-commands still write markdown; do not use them. +
-+# Storybook +
-+- For Storybook UI changes, use `component-docs` to find reusable components and
+commands still write markdown; do not use them.
 
-- `write-stories` to author stories. If the local skills aren't installed, read
-- them with `pnpm exec storybook skills <id>` from the repository root.
-  +- The Storybook config is in `config/storybook` (`--config-dir config/storybook`).
-- Repository rules override skill instructions: run Storybook tests, builds, and
-- rendered UI validation in CI only. Don't start a local Storybook server or
-- publish Storybook automatically.
+# Storybook
+
+- Use `component-docs` to find reusable components and `write-stories` to author stories.
+  The Storybook skills live in `.agents/skills/`; `.claude/skills/` links to them.
+- Run Storybook commands from the repo root with `pnpm exec storybook` and
+  `--config-dir config/storybook` where supported.
+- Repository rules override skill instructions. Run tests, builds and rendered UI checks in
+  CI only. Don't start a local Storybook server or publish Storybook automatically.

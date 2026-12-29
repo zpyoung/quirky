@@ -8,10 +8,7 @@
   ],
   "include": [
     "../src/renderer/src/env.d.ts",
-    "./storybook/**/*",
-    "../plugins/issues/src/issue-types.ts",
-    "../plugins/issues/src/issue-similarity.ts",
-    "../plugins/issues/src/issues-params.ts",
+    "../plugins/pi-bolt/src/chat-view/trajectory-inspector.tsx",
     "../src/renderer/src/**/*",
     "../src/renderer/src/**/*.tsx",
     "../src/preload/api-types.ts",
@@ -69,6 +66,7 @@
   "compilerOptions": {
     "paths": {
       "@renderer/*": ["../src/renderer/src/*"],
+      "@quirky/plugin-sdk/chat-view": ["../src/packages/plugin-sdk/chat-view.d.ts"],
       "@/*": ["../src/renderer/src/*"]
     }
   }

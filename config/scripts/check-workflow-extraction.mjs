@@ -85,7 +85,11 @@ const scope = [
   ':(exclude)docs/**',
   ':(exclude)CHANGELOG.md',
   ':(exclude)config/plugin-projects.json',
-  ':(exclude)config/scripts/check-workflow-extraction.mjs'
+  ':(exclude)config/scripts/check-workflow-extraction.mjs',
+  // The preview and its catalog assertions exercise the plugin, not a native feature.
+  ':(exclude,glob)config/storybook/**',
+  ':(exclude,literal)tests/e2e/storybook-catalog.spec.ts',
+  ':(exclude,literal)tests/e2e/helpers/storybook-plugin-inventory.ts'
 ]
 async function trackedFiles(args) {
   const result = await runProcess({

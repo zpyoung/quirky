@@ -209,6 +209,7 @@ const probeRoots = new Map([
   ['config/tsconfig.node.json', 'src/main'],
   ['config/tsconfig.tc.web.json', 'src/renderer/src'],
   ['config/tsconfig.tc.cli.json', 'src/cli'],
+  ['config/storybook/tsconfig.json', 'config/storybook'],
   ['src/packages/process-host/tsconfig.test.json', 'src/packages/process-host/src']
 ])
 for (const { config } of selectedProjects) {

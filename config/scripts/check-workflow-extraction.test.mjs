@@ -7,6 +7,8 @@ import { assessPluginPrivateAccess } from './plugin-private-access.mjs'
 
 const script = join(import.meta.dirname, 'check-workflow-extraction.mjs')
 const fixtures = []
+// Keep the guard fixture's search term out of this tracked test's source.
+const retiredPluginName = 'Brain' + 'storm'
 
 afterEach(() => {
   for (const cwd of fixtures.splice(0)) {
@@ -125,12 +127,54 @@ it('allows third-party trackers and checks untracked packaged outputs for local 
   write('out/renderer/menu.js', 'if(key==="quirky.issues")show()')
   write('out/shared/table.js', "read('issues.db')")
   write('out/mobile-web/client.js', 'rpc("issues.decisions.list")')
+  write('out/main/preview.js', retiredPluginName)
   const leak = await check('--built')
   expect(leak.code).not.toBe(0)
   expect(leak.stderr).toContain('out/preload/bridge.js')
   expect(leak.stderr).toContain('out/renderer/menu.js')
   expect(leak.stderr).toContain('out/shared/table.js')
   expect(leak.stderr).toContain('out/mobile-web/client.js')
+  expect(leak.stderr).toContain('out/main/preview.js')
+})
+
+it('allows the retired plugin name only in the Storybook catalog harness', async () => {
+  const allowedPaths = [
+    `config/storybook/Plugins/${retiredPluginName}.stories.tsx`,
+    'config/storybook/tsconfig.json',
+    'tests/e2e/storybook-catalog.spec.ts',
+    'tests/e2e/helpers/storybook-plugin-inventory.ts'
+  ]
+  const rejectedPaths = [
+    'src/main/preview.ts',
+    'config/storybook-extra/preview.ts',
+    'tests/e2e/storybook-catalog-extra.spec.ts',
+    'tests/e2e/helpers/storybook-plugin-inventory-extra.ts'
+  ]
+  const rejectedName = `src/main/${retiredPluginName.toLowerCase()}.ts`
+  const allowedFiles = Object.fromEntries(allowedPaths.map((file) => [file, retiredPluginName]))
+  const { check } = await repository({ ...allowedFiles, [rejectedName]: '' })
+  const nameLeak = await check()
+  expect(nameLeak.stderr).toContain(`Native feature dependency in ${rejectedName}`)
+  for (const path of allowedPaths) {
+    expect(nameLeak.stderr).not.toContain(path)
+  }
+
+  const fixture = await repository({
+    ...allowedFiles,
+    ...Object.fromEntries(rejectedPaths.map((file) => [file, '']))
+  })
+  const clean = await fixture.check()
+  expect(clean.code, clean.stderr).toBe(0)
+  for (const path of rejectedPaths) {
+    fixture.write(path, retiredPluginName)
+  }
+  const contentLeak = await fixture.check()
+  for (const path of rejectedPaths) {
+    expect(contentLeak.stderr).toContain(path)
+  }
+  for (const path of allowedPaths) {
+    expect(contentLeak.stderr).not.toContain(path)
+  }
 })
 
 const pluginPackage = (id, files) => ({
@@ -161,7 +205,17 @@ it.each([
     "vi.mock(import('../../pipelines/src/runs'))"
   ],
   ['the host', 'src/main/runs.ts', "export { runs } from '../../plugins/pipelines/src/runs'"],
-  ['the phone', 'mobile/src/runs.ts', "require('../../plugins/pipelines/src/runs')"]
+  ['the phone', 'mobile/src/runs.ts', "require('../../plugins/pipelines/src/runs')"],
+  [
+    'a production preview module',
+    'src/renderer/src/storybook/preview.ts',
+    "import type { Run } from '../../../../plugins/pipelines/src/runs'"
+  ],
+  [
+    'a lookalike config directory',
+    'config/storybook-extra/preview.ts',
+    "import type { Run } from '../../plugins/pipelines/src/runs'"
+  ]
 ])('refuses an import of plugin source from %s', async (_consumer, file, text) => {
   const { check } = await repository({ ...twoPlugins, [file]: text })
   const refused = await check()
@@ -212,6 +266,20 @@ it('allows the SDK, versioned requests, a plugin on its own files and host integ
   })
   const allowed = await check()
   expect(allowed.code, allowed.stderr).toBe(0)
+})
+
+it('allows a Storybook preview to import a plugin directly but not to read its private store', async () => {
+  const file = 'config/storybook/Plugins/pipelines.stories.tsx'
+  const preview = `import type { Run } from '../../../plugins/pipelines/src/runs'
+    import panel from '../../../plugins/pipelines/src/panel.html?raw'`
+  const { check, write } = await repository({ ...twoPlugins, [file]: preview })
+  const allowed = await check()
+  expect(allowed.code, allowed.stderr).toBe(0)
+
+  write(file, `${preview}\nopen(join(profile, 'pipelines.db'))`)
+  const refused = await check()
+  expect(refused.code).not.toBe(0)
+  expect(refused.stderr).toContain(`${file}: the pipelines store is private`)
 })
 
 it('makes a plugin with private storage name its store', async () => {
