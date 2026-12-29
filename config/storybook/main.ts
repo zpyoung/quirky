@@ -49,7 +49,24 @@ export default defineMain({
   viteFinal(config) {
     return mergeConfig(config, {
       plugins: [react(), tailwindcss(), panelScript],
-      optimizeDeps: { include: ['i18next', 'react-i18next'] },
+      // Late discovery while Storybook preloads other stories reloads the active iframe.
+      optimizeDeps: {
+        include: [
+          'class-variance-authority',
+          'clsx',
+          'i18next',
+          'lucide-react',
+          'radix-ui/dialog',
+          'radix-ui/dropdown-menu',
+          'radix-ui/label',
+          'radix-ui/select',
+          'radix-ui/slot',
+          'radix-ui/tooltip',
+          'react-i18next',
+          'tailwind-merge',
+          'zod'
+        ]
+      },
       resolve: {
         alias: {
           '@': resolve('src/renderer/src'),
