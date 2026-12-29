@@ -40,7 +40,6 @@ export const PR_CHECK_JOBS = [
 const ALWAYS_ON_CODE_JOBS = new Set(['static_analysis', 'typecheck', 'test'])
 
 const MOBILE_CI_TOOL_FILES = new Set([
-  '.github/workflows/mobile.yml',
   'config/mobile-ci.vitest.config.mjs',
   'config/scripts/run-mobile-ci-tests.mjs',
   'config/scripts/mobile-release-check-scope.test.mjs',
@@ -70,7 +69,7 @@ const GIT_COMPAT_PREFIXES = [
   'config/scripts/git-binary-compatibility'
 ]
 
-const RUST_NATIVE_PREFIXES = [
+export const RUST_NATIVE_PREFIXES = [
   'native/',
   '.github/workflows/rust-native.yml',
   '.github/workflows/unit-darwin.yml',
@@ -162,7 +161,7 @@ const SHELL_PREFIXES = [
   'config/scripts/ensure-native-runtime'
 ]
 
-const QUIRKYD_BROWSER_PREFIXES = [
+export const QUIRKYD_BROWSER_PREFIXES = [
   '.github/workflows/unit-tests.yml',
   'src/main/quirkyd/external-chromium-',
   'src/main/quirkyd/quirkyd-browser-provider',
@@ -208,10 +207,11 @@ function changesMobileWebApp(changedFiles) {
   return changedFiles.some((file) => matchesPrefix(file, MOBILE_WEB_APP_PREFIXES))
 }
 
-const CROSS_VERSION_WIRE_PREFIXES = [
+export const CROSS_VERSION_WIRE_PREFIXES = [
   '.github/workflows/unit-wire-compat.yml',
   'tests/e2e/cross-version-wire/',
   'config/scripts/stable-release-tags',
+  'config/scripts/wire-compat-baseline',
   // The R1 daemon protocol crossing gate runs in this job.
   'config/scripts/daemon-protocol-facts',
   'config/scripts/check-daemon-protocol-crossing',
@@ -526,6 +526,8 @@ export function classifyPrJobs(
   // that is exactly the diff that changes the page this job builds. Gated on should_run it would
   // skip on every PR that can break it and run on none.
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
+  // Workflow readers are root units even for mobile-only or otherwise excluded paths.
+  jobs.test ||= changedFiles.some((file) => file.startsWith('.github/workflows/'))
   const mobileCiTools =
     allowMobileCiTools &&
     !emptyDiff &&

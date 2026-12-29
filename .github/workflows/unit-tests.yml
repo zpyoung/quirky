@@ -2,7 +2,17 @@ name: Unit tests
 
 on:
   workflow_call:
+    outputs:
+      verified_contract_plan:
+        value: ${{ jobs.test.outputs.verified_contract_plan }}
     inputs:
+      candidate_sha:
+        type: string
+        default: ''
+      workflow_contracts:
+        type: boolean
+        default: false
+
       node_versions:
         description: JSON array of Node.js versions to test.
         # Hosted images can resolve the same major to different patches within a single run.
@@ -87,6 +97,8 @@ permissions:
 jobs:
   test:
     name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}${{ matrix.shard.lane == 'integration' && 'integration ' || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
+    outputs:
+      verified_contract_plan: ${{ steps.contracts.outputs.verified_plan }}
     runs-on: ${{ matrix.shard.lane == 'integration' && 'ubuntu-latest' || inputs.runner }}
     timeout-minutes: 60
     env:
@@ -102,6 +114,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
 
       - uses: ./.github/actions/install-node-dependencies
@@ -186,6 +199,17 @@ jobs:
             ${{ runner.arch == 'ARM64' && '--maxWorkers=4' || '' }}
           test -s ci-shards/unit-assignment.json
 
+      - name: Require passing workflow contract results on the assigned shard
+        id: contracts
+        if: inputs.workflow_contracts
+        env:
+          EXPECTED_INDEX: ${{ matrix.shard.index }}
+          EXPECTED_COUNT: ${{ matrix.shard.count }}
+          PLAN_DIGEST: ${{ inputs.plan_sha256 }}
+        run: |
+          node config/scripts/pr-workflow-results.mjs
+          echo "verified_plan=$PLAN_DIGEST" >> "$GITHUB_OUTPUT"
+
       # Restored entries keep the producer's mtime, so newer entries are transforms this run redid.
       - name: Record unit module cache reuse
         if: ${{ !cancelled() && steps.module-cache.outputs.key != '' }}
@@ -262,6 +286,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
 
       - uses: ./.github/actions/install-node-dependencies
@@ -291,3 +316,9 @@ jobs:
         run: |
           pnpm exec vitest run --config config/vitest.config.ts \
             src/main/quirkyd/external-chromium-browser-process.integration.test.ts
+
+      - name: Exercise the full Storybook catalog
+        if: github.event_name == 'schedule'
+        env:
+          QUIRKY_BROWSER_EXECUTABLE: ${{ steps.browser_executable.outputs.executable }}
+        run: pnpm run test:storybook

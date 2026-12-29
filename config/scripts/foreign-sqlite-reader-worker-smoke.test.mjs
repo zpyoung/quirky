@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { smokeForeignSqliteReaderWorker } from './foreign-sqlite-reader-worker-smoke.mjs'
-import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-build.mjs'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-points.mjs'
 
 const ENTRY = 'foreign-sqlite-reader-entry.js'
 const directories = []

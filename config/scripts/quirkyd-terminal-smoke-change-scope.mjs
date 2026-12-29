@@ -5,7 +5,7 @@ import {
   QUIRKYD_CHILD_ENTRY_POINTS,
   QUIRKYD_ENTRY_POINT,
   QUIRKYD_LAUNCHER_ENTRY_POINT
-} from './quirkyd-entry-build.mjs'
+} from './quirkyd-entry-points.mjs'
 
 const ENTRY_POINTS = [
   QUIRKYD_ENTRY_POINT,

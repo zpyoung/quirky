@@ -89,6 +89,7 @@ it('counts reruns to required green without charging later advisory jobs', () =>
     completed_at: '2026-09-27T00:20:00Z'
   }
   const jobs = [
+    { ...job, name: 'plan focused tests [escalated]', completed_at: '2026-09-27T00:04:00Z' },
     { ...job, name: 'test / shard 3' },
     gate,
     {
@@ -101,6 +102,7 @@ it('counts reruns to required green without charging later advisory jobs', () =>
   expect(report.gateLatency).toMatchObject({
     count: 1,
     p95: 20,
+    routes: { ordinary: { count: 0 }, escalated: { count: 1, p50: 20, p90: 20 } },
     slow: [{ attempts: 2, lastJob: 'test / shard 3', queue: 3, execution: 5, gateWait: 11 }]
   })
 })

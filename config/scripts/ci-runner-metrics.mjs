@@ -22,9 +22,23 @@ export function weightedPercentile(values, percentile) {
 function gateLatency(samples) {
   const green = []
   const slow = []
+  const routes = { ordinary: [], escalated: [] }
+  const failures = []
   for (const { run, jobs } of samples) {
     if (workflowPath(run) !== '.github/workflows/pr.yml' || run.event !== 'pull_request') {
       continue
+    }
+    const failed = jobs.filter(
+      (job) =>
+        job.completed_at &&
+        ['failure', 'timed_out'].includes(job.conclusion) &&
+        !job.name.startsWith('unit_selection_evidence /')
+    )
+    if (failed.length && run.created_at) {
+      failures.push({
+        value: Math.min(...failed.map((job) => minutesBetween(run.created_at, job.completed_at))),
+        weight: 1
+      })
     }
     const gate = jobs.find((job) => job.name === 'PR checks passed' && job.conclusion === 'success')
     if (!gate?.completed_at || !run.created_at) {
@@ -32,6 +46,11 @@ function gateLatency(samples) {
     }
     const minutes = minutesBetween(run.created_at, gate.completed_at)
     green.push({ value: minutes, weight: 1 })
+    const planner = jobs.find((job) => job.name.startsWith('plan focused tests'))
+    if (planner) {
+      const route = planner.name.includes('[escalated]') ? 'escalated' : 'ordinary'
+      routes[route].push({ value: minutes, weight: 1 })
+    }
     if (minutes <= 15) {
       continue
     }
@@ -62,6 +81,18 @@ function gateLatency(samples) {
   return {
     count: green.length,
     p50: weightedPercentile(green, 0.5),
+    p90: weightedPercentile(green, 0.9),
+    firstFailureP50: weightedPercentile(failures, 0.5),
+    routes: Object.fromEntries(
+      Object.entries(routes).map(([name, values]) => [
+        name,
+        {
+          count: values.length,
+          p50: weightedPercentile(values, 0.5),
+          p90: weightedPercentile(values, 0.9)
+        }
+      ])
+    ),
     p95: weightedPercentile(green, 0.95),
     slow: slow.sort((a, b) => b.minutes - a.minutes)
   }

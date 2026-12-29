@@ -3,12 +3,7 @@ run-name: 'PR ${{ github.event.pull_request.number }} | source ${{ github.sha }}
 
 on:
   pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
-      - ready_for_review
-      - converted_to_draft
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
 concurrency:
   group: pr-checks-${{ github.event.pull_request.number }}
@@ -16,154 +11,118 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  # Why: a README/docs-only PR used to start the full matrix (test shards,
-  # two package jobs, typecheck, git compat, xterm, shell contracts). Path
-  # filters on `on.pull_request` would drop the `verify` check entirely; this
-  # detector keeps verify as the required aggregate and skips the expensive jobs.
-  # Per-job outputs also skip git-compat/xterm/packaging/shell when those
-  # inputs are unchanged; empty diffs fail closed and run everything.
   code_paths:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: detect changes and check repository guards
-    # Start routing without waiting behind the GitHub-hosted test queue.
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
-      should_run: ${{ steps.filter.outputs.should_run }}
-      mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
-      rust_native: ${{ steps.filter.outputs.rust_native }}
+      source: ${{ steps.filter.outputs.source }}
+      base: ${{ steps.filter.outputs.base }}
+      head: ${{ steps.filter.outputs.head }}
+      plan_id: ${{ steps.publish.outputs.artifact-id }}
       static_analysis: ${{ steps.filter.outputs.static_analysis }}
       typecheck: ${{ steps.filter.outputs.typecheck }}
+      mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
       mobile_ci_tools: ${{ steps.filter.outputs.mobile_ci_tools }}
       test: ${{ steps.filter.outputs.test }}
-      quirkyd_browser: ${{ steps.filter.outputs.quirkyd_browser }}
+      workflow_contracts: ${{ steps.filter.outputs.workflow_contracts }}
+      escalated: ${{ steps.filter.outputs.escalated }}
       unit_selection_mode: ${{ steps.filter.outputs.unit_selection_mode }}
+      quirkyd_browser: ${{ steps.filter.outputs.quirkyd_browser }}
+      darwin: ${{ steps.filter.outputs.darwin }}
+      rust_native: ${{ steps.filter.outputs.rust_native }}
       cross-version-wire: ${{ steps.filter.outputs.cross-version-wire }}
       mobile-web-shell-native: ${{ steps.filter.outputs.mobile-web-shell-native }}
-      darwin: ${{ steps.filter.outputs.test == 'true' && steps.filter.outputs.mobile_ci_tools != 'true' && steps.darwin-scope.outputs.run_macos != 'false' }}
+      localization: ${{ steps.filter.outputs.localization }}
+      extraction: ${{ steps.filter.outputs.extraction }}
+      pack: ${{ steps.filter.outputs.pack }}
+      server: ${{ steps.filter.outputs.server }}
+      mobile: ${{ steps.filter.outputs.mobile }}
+      cli: ${{ steps.filter.outputs.cli }}
+      lock: ${{ steps.filter.outputs.lock }}
+      compiler: ${{ steps.filter.outputs.compiler }}
+      registration: ${{ steps.filter.outputs.registration }}
+      startup: ${{ steps.filter.outputs.startup }}
+      updater: ${{ steps.filter.outputs.updater }}
+      chat: ${{ steps.filter.outputs.chat }}
+      removal: ${{ steps.filter.outputs.removal }}
+      visual: ${{ steps.filter.outputs.visual }}
+      rendered: ${{ steps.filter.outputs.rendered }}
+      specs: ${{ steps.filter.outputs.specs }}
+      stories: ${{ steps.filter.outputs.stories }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          # Why depth 50 and not 0: every diff below resolves to HEAD^1, so only the merge commit
-          # and a little slack are needed. Fetching all 8127 refs' commit graph cost ~20s here and
-          # is charged to the start of all 22 jobs, since they all need this one.
-          # Why blob:none stays: the sparse tree below is ~7 files, so there are no blobs to
-          # materialize and no promisor refetch. Measured 9.5s -> 1.6s against 20.7s today.
-          fetch-depth: 50
-          filter: blob:none
-          sparse-checkout: |
-            /config/scripts/git-pull-request-diff-base.mjs
-            /package.json
-            /README.md
-            /docs/readme/
-            /.github/scripts/check-root-directory-entries.mjs
-            /.github/scripts/check-required-pr-context.mjs
-            /.github/scripts/check-ui-scoreboard.mjs
-            /config/ui-scoreboard.json
-            /.github/workflows/
-            /config/.bun-version
-            /config/scripts/check-readme-local-links.mjs
-            /config/scripts/pr-code-change-scope.mjs
-            /config/scripts/pr-darwin-unit-scope.mjs
-            /.oxfmtrc.json
-            /config/scripts/pr-package-test-paths.mjs
-            /config/scripts/pr-layout-oracle-route.mjs
-            /config/scripts/pr-e2e-source-routing.mjs
-            /config/scripts/ci-e2e-job-selection.mjs
-          sparse-checkout-cone-mode: false
+          # Both parent trees must remain readable after checkout credentials are removed.
+          fetch-depth: 2
           persist-credentials: false
-
       - name: Reject new root-level files and folders
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
           node .github/scripts/check-root-directory-entries.mjs "$DIFF_BASE" HEAD
-
-      # The full Git index retains link targets outside the sparse working tree.
       - name: Check README local links
         run: node config/scripts/check-readme-local-links.mjs
-
       - name: Validate recorded UI evidence
         run: node .github/scripts/check-ui-scoreboard.mjs
-
-      - name: Set up Bun for required workflow validation
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: config/.bun-version
-
       - name: Check required PR context ownership
         run: bun .github/scripts/check-required-pr-context.mjs
-
-      - name: Classify changed paths
+      - name: Classify merge inputs
         id: filter
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           QUIRKY_UNIT_SELECTION_MODE: ${{ vars.QUIRKY_UNIT_SELECTION_MODE }}
-        run: |
-          set -euo pipefail
-          DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
-          # Keep both rename sides and treat unusual filenames as one path.
-          git diff --name-only --no-renames -z "$DIFF_BASE" HEAD \
-            > "$RUNNER_TEMP/changed-paths"
-          SCOPE_ARGS=()
-          if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
-            SCOPE_ARGS=(--mobile-ci-tools --daemon-init-test-support)
-          fi
-          node config/scripts/pr-code-change-scope.mjs "${SCOPE_ARGS[@]}" \
-            < "$RUNNER_TEMP/changed-paths" | tee -a "$GITHUB_OUTPUT"
-
-      # git grep lazily fetches blobs here; the classifier selects macOS if that fetch fails.
-      - name: Classify Darwin unit inputs
-        id: darwin-scope
-        if: steps.filter.outputs.test == 'true' && steps.filter.outputs.mobile_ci_tools != 'true'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node config/scripts/pr-darwin-unit-scope.mjs "$BASE_SHA" >> "$GITHUB_OUTPUT"
+          QUIRKY_PR_BROADEN: ${{ vars.QUIRKY_PR_BROADEN }}
+          QUIRKY_VISUAL_CHANGE: ${{ contains(github.event.pull_request.body, '[x] Visual change') }}
+          QUIRKY_PR_PLAN: ${{ runner.temp }}/pr-plan.json
+        run: bun config/scripts/pr-check-plan.mjs
+      - uses: actions/upload-artifact@v7
+        id: publish
+        with:
+          name: pr-plan-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pr-plan.json
+          if-no-files-found: error
+          retention-days: 14
 
   preflight:
     name: static analysis and typecheck${{ needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true' && ' [unit-shards-planned]' || '' }}
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.typecheck == 'true'
-    # Leave headroom for typechecking and overlapping checks.
     runs-on: ubuntu-24.04-arm
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      shards: ${{ steps.unit-plan.outputs.shards }}
-      plan_mode: ${{ steps.unit-plan.outputs.mode }}
-      plan_source_sha: ${{ steps.unit-plan.outputs.source_sha }}
-      plan_base_sha: ${{ steps.unit-plan.outputs.base_sha }}
-      plan_sha256: ${{ steps.unit-plan.outputs.plan_sha256 }}
-      plan_artifact_id: ${{ steps.upload-unit-plan.outputs.artifact-id }}
-
+    env:
+      BASE: ${{ needs.code_paths.outputs.base }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
-          # Why depth 50: the gates below diff against HEAD^1, so no merge base is computed and
-          # the payload base SHA need not be in the graph.
-          # Why no blob:none here, unlike code_paths: this job checks out all 30,226 files, and
-          # the filter then forces a second promisor fetch of nearly every blob. Measured 23s
-          # blobless against ~11s without it.
           fetch-depth: 50
           persist-credentials: false
-
-      # Why two guarded installs: the mixed root+mobile store entry is 537 MB against
-      # 321 MB for root alone, and restoring it costs 8.6s against 4.6s. Most PRs skip the
-      # mobile install below, so they were paying 216 MB for packages they never link. The
-      # root-only key is also the one the hourly warmer reseeds. Only one of these runs.
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.code_paths.outputs.plan_id }}
+          path: ${{ runner.temp }}/routing
+          digest-mismatch: error
+      - name: Require rendered evidence for this change
+        if: needs.code_paths.outputs.visual == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          QUIRKY_VISUAL_CHANGE: ${{ contains(github.event.pull_request.body, '[x] Visual change') }}
+        run: node .github/scripts/check-ui-scoreboard.mjs --pr "$BASE" "$PR_HEAD"
       - uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies != 'true'
         with:
           native-runtime: node
           node-version: '24.23.0'
-
       - uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies == 'true'
         with:
@@ -172,110 +131,42 @@ jobs:
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
-
-      - name: Set up Bun for localization and mobile CI tools
-        if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.mobile_ci_tools == 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: config/.bun-version
-
-      # Keep each check in its own log while sharing this runner.
-      - name: Lint
-        if: '!cancelled()'
-        id: root-lint
-        background: true
-        env:
-          PREFLIGHT_PHASE_SELECTED: ${{ needs.code_paths.outputs.static_analysis == 'true' }}
-          PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
-        run: |
-          if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          node node_modules/oxlint/bin/oxlint --format github
-
-      - wait: root-lint
-
-      # Start typechecking after lint frees the runner's memory.
       - name: Typecheck
-        if: '!cancelled()'
         id: typecheck
         background: true
         env:
-          PREFLIGHT_PHASE_SELECTED: ${{ needs.code_paths.outputs.typecheck == 'true' }}
-          PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
-        run: |
-          if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          pnpm run typecheck:ci
-
+          SELECTED: ${{ needs.code_paths.outputs.typecheck }}
+        run: if [ "$SELECTED" = true ]; then pnpm run typecheck:ci; fi
+      - name: Lint and format changed files
+        run: node config/scripts/pr-static-checks.mjs "$RUNNER_TEMP/routing/pr-plan.json"
       - name: Verify bundled skill guides
-        if: needs.code_paths.outputs.static_analysis == 'true'
         run: node config/scripts/generate-bundled-skill-guides.mjs --check
-
       - name: Verify skill freshness manifest
-        if: needs.code_paths.outputs.static_analysis == 'true'
         run: node config/scripts/generate-skill-bundle-manifest.mjs
-
       - name: Verify localization catalogs
-        if: '!cancelled()'
-        id: localization-catalogs
-        background: true
-        env:
-          PREFLIGHT_PHASE_SELECTED: ${{ needs.code_paths.outputs.static_analysis == 'true' }}
-          PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
-        run: |
-          if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          bun config/scripts/fork-localization-catalog-check.mjs && bun config/scripts/generate-runtime-required-english-catalog.mjs
-
-      - uses: ./.github/actions/unit-weights
-        id: weights
-        if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
-
-      # Planning shares setup and stays off the compiler's critical path.
-      - name: Plan unit selection
-        if: '!cancelled()'
-        id: unit-plan
-        background: true
-        env:
-          PREFLIGHT_PHASE_SELECTED: ${{ needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true' }}
-          PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
-          QUIRKY_UNIT_SELECTION_MODE: ${{ needs.code_paths.outputs.unit_selection_mode }}
-          QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          # Set the variable to a number to pin the width.
-          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || 'auto' }}
-          QUIRKY_RUNNER_SHARE_PATH: ${{ runner.temp }}/runner-share.json
-          GH_TOKEN: ${{ github.token }}
-          QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
-        run: |
-          if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          if [ "$QUIRKY_UNIT_FULL_SHARD_COUNT" = auto ]; then
-            node config/scripts/ci-linux-runner-share.mjs "$QUIRKY_RUNNER_SHARE_PATH" ||
-              echo '::warning::Runner demand is unavailable; planning the default unit width.'
-          fi
-          node config/scripts/ci-unit-plan.mjs
-
+        if: needs.code_paths.outputs.localization == 'true'
+        run: bun config/scripts/fork-localization-catalog-check.mjs && bun config/scripts/generate-runtime-required-english-catalog.mjs
+      - name: Check server import boundaries
+        if: needs.code_paths.outputs.typecheck == 'true'
+        run: pnpm run check:runtime-electron-ratchet
+      - name: Check plugin extraction boundaries
+        if: needs.code_paths.outputs.extraction == 'true'
+        run: node config/scripts/check-workflow-extraction.mjs
+      - name: Exercise changed routing contracts
+        if: needs.code_paths.outputs.workflow_contracts == 'true' || needs.code_paths.outputs.extraction == 'true'
+        run: node --test config/scripts/pr-distribution-scope.node-test.mjs config/scripts/pr-visual-scope.node-test.mjs config/scripts/ci-ui-evidence.node-test.mjs
+      - name: Check compiler project registration
+        if: needs.code_paths.outputs.registration == 'true'
+        run: node config/scripts/benchmark-preflight-compilers.mjs --check-registration
       - wait: typecheck
-      - wait: localization-catalogs
-
       - name: Ratchet changed E2E types
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
-          git diff --name-only --no-renames -z "$DIFF_BASE" HEAD \
-            -- tests config/tsconfig.e2e.json config/e2e-typecheck-baseline.txt > "$RUNNER_TEMP/e2e-typecheck-paths"
-          node config/scripts/check-e2e-typecheck-ratchet.mjs --changed-files "$RUNNER_TEMP/e2e-typecheck-paths"
-
-      - wait: unit-plan
-
-      - uses: actions/upload-artifact@v7
-        id: upload-unit-plan
-        if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true'
-        with:
-          name: unit-selection-attempt-${{ github.run_attempt }}
-          path: |
-            ci-shards/unit-selection.json
-            ci-shards/unit-weights.json
-          if-no-files-found: error
-          retention-days: 14
-
+        run: node config/scripts/check-e2e-typecheck-ratchet.mjs --changed-files "$RUNNER_TEMP/e2e-typecheck-paths"
+      - name: Test affected internal plugins
+        if: needs.code_paths.outputs.extraction == 'true' && needs.code_paths.outputs.pack != 'true'
+        run: node --require tsx/cjs config/scripts/check-affected-plugin-projects.mjs "$RUNNER_TEMP/routing/pr-plan.json"
       - name: Test Mobile CI tools and runtime routing
         if: needs.code_paths.outputs.mobile_ci_tools == 'true'
         env:
@@ -290,29 +181,85 @@ jobs:
           config/scripts/vitest-node-runtime-boundary.test.ts
           config/scripts/vitest-sqlite-runtime-boundary.test.ts
 
-  # Preflight saves the Node cache and publishes the plan before tests fan out.
+  unit_plan:
+    name: plan focused tests${{ needs.code_paths.outputs.escalated == 'true' && ' [escalated]' || '' }}
+    needs: [code_paths]
+    if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools == 'false'
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      shards: ${{ steps.unit-plan.outputs.shards }}
+      plan_mode: ${{ steps.unit-plan.outputs.mode }}
+      plan_source_sha: ${{ steps.unit-plan.outputs.source_sha }}
+      plan_base_sha: ${{ steps.unit-plan.outputs.base_sha }}
+      plan_sha256: ${{ steps.unit-plan.outputs.plan_sha256 }}
+      workflow_contracts: ${{ steps.unit-plan.outputs.workflow_contracts }}
+      plan_artifact_id: ${{ steps.upload-unit-plan.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.code_paths.outputs.plan_id }}
+          path: ${{ runner.temp }}/routing
+          digest-mismatch: error
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          node-version: '24.23.0'
+      - uses: ./.github/actions/unit-weights
+        id: weights
+      - name: Plan unit selection
+        id: unit-plan
+        env:
+          QUIRKY_PR_PLAN: ${{ runner.temp }}/routing/pr-plan.json
+          QUIRKY_UNIT_SELECTION_MODE: ${{ needs.code_paths.outputs.unit_selection_mode }}
+          QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
+          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || 'auto' }}
+          QUIRKY_RUNNER_SHARE_PATH: ${{ runner.temp }}/runner-share.json
+          GH_TOKEN: ${{ github.token }}
+          QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
+        run: |
+          if [ "$QUIRKY_UNIT_FULL_SHARD_COUNT" = auto ]; then
+            node config/scripts/ci-linux-runner-share.mjs "$QUIRKY_RUNNER_SHARE_PATH" ||
+              echo '::warning::Runner demand is unavailable; planning the default unit width.'
+          fi
+          node config/scripts/ci-unit-plan.mjs
+      - uses: actions/upload-artifact@v7
+        id: upload-unit-plan
+        with:
+          name: unit-selection-attempt-${{ github.run_attempt }}
+          path: |
+            ci-shards/unit-selection.json
+            ci-shards/unit-weights.json
+          if-no-files-found: error
+          retention-days: 14
+
   test:
-    needs: [code_paths, preflight]
-    # Cancellation and failed prerequisites stop the expensive matrix.
-    if: >-
-      !cancelled() &&
-      needs.code_paths.result == 'success' &&
-      needs.code_paths.outputs.test == 'true' &&
-      needs.code_paths.outputs.mobile_ci_tools != 'true' &&
-      needs.preflight.result == 'success'
+    needs: [code_paths, unit_plan]
+    if: needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools == 'false' && needs.unit_plan.result == 'success'
     uses: ./.github/workflows/unit-tests.yml
     with:
-      # ARM finishes these shards sooner; the nightly full run still covers x64.
       runner: ubuntu-24.04-arm
       phase_diagnostics: true
-      shards: ${{ needs.preflight.outputs.shards }}
-      plan_artifact_id: ${{ needs.preflight.outputs.plan_artifact_id }}
-      plan_mode: ${{ needs.preflight.outputs.plan_mode }}
-      plan_source_sha: ${{ needs.preflight.outputs.plan_source_sha }}
-      plan_base_sha: ${{ needs.preflight.outputs.plan_base_sha }}
-      plan_sha256: ${{ needs.preflight.outputs.plan_sha256 }}
-      run_relay_integration: ${{ needs.code_paths.outputs.quirkyd_browser != 'false' }}
+      shards: ${{ needs.unit_plan.outputs.shards }}
+      plan_artifact_id: ${{ needs.unit_plan.outputs.plan_artifact_id }}
+      plan_mode: ${{ needs.unit_plan.outputs.plan_mode }}
+      plan_source_sha: ${{ needs.unit_plan.outputs.plan_source_sha }}
+      plan_base_sha: ${{ needs.unit_plan.outputs.plan_base_sha }}
+      plan_sha256: ${{ needs.unit_plan.outputs.plan_sha256 }}
+      workflow_contracts: ${{ needs.code_paths.outputs.workflow_contracts == 'true' }}
+      run_relay_integration: ${{ needs.code_paths.outputs.quirkyd_browser == 'true' }}
       browser_contract: true
+
+  unit_selection_evidence:
+    needs: [unit_plan, test]
+    if: >-
+      !cancelled() &&
+      (needs.test.result == 'success' || needs.test.result == 'failure') &&
+      (needs.unit_plan.outputs.plan_mode == 'shadow' || needs.unit_plan.outputs.plan_mode == 'selected')
+    uses: ./.github/workflows/unit-selection-evidence.yml
 
   darwin:
     needs: [code_paths]
@@ -322,25 +269,10 @@ jobs:
       units: ${{ needs.code_paths.outputs.darwin == 'true' }}
       rust: ${{ needs.code_paths.outputs.rust_native == 'true' }}
 
-  # Why a sibling and not part of the test workflow: it is advisory, so it must not delay the
-  # gate. Inside unit-tests.yml a caller's `needs: test` waited for it, holding verify ~36s
-  # after the last shard. Deliberately absent from verify's needs for the same reason.
-  unit_selection_evidence:
-    needs: [preflight, test]
-    if: >-
-      !cancelled() &&
-      (needs.test.result == 'success' || needs.test.result == 'failure') &&
-      (needs.preflight.outputs.plan_mode == 'shadow' || needs.preflight.outputs.plan_mode == 'selected')
-    uses: ./.github/workflows/unit-selection-evidence.yml
-
   cross-version-wire:
     name: cross-version wire compatibility
-    needs: [code_paths, preflight]
-    if: >-
-      !cancelled() &&
-      needs.code_paths.result == 'success' &&
-      needs.code_paths.outputs.cross-version-wire == 'true' &&
-      needs.preflight.result == 'success'
+    needs: [code_paths]
+    if: needs.code_paths.outputs.cross-version-wire == 'true'
     uses: ./.github/workflows/unit-wire-compat.yml
 
   mobile-web-shell-native:
@@ -348,89 +280,125 @@ jobs:
     if: needs.code_paths.outputs.mobile-web-shell-native == 'true'
     uses: ./.github/workflows/mobile-web-shell-native.yml
 
+  mobile:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.mobile == 'true'
+    uses: ./.github/workflows/mobile.yml
+
+  server:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.server == 'true'
+    uses: ./.github/workflows/node-server-tests.yml
+
+  pack:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.pack == 'true'
+    uses: ./.github/workflows/plugin-kit.yml
+
+  local_checks:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.cli == 'true' || needs.code_paths.outputs.lock == 'true'
+    uses: ./.github/workflows/local-checks.yml
+    with:
+      cli: ${{ needs.code_paths.outputs.cli == 'true' }}
+      lock: ${{ needs.code_paths.outputs.lock == 'true' }}
+
+  compiler:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.compiler == 'true'
+    uses: ./.github/workflows/ci-diagnostics.yml
+
+  startup:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.startup == 'true'
+    uses: ./.github/workflows/macos-packaged-startup.yml
+
+  updater:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.updater == 'true'
+    uses: ./.github/workflows/macos-updater-tests.yml
+
+  chat_proof:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.chat == 'true' || needs.code_paths.outputs.removal == 'true'
+    uses: ./.github/workflows/chat-workflow-proof.yml
+    with:
+      packaged: ${{ needs.code_paths.outputs.chat == 'true' }}
+      removal: ${{ needs.code_paths.outputs.removal == 'true' }}
+
+  rendered:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.rendered == 'true'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      test_files: ${{ needs.code_paths.outputs.specs }}
+      storybook_files: ${{ needs.code_paths.outputs.stories }}
+
   verify:
     name: PR checks passed
-    # Publish an explicit result after every required dependency settles.
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     needs:
-      - code_paths
-      - preflight
-      - test
-      - darwin
-      - cross-version-wire
-      - mobile-web-shell-native
-    # Evaluating job results only needs the lightweight container runner.
+      [
+        code_paths,
+        preflight,
+        unit_plan,
+        test,
+        darwin,
+        cross-version-wire,
+        mobile-web-shell-native,
+        mobile,
+        server,
+        pack,
+        local_checks,
+        compiler,
+        startup,
+        updater,
+        chat_proof,
+        rendered
+      ]
     runs-on: ubuntu-slim
     timeout-minutes: 5
-
     steps:
       - name: Require successful checks
         env:
-          CODE_PATHS: ${{ needs.code_paths.result }}
-          SHOULD_RUN: ${{ needs.code_paths.outputs.should_run }}
-          RUST_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.rust_native }}
-          PREFLIGHT: ${{ needs.preflight.result }}
-          STATIC_ANALYSIS_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis }}
-          TYPECHECK_SHOULD_RUN: ${{ needs.code_paths.outputs.typecheck }}
-          PREFLIGHT_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.typecheck == 'true' }}
-          TEST: ${{ needs.test.result }}
-          TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
-          MOBILE_CI_TOOLS_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile_ci_tools }}
-          DARWIN: ${{ needs.darwin.result }}
-          DARWIN_SHOULD_RUN: ${{ needs.code_paths.outputs.darwin }}
-          CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
-          CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
-          MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
-          MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile-web-shell-native }}
+          NEEDS: ${{ toJSON(needs) }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: node {0}
         run: |
-          if [ "$CODE_PATHS" != "success" ]; then
-            exit 1
-          fi
-          case "$STATIC_ANALYSIS_SHOULD_RUN:$TYPECHECK_SHOULD_RUN" in
-            true:true|true:false|false:true|false:false) ;;
-            *) echo "preflight: missing or invalid selection"; exit 1 ;;
-          esac
-          case "$MOBILE_CI_TOOLS_SHOULD_RUN" in
-            true)
-              if [ "$TEST_SHOULD_RUN" != "true" ] || [ "$PREFLIGHT_SHOULD_RUN" != "true" ]; then
-                echo "mobile CI tools: expected test selection and preflight"
-                exit 1
-              fi
-              TEST_SHOULD_RUN=false
-              ;;
-            false) ;;
-            *) echo "mobile CI tools: missing or invalid selection"; exit 1 ;;
-          esac
-          if [ "$SHOULD_RUN" != "true" ]; then
-            echo "Docs-only change; expensive PR checks skipped."
-          fi
-          failed=0
-          check_job() {
-            local name="$1" result="$2" should="$3"
-            if [ "$should" = "true" ]; then
-              if [ "$result" != "success" ]; then
-                echo "$name: expected success, got $result"
-                failed=1
-              fi
-            elif [ "$should" = "false" ]; then
-              if [ "$result" != "skipped" ]; then
-                echo "$name: expected skipped, got $result"
-                failed=1
-              fi
-            else
-              echo "$name: missing or invalid selection"
-              failed=1
-            fi
+          const jobs = JSON.parse(process.env.NEEDS)
+          const plan = jobs.code_paths.outputs
+          const requireResult = (job, selected) => {
+            const expected = selected ? 'success' : 'skipped'
+            if (jobs[job]?.result !== expected) throw Error(`${job}: expected ${expected}, got ${jobs[job]?.result}`)
           }
-          # Require success when the PR has code-relevant changes
-          case "$DARWIN_SHOULD_RUN:$RUST_NATIVE_SHOULD_RUN" in
-            true:true|true:false|false:true) DARWIN_SHOULD_RUN=true ;;
-            false:false) DARWIN_SHOULD_RUN=false ;;
-            *) echo "macOS: missing or invalid selection"; exit 1 ;;
-          esac
-          check_job preflight "$PREFLIGHT" "$PREFLIGHT_SHOULD_RUN"
-          check_job test "$TEST" "$TEST_SHOULD_RUN"
-          check_job darwin "$DARWIN" "$DARWIN_SHOULD_RUN"
-          check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
-          check_job mobile-web-shell-native "$MOBILE_WEB_SHELL_NATIVE" "$MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN"
-          exit "$failed"
+          requireResult('code_paths', true)
+          if (plan.source !== process.env.GITHUB_SHA || plan.head !== process.env.PR_HEAD ||
+              !/^[0-9a-f]{40}$/.test(plan.base) || !/^[1-9]\d*$/.test(plan.plan_id)) throw Error('Missing or stale PR plan')
+          const selected = name => {
+            if (!['true','false'].includes(plan[name])) throw Error(`Invalid selection: ${name}`)
+            return plan[name] === 'true'
+          }
+          const any = (...names) => names.map(selected).includes(true)
+          const staticCheck = any('static_analysis','typecheck')
+          const tools = selected('mobile_ci_tools')
+          const test = selected('test')
+          const contracts = selected('workflow_contracts')
+          if (any('localization','extraction','registration','visual','mobile_dependencies') && !staticCheck) throw Error('Missing static checks')
+          if (tools && (!staticCheck || !test)) throw Error('Missing mobile tool checks')
+          if ((selected('quirkyd_browser') || contracts) && (!test || tools)) throw Error('Missing required unit tests')
+          requireResult('preflight', staticCheck)
+          requireResult('unit_plan', test && !tools)
+          requireResult('test', test && !tools)
+          if (test && !tools) {
+            const unit = jobs.unit_plan.outputs
+            if (contracts && jobs.test.outputs?.verified_contract_plan !== unit.plan_sha256) throw Error('Missing workflow result evidence for this unit plan')
+            if (unit.plan_source_sha !== plan.source || unit.plan_base_sha !== plan.base ||
+                unit.workflow_contracts !== plan.workflow_contracts || !/^[1-9]\d*$/.test(unit.plan_artifact_id) ||
+                !/^[a-f0-9]{64}$/.test(unit.plan_sha256)) throw Error('Missing or stale unit evidence')
+          }
+          requireResult('darwin', any('darwin','rust_native'))
+          requireResult('local_checks', any('cli','lock'))
+          requireResult('chat_proof', any('chat','removal'))
+          for (const name of ['cross-version-wire','mobile-web-shell-native','server','mobile','pack','compiler','startup','updater','rendered']) requireResult(name, selected(name))
+          plan.source

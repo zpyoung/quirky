@@ -1,47 +1,13 @@
 name: macOS packaged startup evidence
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - '.github/workflows/macos-packaged-startup.yml'
-      - '.github/workflows/release-javascript.yml'
-      - 'config/scripts/release-javascript-artifact.mjs'
-      - 'config/scripts/ci-packaged-native-helpers.mjs'
-      - 'src/main/hang-watchdog/**'
-      - 'tests/e2e/macos-packaged-startup.spec.ts'
-      - 'tests/e2e/packaged-plugin-pilots.spec.ts'
-      - 'tests/e2e/packaged-plugin-swap.spec.ts'
-      - 'tests/e2e/packaged-issues.spec.ts'
-      - 'tests/e2e/helpers/issues-pilot.ts'
-      - 'tests/e2e/packaged-pipelines.spec.ts'
-      - 'tests/e2e/helpers/pipelines-pilot.ts'
-      - 'tests/e2e/packaged-workstreams.spec.ts'
-      - 'tests/e2e/helpers/workstreams-pilot.ts'
-      - 'tests/e2e/packaged-module-overrides.spec.ts'
-      - 'tests/e2e/packaged-local-modules-integration.spec.ts'
-      - 'tests/e2e/packaged-local-modules-mobile.spec.ts'
-      - 'tests/e2e/packaged-local-modules-recovery.spec.ts'
-      - 'tests/e2e/packaged-local-modules-routes.spec.ts'
-      - 'tests/e2e/packaged-local-modules-coverage.spec.ts'
-      - 'tests/e2e/helpers/local-modules-*.ts'
-      - 'tests/e2e/helpers/packaged-old-quirky.ts'
-      - 'tests/e2e/helpers/quirky-app.ts'
-      - 'src/main/local-modules/**'
-      - 'src/shared/local-modules/**'
-      - 'config/module-lab/**'
-      - 'config/build-plugins/renderer-react-compiler.ts'
-      - 'config/scripts/run-electron-vite-build.mjs'
-      - 'config/scripts/project-renderer-web-client.mjs'
-      - 'config/electron-builder.config.cjs'
-      - 'electron.vite.config.ts'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
+  schedule:
+    - cron: '23 4 * * 1'
   workflow_call:
     inputs:
       module_experiment:
         type: boolean
-        required: true
+        default: false
   workflow_dispatch:
     inputs:
       module_experiment:

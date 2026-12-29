@@ -52,14 +52,19 @@ export async function collectRunnerDemand(
 }
 
 export function demandMarkdown(report) {
-  const { count, p50, p95, slow } = report.gateLatency
+  const { count, p50, p90, p95, slow, firstFailureP50, routes } = report.gateLatency
   const minutes = (value) => value?.toFixed(1) ?? '—'
   return [
     `## CI demand: ${report.start} to ${report.end}`,
     '',
     `Estimated full job duration for runs created in this window (not window-clipped occupancy); ${report.sampledRuns}/${report.populationRuns} runs sampled. ${report.method}.`,
     '',
-    `Time to required green, including reruns (${count} gates): p50 ${minutes(p50)} min, p95 ${minutes(p95)} min. ${slow.length} exceeded 15 minutes.`,
+    `Time to required green, including reruns (${count} gates): p50 ${minutes(p50)} min, p90 ${minutes(p90)} min, p95 ${minutes(p95)} min. ${slow.length} exceeded 15 minutes.`,
+    `First failed job in sampled PRs: median ${minutes(firstFailureP50)} min.`,
+    ...Object.entries(routes).map(
+      ([route, stats]) =>
+        `${route} plans (${stats.count} gates): p50 ${minutes(stats.p50)} min, p90 ${minutes(stats.p90)} min.`
+    ),
     '',
     '| Slow run | Minutes | Attempts | Last dependency | Queue min | Execution min | Wait for gate min |',
     '| --- | ---: | ---: | --- | ---: | ---: | ---: |',

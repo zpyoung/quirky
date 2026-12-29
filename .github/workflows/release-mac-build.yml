@@ -9,6 +9,9 @@ on:
         description: Release tag whose draft should receive macOS artifacts
         required: true
         type: string
+      candidate_sha:
+        description: Immutable release candidate commit verified by release-cut
+        type: string
       release_run_id:
         description: release-cut workflow run that requested this build
         required: true
@@ -66,7 +69,7 @@ jobs:
     # GitHub-hosted macOS runner. Signs + notarizes with Apple Developer ID secrets.
     runs-on: macos-15
     # Allow for a full notarization retry (70 + 0.5 + 70 minutes).
-    timeout-minutes: 150
+    timeout-minutes: 190
     # actions: read fetches the release-cut run's artifacts.
     permissions:
       actions: read
@@ -89,6 +92,18 @@ jobs:
             exit 1
           fi
 
+      - &require_candidate
+        name: Require the exact cut candidate
+        if: ${{ !inputs.qualification_only }}
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          JAVASCRIPT_SHA: ${{ inputs.javascript_source_sha }}
+        shell: bash
+        run: |
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test -z "$JAVASCRIPT_SHA" || test "$JAVASCRIPT_SHA" = "$CANDIDATE_SHA"
+
       - &restore_draft_scripts
         name: Restore draft-publish scripts from the workflow ref
         if: ${{ !inputs.qualification_only }}
@@ -102,6 +117,8 @@ jobs:
             config/scripts/assert-github-release-is-draft.mjs \
             config/scripts/assert-release-cut-parent-active.mjs \
             config/scripts/run-release-mac-build-workflow.mjs \
+            config/scripts/verify-macos-candidate.sh \
+            tests/e2e/macos-release-upgrade.spec.ts \
             .github/actions/build-mobile-web-bundle/action.yml \
             .github/actions/build-standalone-quirkyd/action.yml \
             .github/actions/cache-macos-release-inputs/action.yml \
@@ -233,17 +250,7 @@ jobs:
           node config/scripts/runtime-file-watcher-fault-harness.mjs
           ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/runtime-file-watcher-fault-harness.mjs
 
-      - name: Require active release-cut before draft upload
-        if: ${{ !inputs.qualification_only }}
-        # The signing run has a separate lifetime from its parent.
-        env: &parent_credentials
-          GH_TOKEN: ${{ github.token }}
-          PARENT_RUN: ${{ inputs.release_run_id }}
-          PARENT_RUN_ATTEMPT: ${{ inputs.release_run_attempt }}
-          TAG: ${{ inputs.tag }}
-        run: node config/scripts/assert-release-cut-parent-active.mjs
-
-      - name: Publish release artifacts (macOS)
+      - name: Build signed macOS release artifacts locally
         uses: nick-fields/retry@v4
         with:
           # max_attempts is 2, not upstream's 3: at 70min an attempt, three of
@@ -254,45 +261,104 @@ jobs:
           timeout_minutes: 70
           max_attempts: 2
           retry_wait_seconds: 30
-          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/pinned-node-downloads.mjs darwin-arm64 && node config/scripts/ensure-native-runtime.mjs --runtime=electron && QUIRKY_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac --publish "$QUIRKY_MAC_PUBLISH" -c.publish.releaseType=draft
+          command: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/pinned-node-downloads.mjs darwin-arm64 && node config/scripts/ensure-native-runtime.mjs --runtime=electron && QUIRKY_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac --publish never
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QUIRKY_REQUIRE_QUIRKYD_TEMPLATE: '1'
           QUIRKY_VERIFY_PACKAGED_SPEECH: '1'
           QUIRKY_VERIFY_PACKAGED_WATCHER: '1'
-          QUIRKY_MAC_PUBLISH: ${{ inputs.qualification_only && 'never' || 'always' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      - name: Verify release remains draft after artifact upload
+      - name: Stamp the terminal daemon protocol on the candidate update manifest
         if: ${{ !inputs.qualification_only }}
-        # Why: re-draft immediately if electron-builder flipped the GitHub
-        # release public, then fail. Checking without restoring leaves
-        # /releases/latest serving an incomplete release.
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
-        run: node config/scripts/assert-github-release-is-draft.mjs "$TAG"
-
-      - name: Stamp the terminal daemon protocol on the draft update manifest
-        if: ${{ !inputs.qualification_only }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          test -s dist/latest-mac.yml
           contract=src/shared/local-build-compatibility-contract.json
           if [[ -f "$contract" ]]; then
             protocol="$(jq -er '.daemonProtocolVersion | select(type == "number" and . > 0 and floor == .)' "$contract")"
-            manifest_dir="$(mktemp -d)"
-            gh release download "$TAG" --pattern latest-mac.yml --dir "$manifest_dir"
-            manifest="$manifest_dir/latest-mac.yml"
-            printf '\nvendor:\n  daemonProtocolVersion: %s\n' "$protocol" >> "$manifest"
-            gh release upload "$TAG" "$manifest" --clobber
+            printf '\nvendor:\n  daemonProtocolVersion: %s\n' "$protocol" >> dist/latest-mac.yml
           fi
+
+      - name: Install the signed candidate and prepare an installed previous release
+        if: ${{ !inputs.qualification_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash config/scripts/verify-macos-candidate.sh
+
+      - name: Exercise native upgrade and recovery using the signed candidate
+        if: ${{ !inputs.qualification_only }}
+        env:
+          SKIP_BUILD: '1'
+        run: |
+          test -x "$QUIRKY_RELEASE_INSTALLED_EXECUTABLE"
+          test -s "$QUIRKY_RELEASE_CANDIDATE_ZIP"
+          pnpm run test:e2e tests/e2e/macos-release-upgrade.spec.ts --workers=1
+
+      - name: Launch the signed installer and prove packaged plugin install and recovery
+        if: ${{ !inputs.qualification_only }}
+        env:
+          SKIP_BUILD: '1'
+        run: |
+          test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
+          pnpm run test:e2e tests/e2e/packaged-plugin-pilots.spec.ts --workers=1
+
+      - name: Record the verified signed assets
+        if: ${{ !inputs.qualification_only }}
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          zip="$(basename "$QUIRKY_RELEASE_CANDIDATE_ZIP")"
+          shasum -a 256 -- latest-mac.yml quirky-macos-arm64.dmg "$zip" |
+            jq -Rn --arg source "$CANDIDATE_SHA" '
+              {source: $source, assets: (reduce inputs as $line ({};
+                ($line | split("  ")) as [$hash, $name] | .[$name] = ("sha256:" + $hash)
+              ))}
+            ' > "$RUNNER_TEMP/macos-release-candidate/proof.json"
+      - name: Upload verified macOS assets to the active draft
+        if: ${{ !inputs.qualification_only }}
+        env: &parent_credentials
+          GH_TOKEN: ${{ github.token }}
+          PARENT_RUN: ${{ inputs.release_run_id }}
+          PARENT_RUN_ATTEMPT: ${{ inputs.release_run_attempt }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          node config/scripts/assert-release-cut-parent-active.mjs
+          node config/scripts/assert-github-release-is-draft.mjs "$TAG"
+          assets=(dist/latest-mac.yml dist/quirky-macos-arm64.dmg dist/quirky-macos-arm64.dmg.blockmap "$QUIRKY_RELEASE_CANDIDATE_ZIP")
+          if [ -f "$QUIRKY_RELEASE_CANDIDATE_ZIP.blockmap" ]; then
+            assets+=("$QUIRKY_RELEASE_CANDIDATE_ZIP.blockmap")
+          fi
+          gh release upload "$TAG" "${assets[@]}" --clobber
+
+      - name: Verify release remains draft after artifact upload
+        if: ${{ !inputs.qualification_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: node config/scripts/assert-github-release-is-draft.mjs "$TAG"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.qualification_only }}
+        with:
+          name: macos-release-candidate-proof
+          path: ${{ runner.temp }}/macos-release-candidate/proof.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload failed signed release traces
+        if: ${{ !inputs.qualification_only && failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-release-candidate-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload qualification artifacts
         if: inputs.qualification_only
@@ -324,6 +390,7 @@ jobs:
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
           persist-credentials: false
+      - *require_candidate
       - *restore_draft_scripts
       - name: Check the release tag supports standalone quirkyd
         id: support

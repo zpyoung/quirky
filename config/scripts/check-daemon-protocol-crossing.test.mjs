@@ -179,15 +179,16 @@ describe('checkDaemonProtocolCrossing', () => {
     expect(result.lines.join('\n')).toContain('add 6 to PREVIOUS_DAEMON_PROTOCOL_VERSIONS')
   })
 
-  it('skips with a notice when no release at or after 2.0.0 exists', () => {
+  it('rejects missing release evidence, including malformed v2 tags', () => {
     const repo = repoWithTags([
       ['nightly', 6],
+      ['v2-experiment', 7],
       ['v0.1.1', 5]
     ])
     expect(resolveReleaseRef(repo, undefined, {})).toBeNull()
-    const result = checkDaemonProtocolCrossing({ repoRoot: repo, env })
-    expect(result).toMatchObject({ skipped: true, upgrade: true })
-    expect(result.lines[0]).toMatch(/skipped: no release tag at or after v2\.0\.0/)
+    expect(() => checkDaemonProtocolCrossing({ repoRoot: repo, env })).toThrow(
+      /no release tag at or after v2\.0\.0/
+    )
   })
 
   it('honors an explicit release ref', () => {

@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, matchesGlob, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { runProcessSync } from '@quirky/process-host'
@@ -82,6 +82,7 @@ it('gates Ruby independently and retains mobile static validation', () => {
   const gated = steps.filter(
     (step) =>
       step.if !== undefined &&
+      !['ruby-scope', 'test-scope'].includes(step.id) &&
       step.name !== 'Test' &&
       step.name !== 'Setup Bun for tests' &&
       step.name !== 'Summarize RPC recording changes'
@@ -105,14 +106,8 @@ it('gates Ruby independently and retains mobile static validation', () => {
     expect(steps.find((step) => step.name === name)?.if).toBeUndefined()
     expect(steps.some((step) => step.name === name)).toBe(true)
   }
-  for (const file of [
-    'config/scripts/mobile-release-check-scope.mjs',
-    'config/scripts/mobile-release-check-scope.test.mjs',
-    'config/scripts/pr-code-change-scope.mjs',
-    'config/scripts/pr-package-test-paths.mjs'
-  ]) {
-    expect(workflow.on.pull_request.paths.some((pattern) => matchesGlob(file, pattern))).toBe(true)
-  }
+  expect(workflow.on.schedule).toHaveLength(1)
+  expect(detector.if).toBe("github.event_name == 'pull_request'")
   expect(workflow.jobs.verify.env.BUNDLE_FROZEN).toBe('true')
   expect(steps.find((step) => step.name === 'Setup Ruby and fastlane').with['bundler-cache']).toBe(
     true

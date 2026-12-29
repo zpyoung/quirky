@@ -14,6 +14,7 @@ export const RUNTIME_LAUNCHER_PATHS = [
   'src/main/quirkyd/quirkyd-bundled-runtime.ts',
   'src/main/quirkyd/launcher.ts',
   'config/scripts/quirkyd-entry-build.mjs',
+  'config/scripts/quirkyd-entry-points.mjs',
   'src/shared/node-runtime-pin.ts',
   'src/main/node-runtime/pinned-runtime-materializer.ts',
   'src/main/node-runtime/runtime-archive-download.ts',

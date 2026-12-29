@@ -2,12 +2,9 @@ name: CI diagnostics
 run-name: CI diagnostics • ${{ inputs.suite || 'compiler-parity' }}
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - .github/workflows/ci-diagnostics.yml
-      - config/scripts/benchmark-preflight-*.mjs
-      - config/scripts/preflight-benchmark-command.mjs
+  workflow_call:
+  schedule:
+    - cron: '43 5 * * *'
   workflow_dispatch:
     inputs:
       suite:
@@ -30,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-diagnostics-${{ github.event.pull_request.number || inputs.suite }}
+  group: ci-diagnostics-${{ github.event.pull_request.number || inputs.suite || github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -39,7 +36,7 @@ env:
 jobs:
   compilers:
     if: >-
-      (github.event_name == 'pull_request' && github.event.pull_request.draft != true) ||
+      github.event_name == 'pull_request' || github.event_name == 'schedule' ||
       inputs.suite == 'compiler-parity' || inputs.suite == 'compiler-timing-smoke' || inputs.suite == 'preflight'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -54,7 +51,7 @@ jobs:
       - name: Check compiler parity and optionally compare timings
         run: >-
           node config/scripts/benchmark-preflight-compilers.mjs
-          ${{ (github.event_name == 'pull_request' || inputs.suite == 'compiler-parity') && '--parity-only' || '' }}
+          ${{ (github.event_name != 'workflow_dispatch' || inputs.suite == 'compiler-parity') && '--parity-only' || '' }}
           ${{ inputs.suite == 'compiler-timing-smoke' && '--timing-smoke' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()

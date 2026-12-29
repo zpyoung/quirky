@@ -25,6 +25,10 @@ on:
       runner:
         type: string
         default: ubuntu-latest
+      artifact_prefix:
+        description: Namespace for independently configured bundles in the same workflow run
+        type: string
+        default: ''
     outputs:
       supported:
         value: ${{ jobs.bundle.outputs.supported }}
@@ -123,7 +127,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.supported == 'true'
         with:
-          name: ${{ inputs.part != '' && format('{0}-javascript-{1}', inputs.part, github.run_attempt) || 'release-javascript' }}
+          name: ${{ format('{0}{1}', inputs.artifact_prefix, inputs.part != '' && format('{0}-javascript-{1}', inputs.part, github.run_attempt) || 'release-javascript') }}
           path: .build/release-javascript/
           compression-level: 0
           retention-days: 7

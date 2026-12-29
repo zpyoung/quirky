@@ -76,6 +76,7 @@ it('activates the compiler and workspace-policy parser and preserves import grap
     'node-server-qualification',
     'node-server-native-compat-scope',
     'quirkyd-entry-build',
+    'quirkyd-entry-points',
     'workspace-source-exports'
   ]) {
     mkdirSync(join(root, 'config', 'scripts'), { recursive: true })
@@ -202,7 +203,6 @@ it('uses exact optional restores, seeds only main and retains full dependency fa
   ).toBe(
     "steps.scope.outputs.graph_required == 'true' && steps.compiler.outputs.available != 'true'"
   )
-  expect(workflow.on.pull_request.paths).toContain('.github/actions/prepare-headless-compiler/**')
   const warmer = parse(readFileSync('.github/workflows/ci-cache-warmup.yml', 'utf8'))
   const warmSteps = warmer.jobs.warm.steps
   expect(

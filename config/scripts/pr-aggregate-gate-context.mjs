@@ -1,35 +1,42 @@
 import { readFileSync } from 'node:fs'
 import { Evaluator, Lexer, Parser, data } from '@actions/expressions'
 import { parse } from 'yaml'
-import { PR_CHECK_JOBS } from './pr-code-change-scope.mjs'
-
-const selectorVariable = (job) => `${job.replaceAll('-', '_').toUpperCase()}_SHOULD_RUN`
-
-/**
- * The classifier's jobs that this workflow reports through code_paths, plus any other needed job
- * that carries a selector (preflight's is derived from static_analysis and typecheck).
- */
-function checkJobsForWorkflow(classifiedJobs, workflow, shell) {
-  const outputs = workflow.jobs.code_paths.outputs
-  const selected = classifiedJobs.filter((job) => job in outputs)
-  const unlisted = workflow.jobs.verify.needs.filter(
-    (job) => job !== 'preflight' && !selected.includes(job) && selectorVariable(job) in shell.env
-  )
-  return [...selected, ...unlisted]
-}
 
 export const aggregateWorkflow = parse(readFileSync('.github/workflows/pr.yml', 'utf8'))
 export const aggregateJob = aggregateWorkflow.jobs.verify
 export const aggregateShell = aggregateJob.steps.find(
   (step) => step.name === 'Require successful checks'
 )
-export const aggregateSelectors = checkJobsForWorkflow(
-  PR_CHECK_JOBS.filter((job) => job !== 'quirkyd_browser'),
-  aggregateWorkflow,
-  aggregateShell
-)
+export const aggregateSelectors = [
+  'static_analysis',
+  'typecheck',
+  'test',
+  'workflow_contracts',
+  'darwin',
+  'rust_native',
+  'cross-version-wire',
+  'mobile-web-shell-native',
+  'server',
+  'mobile',
+  'pack',
+  'cli',
+  'lock',
+  'compiler',
+  'startup',
+  'updater',
+  'chat',
+  'removal',
+  'rendered',
+  'localization',
+  'extraction',
+  'quirkyd_browser',
+  'visual',
+  'registration',
+  'mobile_ci_tools',
+  'mobile_dependencies'
+]
 export const aggregateRequiredJobs = aggregateJob.needs.filter((job) => job !== 'code_paths')
-export const aggregateVariable = (job) => job.replaceAll('-', '_').toUpperCase()
+export const aggregateSource = 'a'.repeat(40)
 
 export function compileAggregateExpression(expression, contexts = ['needs']) {
   const source = expression.replace(/^\$\{\{\s*|\s*\}\}$/g, '')
@@ -44,49 +51,34 @@ export function compileAggregateExpression(expression, contexts = ['needs']) {
 }
 
 export const aggregateShouldRun = compileAggregateExpression(aggregateJob.if, ['needs', 'github'])
-const aggregateEnvironmentExpressions = Object.fromEntries(
-  Object.entries(aggregateShell.env).map(([name, expression]) => [
-    name,
-    compileAggregateExpression(expression)
-  ])
-)
-
-export function aggregateEnvironment(needs) {
-  return Object.fromEntries(
-    Object.entries(aggregateEnvironmentExpressions).map(([name, evaluate]) => [
-      name,
-      evaluate({ needs }).coerceString()
-    ])
-  )
-}
 
 export function aggregateNeeds(selected = 'true', overrides = {}) {
   const outputs = {
-    should_run: 'true',
-    mobile_ci_tools: 'false',
+    source: aggregateSource,
+    base: 'b'.repeat(40),
+    head: 'c'.repeat(40),
+    plan_id: '31',
     ...Object.fromEntries(aggregateSelectors.map((job) => [job, selected])),
+    mobile_ci_tools: 'false',
     ...overrides
   }
-  const needs = {
-    code_paths: { result: 'success', outputs },
-    ...Object.fromEntries(
-      aggregateRequiredJobs.map((job) => [
-        job,
-        {
-          result:
-            outputs[job] === 'true' && !(job === 'test' && outputs.mobile_ci_tools === 'true')
-              ? 'success'
-              : 'skipped'
-        }
-      ])
-    )
+  const needs = { code_paths: { result: 'success', outputs } }
+  for (const name of aggregateRequiredJobs) {
+    const job = aggregateWorkflow.jobs[name]
+    const selectedJob = compileAggregateExpression(job.if)({ needs }).coerceString() === 'true'
+    needs[name] = { result: selectedJob ? 'success' : 'skipped', outputs: {} }
+    if (name === 'test' && selectedJob && outputs.workflow_contracts === 'true') {
+      needs[name].outputs.verified_contract_plan = needs.unit_plan.outputs.plan_sha256
+    }
+    if (name === 'unit_plan' && selectedJob) {
+      needs[name].outputs = {
+        plan_source_sha: aggregateSource,
+        plan_base_sha: outputs.base,
+        plan_sha256: 'd'.repeat(64),
+        plan_artifact_id: '71',
+        workflow_contracts: outputs.workflow_contracts
+      }
+    }
   }
-  if (outputs.rust_native === 'true') {
-    needs.darwin.result = 'success'
-  }
-  needs.preflight.result =
-    aggregateEnvironmentExpressions.PREFLIGHT_SHOULD_RUN({ needs }).coerceString() === 'true'
-      ? 'success'
-      : 'skipped'
   return needs
 }

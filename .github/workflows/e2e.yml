@@ -18,6 +18,10 @@ on:
         description: JSON array of changed specs; empty runs the full suite
         required: false
         type: string
+      storybook_files:
+        description: JSON array of story files for the browser lane; empty runs the catalog
+        type: string
+        default: '[]'
       run_changed_e2e:
         description: PR detector found specs requiring the general changed-spec lane.
         required: false
@@ -272,11 +276,13 @@ jobs:
         id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.borrow.outcome != 'success' && needs.plan.outputs.build_key != '' && format('e2e-build-{0}', needs.plan.outputs.build_key) || format('e2e-build-out{0}', inputs.artifact_suffix) }}
+          name: ${{ steps.borrow.outcome != 'success' && needs.plan.outputs.build_key != '' && format('e2e-build-{0}', needs.plan.outputs.build_key) || format('e2e-build-out{0}-attempt-{1}', inputs.artifact_suffix, github.run_attempt) }}
           path: ${{ steps.borrow.outcome == 'success' && format('{0}/borrowed-e2e', runner.temp) || 'out/' }}
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
+          # The discovery API looks up the canonical keyed artifact by name.
+          overwrite: ${{ steps.borrow.outcome != 'success' && needs.plan.outputs.build_key != '' }}
 
       - name: Prepare shared Electron native runtime
         id: electron-native-runtime
@@ -467,6 +473,8 @@ jobs:
 
       - name: Run Storybook browser tests
         if: contains(matrix.lane.specs, 'tests/e2e/storybook-issues.spec.ts')
+        env:
+          STORYBOOK_FILES: ${{ inputs.storybook_files || '[]' }}
         run: |
           set -euo pipefail
           chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
@@ -474,25 +482,33 @@ jobs:
             echo "::error::No Google Chrome on the runner for Storybook browser tests."
             exit 1
           fi
-          QUIRKY_BROWSER_EXECUTABLE="$chrome" pnpm run test:storybook
+          jq -e 'type == "array" and all(.[]; startswith("config/storybook/") and endswith(".stories.tsx"))' <<<"$STORYBOOK_FILES"
+          mapfile -t STORIES < <(jq -r '.[]' <<<"$STORYBOOK_FILES")
+          QUIRKY_BROWSER_EXECUTABLE="$chrome" pnpm run test:storybook "${STORIES[@]}"
 
       - name: Run changed E2E specs
         env:
           LANES_JSON: ${{ needs.plan.outputs.lanes }}
           LANE_SPECS_JSON: ${{ toJSON(matrix.lane.specs) }}
           REPEAT_EACH: ${{ matrix.lane.repeat }}
+          RECORD_UI_EVIDENCE: ${{ (!inputs.called_workflow && github.event_name == 'workflow_dispatch') || contains(matrix.lane.specs, 'tests/e2e/ui-evidence.spec.ts') }}
         run: |
           mapfile -t ALL_FILES < <(jq -r '[.[].specs[]] | unique[]' <<<"$LANES_JSON")
           mapfile -t TEST_FILES < <(jq -r '.[]' <<<"$LANE_SPECS_JSON")
           test "${#TEST_FILES[@]}" -gt 0
           E2E_ENV=(SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1 QUIRKY_E2E_WEB_CLIENT=1)
           E2E_PROJECT_ARGS=()
+          REPORTER_ARGS=()
+          if [[ "$RECORD_UI_EVIDENCE" == 'true' ]]; then
+            export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/ui-playwright.json"
+            REPORTER_ARGS+=(--reporter=list,json)
+          fi
           # Every lane keeps the projects that the whole request selects.
           if grep -l '@headful' "${ALL_FILES[@]}" >/dev/null; then
             E2E_PROJECT_ARGS+=(--project=electron-headful)
           fi
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env "${E2E_ENV[@]}" \
-            pnpm run test:e2e "${TEST_FILES[@]}" --workers=1 --repeat-each="$REPEAT_EACH" "${E2E_PROJECT_ARGS[@]}"
+            pnpm run test:e2e "${TEST_FILES[@]}" --workers=1 --repeat-each="$REPEAT_EACH" "${E2E_PROJECT_ARGS[@]}" "${REPORTER_ARGS[@]}"
 
       - name: Upload Playwright traces
         if: failure() || cancelled()
@@ -504,6 +520,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload desktop rail screenshot sweep
+        id: rail-screenshots
         if: always() && contains(matrix.lane.specs, 'tests/e2e/app-rail-six-slots.spec.ts')
         uses: actions/upload-artifact@v7
         with:
@@ -511,8 +528,10 @@ jobs:
           path: test-results/**/rail-screenshots/*.png
           retention-days: 14
           if-no-files-found: warn
+          overwrite: true
 
       - name: Upload issue workflows screenshots
+        id: issue-screenshots
         if: always() && contains(matrix.lane.specs, 'tests/e2e/issue-workflows-automation.spec.ts')
         uses: actions/upload-artifact@v7
         with:
@@ -520,8 +539,10 @@ jobs:
           path: test-results/**/issue-workflows-screenshots/*.png
           retention-days: 14
           if-no-files-found: warn
+          overwrite: true
 
       - name: Upload appearance screenshots
+        id: appearance-screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -531,6 +552,52 @@ jobs:
             test-results/**/floating-workspace-screenshots/*.png
           retention-days: 14
           if-no-files-found: ignore
+          overwrite: true
+
+      - name: Upload targeted UI screenshots
+        id: ui-screenshots
+        if: >-
+          (( !inputs.called_workflow && github.event_name == 'workflow_dispatch') ||
+          contains(matrix.lane.specs, 'tests/e2e/ui-evidence.spec.ts')) && hashFiles('config/scripts/ci-ui-evidence.mjs') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-ui-screenshots-${{ matrix.lane.index }}-attempt-${{ github.run_attempt }}
+          path: test-results/**/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Record the tested source and passing rendered specs
+        id: ui-proof
+        if: >-
+          steps.ui-screenshots.outcome == 'success' &&
+          (steps.ui-screenshots.outputs.artifact-id != '' || steps.rail-screenshots.outputs.artifact-id != '' ||
+          steps.issue-screenshots.outputs.artifact-id != '' || steps.appearance-screenshots.outputs.artifact-id != '')
+        env:
+          LANE_SPECS_JSON: ${{ toJSON(matrix.lane.specs) }}
+          UI_SCREENSHOT_IDS: ${{ steps.ui-screenshots.outputs.artifact-id }} ${{ steps.rail-screenshots.outputs.artifact-id }} ${{ steps.issue-screenshots.outputs.artifact-id }} ${{ steps.appearance-screenshots.outputs.artifact-id }}
+        run: node config/scripts/ci-ui-evidence.mjs "$(git rev-parse HEAD)" "$RUNNER_TEMP/ui-playwright.json" "$RUNNER_TEMP/ui-proof.json"
+
+      - name: Publish UI evidence manifest
+        id: publish-proof
+        if: steps.ui-proof.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-ui-proof-${{ matrix.lane.index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ui-proof.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Require the harness proof to identify this revision and smoke spec
+        if: contains(matrix.lane.specs, 'tests/e2e/ui-evidence.spec.ts')
+        env:
+          PROOF_ID: ${{ steps.publish-proof.outputs.artifact-id }}
+          SCREENSHOT_ID: ${{ steps.ui-screenshots.outputs.artifact-id }}
+        run: |
+          test -n "$PROOF_ID"
+          jq -e --arg source "$(git rev-parse HEAD)" --argjson id "$SCREENSHOT_ID" '
+            .sourceSha == $source and (.specs | index("tests/e2e/ui-evidence.spec.ts") != null) and
+            (.screenshotIds | index($id) != null)
+          ' "$RUNNER_TEMP/ui-proof.json"
 
   ssh-browser-network-route:
     name: ssh browser network route

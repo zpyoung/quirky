@@ -1,45 +1,19 @@
 name: macOS updater regression tests
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - '.github/workflows/macos-updater-tests.yml'
-      - 'src/main/macos-update-running-instances*'
-      - 'src/main/local-builds/**'
-      - 'src/main/updater*'
-      - 'src/main/updater/**'
-      - 'native/macos-shipit-scheduling/**'
-      - 'config/scripts/macos-shipit-scheduling*'
-      - 'config/scripts/macos-native-addon.cjs'
-      - 'config/scripts/macos-arm64.cjs'
-      - 'config/electron-builder.config.cjs'
-      - 'config/scripts/macos-cli-node-bundle*'
-      - 'resources/build/entitlements.mac-cli-node.plist'
-      - 'resources/darwin/bin/quirky'
-      - 'src/cli/runtime/mac-packaged-cli*'
-      - 'src/main/startup/main-process-quit*'
-      - 'src/main/window/main-window-state-lifecycle*'
-      - 'src/main/window/dashboard-popout-window*'
-      - 'src/packages/process-host/**'
-      - 'src/shared/update-status-types.ts'
-      - 'config/scripts/macos-updater-lockfile-scope.rb'
-      - 'src/main/cli/packaged-cli-assets.test.ts'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.npmrc'
-      - 'config/pnpmfile.cjs'
-      - '.github/actions/install-node-dependencies/**'
-      - '.github/actions/restore-pnpm-verification/**'
-      - '.github/actions/prepare-native-runtime/**'
+  schedule:
+    - cron: '43 4 * * 1'
+  workflow_call:
+    inputs:
+      candidate_sha:
+        type: string
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: macos-updater-${{ github.event.pull_request.number || github.ref }}
+  group: macos-updater-${{ inputs.candidate_sha && format('candidate-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -49,38 +23,14 @@ jobs:
       actions: read
     uses: ./.github/workflows/pr-macos-admission.yml
 
-  changes:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      should_run: ${{ steps.scope.outputs.should_run }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Compare the updater's macOS lockfile inputs
-        id: scope
-        shell: bash
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [[ "$(git rev-parse HEAD^1)" == "$PR_BASE" ]] &&
-             [[ "$(git diff --name-status --no-renames HEAD^1 HEAD)" == $'M\tpnpm-lock.yaml' ]] &&
-             git show HEAD^1:pnpm-lock.yaml > "$RUNNER_TEMP/updater-base-lock.yaml" &&
-             ruby config/scripts/macos-updater-lockfile-scope.rb "$RUNNER_TEMP/updater-base-lock.yaml" pnpm-lock.yaml; then
-            echo 'should_run=false' >> "$GITHUB_OUTPUT"
-          fi
-
   updater:
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-updater', github.run_id) }}
       queue: max
-    needs: [changes, mac_admission]
+    needs: mac_admission
     if: >-
-      ${{ !cancelled() && needs.changes.outputs.should_run != 'false' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+      ${{ !cancelled() && (needs.mac_admission.result == 'success' ||
+      (github.event_name != 'pull_request' && needs.mac_admission.result == 'skipped')) }}
     permissions:
       actions: read
       contents: read
@@ -89,6 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:

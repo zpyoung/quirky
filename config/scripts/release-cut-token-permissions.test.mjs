@@ -4,6 +4,52 @@ import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 const RELEASE_WORKFLOW = '.github/workflows/release-cut.yml'
+const READ_CONTENTS = { contents: 'read' }
+const READ_ACTIONS = { actions: 'read' }
+const READ_BOTH = { ...READ_CONTENTS, ...READ_ACTIONS }
+const CANDIDATE_PERMISSION_MATRIX = {
+  'candidate-regression': {
+    workflow: 'unit-plan.yml',
+    jobs: {
+      plan: READ_BOTH,
+      full: READ_CONTENTS,
+      'full -> .github/workflows/unit-tests.yml#test': READ_CONTENTS,
+      'full -> .github/workflows/unit-tests.yml#relay_integration': READ_CONTENTS,
+      darwin: READ_CONTENTS,
+      'darwin -> .github/workflows/unit-darwin.yml#macos-only': READ_CONTENTS,
+      'cross-version-wire': READ_CONTENTS,
+      'cross-version-wire -> .github/workflows/unit-wire-compat.yml#wire': READ_CONTENTS,
+      candidate: READ_CONTENTS,
+      'static-sweep': READ_CONTENTS,
+      selected: READ_CONTENTS,
+      'selected -> .github/workflows/unit-tests.yml#test': READ_CONTENTS,
+      'selected -> .github/workflows/unit-tests.yml#relay_integration': READ_CONTENTS,
+      comparison: READ_CONTENTS,
+      'comparison -> .github/workflows/unit-selection-evidence.yml#selection_evidence':
+        READ_CONTENTS,
+      refresh: READ_BOTH
+    }
+  },
+  'candidate-updater': {
+    workflow: 'macos-updater-tests.yml',
+    jobs: {
+      mac_admission: READ_ACTIONS,
+      'mac_admission -> .github/workflows/pr-macos-admission.yml#admit': READ_ACTIONS,
+      updater: READ_BOTH
+    }
+  },
+  'candidate-chat': {
+    workflow: 'chat-workflow-proof.yml',
+    jobs: {
+      'stock-javascript': READ_BOTH,
+      'stock-javascript -> .github/workflows/release-javascript.yml#bundle': READ_CONTENTS,
+      'companion-javascript': READ_BOTH,
+      'companion-javascript -> .github/workflows/release-javascript.yml#bundle': READ_CONTENTS,
+      packaged: READ_BOTH,
+      removal: READ_BOTH
+    }
+  }
+}
 const EXPECTED_MATRIX = {
   '.github/workflows/e2e.yml#build': { actions: 'read', contents: 'read' },
   '.github/workflows/e2e.yml#changed-e2e': { actions: 'read', contents: 'read' },
@@ -81,7 +127,22 @@ const EXPECTED_MATRIX = {
       contents: 'read'
     },
   [`${RELEASE_WORKFLOW}#post-release-e2e`]: { actions: 'write' },
-  [`${RELEASE_WORKFLOW}#publish-release`]: { contents: 'write' },
+  [`${RELEASE_WORKFLOW}#publish-release`]: { actions: 'read', contents: 'write' },
+  ...Object.fromEntries(
+    Object.entries(CANDIDATE_PERMISSION_MATRIX).flatMap(([job, { workflow, jobs }]) => {
+      const caller = `${RELEASE_WORKFLOW}#${job}`
+      return [
+        [caller, READ_BOTH],
+        ...Object.entries(jobs).flatMap(([name, permissions]) => {
+          const child = `.github/workflows/${workflow}#${name}`
+          return [
+            [`${caller} -> ${child}`, permissions],
+            [child, permissions]
+          ]
+        })
+      ]
+    })
+  ),
   [`${RELEASE_WORKFLOW}#release-javascript`]: { contents: 'read' },
   [`${RELEASE_WORKFLOW}#release-javascript -> .github/workflows/release-javascript.yml#bundle`]: {
     contents: 'read'
@@ -205,7 +266,7 @@ function discoverStandaloneReusablePaths(workflow) {
         .map((job) => job.uses)
         .filter((uses) => uses?.startsWith('./.github/workflows/'))
         .map((uses) => uses.slice(2))
-        .filter((path) => readWorkflow(path).on?.workflow_dispatch)
+        .filter((path) => Object.hasOwn(readWorkflow(path).on, 'workflow_dispatch'))
     )
   ].sort()
 }

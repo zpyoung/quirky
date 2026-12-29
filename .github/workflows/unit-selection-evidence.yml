@@ -24,6 +24,7 @@ jobs:
           sparse-checkout: |
             config/scripts/ci-unit-selection-review.mjs
             config/scripts/ci-unit-plan-evidence.mjs
+            config/scripts/ci-unit-files-workflow-contracts.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/download-artifact@v8

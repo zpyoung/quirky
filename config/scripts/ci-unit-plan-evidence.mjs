@@ -1,7 +1,18 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-export const UNIT_PLAN_VERSION = 2
+import { isWorkflowPath, workflowContractFiles } from './ci-unit-files-workflow-contracts.mjs'
+
+export const UNIT_PLAN_VERSION = 3
+
+export function requireWorkflowContracts(paths, discovered) {
+  const required = workflowContractFiles(paths)
+  const missing = required.filter((file) => !discovered.has(file))
+  if (missing.length) {
+    throw new Error(`Missing required workflow contracts: ${missing.join(', ')}`)
+  }
+  return required
+}
 
 export function unitPlanDigest(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
@@ -62,7 +73,13 @@ export function validateUnitPlan(
   if (
     !Array.isArray(plan.shards) ||
     plan.shards.length !== count ||
-    plan.shards.some((shard, index) => shard?.count !== count || shard?.index !== index + 1)
+    plan.shards.some(
+      (shard, index) =>
+        shard?.count !== count ||
+        shard?.index !== index + 1 ||
+        (shard.lane !== undefined &&
+          (mode === 'selected' || index !== 0 || shard.lane !== 'integration'))
+    )
   ) {
     throw new Error('Unit selection plan matrix differs from this shard')
   }
@@ -73,13 +90,29 @@ export function validateUnitPlan(
   const candidates = plan.candidateFiles
   const execution = plan.executionFiles
   if (
+    !Array.isArray(plan.workflowPaths) ||
+    !plan.workflowPaths.every((file) => typeof file === 'string' && isWorkflowPath(file)) ||
+    new Set(plan.workflowPaths).size !== plan.workflowPaths.length
+  ) {
+    throw new Error('Invalid workflow contract path evidence')
+  }
+  const required = requireWorkflowContracts(plan.workflowPaths, discovered)
+  if (
+    !sameUnitFiles(required, plan.workflowContracts) ||
+    (required.length > 0 &&
+      (!Array.isArray(candidates) ||
+        !Array.isArray(execution) ||
+        required.some((file) => !candidates.includes(file) || !execution.includes(file))))
+  ) {
+    throw new Error('Unit selection plan does not cover required workflow contracts')
+  }
+  if (
     !Array.isArray(candidates) ||
     candidates.length === 0 ||
     candidates.some((file) => !discovered.has(file)) ||
     (mode !== 'full' &&
       (!baseSha ||
         plan.selectionAvailable !== true ||
-        candidates.length >= files.length ||
         new Set(candidates).size !== candidates.length)) ||
     (mode === 'full' && (plan.selectionAvailable !== false || !sameUnitFiles(files, candidates))) ||
     !sameUnitFiles(mode === 'selected' ? candidates : files, execution) ||

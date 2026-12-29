@@ -22,12 +22,6 @@ const DESKTOP_ONLY_PROOFS = {
     ]
     expect(latestPreviousPublishedDesktopReleaseTag(releases, 'v1.4.2')).toBe('v1.4.1')
   },
-  'config/scripts/publish-complete-draft-releases.mjs': async () => {
-    const { isReleaseCutDraft } = await import('./publish-complete-draft-releases.mjs')
-    for (const tag of MOBILE_TAGS) {
-      expect(isReleaseCutDraft(mobileRelease(tag, { draft: true }))).toBe(false)
-    }
-  },
   'config/scripts/latest-stable-release.mjs': async () => {
     const { latestStableDesktopReleaseTag } = await import('./latest-stable-release.mjs')
     const releases = [

@@ -18,8 +18,11 @@ import {
 } from './fork-benchmark-baseline/benchmark-baseline.mjs'
 
 const [mode, ...extraArgs] = process.argv.slice(2)
-if (extraArgs.length > 0 || (mode && mode !== '--parity-only' && mode !== '--timing-smoke')) {
-  throw new Error('Use --parity-only, --timing-smoke, or no arguments')
+if (
+  extraArgs.length > 0 ||
+  (mode && !['--parity-only', '--timing-smoke', '--check-registration'].includes(mode))
+) {
+  throw new Error('Use --parity-only, --timing-smoke, --check-registration, or no arguments')
 }
 const parityOnly = mode === '--parity-only'
 const timingSmoke = mode === '--timing-smoke'
@@ -32,6 +35,55 @@ if (selectedProjects.length === 0) {
   throw new Error('The process-host compiler smoke project is no longer registered')
 }
 const root = fileURLToPath(new URL('../..', import.meta.url))
+const probeRoots = new Map([
+  ['config/tsconfig.node.json', 'src/main'],
+  ['config/tsconfig.tc.web.json', 'src/renderer/src'],
+  ['config/tsconfig.tc.cli.json', 'src/cli'],
+  ['config/storybook/tsconfig.json', 'config/storybook'],
+  ['src/packages/process-host/tsconfig.test.json', 'src/packages/process-host/src']
+])
+function makeProbeDirectory(config) {
+  const probeRoot = probeRoots.get(config)
+  if (!probeRoot) {
+    throw new Error(`Register an included probe directory for ${config}`)
+  }
+  return mkdtempSync(path.join(root, probeRoot, 'preflight-benchmark-probe-'))
+}
+const probeFilename = 'preflight-typecheck-benchmark-probe.ts'
+
+if (mode === '--check-registration') {
+  const { default: ts } = await import('typescript-api')
+  for (const { config } of selectedProjects) {
+    const directory = makeProbeDirectory(config)
+    const probe = path.join(directory, probeFilename)
+    try {
+      writeFileSync(probe, 'export {}', { flag: 'wx' })
+      const parsed = ts.getParsedCommandLineOfConfigFile(path.join(root, config), undefined, {
+        ...ts.sys,
+        onUnRecoverableConfigFileDiagnostic(diagnostic) {
+          throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
+        }
+      })
+      if (parsed.errors.length) {
+        throw new Error(
+          `Cannot parse ${config}: ${parsed.errors
+            .map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, '\n'))
+            .join('\n')}`
+        )
+      }
+      if (!parsed.fileNames.some((file) => path.resolve(file) === probe)) {
+        throw new Error(
+          `${config} does not include its compiler probe in ${probeRoots.get(config)}`
+        )
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  }
+  console.log(`Registered compiler probes are included in all ${selectedProjects.length} projects.`)
+  process.exit(0)
+}
+
 const output = path.join(root, '.build/preflight-benchmark')
 const reportName = timingSmoke
   ? 'compiler-timing-smoke'
@@ -212,20 +264,9 @@ if (timingSmoke) {
     save()
   }
 }
-const probeRoots = new Map([
-  ['config/tsconfig.node.json', 'src/main'],
-  ['config/tsconfig.tc.web.json', 'src/renderer/src'],
-  ['config/tsconfig.tc.cli.json', 'src/cli'],
-  ['config/storybook/tsconfig.json', 'config/storybook'],
-  ['src/packages/process-host/tsconfig.test.json', 'src/packages/process-host/src']
-])
 for (const { config } of selectedProjects) {
-  const probeRoot = probeRoots.get(config)
-  if (!probeRoot) {
-    throw new Error(`Register an included probe directory for ${config}`)
-  }
-  const directory = mkdtempSync(path.join(root, probeRoot, 'preflight-benchmark-probe-'))
-  const probe = path.join(directory, 'preflight-typecheck-benchmark-probe.ts')
+  const directory = makeProbeDirectory(config)
+  const probe = path.join(directory, probeFilename)
   try {
     writeFileSync(
       probe,
@@ -242,6 +283,9 @@ for (const { config } of selectedProjects) {
       const result = await command(program, args, `probe-${path.basename(config)}-${arm}`)
       report.parity.push({ config, arm, ...result })
       save()
+      if (result.timedOut) {
+        throw new Error(`Compiler parity inconclusive: ${arm} ${config} probe timed out`)
+      }
       if (
         result.code !== 1 ||
         (`${result.stdout}${result.stderr}`.match(/: error TS2322:/g) ?? []).length !== 3
@@ -265,6 +309,11 @@ for (const { config } of selectedProjects) {
   for (const arm of ['native', 'bun']) {
     const [program, args] = invocation(config, arm, ['--listFilesOnly'])
     const result = await command(program, args, `files-${path.basename(config)}-${arm}`)
+    if (result.timedOut) {
+      report.parity.push({ config, arm, ...result })
+      save()
+      throw new Error(`Compiler parity inconclusive: ${arm} ${config} file enumeration timed out`)
+    }
     if (result.code !== 0) {
       throw new Error(`Could not enumerate ${arm} ${config}: ${result.stderr}`)
     }

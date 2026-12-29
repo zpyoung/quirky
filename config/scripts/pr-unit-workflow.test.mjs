@@ -6,7 +6,7 @@ import {
   compileAggregateExpression
 } from './pr-aggregate-gate-context.mjs'
 import { UNIT_SHARDS_PLANNED_MARKER } from './ci-linux-runner-share.mjs'
-import { classifyPrJobs, requestedPrUnitMode } from './pr-code-change-scope.mjs'
+import { requestedPrUnitMode } from './pr-code-change-scope.mjs'
 
 const workflow = (name) => parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8'))
 const nightly = workflow('unit-plan')
@@ -55,7 +55,7 @@ it('defaults eligible ready PRs to affected tests while retaining stable full sh
   expect(requestedPrUnitMode('typo', 41)).toBe('full')
   expect(requestedPrUnitMode(undefined, '')).toBe('shadow')
 
-  const { code_paths, preflight, test } = pr.jobs
+  const { code_paths, unit_plan, test } = pr.jobs
   const context = {
     github: {
       event_name: 'pull_request',
@@ -68,21 +68,24 @@ it('defaults eligible ready PRs to affected tests while retaining stable full sh
         result: 'success',
         outputs: { test: 'true', mobile_ci_tools: 'false', unit_selection_mode: 'selected' }
       },
-      preflight: { result: 'success', outputs: {} }
+      unit_plan: { result: 'success', outputs: {} },
+      preflight: { result: 'in_progress' }
     }
   }
   const scope = code_paths.steps.find((step) => step.id === 'filter')
-  const plan = preflight.steps.find((step) => step.id === 'unit-plan')
+  const plan = unit_plan.steps.find((step) => step.id === 'unit-plan')
+  expect(unit_plan.needs).toEqual(['code_paths'])
+  expect(test.needs).toEqual(['code_paths', 'unit_plan'])
   expect(value(scope.env.PR_NUMBER, context)).toBe('41')
   expect(value(code_paths.if, context)).toBe('true')
   expect(value(plan.env.QUIRKY_PULL_REQUEST_DRAFT, context)).toBe('false')
   expect(value(plan.env.QUIRKY_UNIT_SELECTION_MODE, context)).toBe('selected')
-  expect(value(plan.env.PREFLIGHT_PHASE_SELECTED, context)).toBe('true')
+  expect(value(unit_plan.if, context)).toBe('true')
   expect(plan.env.QUIRKY_UNIT_SELECTION_BASE_SHA).toBeUndefined()
   expect(value(test.if, context)).toBe('true')
 
   context.needs.code_paths.outputs.mobile_ci_tools = 'true'
-  expect(value(plan.env.PREFLIGHT_PHASE_SELECTED, context)).toBe('false')
+  expect(value(unit_plan.if, context)).toBe('false')
   expect(value(test.if, context)).toBe('false')
   context.github.event.pull_request.draft = true
   expect(value(code_paths.if, context)).toBe('false')
@@ -100,37 +103,6 @@ it('marks preflight only when routing will fan out unit shards, keeping required
   expect(value(expression, contextFor({ test: 'true', mobile_ci_tools: 'true' }))).toBe('')
   expect(value(expression, contextFor({ test: 'false', mobile_ci_tools: 'false' }))).toBe('')
 })
-
-it.each([
-  { change: 'Darwin inputs', run_macos: 'true', selected: 'true' },
-  { change: 'a proven Darwin exclusion', run_macos: 'false', selected: 'false' },
-  { change: 'a classification with no verdict', selected: 'true' },
-  { change: 'Mobile CI tools only', mobile_ci_tools: 'true', selected: 'false' },
-  {
-    change: 'docs only',
-    test: String(classifyPrJobs(['README.md'], { allowMobileCiTools: true }).test),
-    selected: 'false'
-  }
-])(
-  'routes $change to the Darwin job from code_paths',
-  ({ test = 'true', mobile_ci_tools = 'false', run_macos, selected }) => {
-    const { code_paths, darwin } = pr.jobs
-    const scope = code_paths.steps.find((step) => step.id === 'darwin-scope')
-    const context = {
-      steps: {
-        filter: { outputs: { test, mobile_ci_tools } },
-        'darwin-scope': { outputs: run_macos ? { run_macos } : {} }
-      }
-    }
-    expect(value(scope.if, context)).toBe(String(test === 'true' && mobile_ci_tools === 'false'))
-    const output = value(code_paths.outputs.darwin, context)
-    expect(output).toBe(selected)
-    expect(value(darwin.if, { needs: { code_paths: { outputs: { darwin: output } } } })).toBe(
-      selected
-    )
-    expect(darwin.needs).toEqual(['code_paths'])
-  }
-)
 
 it.each([
   ['true', 'false'],
@@ -179,10 +151,11 @@ it('gives re-run shards the same plan artifact and provenance as their successfu
   }
   const inputs = inputsFor(pr.jobs.test, {
     needs: {
-      preflight: { outputs: planOutputs },
-      code_paths: { outputs: { quirkyd_browser: 'false' } }
+      unit_plan: { outputs: planOutputs },
+      code_paths: { outputs: { quirkyd_browser: 'false', workflow_contracts: 'true' } }
     }
   })
+  expect(inputs.workflow_contracts).toBe(true)
   const { steps } = units.jobs.test
   const download = steps.find((step) => step.uses?.startsWith('actions/download-artifact@'))
   const run = steps.find((step) => step.name === 'Test shard')

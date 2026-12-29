@@ -48,7 +48,7 @@ export function balanceFiles(files, count, timings, overheadMs = 0) {
 }
 
 // Separate checkout scans and process races from the long-running ordinary jobs.
-const integrationFiles = new Set([
+export const integrationFiles = new Set([
   'config/scripts/pr-unit-support-routing.test.mjs',
   'config/scripts/verify-packaged-daemon-entry.test.mjs',
   'src/main/ssh/ssh-remote-commands.test.ts',

@@ -40,6 +40,8 @@ function publish(overrides = {}, corrupt = false) {
     selectionAvailable: true,
     baselineSha256: readTimingBaseline('unit').baselineSha256,
     files,
+    workflowPaths: [],
+    workflowContracts: [],
     candidateFiles: files.slice(0, 2),
     executionFiles: files.slice(0, 2),
     shards: unitShardMatrix(2),
@@ -119,6 +121,7 @@ it.each([
     'matrix'
   ],
   [{ files: files.slice(1) }, 'discovery'],
+  [{ workflowPaths: ['.github/workflows/new.yml'] }, 'Missing required workflow contracts'],
   [{ executionFiles: [files[0]] }, 'required files'],
   [{ executionFiles: [files[0], 'src/outside.test.ts'] }, 'required files'],
   [{ candidateFiles: [files[0], files[0]], executionFiles: [files[0], files[0]] }, 'required files']

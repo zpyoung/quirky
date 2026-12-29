@@ -25,21 +25,18 @@ const graph = graphOf(sources)
 const files = [...sources.keys()].filter((file) => file.endsWith('.test.ts')).sort()
 const ready = { pull_request: { draft: false } }
 
-describe('conservative unit selection', () => {
-  it('follows re-exports, literal dynamic imports and requires, retaining indirect readers', () => {
+describe('affected unit selection', () => {
+  it('follows immediate callers, literal dynamic imports and requires, and known path readers', () => {
     expect(selectUnitFiles(files, ['src/leaf.ts'], graph).files).toEqual([
       'src/consumer.test.ts',
       'src/dynamic.test.ts',
-      'src/indirect.test.ts',
       'src/require.test.ts',
       'src/scan.test.ts'
     ])
   })
 
-  it('keeps changed standalone specs and indirect readers without their unrelated static neighbors', () => {
+  it('keeps changed standalone specs without unrelated static or ambient readers', () => {
     expect(selectUnitFiles(files, ['src/unrelated.test.ts'], graph).files).toEqual([
-      'src/indirect.test.ts',
-      'src/scan.test.ts',
       'src/unrelated.test.ts'
     ])
     expect(selectUnitFiles(files, ['src/renderer/src/view.tsx'], graph).files).toContain(
@@ -130,13 +127,12 @@ describe('conservative unit selection', () => {
       files: [
         'src/renderer/src/lib/document-title.test.ts',
         'src/main/agent-hooks/title-probe.test.ts',
-        'src/main/plugins/source-file.test.ts',
-        'config/probe.test.mjs'
+        'src/main/plugins/source-file.test.ts'
       ]
     })
   })
 
-  it('keeps CLI filesystem probes and runtime consumers without pulling in remote providers', () => {
+  it('keeps CLI runtime consumers without pulling in unspecified filesystem probes', () => {
     const changed = 'src/cli/print-result.ts'
     const scoped = new Map([
       [changed, 'export const print = () => undefined'],
@@ -148,11 +144,11 @@ describe('conservative unit selection', () => {
     const tests = [...scoped.keys()].filter((file) => file.endsWith('.test.ts'))
     expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
       full: false,
-      files: tests.slice(0, 3)
+      files: [tests[0], tests[2]]
     })
   })
 
-  it('keeps unknown module loaders across boundaries but fails closed for an ambiguous edit', () => {
+  it('does not fan out to unrelated module loaders but fails closed for an ambiguous edit', () => {
     const changed = 'src/renderer/src/lib/entry.ts'
     const scoped = new Map([
       [changed, 'export const value = true'],
@@ -164,7 +160,7 @@ describe('conservative unit selection', () => {
     const tests = [...scoped.keys()].filter((file) => file.endsWith('.test.ts'))
     expect(selectUnitFiles(tests, [changed], graphOf(scoped))).toMatchObject({
       full: false,
-      files: tests.slice(0, 2)
+      files: tests.slice(0, 1)
     })
     for (const source of ['export const load = (name) => import(name)', "import './missing'"]) {
       scoped.set(changed, source)
@@ -314,23 +310,11 @@ describe('conservative unit selection', () => {
       [],
       ['pnpm-lock.yaml'],
       ['config/vitest.config.ts', 'src/leaf.ts'],
-      ['src/main/providers/macos-local.ts'],
-      ['src/shared/web-origin-security.ts'],
       ['src/packages/process-host/src/run-process.ts'],
-      ['src/main/native-chat/agent-session-wire/attachment-loader.ts'],
-      ['src/main/persistence/profile-state/writer.ts'],
-      ['src/main/plugins/worker-host.ts'],
-      ['src/renderer/src/runtime/remote-runtime-command.ts'],
-      ['src/renderer/src/components/terminal-pane/fish-color-scheme.ts'],
       ['mobile/src/feature.ts'],
-      ['src/leaf.d.mts'],
-      ['src/leaf.d.cts'],
-      ['tests/e2e/example.unit.test.ts'],
-      ['tests/e2e/cross-version-wire/example.ts'],
       ['config/scripts/run-vitest.mjs'],
       ['config/scripts/ci-unit-plan.mjs'],
-      ['config/scripts/ci-unit-selection.mjs'],
-      Array.from({ length: 21 }, (_, index) => `src/${index}.tsx`)
+      ['config/scripts/ci-unit-selection.mjs']
     ].map((changed) => ({ changed }))
   )('keeps full coverage without reading the graph for %j', ({ changed }) => {
     const loadGraph = vi.fn(() => graph)
@@ -347,7 +331,7 @@ describe('conservative unit selection', () => {
     expect(loadGraph).not.toHaveBeenCalled()
   })
 
-  it('ignores unread docs mixed with a source change, including past the broad-change cap', () => {
+  it('ignores unread docs mixed with a source change', () => {
     const mixed = new Map(sources)
     for (let index = 0; index < 21; index++) {
       mixed.set(`docs/guide-${index}.md`, '# Guide')
@@ -363,6 +347,128 @@ describe('conservative unit selection', () => {
       full: true,
       files
     })
+  })
+
+  it('does not widen because many independently covered source files changed', () => {
+    const scoped = new Map(sources)
+    const changed = []
+    const expected = []
+    for (let index = 0; index < 25; index++) {
+      const name = `module-${index}`
+      scoped.set(`src/${name}.ts`, 'export const value = 1')
+      scoped.set(`src/${name}.test.ts`, `import './${name}'`)
+      changed.push(`src/${name}.ts`)
+      expected.push(`src/${name}.test.ts`)
+    }
+    expect(selectUnitFiles([...files, ...expected], changed, graphOf(scoped))).toMatchObject({
+      full: false,
+      files: expected
+    })
+  })
+
+  it('honors safe metadata and dependency isolation without dropping focused source tests', () => {
+    const isolated = ['AGENTS.md', 'pnpm-lock.yaml']
+    const selection = selectUnitFiles(files, [...isolated, 'src/leaf.ts'], graph, { isolated })
+    expect(selection.full).toBe(false)
+    expect(selection.files).toEqual(selectUnitFiles(files, ['src/leaf.ts'], graph).files)
+  })
+
+  it('does not fan out root units when all paths have separate verification', () => {
+    const paths = ['AGENTS.md', 'mobile/src/screen.tsx']
+    const loadGraph = vi.fn(() => graph)
+    expect(selectUnitFiles(files, paths, loadGraph, { isolated: paths })).toMatchObject({
+      full: false,
+      files: []
+    })
+    expect(loadGraph).not.toHaveBeenCalled()
+  })
+
+  it('keeps desktop consumers of independently verified code and falls back to the owner contract without readers', () => {
+    const plugin = 'plugins/code-intelligence/src/gaps-provider.ts'
+    const mobile = 'mobile/src/phone-only.ts'
+    const desktop = 'src/main/behavior-review/requirement-gaps.integration.test.ts'
+    const mobileContract = 'config/scripts/mobile-test-change-scope.test.mjs'
+    const pluginContract = 'config/scripts/plugin-imports.test.mjs'
+    const mobileTest = 'mobile/src/phone-only.test.ts'
+    const scoped = graphOf(
+      new Map([
+        [plugin, 'export const gaps = true'],
+        [mobile, 'export const mobile = true'],
+        [mobileTest, "import './phone-only'"],
+        [desktop, "import '../../../plugins/code-intelligence/src/gaps-provider'"],
+        [mobileContract, 'export const fixture = true'],
+        [pluginContract, 'export const fixture = true'],
+        ['src/unrelated.test.ts', 'export const unrelated = true']
+      ])
+    )
+    const discovered = [desktop, mobileContract, pluginContract, 'src/unrelated.test.ts']
+    const owned = [plugin, mobile, mobileTest]
+    expect(selectUnitFiles(discovered, [plugin], scoped, { owned })).toMatchObject({
+      full: false,
+      files: [desktop]
+    })
+    expect(selectUnitFiles(discovered, [mobile, mobileTest], scoped, { owned })).toMatchObject({
+      full: false,
+      files: [mobileContract]
+    })
+    expect(
+      selectUnitFiles(discovered, ['plugins/example/package.json'], scoped, {
+        owned: ['plugins/example/package.json']
+      })
+    ).toMatchObject({ full: false, files: [pluginContract] })
+  })
+
+  it('keeps a directly affected integration on normal shards, but skips its second-hop match', () => {
+    const integration = 'config/scripts/verify-packaged-daemon-entry.test.mjs'
+    const ordinary = 'config/scripts/ordinary.test.mjs'
+    const scoped = graphOf(
+      new Map([
+        ['config/scripts/entry.mjs', 'export const entry = true'],
+        ['config/scripts/caller.mjs', "import './entry.mjs'"],
+        [ordinary, "import './entry.mjs'; import './caller.mjs'"],
+        [integration, "import './caller.mjs'"],
+        ['src/other.test.ts', 'export const other = true']
+      ])
+    )
+    const request = {
+      files: [integration, ordinary, 'src/other.test.ts'],
+      graph: scoped,
+      event: ready,
+      mode: 'selected',
+      timings: { [integration]: 200_000, [ordinary]: 200_000 }
+    }
+    expect(
+      planUnitSelection({ ...request, changed: ['config/scripts/entry.mjs'] }).executionFiles
+    ).toEqual([ordinary])
+    expect(planUnitSelection({ ...request, changed: ['config/scripts/caller.mjs'] })).toMatchObject(
+      {
+        executionFiles: [integration, ordinary],
+        shards: [
+          { index: 1, count: 2 },
+          { index: 2, count: 2 }
+        ]
+      }
+    )
+  })
+
+  it('includes owning authentication, recovery and remote transport contracts without widening unrelated tests', () => {
+    const scoped = new Map(sources)
+    const owners = [
+      'src/main/runtime/rpc/device-key-auth.test.ts',
+      'src/main/persistence/profile-state/writer.test.ts',
+      'src/main/runtime/rpc/ws-transport.test.ts'
+    ]
+    for (const file of owners) {
+      scoped.set(file, 'export const fixture = true')
+    }
+    const selected = selectUnitFiles([...files, ...owners], ['src/leaf.ts'], graphOf(scoped), {
+      security: true,
+      destructive: true,
+      remote: true
+    })
+    expect(selected.full).toBe(false)
+    expect(selected.files).toEqual(expect.arrayContaining(owners))
+    expect(selected.files).not.toContain('src/unrelated.test.ts')
   })
 
   it('runs the reader of a docs path mixed with a source change', () => {

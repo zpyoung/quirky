@@ -32,19 +32,3 @@ export function unitEnvironment(file) {
   }
   return /^src\/[^/]+$/.test(file) ? 'source' : 'unknown'
 }
-
-export function needsFullUnitEnvironment(environment) {
-  return ['mobile', 'plugin', 'ssh', 'persistence', 'unknown'].includes(environment)
-}
-
-// Shared modules and loose top-level inputs have no private runtime boundary.
-export function mayReadUnitEnvironment(reader, changed) {
-  return (
-    changed === 'shared' ||
-    changed === 'source' ||
-    reader === changed ||
-    reader === 'unknown' ||
-    reader === 'source' ||
-    reader === 'tooling'
-  )
-}

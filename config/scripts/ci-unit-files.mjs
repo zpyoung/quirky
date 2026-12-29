@@ -58,7 +58,7 @@ export const UNIT_EXCLUDE = [
 ]
 
 export function discoverUnitFiles(root = process.cwd()) {
-  return globSync(UNIT_INCLUDE, { cwd: root, exclude: UNIT_EXCLUDE })
+  return [...new Set(globSync(UNIT_INCLUDE, { cwd: root, exclude: UNIT_EXCLUDE }))]
     .map((file) => file.replaceAll('\\', '/'))
     .sort()
 }
