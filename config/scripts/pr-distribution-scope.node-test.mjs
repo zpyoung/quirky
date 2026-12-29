@@ -36,7 +36,7 @@ test('web-only tsconfig changes do not package the server or SDK, unlike SDK ali
 test('distribution manifest and isolated consumer changes pack the SDK', () => {
   for (const file of [
     'plugins/pi-bolt/quirky-plugin.json',
-    'plugins/brainstorm/package-lock.json',
+    'plugins/example-provider/package-lock.json',
     'examples/plugins/check-in/package.json',
     'tests/e2e/packed-contracts/worker.test.ts',
     'config/scripts/build-plugin-sdk.mjs',

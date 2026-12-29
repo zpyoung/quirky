@@ -266,7 +266,7 @@ function discoverStandaloneReusablePaths(workflow) {
         .map((job) => job.uses)
         .filter((uses) => uses?.startsWith('./.github/workflows/'))
         .map((uses) => uses.slice(2))
-        .filter((path) => readWorkflow(path).on?.workflow_dispatch)
+        .filter((path) => Object.hasOwn(readWorkflow(path).on, 'workflow_dispatch'))
     )
   ].sort()
 }

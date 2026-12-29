@@ -182,7 +182,7 @@ describe('checkDaemonProtocolCrossing', () => {
   it('rejects missing release evidence, including malformed v2 tags', () => {
     const repo = repoWithTags([
       ['nightly', 6],
-      ['v2-experiment', 6],
+      ['v2-experiment', 7],
       ['v0.1.1', 5]
     ])
     expect(resolveReleaseRef(repo, undefined, {})).toBeNull()

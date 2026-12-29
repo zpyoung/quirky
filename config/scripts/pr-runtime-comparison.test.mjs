@@ -204,8 +204,8 @@ test('separates plugin-private changes from a changed workspace peer contract', 
 
 test('a routing-only edit compares evidence without forcing the root test engine', (t) => {
   const context = revisions(t, {}, { '.github/workflows/pr.yml': 'name: routing\n' })
-  const { compare, runtime, tooling } = compare(context)
-  assert.equal(compare, true)
+  const { compare: compared, runtime, tooling } = compare(context)
+  assert.equal(compared, true)
   assert.equal(runtime, false)
   assert.equal(tooling, false)
 })
@@ -278,8 +278,8 @@ test('an ordinary Vitest alias edit is unbounded even when dependencies do not c
       [path]: 'export default { resolve: { alias: { host: "./new" } } }'
     }
   )
-  const { compare, runtime, tooling } = compare(context)
-  assert.equal(compare, true)
+  const { compare: compared, runtime, tooling } = compare(context)
+  assert.equal(compared, true)
   assert.equal(runtime, false)
   assert.equal(tooling, true)
 })

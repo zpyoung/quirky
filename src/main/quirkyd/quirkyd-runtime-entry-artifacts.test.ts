@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { afterAll, expect, it } from 'vitest'
 import { runProcessSync } from '@quirky/process-host'
 import { quirkydArtifactFilenames } from '../../shared/quirkyd-artifacts'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from '../../../config/scripts/quirkyd-entry-points.mjs'
 
 const REPO_ROOT = join(__dirname, '..', '..', '..')
 // The desktop's built entries follow this naming; quirkyd resolves them by these literal names.
@@ -32,7 +33,7 @@ function buildQuirkydBundles(): string[] {
     import * as entries from ${JSON.stringify(builder)}
     const out = ${JSON.stringify(directory)}
     await entries.buildQuirkydEntry(join(out, 'quirkyd.js'))
-    await Promise.all(Object.values(entries.QUIRKYD_CHILD_ENTRY_POINTS).map((entry) => build({
+    await Promise.all(${JSON.stringify(Object.values(QUIRKYD_CHILD_ENTRY_POINTS))}.map((entry) => build({
       entryPoints: [entry], bundle: true, platform: 'node', target: 'node18', format: 'cjs',
       outfile: join(out, entries.quirkydChildOutputFilename(entry)),
       external: entries.QUIRKYD_EXTERNAL_MODULES, plugins: [entries.externalNativeAddons],
@@ -68,7 +69,7 @@ it('ships every child entry build-quirkyd.mjs builds', async () => {
   const builder = pathToFileURL(join(REPO_ROOT, 'config/scripts/quirkyd-entry-build.mjs')).href
   const entries = await import(builder)
   const shipped = new Set(quirkydArtifactFilenames('linux-x64-glibc', []))
-  const built = Object.values<string>(entries.QUIRKYD_CHILD_ENTRY_POINTS).map((entry) =>
+  const built = Object.values(QUIRKYD_CHILD_ENTRY_POINTS).map((entry) =>
     entries.quirkydChildOutputFilename(entry)
   )
   expect(built).toContain('session-scanner-service-entry.js')

@@ -39,6 +39,18 @@ describe('Mac release proof selection', () => {
     })
   })
 
+  it('recognizes a removed chat provider by its old manifest, not a hardcoded project name', () => {
+    const versions = (path) =>
+      path === 'plugins/calendar/quirky-plugin.json' ? ['{"contributes":{"chatWorkflows":[]}}'] : []
+    expect(scope(['plugins/calendar/src/panel.ts'], { versions }).chat).toBe(true)
+    expect(
+      scope(['config/plugin-projects.json'], {
+        versions,
+        lines: new Map([['config/plugin-projects.json', '"calendar",']])
+      }).chat
+    ).toBe(true)
+    expect(scope(['plugins/other/src/panel.ts'], { versions }).chat).toBe(false)
+  })
   it('tests both branches of the chat workflow when its definition changes', () => {
     expect(scope(['.github/workflows/chat-workflow-proof.yml'])).toEqual({
       ...none,

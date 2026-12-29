@@ -31,10 +31,15 @@ test('harness-only changes select verification without requiring rendered screen
     assert.deepEqual(visualScope(changes), {
       visual: false,
       storybook: false,
-      e2e_specs: path.endsWith('e2e.yml') ? ['tests/e2e/app-rail-six-slots.spec.ts'] : []
+      e2e_specs: path.endsWith('e2e.yml') ? ['tests/e2e/ui-evidence.spec.ts'] : []
     })
     assert.deepEqual(visualSurfaces(changes), [])
   }
+})
+
+test('the shared E2E launcher exercises screenshot publication on its own', () => {
+  const changes = context({ 'package.json': '"test:e2e": "playwright test"' })
+  assert.deepEqual(visualScope(changes).e2e_specs, ['tests/e2e/ui-evidence.spec.ts'])
 })
 
 test('explicit story inputs require evidence even without markup', () => {

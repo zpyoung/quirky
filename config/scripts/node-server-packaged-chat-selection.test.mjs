@@ -9,6 +9,7 @@ it.each([
   'src/main/runtime/new-launch-path.ts',
   'src/main/claude/__fixtures__/claude-agent-sdk-scripted-cli.mjs',
   'config/scripts/quirkyd-entry-build.mjs',
+  'config/scripts/quirkyd-entry-points.mjs',
   'config/scripts/future-quirkyd-package.mjs'
 ])('runs the packaged structured chat when its inputs change: %s', async (file) => {
   expect((await classifyNodeServerChanges([file], async () => new Set())).shouldRun).toBe(true)

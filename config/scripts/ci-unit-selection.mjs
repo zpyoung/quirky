@@ -149,9 +149,21 @@ export function selectUnitFiles(files, changed, graphInput, options = {}) {
       : directConsumers([file], reverse, undefined, 2)
     if (
       file.startsWith('src/renderer/') &&
-      [...direct, ...knownReaders].some((consumer) => consumer.startsWith('mobile/'))
+      [...direct, ...(pathReaders.get(file) ?? [])].some((consumer) =>
+        consumer.startsWith('mobile/')
+      )
     ) {
       return full('Renderer input crosses the separate mobile workflow boundary')
+    }
+    // The editor registers languages at startup; tokenization tests enter through the registry.
+    if (file === 'src/renderer/src/lib/monaco-languages/textmate-language-registration.ts') {
+      for (const test of files) {
+        if (
+          /^src\/renderer\/src\/lib\/monaco-languages\/[^/]+-highlighting\.test\.ts$/.test(test)
+        ) {
+          affected.add(test)
+        }
+      }
     }
     const security = SECURITY.test(file)
     const destructive = DESTRUCTIVE.test(file)

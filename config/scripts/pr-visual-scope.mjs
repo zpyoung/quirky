@@ -10,7 +10,12 @@ const markup =
   /<\/?\s*>|<\/[A-Za-z][\w.:-]*\s*>|<[A-Za-z][\w.:-]*(?:\s|\/>)|<[a-z][\w-]*>|\b(?:className|style|aria-[\w-]+)\s*=|^\s*<[A-Za-z][\w.:-]*$|\b(?:render|createElement)\s*\(|\b(?:textContent|innerHTML)\b/m
 const storybookInputs =
   /^(?:config\/storybook\/|tests\/e2e\/(?:storybook-[^/]+\.spec\.ts$|helpers\/storybook-[^/]+\.ts$))/
-const e2eWorkflow = '.github/workflows/e2e.yml'
+const evidenceSpec = 'tests/e2e/ui-evidence.spec.ts'
+const harnessInputs = new Set([
+  '.github/workflows/e2e.yml',
+  'config/scripts/ci-ui-evidence.mjs',
+  evidenceSpec
+])
 
 function isStorybookInput(file) {
   return storybookInputs.test(file) || (uiRoot.test(file) && /\.stories\.[cm]?[jt]sx?$/.test(file))
@@ -42,6 +47,10 @@ export function visualScope(context) {
   return {
     visual: visualChange || visualSurfaces(context).length > 0,
     storybook: context.files.some(isStorybookInput),
-    e2e_specs: context.files.includes(e2eWorkflow) ? ['tests/e2e/app-rail-six-slots.spec.ts'] : []
+    e2e_specs:
+      context.files.some((file) => harnessInputs.has(file)) ||
+      /"test:e2e(?::[^"]+)?":/.test(context.lines.get('package.json') ?? '')
+        ? [evidenceSpec]
+        : []
   }
 }

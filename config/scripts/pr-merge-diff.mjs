@@ -123,6 +123,11 @@ export function readPrDiff(base, source, cwd = process.cwd()) {
     lines,
     links,
     edited,
+    versions(path) {
+      return [base, source].flatMap((revision) =>
+        git('ls-tree', revision, '--', path) ? [git('show', `${revision}:${path}`)] : []
+      )
+    },
     imports(paths) {
       const result = new Set()
       for (const tree of trees) {

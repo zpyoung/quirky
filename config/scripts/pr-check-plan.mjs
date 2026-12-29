@@ -59,9 +59,6 @@ export function planChecks(diff, env = process.env) {
       ...edited.filter((file) => /^tests\/e2e\/storybook-[\w-]+\.spec\.ts$/.test(file))
     ])
   ]
-  if (!specs.length && /"test:e2e(?::[^"]+)?":/.test(diff.lines.get('package.json') ?? '')) {
-    specs.push('tests/e2e/app-rail-six-slots.spec.ts')
-  }
   const workflow_contracts = files.some((file) => file.startsWith('.github/workflows/'))
   const registration = files.some((file) =>
     /^(?:config\/scripts\/(?:benchmark-preflight-.*|preflight-benchmark-command)\.mjs|\.github\/workflows\/ci-diagnostics\.yml)$/.test(

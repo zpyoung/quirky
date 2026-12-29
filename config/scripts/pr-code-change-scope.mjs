@@ -211,6 +211,7 @@ export const CROSS_VERSION_WIRE_PREFIXES = [
   '.github/workflows/unit-wire-compat.yml',
   'tests/e2e/cross-version-wire/',
   'config/scripts/stable-release-tags',
+  'config/scripts/wire-compat-baseline',
   // The R1 daemon protocol crossing gate runs in this job.
   'config/scripts/daemon-protocol-facts',
   'config/scripts/check-daemon-protocol-crossing',

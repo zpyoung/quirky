@@ -67,6 +67,9 @@ export function aggregateNeeds(selected = 'true', overrides = {}) {
     const job = aggregateWorkflow.jobs[name]
     const selectedJob = compileAggregateExpression(job.if)({ needs }).coerceString() === 'true'
     needs[name] = { result: selectedJob ? 'success' : 'skipped', outputs: {} }
+    if (name === 'test' && selectedJob && outputs.workflow_contracts === 'true') {
+      needs[name].outputs.verified_contract_plan = needs.unit_plan.outputs.plan_sha256
+    }
     if (name === 'unit_plan' && selectedJob) {
       needs[name].outputs = {
         plan_source_sha: aggregateSource,

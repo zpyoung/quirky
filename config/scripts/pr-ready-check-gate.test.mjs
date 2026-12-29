@@ -78,7 +78,9 @@ it('cannot bypass workflow runs, lose their plan, or reuse a different revision'
     ['unit_plan', 'plan_base_sha', 'a'.repeat(40)],
     ['unit_plan', 'workflow_contracts', 'false'],
     ['unit_plan', 'plan_artifact_id', ''],
-    ['unit_plan', 'plan_sha256', '']
+    ['unit_plan', 'plan_sha256', ''],
+    ['test', 'verified_contract_plan', ''],
+    ['test', 'verified_contract_plan', 'e'.repeat(64)]
   ]) {
     const needs = aggregateNeeds('true')
     needs[job].outputs[key] = value
