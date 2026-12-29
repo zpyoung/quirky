@@ -25,6 +25,7 @@ import {
   IssueCreateInputSchema,
   IssueListQuerySchema,
   IssueRefSchema,
+  IssueUndoInputSchema,
   IssueUpdateInputSchema,
   IssueViewDeleteInputSchema,
   IssueViewSaveInputSchema
@@ -45,6 +46,10 @@ const listQuery = IssueListQuerySchema.omit({ target: true }).extend({
   before: z.number().int().positive().optional()
 })
 const similarQuery = IssueCreateInputSchema.pick({ title: true, location: true })
+const statusState = z.object({
+  status: IssueUpdateInputSchema.shape.status.unwrap(),
+  cancelReason: IssueUpdateInputSchema.shape.cancelReason.nullish()
+})
 const noArgs = z.strictObject({})
 const ok = <T>(value: T) => ({ ok: true, value })
 const fail = (code: IssuesErrorCode, message: string) => ({ ok: false, code, message })
@@ -396,14 +401,67 @@ export function createIssuesData(environment: StoryEnvironment): IssuesData {
         const at = Date.now()
         detail.issue = { ...before, ...fields }
         touch(detail, at)
-        const moved = status !== before.status
+        const moved = status !== before.status || cancelReason !== before.cancelReason
         activity(detail, {
           type: moved ? 'status' : 'edit',
           actor: human,
           at,
-          ...(moved ? { from: { status: before.status }, to: { status } } : {})
+          ...(moved
+            ? {
+                from: { status: before.status, cancelReason: before.cancelReason },
+                to: { status, cancelReason }
+              }
+            : {})
         })
         return ok({ issue: detail.issue, revision })
+      }
+      case 'undo': {
+        const { activityId } = IssueUndoInputSchema.parse(input)
+        for (const detail of issues.values()) {
+          const index = detail.activity.findIndex((item) => item.id === activityId)
+          if (index === -1) {
+            continue
+          }
+          const event = detail.activity[index]
+          if (event.type !== 'status') {
+            return fail('invalid_argument', 'Only issue status changes can be undone')
+          }
+          const { issue } = detail
+          const from = { status: issue.status, cancelReason: issue.cancelReason }
+          const latest = detail.activity.findLastIndex(
+            ({ type }) => type === 'status' || type === 'claim' || type === 'undo'
+          )
+          if (
+            latest !== index ||
+            from.status !== event.to?.status ||
+            from.cancelReason !== (event.to?.cancelReason ?? null)
+          ) {
+            return fail('conflict', 'The issue status changed after this activity')
+          }
+          const previous = statusState.parse(event.from)
+          const status = previous.status
+          const cancelReason = status === 'canceled' ? (previous.cancelReason ?? null) : null
+          if (status === 'canceled' && cancelReason === null) {
+            return fail('invalid_argument', 'cancelReason is required when canceling an issue')
+          }
+          const at = Date.now()
+          detail.issue = {
+            ...issue,
+            status,
+            cancelReason,
+            ...(isIssueClosed(status) ? { workedBy: null } : {})
+          }
+          touch(detail, at)
+          activity(detail, {
+            type: 'undo',
+            actor: human,
+            at,
+            from,
+            to: { status, cancelReason, undoes: activityId }
+          })
+          return ok({ issue: detail.issue, revision })
+        }
+        return fail('not_found', 'Activity not available')
       }
       case 'comment': {
         const { id, body } = IssueCommentInputSchema.parse(input)

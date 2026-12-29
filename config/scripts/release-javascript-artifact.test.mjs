@@ -520,9 +520,14 @@ describe('release JavaScript transfer', () => {
     ).toEqual(devConfiguration)
   })
 
-  it('preserves hidden manifests, source maps and portable WASM while replacing stale outputs', () => {
+  it('keeps runtime assets but omits Storybook builds and review data from the archive', () => {
     const options = fixture()
     const before = javascriptInventory(join(options.root, 'out'))
+    for (const name of ['storybook', 'storybook-review']) {
+      const dir = join(options.root, 'out', name)
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'index.json'), '{}')
+    }
     packReleaseJavascript(options)
     writeFileSync(join(options.root, 'out', 'stale.js'), 'old')
     restoreReleaseJavascript(options)

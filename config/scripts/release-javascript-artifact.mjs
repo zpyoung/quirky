@@ -54,6 +54,7 @@ const isCompanionFile = (path) =>
   COMPANION_FILES.includes(path) || path.startsWith('renderer/local-assets/')
 const NATIVE_FILE = /\.(?:node|exe|dll|dylib|so(?:\.\d+)*|a)$/i
 const ARCHIVE_NAME = 'release-javascript.tar.gz'
+const STORYBOOK_OUTPUTS = ['storybook', 'storybook-review']
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
@@ -136,11 +137,18 @@ export function releaseJavascriptConfiguration(root, env = process.env) {
   }
 }
 
-export function javascriptInventory(directory, prefix = '', { excludeHostOutput = false } = {}) {
+export function javascriptInventory(
+  directory,
+  prefix = '',
+  { excludeHostOutput = false, excludeStorybook = false } = {}
+) {
   return readdirSync(directory, { withFileTypes: true })
     .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
     .flatMap((entry) => {
       const name = prefix ? `${prefix}/${entry.name}` : entry.name
+      if (excludeStorybook && STORYBOOK_OUTPUTS.includes(name)) {
+        return []
+      }
       const hostOutput = ['relay', 'quirkyd-template', 'quirkyd-prebuilds'].includes(
         name.split('/')[0]
       )
@@ -222,11 +230,12 @@ function verifyRequiredFiles(directory, files, part) {
 export function packReleaseJavascript({ root = process.cwd(), artifactDir, configuration }) {
   configuration ??= releaseJavascriptConfiguration(root)
   const out = join(root, 'out')
-  const files = javascriptInventory(out)
+  const files = javascriptInventory(out, '', { excludeStorybook: true })
   verifyRequiredFiles(out, files, configuration.part)
   mkdirSync(artifactDir, { recursive: true })
   const archive = join(artifactDir, ARCHIVE_NAME)
-  command(getTarProgram(), ['-czf', archive, '-C', root, 'out'], root)
+  const excludes = STORYBOOK_OUTPUTS.map((name) => `--exclude=out/${name}`)
+  command(getTarProgram(), ['-czf', archive, ...excludes, '-C', root, 'out'], root)
   const manifest = {
     schema: 1,
     configuration,

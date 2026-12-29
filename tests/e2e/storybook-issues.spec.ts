@@ -6,7 +6,13 @@ import type { StoryEnvironment } from '../../config/storybook/environment'
 import { capture } from './helpers/plugin-agent-chat-steps'
 import { reserveLocalPort } from './helpers/reserve-local-port'
 
-test.use({ channel: 'chrome', headless: true, viewport: { width: 1280, height: 900 } })
+const executablePath = process.env.QUIRKY_BROWSER_EXECUTABLE
+test.use({
+  channel: process.env.CI && !executablePath ? 'chrome' : undefined,
+  launchOptions: { executablePath },
+  headless: true,
+  viewport: { width: 1280, height: 900 }
+})
 
 const panelSelector = 'iframe[title="Issues"]'
 const issueTitle = 'Keep the selected issue visible after refresh'
@@ -113,7 +119,12 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     const detail = await openStory('detail')
     await expect(detail.getByRole('heading', { level: 1, name: issueRow })).toBeVisible()
     await capture(page, testInfo, 'storybook-issues-detail')
-    await expect(detail.getByRole('button', { name: 'Mark done' })).toBeVisible()
+    const markDone = detail.getByRole('button', { name: 'Mark done' })
+    await expect(markDone).toBeVisible()
+    await markDone.click()
+    await expect(markDone).toHaveCount(0)
+    await detail.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(markDone).toBeVisible()
 
     const triage = await openStory('triage', { theme: 'light' })
     await expect(triage.getByRole('heading', { name: 'Needs triage' })).toBeVisible()
