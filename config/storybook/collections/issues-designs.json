@@ -4,9 +4,11 @@
   "name": "Issues · Design review",
   "description": "Compare the same issues in three layouts. Press C to comment on a control.",
   "view": "columns",
-  "viewport": { "width": 960 },
+  "viewport": {
+    "width": 960
+  },
   "createdAt": "2026-12-29T16:15:50.000Z",
-  "updatedAt": "2026-12-29T16:15:50.000Z",
+  "updatedAt": "2026-12-29T16:47:03.302Z",
   "items": [
     {
       "id": "queue",
@@ -27,5 +29,41 @@
       "height": 760
     }
   ],
-  "threads": []
+  "threads": [
+    {
+      "id": "thread-8c23953a91eb",
+      "author": "user",
+      "body": "I like this details view but prefer the compact queue design overall. Can this details view slide out from the right as a modal when clicking on an issue in the compact queue?",
+      "status": "resolved",
+      "anchor": {
+        "type": "element",
+        "itemId": "workbench",
+        "target": {
+          "storyId": "plugins-issues-designs--workbench",
+          "title": "Plugins/Issues designs",
+          "importPath": "./config/storybook/issue-designs/designs.stories.tsx",
+          "selector": "section[aria-label=\"Issue inspector\"] div.overflow-y-auto",
+          "html": "<div class=\"scrollbar-sleek min-h-0 flex-1 overflow-y-auto\"><div class=\"mx-auto max-w-3xl\"><div class=\"space-y-6 px-5 py-6 text-sm sm:px-8 sm:py-8\"><header class=\"space-y-3\"><div class=\"flex items-center gap-2 text-xs text-muted-foreground\"><span role=\"img\" aria-label=\"Bug\" class=\"inline-flex shrink-0 text-muted-foreground\" data-state=\"closed\" data-slot=\"tooltip-trigger\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-bug size-3.5\" aria-hidden=\"true\"><path d=\"M12 20v-9\"></path><path d=\"M14 7a4 4 0 0 1 4 4v3a6 6 0 0 1-12 0v-3a4 4 0 0 1 4-4z\"></path><path d=\"M14.12 3.88 16 2\"></path><path d=\"M21 21a4 4 0 0 0-3.81-4\"></path><path d=\"M21 5a4 4 0 0 1-3.55 3.97\"></path><path d=\"M22 13h-4\"></path><path d=\"M3 21a4 4 0 0 1 3.81-4\"></path><path d=\"M3 5a4 4 0 0 0 3.55 3.97\"></path><path d=\"M6 13H2\"></path><path d=\"m8 2 1.88 1.88\"></path><path d=\"M9 7.13V6a3 3 0 1 1 6 0v1.13\"></path></svg></span>Bug<span class=\"border-l pl-2 font-mono\">QRK-1</span><span class=\"ml-auto\">Filed Dec 23</span></div><h2 id=\"issue-title\" class=\"text-xl leading-snug font-semibold text-balance wrap-anywhere\">Keep the selected issue visible after refresh</h2><div class=\"flex flex-wrap items-center gap-2\"><div class=\"rounded-md border bg-card\"><button data-slot=\"dropdown-menu-trigger\" data-variant=\"ghost\" data-size=\"xs\" class=\"inline-flex shrink-0 items-center justify-center cursor-pointer font-medium whitespace-nowrap transition-[color,background-color,opacity] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 h-6 gap-1 rounded-md px-2 t…</div>",
+          "text": "BugQRK-1Filed Dec 23Keep the selected issue visible after refreshIn progresshighDesktopTrackerRefreshing the tracker while a report is open should preserve the selection and list scroll position. Check both the split view and the narrow layout.plugins/issues/src/ui/tracker.jsDiscussion2YouDec 24I can reproduce this in the split view after switching to the board and back.CodexDec 28The narrow layout needs the same check. Refresh should leave the details open without moving focus.Add comment",
+          "lookAlikes": 3
+        },
+        "point": {
+          "u": 0.05573666856847867,
+          "v": 0.9739276086973583,
+          "x": 343.57309394986,
+          "y": 741.6450365229402
+        }
+      },
+      "createdAt": "2026-12-29T16:35:40.031Z",
+      "resolvedAt": "2026-12-29T16:47:03.302Z",
+      "replies": [
+        {
+          "id": "reply-f945dd4eec4c",
+          "author": "agent",
+          "body": "Design A now opens this inspector in a right-side modal drawer. Click an issue or press Enter on a focused row. Escape, the close button, or a click outside returns you to the filtered queue. The comparison is live; the production plugin is unchanged.",
+          "createdAt": "2026-12-29T16:47:03.292Z"
+        }
+      ]
+    }
+  ]
 }
