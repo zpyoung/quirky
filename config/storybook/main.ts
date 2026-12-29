@@ -33,9 +33,14 @@ const panelScript: Plugin = {
 export default defineMain({
   framework: '@storybook/react-vite',
   stories: ['./**/*.stories.tsx'],
-  // Review threads stay on the local dev server, out of published Storybooks.
   addons: [
+    '@storybook/addon-docs',
+    '@storybook/addon-a11y',
+    '@storybook/addon-vitest',
+    'storybook-addon-pseudo-states',
+    ...(process.env.STORYBOOK_CHROMATIC === '1' ? ['@chromatic-com/storybook'] : []),
     {
+      // Review threads stay on the local dev server, out of published Storybooks.
       name: 'storybook-addon-colab',
       options: { publishCollections: false, collectionDir: process.env.STORYBOOK_COLAB_DIR }
     }

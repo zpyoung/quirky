@@ -135,7 +135,7 @@ const projects = [
   }
 ]
 
-export default defineConfig({
+const unitConfig = defineConfig({
   ...transforms,
   test: {
     ...testOptions,
@@ -148,3 +148,14 @@ export default defineConfig({
     projects
   }
 })
+
+// @storybook/addon-vitest starts its config search one directory above Storybook's config.
+const storybookConfigDir = resolve(import.meta.dirname, 'storybook')
+const runningFromStorybook =
+  process.env.VITEST_STORYBOOK === 'true' &&
+  process.env.STORYBOOK_CONFIG_DIR &&
+  resolve(process.env.STORYBOOK_CONFIG_DIR) === storybookConfigDir
+
+export default runningFromStorybook
+  ? defineConfig({ test: { projects: [resolve(storybookConfigDir, 'vitest.config.ts')] } })
+  : unitConfig

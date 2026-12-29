@@ -2,6 +2,7 @@ import { cp } from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { expect, test } from '@stablyai/playwright-test'
+import type { StoryEnvironment } from '../../config/storybook/environment'
 import { capture } from './helpers/plugin-agent-chat-steps'
 import { reserveLocalPort } from './helpers/reserve-local-port'
 
@@ -85,13 +86,18 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await list.getByRole('button', { name: 'Clear', exact: true }).click()
     await expect(card).toBeVisible()
 
+    function storyUrl(id: string, environment: Partial<StoryEnvironment> = {}) {
+      const globals = Object.entries(environment)
+        .map(([name, value]) => `${name}:${value}`)
+        .join(';')
+      return `${origin}/iframe.html?id=${id}&viewMode=story${globals ? `&globals=${globals}` : ''}`
+    }
+
     async function openStory(
       story: 'board' | 'detail' | 'empty' | 'new-issue' | 'list' | 'triage',
-      theme = 'dark'
+      environment?: Partial<StoryEnvironment>
     ) {
-      await page.goto(
-        `${origin}/iframe.html?id=plugins-issues--${story}&viewMode=story&globals=theme:${theme}`
-      )
+      await page.goto(storyUrl(`plugins-issues--${story}`, environment))
       await expect(page.locator(panelSelector)).toHaveAttribute('sandbox', 'allow-scripts')
       return page.frameLocator(panelSelector)
     }
@@ -109,7 +115,7 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await capture(page, testInfo, 'storybook-issues-detail')
     await expect(detail.getByRole('button', { name: 'Mark done' })).toBeVisible()
 
-    const triage = await openStory('triage', 'light')
+    const triage = await openStory('triage', { theme: 'light' })
     await expect(triage.getByRole('heading', { name: 'Needs triage' })).toBeVisible()
     await expect(triage.locator('html')).toHaveClass('light')
     await capture(page, testInfo, 'storybook-issues-triage')
@@ -134,8 +140,8 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await expect(restored.getByRole('button', { name: issueRow })).toBeVisible()
     await expect(restored.getByText(draftTitle)).toHaveCount(0)
 
-    const design = (id: string) =>
-      `${origin}/iframe.html?id=plugins-issues-designs--${id}&viewMode=story`
+    const design = (id: string, environment?: Partial<StoryEnvironment>) =>
+      storyUrl(`plugins-issues-designs--${id}`, environment)
     await page.goto(design('queue'))
     const first = page.locator('#queue-QRK-1')
     await expect(first).toContainText(issueTitle)
@@ -191,7 +197,7 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await expect(page.locator('#workbench-QRK-1')).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 900 })
 
-    await page.goto(`${design('flow')}&globals=theme:light`)
+    await page.goto(design('flow', { theme: 'light' }))
     await expect(page.getByTestId('flow-lane-in_progress')).toContainText(issueTitle)
     await capture(page, testInfo, 'issues-flow')
     await page.getByRole('button', { name: 'Move QRK-1 from In progress' }).click()
@@ -202,6 +208,126 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await page.getByLabel('Title', { exact: true }).fill(draftTitle)
     await page.getByRole('button', { name: 'File issue' }).click()
     await expect(page.getByRole('dialog')).toContainText(draftTitle)
+
+    const problems = [
+      [{ connection: 'offline' }, /offline/i],
+      [{ connection: 'reconnecting' }, /reconnecting/i],
+      [{ data: 'error' }, /could not load issues/i]
+    ] as const
+
+    await test.step('URL globals change the sandboxed Issues panel without leaking into defaults', async () => {
+      const panel = await openStory('list', {
+        theme: 'light',
+        workspace: 'folder',
+        connection: 'remote',
+        data: 'empty'
+      })
+      const project = panel.getByRole('combobox', { name: 'Project or folder' })
+      await expect(project.getByRole('option', { name: /Folder/i })).toHaveText(/Remote/i)
+      await expect(panel.locator('html')).toHaveClass('light')
+      await expect(panel.getByText(emptyMessage, { exact: true })).toBeVisible()
+      await capture(page, testInfo, 'storybook-issues-remote-folder-empty')
+
+      for (const [environment, problem] of problems) {
+        const blocked = await openStory('list', environment)
+        await expect(blocked.getByRole('alert')).toContainText(problem)
+      }
+
+      const defaults = await openStory('list')
+      await expect(defaults.getByRole('button', { name: issueRow })).toBeVisible()
+      await expect(project.getByRole('option', { name: /Folder|Remote/i })).toHaveCount(0)
+      await expect(defaults.locator('html')).toHaveClass('dark')
+    })
+
+    await test.step('Issues designs handle empty, overloaded, and difficult content fixtures', async () => {
+      await page.goto(design('queue', { workspace: 'folder', data: 'empty' }))
+      await expect(page.getByText(/Folder/i).first()).toBeVisible()
+      await expect(page.getByText('No matching issues')).toBeVisible()
+      await expect(page.getByRole('status')).toHaveText('0 issues')
+
+      await page.goto(design('queue', { workspace: 'worktree', data: 'overloaded' }))
+      await page.getByRole('button', { name: 'All', exact: true }).click()
+      const resultCount = page.getByRole('status')
+      await expect(resultCount).toHaveText(/^\d{3,} issues$/)
+      const total = Number.parseInt(await resultCount.innerText(), 10)
+      expect(total).toBeGreaterThanOrEqual(120)
+      await page.getByLabel('Search issues').fill(issueTitle)
+      await expect(page.getByRole('button', { name: issueRow })).toBeVisible()
+      expect(Number.parseInt(await resultCount.innerText(), 10)).toBeLessThan(total)
+
+      for (const [content, query] of [
+        ['longNames', 'Workspace synchronization'],
+        ['unicode', '東京']
+      ] as const) {
+        await page.goto(design('queue', { content }))
+        await page.getByLabel('Search issues').fill(query)
+        await expect(page.getByRole('button', { name: new RegExp(query) }).first()).toBeVisible()
+      }
+
+      await page.setViewportSize({ width: 375, height: 760 })
+      await page.goto(design('workbench', { content: 'longPaths', connection: 'remote' }))
+      await expect(page.getByText(/Remote/i).first()).toBeVisible()
+      const longTitle = inspector.getByRole('heading', { name: /packages\/workspaces\// })
+      await expect(longTitle).toBeVisible()
+      await expect(inspector.getByText(/^packages\/workspaces\//)).toBeVisible()
+      await expect
+        .poll(() =>
+          longTitle.evaluate(
+            (node) =>
+              node.getBoundingClientRect().right <= innerWidth &&
+              node.scrollWidth <= node.clientWidth
+          )
+        )
+        .toBe(true)
+      await capture(page, testInfo, 'issues-workbench-long-path-narrow')
+      await page.setViewportSize({ width: 1280, height: 900 })
+
+      for (const [environment, problem] of problems) {
+        await page.goto(design('queue', environment))
+        await expect(page.getByRole('alert')).toContainText(problem)
+      }
+      await page.goto(design('queue'))
+      await expect(page.getByRole('button', { name: issueRow })).toBeVisible()
+      await expect(page.getByRole('alert')).toHaveCount(0)
+    })
+
+    await test.step('the token gallery compares themes at desktop and narrow widths', async () => {
+      await page.goto(storyUrl('design-tokens--gallery'))
+      const dark = page.getByRole('region', { name: 'Dark', exact: true })
+      const light = page.getByRole('region', { name: 'Light', exact: true })
+      for (const region of [dark, light]) {
+        await expect(region.getByText('--background', { exact: true })).toBeVisible()
+        await expect(region.getByText(/contrast/i).first()).toBeVisible()
+      }
+      const [darkBackground, lightBackground] = await Promise.all(
+        [dark, light].map((region) =>
+          region.evaluate((node) => getComputedStyle(node).backgroundColor)
+        )
+      )
+      expect(darkBackground).not.toBe(lightBackground)
+      await capture(page, testInfo, 'design-tokens-gallery')
+
+      await page.setViewportSize({ width: 375, height: 760 })
+      for (const region of [dark, light]) {
+        await expect
+          .poll(() =>
+            region.evaluate((node) => {
+              const bounds = node.getBoundingClientRect()
+              return (
+                bounds.left >= 0 &&
+                bounds.right <= innerWidth &&
+                node.scrollWidth <= node.clientWidth
+              )
+            })
+          )
+          .toBe(true)
+      }
+      await capture(page, testInfo, 'design-tokens-gallery-narrow')
+      await page.setViewportSize({ width: 1280, height: 900 })
+    })
+
+    await page.goto(storyUrl('primitives-button--playground'))
+    await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeEnabled()
 
     await page.goto(`${origin}/?path=/story/colab-collection-issues-designs--collection`)
     for (const id of ['queue', 'workbench', 'flow']) {

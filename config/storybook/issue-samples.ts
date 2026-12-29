@@ -1,4 +1,5 @@
 import type { IssueActor, IssueRecord } from '../../plugins/issues/src/issue-types'
+import type { StoryEnvironment } from './environment'
 
 export const agent: IssueActor = { kind: 'agent', tool: 'Codex', model: null, session: {} }
 
@@ -9,7 +10,7 @@ export type Sample = {
   age: number
 }
 
-export const samples: Sample[] = [
+const samples: Sample[] = [
   {
     issue: {
       title: 'Keep the selected issue visible after refresh',
@@ -152,3 +153,82 @@ export const samples: Sample[] = [
     age: 1
   }
 ]
+
+const overloadAreas = [
+  'Workspace setup',
+  'Project switching',
+  'Activity feed',
+  'Paired devices',
+  'Command palette',
+  'Search results',
+  'Saved views',
+  'Keyboard navigation',
+  'Notifications',
+  'Settings'
+]
+
+function withContent(sample: Sample, content: StoryEnvironment['content']): Sample {
+  const { issue } = sample
+  switch (content) {
+    case 'normal':
+      return sample
+    case 'longNames':
+      return {
+        ...sample,
+        issue: {
+          ...issue,
+          title: `Workspace synchronization across projects, paired devices, and restored sessions: ${issue.title}`
+        }
+      }
+    case 'longPaths': {
+      const sourcePath = issue.location?.path ?? 'plugins/issues/src/ui/tracker.js'
+      const path = `packages/workspaces/desktop/renderer/workspace-session-restoration/issue-tracker/integration/${sourcePath}`
+      return {
+        ...sample,
+        issue: {
+          ...issue,
+          title: `${issue.title} in ${path}`,
+          location: { ...issue.location, path }
+        }
+      }
+    }
+    case 'unicode':
+      return {
+        ...sample,
+        issue: {
+          ...issue,
+          title: `東京・São Paulo・القاهرة — ${issue.title}`,
+          description: `再現手順 · خطوات إعادة الإنتاج\n\n${issue.description ?? issue.title}`
+        }
+      }
+  }
+}
+
+export function issueSamples({ data, content }: StoryEnvironment): Sample[] {
+  if (data === 'empty') {
+    return []
+  }
+  const base = samples.map((sample) => withContent(sample, content))
+  if (data !== 'overloaded') {
+    return base
+  }
+  return [
+    ...base,
+    ...overloadAreas.flatMap((area, index) =>
+      samples.map((sample) =>
+        withContent(
+          {
+            ...sample,
+            age: sample.age + index * 2,
+            issue: {
+              ...sample.issue,
+              title: `${area}: ${sample.issue.title}`,
+              description: `${area}: ${sample.issue.description ?? sample.issue.title}`
+            }
+          },
+          content
+        )
+      )
+    )
+  ]
+}

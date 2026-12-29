@@ -20,7 +20,8 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ISSUE_KINDS } from '../../../plugins/issues/src/issue-types'
-import { createIssuesData, projectKey } from '../issues-data'
+import type { StoryEnvironment } from '../environment'
+import { createIssuesData, type IssuesData } from '../issues-data'
 import { IssueInspector } from './inspector'
 import { kindLabel } from './issue-parts'
 import type { DesignProps } from './model'
@@ -33,29 +34,71 @@ const mutation = z.discriminatedUnion('ok', [
 type PreviewProps = {
   layout: ComponentType<DesignProps>
   details: 'drawer' | 'split' | 'dialog'
-  dark: boolean
+  environment: StoryEnvironment
 }
 
 // Render the concepts in the story DOM so CoLab can anchor feedback without relaxing the plugin sandbox.
-export function DesignPreview({ layout: Layout, details, dark }: PreviewProps) {
-  const [data] = useState(() => createIssuesData(false))
+export function DesignPreview({ layout, details, environment }: PreviewProps) {
+  const { theme, workspace, connection, data, content } = environment
+  useLayoutEffect(() => {
+    const root = document.documentElement.classList
+    const wasDark = root.contains('dark')
+    root.toggle('dark', theme === 'dark')
+    return () => {
+      root.toggle('dark', wasDark)
+    }
+  }, [theme])
+
+  return (
+    <TooltipProvider delayDuration={400}>
+      {/* CoLab measures natural height with a zero-height viewport before showing a story. */}
+      <main className="flex h-dvh min-h-96 min-w-0 flex-col overflow-hidden bg-background text-foreground">
+        <DesignFixture
+          key={`${details}:${workspace}:${connection}:${data}:${content}`}
+          layout={layout}
+          details={details}
+          environment={environment}
+        />
+      </main>
+    </TooltipProvider>
+  )
+}
+
+function DesignFixture({ layout, details, environment }: PreviewProps) {
+  const [data] = useState(() => createIssuesData(environment))
+
+  return (
+    <>
+      {(environment.workspace !== 'worktree' || environment.connection !== 'local') && (
+        <p className="shrink-0 border-b px-3 py-2 text-xs font-medium text-muted-foreground">
+          {data.projectName}
+        </p>
+      )}
+      {data.problem ? (
+        <p className="p-3 text-sm text-destructive" role="alert">
+          {data.problem}
+        </p>
+      ) : (
+        <InteractiveDesign layout={layout} details={details} data={data} />
+      )}
+    </>
+  )
+}
+
+type InteractiveProps = Pick<PreviewProps, 'layout' | 'details'> & { data: IssuesData }
+
+function InteractiveDesign({ layout: Layout, details, data }: InteractiveProps) {
   const [issues, setIssues] = useState(data.records)
-  const [current, open] = useState(details === 'split' ? 'QRK-1' : '')
+  const [current, open] = useState(details === 'split' ? (issues[0]?.id ?? '') : '')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   const selected = data.detail(current)
   const close = () => open('')
-  useLayoutEffect(() => {
-    const root = document.documentElement.classList
-    const wasDark = root.contains('dark')
-    root.toggle('dark', dark)
-    return () => {
-      root.toggle('dark', wasDark)
-    }
-  }, [dark])
 
   function save(name: 'create' | 'update' | 'comment', input: Record<string, unknown>) {
-    const result = mutation.parse(data.invoke('panel.action', { projectKey, name, input }))
+    const result = mutation.parse(
+      data.invoke('panel.action', { projectKey: data.projectKey, name, input })
+    )
     if (!result.ok) {
       setError(result.message)
       return
@@ -73,24 +116,21 @@ export function DesignPreview({ layout: Layout, details, dark }: PreviewProps) {
   const showDetail = details === 'dialog' && !!selected
 
   return (
-    <TooltipProvider delayDuration={400}>
-      {/* CoLab measures natural height with a zero-height viewport before showing a story. */}
-      <main className="flex h-dvh min-h-96 min-w-0 flex-col overflow-hidden bg-background text-foreground">
-        {error && !creating && !showDetail && (
-          <p className="p-3 text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        )}
-        <Layout
-          issues={issues}
-          selected={selected}
-          open={open}
-          close={close}
-          create={() => setCreating(true)}
-          move={move}
-          comment={comment}
-        />
-      </main>
+    <>
+      {error && !creating && !showDetail && (
+        <p className="p-3 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+      <Layout
+        issues={issues}
+        selected={selected}
+        open={open}
+        close={close}
+        create={() => setCreating(true)}
+        move={move}
+        comment={comment}
+      />
       <Dialog
         open={creating || showDetail}
         onOpenChange={(visible) => {
@@ -173,6 +213,6 @@ export function DesignPreview({ layout: Layout, details, dark }: PreviewProps) {
           )}
         </DialogContent>
       </Dialog>
-    </TooltipProvider>
+    </>
   )
 }

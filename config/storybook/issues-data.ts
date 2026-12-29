@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { agent, samples, type Sample } from './issue-samples'
+import type { StoryEnvironment } from './environment'
+import { agent, issueSamples, type Sample } from './issue-samples'
+import { folderWorkspaceKey } from '../../src/shared/workspace-scope'
 import { issuesLookDuplicate } from '../../plugins/issues/src/issue-similarity'
 import {
   ISSUE_DEFAULT_STALE_DAYS,
@@ -28,17 +30,19 @@ import {
   IssueViewSaveInputSchema
 } from '../../plugins/issues/src/issues-params'
 
-export const projectKey = 'project:p-quirky'
-const target = { project: projectKey }
+export type IssuesData = {
+  projectKey: string
+  projectName: string
+  problem: string | null
+  invoke: (id: string, args: unknown) => unknown
+  records: () => IssueRecord[]
+  detail: (id: string) => IssueDetail | null
+}
+
 const day = 86_400_000
 const human: IssueActor = { kind: 'human' }
 const listQuery = IssueListQuerySchema.omit({ target: true }).extend({
   before: z.number().int().positive().optional()
-})
-const action = z.object({
-  projectKey: z.literal(projectKey),
-  name: z.string(),
-  input: z.record(z.string(), z.unknown())
 })
 const similarQuery = IssueCreateInputSchema.pick({ title: true, location: true })
 const noArgs = z.strictObject({})
@@ -57,19 +61,39 @@ function parseLocation(value: string | null | undefined): IssueLocation | null {
     : { path: value.slice(0, colon), line: Number(value.slice(colon + 1)) }
 }
 
-export function createIssuesData(empty: boolean) {
+export function createIssuesData(environment: StoryEnvironment): IssuesData {
+  const { workspace, connection, data } = environment
+  const folder = workspace === 'folder'
+  const remote = connection === 'remote'
+  const projectKey = folder ? folderWorkspaceKey('preview-quirky') : 'project:p-quirky'
+  const projectName = `Quirky${remote ? ' Remote' : ''}${folder ? ' Folder' : ''}`
+  const workspaceKey = folder ? projectKey : 'worktree:repo-quirky::/preview/workspaces/quirky'
+  const problem =
+    connection === 'offline'
+      ? 'The project host is offline. Reconnect to load issues.'
+      : connection === 'reconnecting'
+        ? 'Reconnecting to the project host. Refresh when the connection is restored.'
+        : data === 'error'
+          ? 'Could not load issues. Refresh to try again.'
+          : null
+  const target = { project: projectKey }
+  const action = z.strictObject({
+    projectKey: z.literal(projectKey),
+    name: z.string().min(1),
+    input: z.record(z.string(), z.json())
+  })
   const session = {
-    owner: true,
+    owner: !remote,
     reviewer: true,
     ready: true,
     importFailure: null,
     projects: [
       {
         key: projectKey,
-        name: 'Quirky',
+        name: projectName,
         detached: false,
-        workspaces: [],
-        workspaceLabels: {},
+        workspaces: remote ? [] : [workspaceKey],
+        workspaceLabels: remote ? {} : { [workspaceKey]: folder ? projectName : 'quirky' },
         groups: []
       }
     ],
@@ -145,9 +169,9 @@ export function createIssuesData(empty: boolean) {
     return detail
   }
 
-  if (!empty) {
+  if (!problem) {
     const now = Date.now()
-    for (const sample of samples) {
+    for (const sample of issueSamples(environment)) {
       const detail = insert(sample.issue, sample.labels, now - sample.age * day)
       if (detail.issue.number === 1) {
         comment(
@@ -232,12 +256,20 @@ export function createIssuesData(empty: boolean) {
       return session
     }
     if (id === 'workflow.settings' && noArgs.safeParse(args).success) {
-      return ok({ paused: false, hostMaxActive: 1, activeOnHost: 0, heldByPause: 0, version: 0 })
+      return problem
+        ? fail('unavailable', problem)
+        : ok({ paused: false, hostMaxActive: 1, activeOnHost: 0, heldByPause: 0, version: 0 })
     }
     if (id !== 'panel.action') {
       return unsupported(id)
     }
     const { name, input } = action.parse(args)
+    if (problem) {
+      return fail('unavailable', problem)
+    }
+    if (Object.hasOwn(input, 'target') || Object.hasOwn(input, 'projectKey')) {
+      return fail('invalid_argument', 'Use the panel project to scope this request.')
+    }
     switch (name) {
       case 'inbox': {
         const query = listQuery.parse(input)
@@ -402,7 +434,7 @@ export function createIssuesData(empty: boolean) {
 
   function request(id: string, args: unknown) {
     try {
-      return invoke(id, args)
+      return structuredClone(invoke(id, args))
     } catch (error) {
       if (error instanceof z.ZodError) {
         return fail('invalid_argument', error.issues[0]?.message ?? 'Invalid Issues request.')
@@ -411,5 +443,12 @@ export function createIssuesData(empty: boolean) {
     }
   }
 
-  return { invoke: request, records, detail: (id: string) => issues.get(id) ?? null }
+  return {
+    projectKey,
+    projectName,
+    problem,
+    invoke: request,
+    records: () => structuredClone(records()),
+    detail: (id) => structuredClone(issues.get(id.toUpperCase()) ?? null)
+  }
 }
