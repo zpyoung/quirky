@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "issues-colab-designs",
+      "sourceSha": "929c0c5f0a834d9aa296264bbf187be3fe62a912",
+      "runId": 52563211457,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "storybook-issues",
       "sourceSha": "fac9dead60a1b5f17007ac6072c1ac778b1bdf1b",
       "runId": 52558263526,
