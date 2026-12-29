@@ -39,10 +39,11 @@ it('fills a freed compiler slot while the other project is still running', async
   expect(children).toHaveLength(2)
   children[1].child.emit('close', 0, null)
   await vi.waitFor(() => expect(children).toHaveLength(3))
-  children[2].child.emit('close', 0, null)
-  await vi.waitFor(() => expect(children).toHaveLength(4))
-  expect(active).toBe(2)
-  children[3].child.emit('close', 0, null)
+  for (let index = 2; index < TYPECHECK_PROJECTS.length; index++) {
+    await vi.waitFor(() => expect(children).toHaveLength(index + 1))
+    expect(active).toBe(2)
+    children[index].child.emit('close', 0, null)
+  }
   children[0].child.emit('close', 0, null)
   expect(await result).toEqual([])
   expect(peak).toBe(2)
@@ -61,7 +62,10 @@ it('keeps checking after compiler failures and reports errors in project order',
   children[0].child.emit('close', null, 'SIGKILL')
   await vi.waitFor(() => expect(children).toHaveLength(4))
   children[2].child.emit('close', 0, null)
-  children[3].child.emit('close', 0, null)
+  for (let index = 3; index < TYPECHECK_PROJECTS.length; index++) {
+    await vi.waitFor(() => expect(children.length).toBeGreaterThan(index))
+    children[index].child.emit('close', 0, null)
+  }
   expect((await result).map(({ message }) => message)).toEqual([
     'bun config/tsconfig.node.json exited with signal SIGKILL',
     'bun config/tsconfig.tc.web.json exited with code 1'

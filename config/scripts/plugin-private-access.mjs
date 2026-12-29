@@ -22,6 +22,7 @@ export const PLUGIN_ACCESS_EXCEPTIONS = []
 
 const PLUGIN_FILE = /^plugins\/([^/]+)\//
 const AUTHOR_FILE = /^(?:plugins|examples)\//
+const isStorybookPreview = (file) => file.startsWith('config/storybook/')
 
 function ownerOf(file) {
   return PLUGIN_FILE.exec(file)?.[1] ?? null
@@ -58,17 +59,25 @@ function storeListProblems(sources, manifests, stores) {
 /**
  * Finds code that reaches into a plugin instead of asking it: an import of its source from anywhere
  * else, or a read of its private store. Integration tests outside `plugins/` and benchmarks in
- * `config/experiments` or the pi-durable prototype may do both. Also finds plugins and examples that import the host's source
- * instead of the SDK.
+ * `config/experiments` or the pi-durable prototype may do both. Storybook previews may import
+ * plugin modules but still cannot read private stores. Also finds plugins and examples that
+ * import the host's source instead of the SDK.
  */
 export function assessPluginPrivateAccess(
   sources,
   manifests,
   { stores = PLUGIN_STORES, exceptions = PLUGIN_ACCESS_EXCEPTIONS } = {}
 ) {
-  const checked = new Map(
-    [...sources].filter(([file]) => ownerOf(file) !== null || !isTestOnlySourcePath(file))
-  )
+  const checked = new Map()
+  const pluginImporters = new Map()
+  for (const [file, contents] of sources) {
+    if (isStorybookPreview(file)) {
+      checked.set(file, contents)
+    } else if (ownerOf(file) !== null || !isTestOnlySourcePath(file)) {
+      checked.set(file, contents)
+      pluginImporters.set(file, contents)
+    }
+  }
   const parsed = new Map()
   const specifiersFor = (file, contents) => {
     if (!parsed.has(file)) {
@@ -88,7 +97,7 @@ export function assessPluginPrivateAccess(
   }
   addImports(new Map([...sources].filter(([file]) => AUTHOR_FILE.test(file))), 'src', 'host')
   for (const plugin of new Set([...manifests.keys(), ...Object.keys(stores)])) {
-    addImports(checked, `plugins/${plugin}`, plugin)
+    addImports(pluginImporters, `plugins/${plugin}`, plugin)
     if (!Object.hasOwn(stores, plugin)) {
       continue
     }

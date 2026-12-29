@@ -186,6 +186,12 @@ function translationEvidence(readVersions) {
   }
 }
 
+const STORYBOOK_ROOT = 'config/storybook/'
+// Imported by the catalog's Mobile route fixture, independently of the mobile app.
+const STORYBOOK_MOBILE_INPUTS = ['mobile/src/tasks/mobile-tasks-capability.ts']
+const isStorybookMobileInput = (file) => STORYBOOK_MOBILE_INPUTS.includes(file)
+const TYPECHECK_TEST_FILE = /\.(?:test|spec)\.[cm]?tsx?$/
+
 // Project configs of run-typecheck-projects-in-parallel.mjs and the source trees whose types reach them.
 const TYPECHECK_INPUTS = [
   {
@@ -194,9 +200,31 @@ const TYPECHECK_INPUTS = [
   },
   {
     config: 'config/tsconfig.tc.web.json',
-    inputs: ['src/renderer/', 'src/preload/', 'src/shared/', 'src/types/']
+    inputs: [
+      'src/renderer/',
+      'src/preload/',
+      'src/shared/',
+      'src/types/',
+      'plugins/pi-bolt/src/chat-view/trajectory-inspector.tsx'
+    ]
   },
   { config: 'config/tsconfig.tc.cli.json', inputs: ['src/cli/', 'src/shared/', 'src/main/'] },
+  {
+    config: 'config/storybook/tsconfig.json',
+    matchesInput: isStorybookMobileInput,
+    inputs: [
+      STORYBOOK_ROOT,
+      'config/build-plugins/markdown-parser-exports.ts',
+      'plugins/',
+      'resources/plugins/',
+      'src/renderer/',
+      'src/preload/',
+      'src/shared/',
+      'src/main/',
+      'src/types/'
+    ],
+    accepts: (file) => file.startsWith(STORYBOOK_ROOT) || !TYPECHECK_TEST_FILE.test(file)
+  },
   {
     config: 'src/packages/process-host/tsconfig.test.json',
     inputs: ['src/packages/process-host/']
@@ -204,9 +232,11 @@ const TYPECHECK_INPUTS = [
 ]
 const TYPECHECK_ALL_PREFIXES = ['src/packages/', 'config/tsconfig', 'tsconfig.json']
 const E2E_TYPECHECK_INPUTS = ['tests/', 'config/tsconfig.e2e.json']
-// JSON reaches the type graph only through src/ imports (resolveJsonModule).
+// Renderer and Storybook both import JSON via resolveJsonModule.
 const isTypedSource = (file) =>
-  /\.[cm]?tsx?$/.test(file) || (file.startsWith('src/') && file.endsWith('.json'))
+  /\.[cm]?tsx?$/.test(file) ||
+  (file.endsWith('.json') &&
+    matchesPrefix(file, ['src/', STORYBOOK_ROOT, 'plugins/', 'resources/plugins/']))
 
 function matchesPrefix(file, prefixes) {
   return prefixes.some((prefix) => file === prefix || file.startsWith(prefix))
@@ -224,8 +254,12 @@ export function selectTypecheckProjects(files) {
     return TYPECHECK_INPUTS.map(({ config }) => config)
   }
   const typed = files.filter(isTypedSource)
-  return TYPECHECK_INPUTS.filter(({ inputs }) =>
-    typed.some((file) => matchesPrefix(file, inputs))
+  return TYPECHECK_INPUTS.filter(
+    ({ config, inputs, accepts, matchesInput }) =>
+      files.includes(config) ||
+      typed.some(
+        (file) => (accepts?.(file) ?? true) && (matchesPrefix(file, inputs) || matchesInput?.(file))
+      )
   ).map(({ config }) => config)
 }
 
@@ -294,7 +328,9 @@ export function planChangedChecks(files, { scriptsDir, listDirectory, readVersio
   const checks = [...listRatchetChecks(scriptsDir), ...VERIFY_CHECKS]
   return {
     staticAnalysis: jobs.static_analysis,
-    typecheckProjects: jobs.typecheck ? selectTypecheckProjects(files) : [],
+    // The PR classifier skips desktop typechecks for mobile-only changes.
+    typecheckProjects:
+      jobs.typecheck || files.some(isStorybookMobileInput) ? selectTypecheckProjects(files) : [],
     e2eTypecheck: jobs.typecheck && needsE2eTypecheck(files),
     unitTests: jobs.test
       ? splitUnitTestInputs(files, listDirectory)

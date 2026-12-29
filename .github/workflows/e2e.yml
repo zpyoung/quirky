@@ -465,6 +465,17 @@ jobs:
           digest-mismatch: error
           path: out/
 
+      - name: Run Storybook browser tests
+        if: contains(matrix.lane.specs, 'tests/e2e/storybook-issues.spec.ts')
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [ -z "$chrome" ]; then
+            echo "::error::No Google Chrome on the runner for Storybook browser tests."
+            exit 1
+          fi
+          QUIRKY_BROWSER_EXECUTABLE="$chrome" pnpm run test:storybook
+
       - name: Run changed E2E specs
         env:
           LANES_JSON: ${{ needs.plan.outputs.lanes }}

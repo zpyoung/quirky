@@ -2,6 +2,41 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "storybook-foundation",
+      "sourceSha": "2adfb7134e7665683bf758261c0191dc1b8026fa",
+      "runId": 52621142410,
+      "specs": ["tests/e2e/storybook-issues.spec.ts", "tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "storybook-environments-and-tokens",
+      "sourceSha": "c4e2129b45728c5320496ed8e95adce1ce2a29b2",
+      "runId": 52570745961,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-queue-drawer",
+      "sourceSha": "a9cdabb8d55957e7697e8093ea21e50924fe5686",
+      "runId": 52565950997,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-colab-designs",
+      "sourceSha": "929c0c5f0a834d9aa296264bbf187be3fe62a912",
+      "runId": 52563211457,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "storybook-issues",
+      "sourceSha": "fac9dead60a1b5f17007ac6072c1ac778b1bdf1b",
+      "runId": 52558263526,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-future-project-access",
       "sourceSha": "edea97035ec71a00f22c2f5ad51dbaf58f0ba365",
       "runId": 52401691860,

@@ -16,6 +16,7 @@
     "jsx": "react-jsx",
     "paths": {
       "@renderer/*": ["../src/renderer/src/*"],
+      "@quirky/plugin-sdk/chat-view": ["../src/packages/plugin-sdk/chat-view.d.ts"],
       "@/*": ["../src/renderer/src/*"]
     }
   }

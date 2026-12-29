@@ -23,22 +23,55 @@ const checkNames = (plan) => plan.checks.map((check) => check.name)
 describe('check:changed selection', () => {
   it('maps changed paths to the typecheck projects that own them', () => {
     expect(selectTypecheckProjects(['src/renderer/src/App.tsx'])).toEqual([
+      'config/tsconfig.tc.web.json',
+      'config/storybook/tsconfig.json'
+    ])
+    expect(selectTypecheckProjects(['src/renderer/src/App.test.tsx'])).toEqual([
       'config/tsconfig.tc.web.json'
     ])
     expect(selectTypecheckProjects(['src/cli/index.ts'])).toEqual(['config/tsconfig.tc.cli.json'])
     expect(selectTypecheckProjects(['src/shared/types.ts'])).toEqual([
       'config/tsconfig.node.json',
       'config/tsconfig.tc.web.json',
-      'config/tsconfig.tc.cli.json'
+      'config/tsconfig.tc.cli.json',
+      'config/storybook/tsconfig.json'
     ])
     expect(selectTypecheckProjects(['src/main/index.ts', 'README.md'])).toContain(
       'config/tsconfig.node.json'
     )
     expect(selectTypecheckProjects(['src/renderer/src/styles.css'])).toEqual([])
+    expect(selectTypecheckProjects(['config/storybook/button.stories.tsx'])).toEqual([
+      'config/tsconfig.node.json',
+      'config/storybook/tsconfig.json'
+    ])
+    expect(selectTypecheckProjects(['plugins/issues/src/issue-ids.ts'])).toEqual([
+      'config/storybook/tsconfig.json'
+    ])
+    expect(selectTypecheckProjects(['config/storybook/vitest.config.ts'])).toEqual([
+      'config/tsconfig.node.json',
+      'config/storybook/tsconfig.json'
+    ])
+    expect(selectTypecheckProjects(['config/storybook/tsconfig.json'])).toContain(
+      'config/storybook/tsconfig.json'
+    )
+  })
+
+  it('selects only Storybook for a mobile-only catalog dependency change', () => {
+    const plan = planChangedChecks(['mobile/src/tasks/mobile-tasks-capability.ts'], context)
+    expect(plan.typecheckProjects).toEqual(['config/storybook/tsconfig.json'])
+    expect(plan.e2eTypecheck).toBe(false)
+  })
+
+  it('does not add Storybook for unrelated mobile inputs', () => {
+    const files = ['mobile/src/tasks/worktree-create-capability.ts', 'mobile/package.json']
+    expect(planChangedChecks(files, context).typecheckProjects).toEqual([])
+    expect(planChangedChecks([...files, 'src/cli/index.ts'], context).typecheckProjects).toEqual([
+      'config/tsconfig.tc.cli.json'
+    ])
   })
 
   it('selects every project when the lockfile changes', () => {
-    expect(selectTypecheckProjects(['pnpm-lock.yaml'])).toHaveLength(4)
+    expect(selectTypecheckProjects(['pnpm-lock.yaml'])).toHaveLength(5)
   })
 
   it('runs the e2e typecheck only for test or e2e config changes', () => {

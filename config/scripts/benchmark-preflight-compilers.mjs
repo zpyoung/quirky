@@ -60,6 +60,7 @@ const report = {
     : parityOnly
       ? 'Diagnostic probes and normalized file-list parity for every registered project; no timing comparison.'
       : 'Four counterbalanced pairs per comparison. Cold removes build state, not filesystem caches. Warm immediately follows its cold run. Same commit and project registry for every arm.',
+  nativeNodeCheckers: 1,
   measurements: [],
   comparisons: {},
   parity: []
@@ -93,6 +94,10 @@ function invocation(config, arm, extra = []) {
         process.execPath,
         [
           resolveProjectCompiler(config, root),
+          // The Node graph alone used 14.7 GiB on a 16 GiB runner with parallel checkers.
+          ...(config === 'config/tsconfig.node.json'
+            ? ['--checkers', String(report.nativeNodeCheckers)]
+            : []),
           '--noEmit',
           '-p',
           config,
@@ -120,7 +125,9 @@ async function suite(arm, state, pair, comparison) {
     arm === 'native'
       ? nativeBatches
       : arm === 'bun-pair'
-        ? [selectedProjects.slice(0, 2), selectedProjects.slice(2)]
+        ? Array.from({ length: Math.ceil(selectedProjects.length / 2) }, (_, i) =>
+            selectedProjects.slice(i * 2, i * 2 + 2)
+          )
         : selectedProjects.map((project) => [project])
   const start = performance.now()
   const projects = []
@@ -209,6 +216,7 @@ const probeRoots = new Map([
   ['config/tsconfig.node.json', 'src/main'],
   ['config/tsconfig.tc.web.json', 'src/renderer/src'],
   ['config/tsconfig.tc.cli.json', 'src/cli'],
+  ['config/storybook/tsconfig.json', 'config/storybook'],
   ['src/packages/process-host/tsconfig.test.json', 'src/packages/process-host/src']
 ])
 for (const { config } of selectedProjects) {

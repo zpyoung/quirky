@@ -248,6 +248,8 @@ module.exports = {
     // Why: out/electron-dev caches `pnpm dev`'s per-branch Electron.app copies (~270MB each).
     // CI never creates it, but packaging on a machine that has run dev would pack them all.
     '!out/electron-dev{,/**/*}',
+    '!out/storybook{,/**/*}',
+    '!out/storybook-review{,/**/*}',
     // Why: relayExtraResource already ships out/relay to resources/relay, which is
     // the only path a packaged build resolves. Packing it again added 14MB and put
     // relay.js inside app.asar, so a script-heuristic verdict on relay.js took the

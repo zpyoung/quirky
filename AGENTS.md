@@ -158,3 +158,12 @@ TEST_BACKLOG.md, proposals.md and docs/adr/ are legacy — read them for history
 them. BUGS.md and DEFERRED.md were migrated; TEST_BACKLOG.md was not, so its entries live only in
 markdown until someone files them. The `quirk:typed-artifacts` skill and the `/quirk:artifacts:*`
 commands still write markdown; do not use them.
+
+# Storybook
+
+- Use `component-docs` to find reusable components and `write-stories` to author stories.
+  The Storybook skills live in `.agents/skills/`; `.claude/skills/` links to them.
+- Run Storybook commands from the repo root with `pnpm exec storybook` and
+  `--config-dir config/storybook` where supported.
+- Repository rules override skill instructions. Run tests, builds and rendered UI checks in
+  CI only. Don't start a local Storybook server or publish Storybook automatically.

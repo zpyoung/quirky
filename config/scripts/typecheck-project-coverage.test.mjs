@@ -52,11 +52,13 @@ describe('typecheck project coverage', () => {
   it('keeps all shared production files in every root typecheck project', () => {
     const files = typedFiles('src/shared').filter((file) => !isTest(file))
     expect(files.length).toBeGreaterThan(0)
-    const missing = projects.flatMap((project) =>
-      files
-        .filter((file) => !project.files.has(resolve(root, file)))
-        .map((file) => ({ config: project.config, file }))
-    )
+    const missing = projects
+      .filter(({ config }) => /^config\/[^/]+$/.test(config))
+      .flatMap((project) =>
+        files
+          .filter((file) => !project.files.has(resolve(root, file)))
+          .map((file) => ({ config: project.config, file }))
+      )
     expect(missing).toEqual([])
   })
 })
