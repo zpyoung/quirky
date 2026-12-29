@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "storybook-foundation",
+      "sourceSha": "86175cb90eb8adffff742f981e5e1757898bd44b",
+      "runId": 52613639801,
+      "specs": ["tests/e2e/storybook-issues.spec.ts", "tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "storybook-environments-and-tokens",
       "sourceSha": "c4e2129b45728c5320496ed8e95adce1ce2a29b2",
       "runId": 52570745961,
