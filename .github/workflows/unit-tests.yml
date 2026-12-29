@@ -2,6 +2,9 @@ name: Unit tests
 
 on:
   workflow_call:
+    outputs:
+      verified_contract_plan:
+        value: ${{ jobs.test.outputs.verified_contract_plan }}
     inputs:
       candidate_sha:
         type: string
@@ -94,6 +97,8 @@ permissions:
 jobs:
   test:
     name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}${{ matrix.shard.lane == 'integration' && 'integration ' || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
+    outputs:
+      verified_contract_plan: ${{ steps.contracts.outputs.verified_plan }}
     runs-on: ${{ matrix.shard.lane == 'integration' && 'ubuntu-latest' || inputs.runner }}
     timeout-minutes: 60
     env:
@@ -195,11 +200,15 @@ jobs:
           test -s ci-shards/unit-assignment.json
 
       - name: Require passing workflow contract results on the assigned shard
+        id: contracts
         if: inputs.workflow_contracts
         env:
           EXPECTED_INDEX: ${{ matrix.shard.index }}
           EXPECTED_COUNT: ${{ matrix.shard.count }}
-        run: node config/scripts/pr-workflow-results.mjs
+          PLAN_DIGEST: ${{ inputs.plan_sha256 }}
+        run: |
+          node config/scripts/pr-workflow-results.mjs
+          echo "verified_plan=$PLAN_DIGEST" >> "$GITHUB_OUTPUT"
 
       # Restored entries keep the producer's mtime, so newer entries are transforms this run redid.
       - name: Record unit module cache reuse

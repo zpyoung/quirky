@@ -83,6 +83,15 @@ jobs:
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
 
+      # Why: a relay-era ref (before #27215) ships an SSH relay this build no longer produces.
+      - name: Refuse a ref that still ships the SSH relay
+        shell: bash
+        run: |
+          if [[ -e config/tsconfig.relay.json ]]; then
+            echo "::error::This ref predates #27215 and still ships the SSH relay; build a commit at or after 2b4b60a87e."
+            exit 1
+          fi
+
       - &require_candidate
         name: Require the exact cut candidate
         if: ${{ !inputs.qualification_only }}
@@ -94,15 +103,6 @@ jobs:
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           test -z "$JAVASCRIPT_SHA" || test "$JAVASCRIPT_SHA" = "$CANDIDATE_SHA"
-
-      # Why: a relay-era ref (before #27215) ships an SSH relay this build no longer produces.
-      - name: Refuse a ref that still ships the SSH relay
-        shell: bash
-        run: |
-          if [[ -e config/tsconfig.relay.json ]]; then
-            echo "::error::This ref predates #27215 and still ships the SSH relay; build a commit at or after 2b4b60a87e."
-            exit 1
-          fi
 
       - &restore_draft_scripts
         name: Restore draft-publish scripts from the workflow ref

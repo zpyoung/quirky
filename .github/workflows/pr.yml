@@ -390,6 +390,7 @@ jobs:
           requireResult('test', test && !tools)
           if (test && !tools) {
             const unit = jobs.unit_plan.outputs
+            if (contracts && jobs.test.outputs?.verified_contract_plan !== unit.plan_sha256) throw Error('Missing workflow result evidence for this unit plan')
             if (unit.plan_source_sha !== plan.source || unit.plan_base_sha !== plan.base ||
                 unit.workflow_contracts !== plan.workflow_contracts || !/^[1-9]\d*$/.test(unit.plan_artifact_id) ||
                 !/^[a-f0-9]{64}$/.test(unit.plan_sha256)) throw Error('Missing or stale unit evidence')
