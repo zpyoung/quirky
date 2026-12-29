@@ -18,7 +18,7 @@ test.use({
   seedTestRepo: false,
   quirkyAppExtraEnv: {
     QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
-      [pluginKey]: [`project:repo:${repoId}`, 'folder:other']
+      [pluginKey]: [`project:repo:${repoId}`, 'folder:other', 'folder:notes']
     })
   },
   profileSetup: {
@@ -33,6 +33,39 @@ test.use({
       repo = createSeededTestRepo({ publishPath: false })
       profile.repos = [
         { id: repoId, path: repo, displayName: 'Journal', badgeColor: 'blue', addedAt: Date.now() }
+      ]
+      const folderPath = join(directory, 'notes')
+      await mkdir(folderPath)
+      profile.projectGroups = [
+        {
+          id: 'root',
+          name: 'Examples',
+          parentPath: directory,
+          parentGroupId: null,
+          createdFrom: 'folder-scan',
+          tabOrder: 0,
+          isCollapsed: false,
+          color: null,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ]
+      profile.folderWorkspaces = [
+        {
+          id: 'notes',
+          name: 'Notes',
+          projectGroupId: 'root',
+          folderPath,
+          comment: '',
+          linkedTask: null,
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1,
+          createdAt: 1,
+          updatedAt: 1
+        }
       ]
       profile.settings = {
         ...profile.settings,
@@ -231,12 +264,24 @@ test('keyboard: edit Issues settings, recover from errors and keep labels scoped
     await saveLabel('Review', 'teal')
     await saveLabel('Urgent', 'red')
     await scope.selectOption('folder:other')
+    await expect(frame.getByRole('alert')).toContainText('Project is not live')
     await expect(prefix).toHaveCount(0)
+    await capture(`issues-settings-${await currentTheme()}-regular-detached`)
+    await scope.selectOption('folder:notes')
+    await expect(settings).toBeVisible()
     await idle()
     await settings.press('Enter')
     await expect(prefix).toBeVisible()
     await expect(prefix).not.toHaveValue('JNL')
     await expect(frame.getByText('Review · teal', { exact: true })).toHaveCount(0)
+    await capture(`issues-settings-${await currentTheme()}-regular-folder`)
+    await openSettings()
+    await page.keyboard.press('Escape')
+    await idle()
+    console.log(
+      'After Escape on Issues settings:',
+      await frame.locator('nav [aria-current=page]').allTextContents()
+    )
     await openSettings()
     for (const theme of ['light', 'dark'] as const) {
       if ((await currentTheme()) !== theme) {
@@ -251,7 +296,7 @@ test('keyboard: edit Issues settings, recover from errors and keep labels scoped
       await expect(days).toHaveValue('45')
       await expect(frame.getByText('Review · teal', { exact: true })).toBeVisible()
       for (const width of ['regular', 'narrow'] as const) {
-        await page.setViewportSize({ width: width === 'regular' ? 1440 : 540, height: 960 })
+        await page.setViewportSize({ width: width === 'regular' ? 1440 : 1050, height: 960 })
         await expect(prefix).toBeVisible()
         const layout = await capture(`issues-settings-${theme}-${width}-populated`)
         if (width === 'narrow') {

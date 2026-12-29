@@ -562,7 +562,7 @@ jobs:
             reference: 'Issues > Decisions',
             referenceSpec: spec, referenceImage: 'issues-decisions',
             interactions: 'Navigate with Enter. Reject malformed prefixes, reserved prefixes and out-of-range days. Save values and switch scopes.',
-            states: ['empty', 'saved', 'error'], remote: false,
+            states: ['empty', 'saved', 'error', 'detached', 'folder'], remote: false,
             surfaces: [{ platform: 'desktop', prefix: 'issues-settings', spec }]
           }
           mkdirSync('ui-review-packet')
