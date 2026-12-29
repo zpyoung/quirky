@@ -18,6 +18,10 @@ on:
         description: JSON array of changed specs; empty runs the full suite
         required: false
         type: string
+      storybook_files:
+        description: JSON array of story files for the browser lane; empty runs the catalog
+        type: string
+        default: '[]'
       run_changed_e2e:
         description: PR detector found specs requiring the general changed-spec lane.
         required: false
@@ -469,6 +473,8 @@ jobs:
 
       - name: Run Storybook browser tests
         if: contains(matrix.lane.specs, 'tests/e2e/storybook-issues.spec.ts')
+        env:
+          STORYBOOK_FILES: ${{ inputs.storybook_files || '[]' }}
         run: |
           set -euo pipefail
           chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
@@ -476,7 +482,9 @@ jobs:
             echo "::error::No Google Chrome on the runner for Storybook browser tests."
             exit 1
           fi
-          QUIRKY_BROWSER_EXECUTABLE="$chrome" pnpm run test:storybook
+          jq -e 'type == "array" and all(.[]; startswith("config/storybook/") and endswith(".stories.tsx"))' <<<"$STORYBOOK_FILES"
+          mapfile -t STORIES < <(jq -r '.[]' <<<"$STORYBOOK_FILES")
+          QUIRKY_BROWSER_EXECUTABLE="$chrome" pnpm run test:storybook "${STORIES[@]}"
 
       - name: Run changed E2E specs
         env:

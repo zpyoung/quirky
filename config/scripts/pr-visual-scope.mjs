@@ -11,6 +11,7 @@ const markup =
 const storybookInputs =
   /^(?:config\/storybook\/|tests\/e2e\/(?:storybook-[^/]+\.spec\.ts$|helpers\/storybook-[^/]+\.ts$))/
 const evidenceSpec = 'tests/e2e/ui-evidence.spec.ts'
+const storybookSpec = 'tests/e2e/storybook-issues.spec.ts'
 const harnessInputs = new Set([
   '.github/workflows/e2e.yml',
   'config/scripts/ci-ui-evidence.mjs',
@@ -44,13 +45,36 @@ export function visualSurfaces({
 
 export function visualScope(context) {
   const visualChange = context.visualChange ?? process.env.QUIRKY_VISUAL_CHANGE === 'true'
+  const manifest = context.lines.get('package.json') ?? ''
+  const harness =
+    context.files.some((file) => harnessInputs.has(file)) || /"test:e2e(?::[^"]+)?":/.test(manifest)
+  const storybook =
+    context.files.some(isStorybookInput) ||
+    context.files.includes('config/vitest.config.ts') ||
+    context.files.includes('.github/workflows/e2e.yml') ||
+    /"(?:test:storybook|storybook|@storybook\/[^"]+)":/.test(manifest)
   return {
     visual: visualChange || visualSurfaces(context).length > 0,
-    storybook: context.files.some(isStorybookInput),
-    e2e_specs:
-      context.files.some((file) => harnessInputs.has(file)) ||
-      /"test:e2e(?::[^"]+)?":/.test(context.lines.get('package.json') ?? '')
-        ? [evidenceSpec]
-        : []
+    storybook,
+    e2e_specs: [...(harness ? [evidenceSpec] : []), ...(storybook ? [storybookSpec] : [])]
   }
+}
+
+// Deleting a story or changing shared preview code invalidates the catalog, not just one play.
+export function storybookPlays({ files, edited, lines }) {
+  const inputs = files.filter(
+    (file) =>
+      isStorybookInput(file) ||
+      file === 'config/vitest.config.ts' ||
+      file === '.github/workflows/e2e.yml'
+  )
+  if (
+    /"(?:test:storybook|storybook|@storybook\/[^"]+)":/.test(lines.get('package.json') ?? '') ||
+    inputs.some(
+      (file) => !/^config\/storybook\/[\w./-]+\.stories\.tsx$/.test(file) || !edited.includes(file)
+    )
+  ) {
+    return []
+  }
+  return inputs
 }

@@ -316,3 +316,9 @@ jobs:
         run: |
           pnpm exec vitest run --config config/vitest.config.ts \
             src/main/quirkyd/external-chromium-browser-process.integration.test.ts
+
+      - name: Exercise the full Storybook catalog
+        if: github.event_name == 'schedule'
+        env:
+          QUIRKY_BROWSER_EXECUTABLE: ${{ steps.browser_executable.outputs.executable }}
+        run: pnpm run test:storybook

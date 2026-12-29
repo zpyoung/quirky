@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { visualScope, visualSurfaces } from './pr-visual-scope.mjs'
+import { storybookPlays, visualScope, visualSurfaces } from './pr-visual-scope.mjs'
 
 const file = 'src/renderer/src/workspace/Panel.tsx'
 function context(entries, visualChange) {
@@ -30,8 +30,11 @@ test('harness-only changes select verification without requiring rendered screen
     const changes = context({ [path]: '' })
     assert.deepEqual(visualScope(changes), {
       visual: false,
-      storybook: false,
-      e2e_specs: path.endsWith('e2e.yml') ? ['tests/e2e/ui-evidence.spec.ts'] : []
+      storybook: true,
+      e2e_specs: [
+        ...(path.endsWith('e2e.yml') ? ['tests/e2e/ui-evidence.spec.ts'] : []),
+        'tests/e2e/storybook-issues.spec.ts'
+      ]
     })
     assert.deepEqual(visualSurfaces(changes), [])
   }
@@ -49,8 +52,20 @@ test('explicit story inputs require evidence even without markup', () => {
     'tests/e2e/helpers/storybook-mobile.ts': '',
     'mobile/src/Screen.stories.tsx': 'export const Default = {}'
   })
-  assert.deepEqual(visualScope(changes), { visual: true, storybook: true, e2e_specs: [] })
+  assert.deepEqual(visualScope(changes), {
+    visual: true,
+    storybook: true,
+    e2e_specs: ['tests/e2e/storybook-issues.spec.ts']
+  })
   assert.deepEqual(visualSurfaces(changes), changes.files)
+})
+
+test('focuses one edited play and widens on shared preview or removed story', () => {
+  const story = 'config/storybook/button.stories.tsx'
+  const input = { ...context({ [story]: 'export const First = {}' }), edited: [story] }
+  assert.deepEqual(storybookPlays(input), [story])
+  assert.deepEqual(storybookPlays({ ...input, edited: [] }), [])
+  assert.deepEqual(storybookPlays({ ...input, files: [story, 'config/storybook/preview.ts'] }), [])
 })
 
 test('human flag covers copy and state-only edits without matching incidental protected files', () => {

@@ -8,7 +8,7 @@ import { runtimeComparison } from './pr-runtime-comparison.mjs'
 import { platformScope } from './pr-platform-scope.mjs'
 import { toolScope } from './pr-tool-scope.mjs'
 import { distributionScope } from './pr-distribution-scope.mjs'
-import { visualScope } from './pr-visual-scope.mjs'
+import { storybookPlays, visualScope } from './pr-visual-scope.mjs'
 import { macReleaseScope } from './pr-mac-release-scope.mjs'
 
 const reasons = {
@@ -72,7 +72,11 @@ export function planChecks(diff, env = process.env) {
   ])
   const owned = []
   for (const file of files) {
-    if (ui.visual && file.startsWith('config/storybook/')) {
+    if (
+      file === 'config/ui-scoreboard.json' ||
+      specs.includes(file) ||
+      (ui.storybook && file.startsWith('config/storybook/'))
+    ) {
       isolated.add(file)
     }
     if (
@@ -191,6 +195,7 @@ export function planChecks(diff, env = process.env) {
     checks,
     decisions,
     specs,
+    stories: ui.storybook ? storybookPlays(diff) : [],
     previous,
     unit_selection_mode: requestedPrUnitMode(env.QUIRKY_UNIT_SELECTION_MODE, env.PR_NUMBER)
   }
@@ -242,7 +247,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     head,
     escalated,
     unit_selection_mode: plan.unit_selection_mode,
-    specs: JSON.stringify(plan.specs)
+    specs: JSON.stringify(plan.specs),
+    stories: JSON.stringify(plan.stories)
   }
   appendFileSync(
     process.env.GITHUB_OUTPUT,

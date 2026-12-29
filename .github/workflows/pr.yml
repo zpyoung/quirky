@@ -53,6 +53,7 @@ jobs:
       visual: ${{ steps.filter.outputs.visual }}
       rendered: ${{ steps.filter.outputs.rendered }}
       specs: ${{ steps.filter.outputs.specs }}
+      stories: ${{ steps.filter.outputs.stories }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -332,6 +333,7 @@ jobs:
     with:
       ref: ${{ github.sha }}
       test_files: ${{ needs.code_paths.outputs.specs }}
+      storybook_files: ${{ needs.code_paths.outputs.stories }}
 
   verify:
     name: PR checks passed
