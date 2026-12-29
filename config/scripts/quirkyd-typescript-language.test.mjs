@@ -16,11 +16,11 @@ import { WorkspaceLanguageServers } from '../../src/main/language-navigation/wor
 import { installQuirkydHostAdapters } from '../../src/main/quirkyd/quirkyd-host-adapters.ts'
 import {
   QUIRKYD_BUNDLE_PLUGINS,
-  QUIRKYD_CHILD_ENTRY_POINTS,
   QUIRKYD_COMMONJS_MODULE_OPTIONS,
   QUIRKYD_EXTERNAL_MODULES,
   QUIRKYD_SERVER_BUILD_TARGET
 } from './quirkyd-entry-build.mjs'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-points.mjs'
 import { stageQuirkydTypescriptLanguage } from './quirkyd-typescript-language.mjs'
 
 const require = createRequire(import.meta.url)

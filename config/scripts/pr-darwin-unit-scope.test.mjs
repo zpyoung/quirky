@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { shouldRunDarwinUnits } from './pr-darwin-unit-scope.mjs'
+import { listDarwinUnitFiles } from './pr-darwin-unit-scope.mjs'
 
 let root
 
@@ -48,82 +48,26 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const ordinaryTest = 'src/main/format-report.test.ts'
-const renderer = 'src/renderer/src/components/editor/SearchBadge.tsx'
-
-it('keeps Darwin off when only ordinary tests, renderer presentation and docs change', () => {
+it('finds Darwin-only cases from both revisions without selecting unrelated platform cases', () => {
+  const baseOnly = 'src/main/legacy platform.test.ts'
+  const sourceOnly = 'src/main/new-platform.test.ts'
   const base = commit({
-    [ordinaryTest]: 'it("formats reports", format)',
-    [renderer]: 'export const text = "Show"'
+    [baseOnly]: `describe.skipIf(process.platform !== 'darwin')('legacy', run)`,
+    'src/main/linux.test.ts': `it.runIf(process.platform === 'linux')('linux', run)`,
+    'src/main/non-platform.test.ts': `it('formats darwin logs', run)`,
+    'src/main/mac-skipped.test.ts': `it.skipIf(process.platform === 'darwin')('not mac', run)`,
+    'src/main/platform.ts': `export const name = 'darwin'`
   })
-  commit({
-    [ordinaryTest]: 'it("formats summaries", format)',
-    [renderer]: 'export const text = "Hide"',
-    'README.md': 'Changes'
+  const source = commit({
+    [baseOnly]: null,
+    [sourceOnly]: `it.runIf( process.platform === "darwin" )('new', run)`
   })
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(false)
+  expect(listDarwinUnitFiles(root, [base, source])).toEqual([baseOnly, sourceOnly])
+  expect(listDarwinUnitFiles(root, [source])).toEqual([sourceOnly])
 })
 
-it.each([
-  ['adds a platform gate', 'it("formats", format)', 'it.runIf(isMac)("formats", format)'],
-  ['removes a Darwin case', 'it.skipIf(process.platform !== "darwin")("formats", format)', null],
-  [
-    'removes only the platform guard',
-    'it.skipIf(process.platform !== "darwin")("formats", format)',
-    'it("formats", format)'
-  ]
-])('keeps Darwin on when a test %s', (_case, before, after) => {
-  const base = commit({ [ordinaryTest]: before })
-  commit({ [ordinaryTest]: after })
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
-})
-
-it.each([
-  'src/main/host/verify-installed-app.ts',
-  'src/shared/profile-state.ts',
-  'src/renderer/src/runtime/bridge-window.ts',
-  'src/renderer/src/components/editor/platform.wasm',
-  'config/vitest.config.ts',
-  'config/scripts/vitest-dom-setup.ts',
-  'pnpm-lock.yaml'
-])('retains Darwin coverage for %s alongside an ordinary renderer edit', (file) => {
-  const base = commit({ [renderer]: 'export const text = "Show"' })
-  commit({ [renderer]: 'export const text = "Hide"', [file]: 'new input' })
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
-})
-
-it('keeps Darwin when an ordinary-looking test path becomes a symlink', () => {
-  const base = commit({ [ordinaryTest]: 'it("formats", format)' })
-  const link = 'src/main/reexported.test.ts'
-  symlinkSync('format-report.test.ts', join(root, link))
-  commit({})
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
-})
-
-it('keeps Darwin when a searched blob cannot be read', () => {
-  const base = commit({ [ordinaryTest]: 'it("formats reports", format)' })
-  commit({ [ordinaryTest]: 'it("formats summaries", format)' })
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(false)
-  const blob = git('rev-parse', `HEAD:${ordinaryTest}`).trim()
-  rmSync(join(root, '.git/objects', blob.slice(0, 2), blob.slice(2)))
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
-})
-
-it('keeps Darwin instead of searching a large change', () => {
-  const base = commit({ [ordinaryTest]: 'it("formats", format)' })
-  commit(
-    Object.fromEntries(
-      Array.from({ length: 51 }, (_, index) => [
-        `src/renderer/src/components/Badge${index}.tsx`,
-        'export const text = "Show"'
-      ])
-    )
-  )
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
-})
-
-it('keeps Darwin without a usable base or nonempty diff', () => {
-  const base = commit({ [ordinaryTest]: 'it("formats", format)' })
-  expect(shouldRunDarwinUnits(root, base, 'workflow_dispatch')).toBe(true)
-  expect(shouldRunDarwinUnits(root, 'f'.repeat(40), 'workflow_dispatch')).toBe(true)
+it('distinguishes no Darwin suites from an unreadable tree', () => {
+  const source = commit({ 'src/main/test.test.ts': `it('ordinary', run)` })
+  expect(listDarwinUnitFiles(root, [source])).toEqual([])
+  expect(() => listDarwinUnitFiles(root, ['f'.repeat(40), source])).toThrow()
 })

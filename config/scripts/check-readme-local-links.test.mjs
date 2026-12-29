@@ -76,15 +76,9 @@ describe('README local link check', () => {
     expect(findBrokenReadmeLinks(makeFixture(validReadmes))).toEqual([])
   })
 
-  it('checks tracked media outside the detector sparse checkout', () => {
+  it('checks tracked media outside a sparse checkout', () => {
     const root = makeFixture(validReadmes)
-    const workflow = parse(readFileSync(path.join(projectDir, '.github/workflows/pr.yml'), 'utf8'))
-    const checkout = workflow.jobs.code_paths.steps.find((step) =>
-      step.uses?.startsWith('actions/checkout@')
-    )
-    const patterns = checkout.with['sparse-checkout'].trim().split('\n')
-    expect(checkout.with['sparse-checkout-cone-mode']).toBe(false)
-    git(root, ['sparse-checkout', 'set', '--no-cone', ...patterns])
+    git(root, ['sparse-checkout', 'set', '--no-cone', '/README.md', '/docs/readme/'])
 
     expect(existsSync(path.join(root, 'resources/build/icon.png'))).toBe(false)
     expect(findBrokenReadmeLinks(root)).toEqual([])

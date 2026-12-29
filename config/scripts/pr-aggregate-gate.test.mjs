@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   aggregateJob,
   aggregateNeeds,
-  aggregateRequiredJobs,
   aggregateSelectors,
   aggregateShell,
   aggregateShouldRun,
@@ -21,22 +20,16 @@ describe('explicit PR aggregate result', () => {
   it('keeps every required dependency and the existing failure reporter', () => {
     expect(aggregateJob.name).toBe('PR checks passed')
     expect([...aggregateJob.needs].sort()).toEqual(
-      [
-        'code_paths',
-        'preflight',
-        ...aggregateSelectors.filter(
-          (job) => !['static_analysis', 'typecheck', 'rust_native'].includes(job)
-        )
-      ].sort()
+      Object.keys(aggregateWorkflow.jobs)
+        .filter((job) => !['verify', 'unit_selection_evidence'].includes(job))
+        .sort()
     )
     for (const job of ['e2e', 'terminal_ime_native', 'unit_selection_evidence']) {
       expect(aggregateJob.needs).not.toContain(job)
     }
     expect(aggregateJob['continue-on-error']).toBeUndefined()
     expect(aggregateShell['continue-on-error']).toBeUndefined()
-    expect(aggregateShell.run).toContain('"$CODE_PATHS" != "success"')
-    const checked = [...aggregateShell.run.matchAll(/^check_job (\S+) /gm)].map((match) => match[1])
-    expect(checked.sort()).toEqual([...aggregateRequiredJobs].sort())
+    expect(aggregateShell.env.NEEDS).toBe('${{ toJSON(needs) }}')
   })
 
   it('gates only on jobs that report through the classifier', () => {
@@ -68,13 +61,9 @@ describe('explicit PR aggregate result', () => {
     expect(admitted({}, true)).toBe(false)
   })
 
-  it('passes raw preflight selectors to the shell before case-insensitive Actions comparisons', () => {
+  it('passes raw selectors before case-insensitive Actions comparisons', () => {
     const outputs = aggregateWorkflow.jobs.code_paths.outputs
-    for (const [variable, output] of [
-      ['STATIC_ANALYSIS_SHOULD_RUN', 'static_analysis'],
-      ['TYPECHECK_SHOULD_RUN', 'typecheck']
-    ]) {
-      expect(aggregateShell.env[variable]).toBe(`\${{ needs.code_paths.outputs.${output} }}`)
+    for (const output of aggregateSelectors) {
       expect(outputs[output]).toContain(`steps.filter.outputs.${output}`)
     }
     const compare = compileAggregateExpression("needs.value == 'true'")

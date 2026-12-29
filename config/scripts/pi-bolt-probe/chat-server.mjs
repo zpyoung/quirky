@@ -10,11 +10,11 @@ import path from 'node:path'
 import { build } from 'esbuild'
 import {
   QUIRKYD_BUNDLE_PLUGINS,
-  QUIRKYD_CHILD_ENTRY_POINTS,
   QUIRKYD_COMMONJS_MODULE_OPTIONS,
   QUIRKYD_EXTERNAL_MODULES,
   quirkydChildOutputFilename
 } from '../quirkyd-entry-build.mjs'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from '../quirkyd-entry-points.mjs'
 import { commitAll, eventually, STANDIN_KEY } from './harness-bridge-host.mjs'
 import { STANDIN_MODEL_ID } from './probe-run.mjs'
 import { serverProcessQuestions } from './server-process-questions.mjs'

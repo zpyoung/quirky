@@ -30,6 +30,8 @@ function evidence(
         baseSha,
         baselineSha256,
         selectionAvailable: mode !== 'full',
+        workflowPaths: [],
+        workflowContracts: [],
         candidateFiles,
         executionFiles,
         files,
@@ -164,7 +166,7 @@ it('keeps mixed ARM ordinary and x64 integration shadow shards in one verified r
   }
 })
 
-it('verifies a complete mixed-arch selected plan', () => {
+it('rejects a dedicated integration lane in selected mode', () => {
   const records = evidence('selected', {
     files: ['a', 'b', 'c'],
     candidates: ['a', 'b'],
@@ -174,7 +176,7 @@ it('verifies a complete mixed-arch selected plan', () => {
   })
   expect(reviewUnitSelection(records)).toHaveLength(1)
   expect(reviewUnitSelection(records)[0]).toMatchObject({
-    executionVerified: true,
+    executionVerified: false,
     completeFullRun: false,
     selectionEvaluated: false
   })
@@ -204,18 +206,9 @@ it('rejects mixed runs with mismatched roles, runtimes or missing shards', () =>
   expect(reviewUnitSelection(mixed.slice(0, -1))[0]).toMatchObject({ partial: true })
 })
 
-it('does not match a mixed selected run against a differently laid out reference', () => {
-  const selected = evidence('selected', {
-    files: ['a', 'b', 'c'],
-    candidates: ['a', 'b'],
-    count: 2,
-    integration: true,
-    arches: ['x64', 'arm64']
-  })
+it('does not match a selected run against a mixed-arch full reference', () => {
   const files = ['a', 'b', 'c']
-  const homogeneous = evidence('full', { files, planned: false })
-  const mixedReference = evidence('full', { files, integration: true, arches: ['x64', 'arm64'] })
-  for (const reference of [homogeneous, mixedReference]) {
-    expect(reviewUnitSelection(selected, { reference })[0].matchedReference).toBe(false)
-  }
+  const selected = evidence('selected', { files, candidates: ['a', 'b'], count: 2 })
+  const reference = evidence('full', { files, integration: true, arches: ['x64', 'arm64'] })
+  expect(reviewUnitSelection(selected, { reference })[0].matchedReference).toBe(false)
 })

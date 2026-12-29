@@ -9,7 +9,7 @@ import {
   discoverNodeServerTests
 } from './node-server-change-scope.mjs'
 import { nodeServerTestPaths } from './node-server-test-paths.mjs'
-import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-build.mjs'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-points.mjs'
 import { NODE_RUNTIME_PIN } from '../../src/shared/node-runtime-pin.ts'
 import { runProcessSync } from '@quirky/process-host'
 import { NODE_SERVER_RUNNERS, nodeServerQualification } from './node-server-qualification.mjs'
@@ -308,6 +308,15 @@ it.each([
     nativeGraph: true,
     expected: 'should_run=true'
   },
+  {
+    files: ['src/main/plugins/plugin-host-entry.ts'],
+    selected: true,
+    deferred: true,
+    fullQualification: false,
+    qualification: false,
+    runners: ['ubuntu-22.04'],
+    expected: 'should_run=true'
+  },
   { files: ['src/renderer/src/example.ts'], deferred: true, expected: 'graph_required=true' },
   { files: ['src/renderer/src/example.ts'], deferred: false, expected: 'should_run=true' }
 ])('fails closed or requests dependencies in an uninstalled checkout: %j', (scenario) => {
@@ -317,7 +326,8 @@ it.each([
         'node-server-change-scope',
         'node-server-test-paths',
         'node-server-qualification',
-        'node-server-native-compat-scope'
+        'node-server-native-compat-scope',
+        'quirkyd-entry-points'
       ].map((name) => [
         `config/scripts/${name}.mjs`,
         readFileSync(new URL(`./${name}.mjs`, import.meta.url), 'utf8')
@@ -341,6 +351,7 @@ it.each([
       changes,
       ...(scenario.fullQualification === false ? [] : ['--full-qualification']),
       ...(scenario.deferred ? ['--defer-graph'] : []),
+      ...(scenario.selected ? ['--selected'] : []),
       ...(scenario.pullRequest ? ['--pull-request', '--diff-paths', statuses] : [])
     ],
     cwd: root,
@@ -353,6 +364,9 @@ it.each([
   if (scenario.nativeGraph) {
     expect(output).toContain('graph_required=true')
     expect(output).not.toContain('native_compatibility=')
+  }
+  if (scenario.selected) {
+    expect(output).not.toContain('graph_required=')
   }
   if (scenario.expected === 'graph_required=true') {
     expect(output).not.toContain('should_run=')
@@ -546,7 +560,8 @@ it('keeps every platform job and runs them when detection is skipped or fails', 
   expect(workflow.on).toHaveProperty('workflow_dispatch')
   expect(workflow.on).toHaveProperty('workflow_call')
   expect(workflow.on).not.toHaveProperty('push')
-  expect(workflow.on.schedule).toBeUndefined()
+  expect(workflow.on.schedule).toEqual([{ cron: expect.any(String) }])
+  expect(workflow.on).not.toHaveProperty('pull_request')
   expect(workflow.jobs.changes.if).toBe(
     "github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true)"
   )
@@ -558,7 +573,7 @@ it('keeps every platform job and runs them when detection is skipped or fails', 
   expect(detect.run).toContain('git fetch --no-tags --depth=1 origin "$PUSH_BASE"')
   expect(detect.run).toContain('git diff --name-only --no-renames -z "$PUSH_BASE" HEAD')
   expect(detect.run).toContain('node-server-changes" --defer-graph --full-qualification')
-  expect(workflow.on.pull_request.types).toContain('ready_for_review')
+  expect(detect.run).toContain('node-server-changes" --selected --defer-graph')
   // Release callers can inherit push or schedule events without a pull request.
   expect(workflow.jobs.persistence.if).toContain(
     "github.event_name != 'pull_request' || github.event.pull_request.draft != true"

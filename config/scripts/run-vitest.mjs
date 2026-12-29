@@ -90,6 +90,14 @@ if (first.code !== 0 && retryEnabled) {
           reason: first.startFailed ? 'vitest-start-failed' : 'original-exit-code-not-1',
           files: []
         }
+  // Contract failures must not be converted to passes by the ordinary flaky-file retry.
+  if (plan.retryable && process.env.UNIT_PLAN_ARTIFACT_ID) {
+    const contracts = readJson('ci-shards/unit-selection.json')?.workflowContracts
+    if (contracts?.some((file) => plan.files.includes(file))) {
+      plan.retryable = false
+      plan.reason = 'required-workflow-contract-failed'
+    }
+  }
   if (!plan.retryable) {
     console.log(
       `::warning title=Unit shard retry not attempted::No failed-file retry (${plan.reason}); the original failure is preserved.`

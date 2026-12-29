@@ -14,15 +14,20 @@ import { expect, it, onTestFinished } from 'vitest'
 import { parse } from 'yaml'
 import { compileAggregateExpression } from './pr-aggregate-gate-context.mjs'
 
-const workflows = readdirSync('.github/workflows').flatMap((file) => {
-  const workflow = parse(readFileSync(`.github/workflows/${file}`, 'utf8'))
-  // Metadata reporting and close-only cleanup are not checks of an open PR.
-  return Object.hasOwn(workflow.on ?? {}, 'pull_request') &&
-    file !== 'pr-test-loc.yml' &&
-    file !== 'ci-closed-pr-caches.yml'
-    ? [{ file, workflow }]
-    : []
-})
+const readWorkflow = (file) => parse(readFileSync(`.github/workflows/${file}`, 'utf8'))
+const workflows = readdirSync('.github/workflows')
+  .filter((file) => /\.ya?ml$/.test(file))
+  .flatMap((file) => {
+    const workflow = readWorkflow(file)
+    const events = workflow.on
+    const hasPullRequest =
+      typeof events === 'string'
+        ? events === 'pull_request'
+        : Array.isArray(events)
+          ? events.includes('pull_request')
+          : Object.hasOwn(events ?? {}, 'pull_request')
+    return hasPullRequest && file !== 'ci-closed-pr-caches.yml' ? [{ file, workflow }] : []
+  })
 
 function admitted(condition, draft, needs = {}, eventName = 'pull_request', inputs = {}) {
   const failed = Object.values(needs).some((job) => job.result === 'failure')
@@ -54,7 +59,7 @@ it.each(workflows)('$file starts no CI jobs for a draft PR', ({ workflow }) => {
 })
 
 it.each(workflows)('$file starts CI when ready and cancels it when drafted', ({ workflow }) => {
-  const types = workflow.on.pull_request.types
+  const types = workflow.on.pull_request?.types
   expect(types).toEqual(
     expect.arrayContaining([
       'opened',
@@ -112,7 +117,7 @@ it('keeps the root and README guards on ready docs-only PRs without another runn
 })
 
 it('keeps PR compiler checks out of the full benchmark and isolates a manual timing smoke', () => {
-  const { workflow } = workflows.find(({ file }) => file === 'ci-diagnostics.yml')
+  const workflow = readWorkflow('ci-diagnostics.yml')
   const command = workflow.jobs.compilers.steps.find((step) =>
     step.run?.includes('benchmark-preflight-compilers.mjs')
   ).run
@@ -142,9 +147,8 @@ it('keeps PR compiler checks out of the full benchmark and isolates a manual tim
   }
 })
 
-const packagedStartup = workflows.find(({ file }) => file === 'macos-packaged-startup.yml').workflow
-
-const chatProof = workflows.find(({ file }) => file === 'chat-workflow-proof.yml').workflow
+const packagedStartup = readWorkflow('macos-packaged-startup.yml')
+const chatProof = readWorkflow('chat-workflow-proof.yml')
 
 function portableJavascriptBuilds(job, workflow = packagedStartup) {
   const condition = compileAggregateExpression(workflow.jobs[job].if, ['github', 'needs', 'inputs'])
@@ -154,7 +158,7 @@ function portableJavascriptBuilds(job, workflow = packagedStartup) {
     head = 'zpyoung/quirky',
     attempt = '1',
     branch = 'zpyoung/change',
-    inputs = {}
+    inputs = { packaged: true }
   } = {}) =>
     condition({
       github: {
@@ -208,11 +212,9 @@ it.each(['stock-javascript', 'companion-javascript'])(
     const builds = portableJavascriptBuilds(job, chatProof)
     expect(builds()).toBe('true')
     expect(builds({ draft: true })).toBe('false')
-    expect(builds({ head: 'contributor/quirky' })).toBe('false')
+    expect(builds({ inputs: { packaged: false, removal: true } })).toBe('false')
     expect(builds({ attempt: '2' })).toBe('false')
-    expect(builds({ branch: 'feature/plugin-only-tracker' })).toBe('false')
-    expect(builds({ event: 'push' })).toBe('false')
-    expect(builds({ event: 'workflow_dispatch' })).toBe('false')
+    expect(builds({ event: 'workflow_dispatch', inputs: { frozen_run: '42' } })).toBe('false')
   }
 )
 
@@ -266,13 +268,15 @@ it.each([
       'stock-javascript': { result: stock },
       'companion-javascript': { result: companion }
     })
-    expect(admitted(job.if, false, producers('success', 'success'))).toBe(true)
-    expect(admitted(job.if, false, producers('skipped', 'skipped'))).toBe(true)
-    expect(admitted(job.if, false, producers('failure', 'success'))).toBe(false)
-    expect(admitted(job.if, false, producers('success', 'failure'))).toBe(false)
-    expect(admitted(job.if, false, producers('failure', 'failure'))).toBe(false)
-    expect(admitted(job.if, true, producers('success', 'success'))).toBe(false)
-    expect(admitted(job.if, true, producers('skipped', 'skipped'))).toBe(false)
+    const runs = (draft, stock, companion) =>
+      admitted(job.if, draft, producers(stock, companion), 'pull_request', { packaged: true })
+    expect(runs(false, 'success', 'success')).toBe(true)
+    expect(runs(false, 'skipped', 'skipped')).toBe(true)
+    expect(runs(false, 'failure', 'success')).toBe(false)
+    expect(runs(false, 'success', 'failure')).toBe(false)
+    expect(runs(false, 'failure', 'failure')).toBe(false)
+    expect(runs(true, 'success', 'success')).toBe(false)
+    expect(runs(true, 'skipped', 'skipped')).toBe(false)
     for (const candidate of Object.values(workflow.jobs)) {
       for (const step of candidate.steps ?? []) {
         expect(step.run ?? '').not.toContain('await-run-artifact.sh')
@@ -292,11 +296,14 @@ it.each([
       String(step.uses ?? '').startsWith('actions/download-artifact@')
     )
     const bundles = downloads.filter((step) =>
-      /^(stock|companion)-javascript-\$\{\{ github\.run_attempt \}\}$/.test(step.with?.name ?? '')
+      /^(chat-)?(stock|companion)-javascript-\$\{\{ github\.run_attempt \}\}$/.test(
+        step.with?.name ?? ''
+      )
     )
+    const prefix = workflow === chatProof ? 'chat-' : ''
     expect(bundles.map((step) => step.with.name).sort()).toEqual([
-      'companion-javascript-${{ github.run_attempt }}',
-      'stock-javascript-${{ github.run_attempt }}'
+      `${prefix}companion-javascript-\${{ github.run_attempt }}`,
+      `${prefix}stock-javascript-\${{ github.run_attempt }}`
     ])
     for (const step of bundles) {
       expect(step.with['digest-mismatch']).toBe('error')
@@ -309,13 +316,14 @@ it('has no polling scripts left and triggers the packaged workflows on the manif
   expect(existsSync('.github/scripts/await-run-artifact.sh')).toBe(false)
   expect(existsSync('config/scripts/ci-await-job-runners.test.mjs')).toBe(false)
   const localModules = workflows.find(({ file }) => file === 'local-modules-package.yml').workflow
-  for (const workflow of [packagedStartup, chatProof, localModules]) {
-    const paths = workflow.on.pull_request.paths
-    expect(paths).toContain('config/scripts/release-javascript-artifact.mjs')
-    expect(paths).not.toContain('.github/scripts/await-job-runners.sh')
-    expect(paths).not.toContain('.github/scripts/await-run-artifact.sh')
+  const paths = localModules.on.pull_request.paths
+  expect(paths).toContain('config/scripts/release-javascript-artifact.mjs')
+  expect(paths).not.toContain('.github/scripts/await-job-runners.sh')
+  expect(paths).not.toContain('.github/scripts/await-run-artifact.sh')
+  for (const workflow of [packagedStartup, chatProof]) {
+    expect(workflow.on).toHaveProperty('workflow_call')
+    expect(workflow.on).not.toHaveProperty('pull_request')
   }
-  expect(chatProof.on.pull_request.paths).toContain('.github/workflows/release-javascript.yml')
 })
 
 it('chooses frozen, Linux or local JavaScript from the chat producers\u2019 outputs', () => {

@@ -1,182 +1,116 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { runProcess } from '@quirky/process-host'
+import { runInNewContext } from 'node:vm'
+import { expect, it } from 'vitest'
 import {
-  aggregateEnvironment,
   aggregateNeeds,
-  aggregateRequiredJobs as requiredJobs,
+  aggregateRequiredJobs,
   aggregateSelectors,
-  aggregateShell as gate
+  aggregateShell,
+  aggregateSource
 } from './pr-aggregate-gate-context.mjs'
+import { verifyWorkflowResults } from './pr-workflow-results.mjs'
 
-async function verifyCases(environments, script, env = {}) {
-  const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`
-  const cases = environments.map((environment, index) => {
-    const exports = Object.entries(environment)
-      .map(([name, value]) => `export ${name}=${quote(value)}`)
-      .join('\n')
-    return `(\n${exports}\n${script}\n)\nprintf 'AGGREGATE_CASE_${index}=%s\\n' "$?"`
+function verify(needs) {
+  return runInNewContext(aggregateShell.run, {
+    process: {
+      env: { NEEDS: JSON.stringify(needs), GITHUB_SHA: aggregateSource, PR_HEAD: 'c'.repeat(40) }
+    }
   })
-  const directory = mkdtempSync(join(tmpdir(), 'quirky-aggregate-cases-'))
-  const file = join(directory, 'cases.sh')
-  try {
-    writeFileSync(file, cases.join('\n'))
-    const result = await runProcess({
-      program: 'bash',
-      args: [file],
-      env: { ...process.env, QUIRKY_BACKGROUND_LAUNCH: '1', ...env },
-      timeoutMs: 10_000
-    })
-    expect(result.code, result.stderr).toBe(0)
-    return [...result.stdout.matchAll(/^AGGREGATE_CASE_\d+=(\d+)$/gm)].map((match) =>
-      Number(match[1])
-    )
-  } finally {
-    rmSync(directory, { recursive: true, force: true })
-  }
 }
 
-const malformedSelectors = [
-  '',
-  'TRUE',
-  'True',
-  'FALSE',
-  '0',
-  '1',
-  'null',
-  'unknown',
-  ' true',
-  'true\n',
-  undefined,
-  null
-]
-const outcomes = ['success', 'skipped', 'failure', 'cancelled', '', 'unknown', undefined, null]
+it('accepts complete docs, code and targeted plans for the tested merge revision', () => {
+  for (const needs of [
+    aggregateNeeds('true'),
+    aggregateNeeds('false'),
+    aggregateNeeds('false', { test: 'true', workflow_contracts: 'true' }),
+    aggregateNeeds('false', { rust_native: 'true', lock: 'true', typecheck: 'true' })
+  ]) {
+    expect(verify(needs)).toBe(aggregateSource)
+  }
+})
 
-// The aggregate runs as Bash on Linux; Windows has no required Bash installation.
-describe.skipIf(false)('required PR checks through the real aggregate shell', () => {
-  it('accepts code, docs and mixed plans with their required outcomes', async () => {
-    const plans = [aggregateNeeds('true'), aggregateNeeds('false')]
-    for (const static_analysis of ['true', 'false']) {
-      for (const typecheck of ['true', 'false']) {
-        plans.push(aggregateNeeds('false', { static_analysis, typecheck }))
-      }
-    }
-    plans.push(aggregateNeeds('false', { test: 'true', package: 'true', typecheck: 'true' }))
-    for (const should_run of ['true', 'false', ...malformedSelectors]) {
-      plans.push(aggregateNeeds('true', { should_run }))
-    }
-    expect(await verifyCases(plans.map(aggregateEnvironment), gate.run)).toEqual(plans.map(() => 0))
-  })
-
-  it('requires targeted mobile CI preflight without launching the root test workflow', async () => {
-    const mobile = {
-      test: 'true',
-      static_analysis: 'true',
-      typecheck: 'true',
-      mobile_ci_tools: 'true'
-    }
-    const selected = aggregateNeeds('false', mobile)
-    const rootAlsoRan = aggregateNeeds('false', mobile)
-    rootAlsoRan.test.result = 'success'
-    const noPreflight = aggregateNeeds('false', {
-      ...mobile,
-      static_analysis: 'false',
-      typecheck: 'false'
-    })
-    const unexpectedMobile = aggregateNeeds('false', { ...mobile, test: 'false' })
-    const malformed = malformedSelectors.map((value) =>
-      aggregateNeeds('false', { ...mobile, mobile_ci_tools: value })
-    )
-    const cases = [selected, rootAlsoRan, noPreflight, unexpectedMobile, ...malformed]
-    expect(await verifyCases(cases.map(aggregateEnvironment), gate.run)).toEqual(
-      cases.map((_, index) => (index === 0 ? 0 : 1))
-    )
-  })
-
-  it('requires the shared Mac job when either Rust or Darwin is selected', async () => {
-    const rust = aggregateNeeds('false', { rust_native: 'true' })
-    const units = aggregateNeeds('false', { darwin: 'true' })
-    const missingRust = aggregateNeeds('false', { rust_native: 'true' })
-    missingRust.darwin.result = 'skipped'
-    const excluded = aggregateNeeds('true', { darwin: 'false', rust_native: 'false' })
-    const ranWhenExcluded = aggregateNeeds('true', { darwin: 'false', rust_native: 'false' })
-    ranWhenExcluded.darwin.result = 'success'
-    const failed = aggregateNeeds('true')
-    failed.darwin.result = 'failure'
-    const skippedWhenSelected = aggregateNeeds('true')
-    skippedWhenSelected.darwin.result = 'skipped'
-    const preflightFailed = aggregateNeeds('true')
-    preflightFailed.preflight.result = 'failure'
-    preflightFailed.test.result = 'skipped'
-    const unclassified = aggregateNeeds('true')
-    unclassified.code_paths = { result: 'failure', outputs: {} }
-    unclassified.darwin.result = 'skipped'
-    const cases = [
-      rust,
-      units,
-      missingRust,
-      excluded,
-      ranWhenExcluded,
-      failed,
-      skippedWhenSelected,
-      preflightFailed,
-      unclassified
-    ]
-    expect(await verifyCases(cases.map(aggregateEnvironment), gate.run)).toEqual([
-      0, 0, 1, 0, 1, 1, 1, 1, 1
-    ])
-  })
-
-  it('rejects missing, failed, cancelled or incorrectly skipped required results', async () => {
-    const cases = []
-    const expected = []
-    for (const selected of ['true', 'false']) {
-      for (const job of ['code_paths', ...requiredJobs]) {
-        for (const result of outcomes) {
-          const needs = aggregateNeeds(selected)
-          needs[job].result = result
-          cases.push(aggregateEnvironment(needs))
-          const correct = job === 'code_paths' || selected === 'true' ? 'success' : 'skipped'
-          expected.push(result === correct ? 0 : 1)
+it('rejects missing, failed, cancelled, unexpected and incorrectly skipped results', () => {
+  for (const selected of ['true', 'false']) {
+    for (const job of ['code_paths', ...aggregateRequiredJobs]) {
+      for (const result of [
+        'success',
+        'skipped',
+        'failure',
+        'cancelled',
+        'timed_out',
+        '',
+        'unknown',
+        undefined,
+        null
+      ]) {
+        const needs = aggregateNeeds(selected)
+        if (needs[job].result === result) {
+          continue
         }
-        const missing = aggregateNeeds(selected)
-        delete missing[job]
-        cases.push(aggregateEnvironment(missing))
-        expected.push(1)
+        needs[job].result = result
+        expect(() => verify(needs), `${job}/${result}`).toThrow()
       }
+      const needs = aggregateNeeds(selected)
+      delete needs[job]
+      expect(() => verify(needs)).toThrow()
     }
-    expect(await verifyCases(cases, gate.run)).toEqual(expected)
-  })
+  }
+})
 
-  it('rejects every malformed or masked raw selector even when downstream jobs were skipped', async () => {
-    const cases = []
-    for (const job of aggregateSelectors) {
-      for (const selected of malformedSelectors) {
-        cases.push(aggregateEnvironment(aggregateNeeds('false', { [job]: selected })))
-        const missing = aggregateNeeds('false')
-        delete missing.code_paths.outputs[job]
-        cases.push(aggregateEnvironment(missing))
+it('rejects malformed or masked selectors even if an OR branch succeeds', () => {
+  for (const selector of aggregateSelectors) {
+    for (const value of ['', 'TRUE', 'False', '0', '1', 'unknown', 'true\n', null, undefined]) {
+      for (const selected of ['true', 'false']) {
+        expect(() => verify(aggregateNeeds(selected, { [selector]: value })), selector).toThrow()
       }
     }
-    expect(await verifyCases(cases, gate.run)).toEqual(cases.map(() => 1))
-  })
+  }
+})
 
-  it('rejects malformed preflight phases even when the other phase selects preflight', async () => {
-    const cases = []
-    for (const phase of ['static_analysis', 'typecheck']) {
-      const other = phase === 'static_analysis' ? 'typecheck' : 'static_analysis'
-      for (const selected of malformedSelectors) {
-        for (const otherSelected of ['true', 'false']) {
-          for (const result of ['success', 'skipped']) {
-            const needs = aggregateNeeds('false', { [phase]: selected, [other]: otherSelected })
-            needs.preflight.result = result
-            cases.push(aggregateEnvironment(needs))
-          }
-        }
-      }
-    }
-    expect(await verifyCases(cases, gate.run)).toEqual(cases.map(() => 1))
-  })
+it('cannot bypass workflow runs, lose their plan, or reuse a different revision', () => {
+  const skipped = aggregateNeeds('false', { workflow_contracts: 'true' })
+  expect(() => verify(skipped)).toThrow()
+  for (const [job, key, value] of [
+    ['code_paths', 'source', 'e'.repeat(40)],
+    ['code_paths', 'head', 'a'.repeat(40)],
+    ['code_paths', 'base', ''],
+    ['code_paths', 'plan_id', ''],
+    ['unit_plan', 'plan_source_sha', 'c'.repeat(40)],
+    ['unit_plan', 'plan_base_sha', 'a'.repeat(40)],
+    ['unit_plan', 'workflow_contracts', 'false'],
+    ['unit_plan', 'plan_artifact_id', ''],
+    ['unit_plan', 'plan_sha256', '']
+  ]) {
+    const needs = aggregateNeeds('true')
+    needs[job].outputs[key] = value
+    expect(() => verify(needs), `${job}/${key}`).toThrow()
+  }
+})
+
+it('requires each contracted file to be assigned once and actually pass on its shard', () => {
+  const file = 'config/scripts/ci-draft-pr-admission.test.mjs'
+  const plan = { workflowContracts: [file] }
+  const assignment = { selectedShard: 1, shards: [{ files: [file] }, { files: [] }] }
+  const timing = { shard: { index: 1, count: 2 }, results: { [file]: 'passed' } }
+  const expected = { index: 1, count: 2 }
+  expect(verifyWorkflowResults(plan, assignment, timing, expected)).toEqual([file])
+  expect(() => verifyWorkflowResults(plan, assignment, timing, { index: 2, count: 2 })).toThrow()
+  expect(() =>
+    verifyWorkflowResults(plan, assignment, timing, { ...expected, source: aggregateSource })
+  ).toThrow()
+  for (const state of ['skipped', 'failed', undefined]) {
+    expect(() =>
+      verifyWorkflowResults(plan, assignment, { ...timing, results: { [file]: state } }, expected)
+    ).toThrow()
+  }
+  for (const files of [[], [file, file]]) {
+    expect(() =>
+      verifyWorkflowResults(
+        plan,
+        { selectedShard: 1, shards: [{ files }, { files: [] }] },
+        timing,
+        expected
+      )
+    ).toThrow()
+  }
+  expect(() => verifyWorkflowResults(plan, assignment, undefined, expected)).toThrow()
 })

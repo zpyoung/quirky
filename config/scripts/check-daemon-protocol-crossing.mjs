@@ -76,16 +76,11 @@ export function assessDaemonProtocolCrossing({ release, candidate, releaseRef })
 export function checkDaemonProtocolCrossing({ repoRoot, releaseRef: explicitRef, env }) {
   const releaseRef = resolveReleaseRef(repoRoot, explicitRef, env)
   if (!releaseRef) {
-    return {
-      skipped: true,
-      upgrade: true,
-      rollback: true,
-      lines: [
-        `skipped: no release tag at or after ${MIN_RELEASE_VERSION_TAG} to cross against ` +
-          `(pre-fork releases have no ${DAEMON_PROTOCOL_SOURCE_PATH}). ` +
-          `Pass --release-ref / ${RELEASE_REF_ENV} to force one.`
-      ]
-    }
+    throw new Error(
+      `no release tag at or after ${MIN_RELEASE_VERSION_TAG} to cross against ` +
+        `(pre-fork releases have no ${DAEMON_PROTOCOL_SOURCE_PATH}). ` +
+        `Fetch release tags or pass --release-ref / ${RELEASE_REF_ENV} to select one.`
+    )
   }
   let releaseSource
   try {

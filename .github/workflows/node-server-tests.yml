@@ -1,26 +1,8 @@
 name: Headless Node server
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - 'src/**'
-      - 'config/**'
-      - 'native/**'
-      - 'tests/**'
-      - 'resources/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsconfig.json'
-      - '.npmrc'
-      - 'config/pnpmfile.cjs'
-      - '.github/actions/install-node-dependencies/**'
-      - '.github/actions/restore-pnpm-verification/**'
-      - '.github/actions/prepare-headless-compiler/**'
-      - '.github/actions/prepare-native-runtime/**'
-      - '.github/actions/prepare-quirkyd-prebuilds/**'
-      - '.github/workflows/node-server-tests.yml'
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
     inputs:
       build_template:
@@ -101,9 +83,8 @@ jobs:
           fi
           # Compare the tested merge with its base, retaining both sides of renames.
           if git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/node-server-changes" &&
-             git diff --name-only --no-renames --diff-filter=M -z HEAD^1 HEAD > "$RUNNER_TEMP/node-server-modified" &&
              git diff --raw --no-renames --no-abbrev -z HEAD^1 HEAD > "$RUNNER_TEMP/node-server-native-diff"; then
-            node config/scripts/node-server-change-scope.mjs "$RUNNER_TEMP/node-server-changes" --defer-graph --modified-paths "$RUNNER_TEMP/node-server-modified" "${NATIVE_SCOPE_ARGS[@]}"
+            node config/scripts/node-server-change-scope.mjs "$RUNNER_TEMP/node-server-changes" --selected --defer-graph "${NATIVE_SCOPE_ARGS[@]}"
           else
             echo 'should_run=true' >> "$GITHUB_OUTPUT"
           fi
@@ -114,7 +95,7 @@ jobs:
         continue-on-error: true
       - uses: ./.github/actions/install-node-dependencies
         if: steps.scope.outputs.graph_required == 'true' && steps.compiler.outputs.available != 'true'
-      - name: Check the headless import graph
+      - name: Resolve native smoke imports or push scope
         id: graph
         if: steps.scope.outputs.graph_required == 'true'
         shell: bash
@@ -129,7 +110,7 @@ jobs:
             if [ "$ALLOW_TEST_ONLY_NATIVE_SKIP" = true ]; then
               NATIVE_SCOPE_ARGS=(--pull-request --diff-paths "$RUNNER_TEMP/node-server-native-diff")
             fi
-            node config/scripts/node-server-change-scope.mjs "$RUNNER_TEMP/node-server-changes" --modified-paths "$RUNNER_TEMP/node-server-modified" "${NATIVE_SCOPE_ARGS[@]}"
+            node config/scripts/node-server-change-scope.mjs "$RUNNER_TEMP/node-server-changes" --selected "${NATIVE_SCOPE_ARGS[@]}"
           fi
 
   persistence:

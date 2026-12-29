@@ -8,11 +8,11 @@ import {
   buildQuirkydLauncher,
   QUIRKYD_BUNDLE_PLUGINS,
   QUIRKYD_EXTERNAL_MODULES,
-  QUIRKYD_CHILD_ENTRY_POINTS,
   QUIRKYD_COMMONJS_MODULE_OPTIONS,
   QUIRKYD_SERVER_BUILD_TARGET,
   quirkydChildOutputFilename
 } from './quirkyd-entry-build.mjs'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-points.mjs'
 import { createRequire } from 'node:module'
 import {
   chmodSync,

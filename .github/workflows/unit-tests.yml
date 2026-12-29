@@ -3,6 +3,13 @@ name: Unit tests
 on:
   workflow_call:
     inputs:
+      candidate_sha:
+        type: string
+        default: ''
+      workflow_contracts:
+        type: boolean
+        default: false
+
       node_versions:
         description: JSON array of Node.js versions to test.
         # Hosted images can resolve the same major to different patches within a single run.
@@ -102,6 +109,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
 
       - uses: ./.github/actions/install-node-dependencies
@@ -186,6 +194,13 @@ jobs:
             ${{ runner.arch == 'ARM64' && '--maxWorkers=4' || '' }}
           test -s ci-shards/unit-assignment.json
 
+      - name: Require passing workflow contract results on the assigned shard
+        if: inputs.workflow_contracts
+        env:
+          EXPECTED_INDEX: ${{ matrix.shard.index }}
+          EXPECTED_COUNT: ${{ matrix.shard.count }}
+        run: node config/scripts/pr-workflow-results.mjs
+
       # Restored entries keep the producer's mtime, so newer entries are transforms this run redid.
       - name: Record unit module cache reuse
         if: ${{ !cancelled() && steps.module-cache.outputs.key != '' }}
@@ -262,6 +277,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
 
       - uses: ./.github/actions/install-node-dependencies

@@ -1,6 +1,11 @@
 name: Full unit and compatibility tests
 
 on:
+  workflow_call:
+    inputs:
+      candidate_sha:
+        type: string
+        required: true
   schedule:
     - cron: '47 5 * * *'
   workflow_dispatch:
@@ -18,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: unit-full-${{ github.ref }}-${{ github.event_name }}
+  group: unit-full-${{ inputs.candidate_sha || github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -41,8 +46,14 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           fetch-depth: ${{ inputs.reference_base && '0' || '1' }}
           persist-credentials: false
+      - name: Require the exact candidate
+        if: inputs.candidate_sha != ''
+        env:
+          CANDIDATE: ${{ inputs.candidate_sha }}
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE"
       - uses: ./.github/actions/install-node-dependencies
         with:
           node-version: '24.23.0'
@@ -96,6 +107,7 @@ jobs:
     needs: plan
     uses: ./.github/workflows/unit-tests.yml
     with:
+      candidate_sha: ${{ inputs.candidate_sha || '' }}
       shards: ${{ needs.plan.outputs.full_shards }}
       plan_artifact_id: ${{ needs.plan.outputs.full_artifact_id }}
       plan_mode: full
@@ -108,9 +120,36 @@ jobs:
 
   darwin:
     uses: ./.github/workflows/unit-darwin.yml
+    with:
+      candidate_sha: ${{ inputs.candidate_sha || '' }}
 
   cross-version-wire:
     uses: ./.github/workflows/unit-wire-compat.yml
+    with:
+      candidate_sha: ${{ inputs.candidate_sha || '' }}
+
+  candidate:
+    needs: [plan, full, darwin, cross-version-wire]
+    if: ${{ !cancelled() && inputs.candidate_sha != '' }}
+    runs-on: ubuntu-slim
+    steps:
+      - env:
+          PASSED: ${{ needs.plan.outputs.source_sha == inputs.candidate_sha && needs.full.result == 'success' && needs.darwin.result == 'success' && needs.cross-version-wire.result == 'success' }}
+        run: test "$PASSED" = true
+
+  static-sweep:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: config/.bun-version
+      - run: node node_modules/oxlint/bin/oxlint --format github
+      - run: bun config/scripts/fork-localization-catalog-check.mjs && bun config/scripts/generate-runtime-required-english-catalog.mjs
 
   selected:
     needs: plan
@@ -138,6 +177,7 @@ jobs:
 
   refresh:
     needs: [full, darwin, cross-version-wire]
+    if: inputs.candidate_sha == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

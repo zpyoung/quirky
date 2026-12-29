@@ -54,23 +54,22 @@ it('retains tests on missing evidence and a move out of the source tree', () => 
   expect(shouldRunMobileTests(['mobile/src/deleted.ts', 'mobile/docs/moved.ts'])).toBe(true)
 })
 
-it('runs Mobile Checks for shared modules, process-host tooling and the root lockfile on PRs and main', () => {
+it('retains broad push coverage for shared modules, process-host tooling and the root lockfile', () => {
   const workflow = parse(
     readFileSync(new URL('../../.github/workflows/mobile.yml', import.meta.url), 'utf8')
   )
-  for (const paths of [workflow.on.pull_request.paths, workflow.on.push.paths]) {
-    for (const file of [
-      'src/shared/any/module.ts',
-      'src/packages/plugin-sdk/live-resources.js',
-      'src/packages/process-host/src/run-process.ts',
-      'src/packages/process-host/package.json',
-      'src/main/runtime/structured-attention-original-delivery.test-fixture.ts',
-      'pnpm-lock.yaml'
-    ]) {
-      expect(workflowIncludes(paths, [file])).toBe(true)
-    }
-    expect(workflowIncludes(paths, ['src/packages/unrelated/src/index.ts'])).toBe(false)
+  const paths = workflow.on.push.paths
+  for (const file of [
+    'src/shared/any/module.ts',
+    'src/packages/plugin-sdk/live-resources.js',
+    'src/packages/process-host/src/run-process.ts',
+    'src/packages/process-host/package.json',
+    'src/main/runtime/structured-attention-original-delivery.test-fixture.ts',
+    'pnpm-lock.yaml'
+  ]) {
+    expect(workflowIncludes(paths, [file])).toBe(true)
   }
+  expect(workflowIncludes(paths, ['src/packages/unrelated/src/index.ts'])).toBe(false)
 })
 
 it('honors ordered exclusions and later re-inclusion when matching workflow paths', () => {
@@ -94,19 +93,18 @@ it.each([
   'src/main/runtime/runtime-rpc/server.test.ts',
   'src/main/runtime/agent-session-store.test.ts',
   'src/main/native-chat/agent-session-wire/history.test.ts'
-])('skips desktop suites on PRs and main, including removal: %s', (file) => {
+])('skips desktop suites on pushes to main, including removal: %s', (file) => {
   const workflow = parse(
     readFileSync(new URL('../../.github/workflows/mobile.yml', import.meta.url), 'utf8')
   )
   expect(shouldRunMobileTests([file])).toBe(false)
   expect(shouldRunMobileTests([file, 'mobile/docs/ci.md'])).toBe(false)
-  for (const paths of [workflow.on.pull_request.paths, workflow.on.push.paths]) {
-    expect(workflowIncludes(paths, [file])).toBe(false)
-    expect(workflowIncludes(paths, [file, 'src/shared/changed.ts'])).toBe(true)
-    expect(workflowIncludes(paths, [file, 'mobile/src/changed.test.ts'])).toBe(true)
-    // A rename is represented by the removed and added names, so moving a suite into source runs.
-    expect(workflowIncludes(paths, [file, file.replace('.test.', '.')])).toBe(true)
-  }
+  const paths = workflow.on.push.paths
+  expect(workflowIncludes(paths, [file])).toBe(false)
+  expect(workflowIncludes(paths, [file, 'src/shared/changed.ts'])).toBe(true)
+  expect(workflowIncludes(paths, [file, 'mobile/src/changed.test.ts'])).toBe(true)
+  // A rename is represented by the removed and added names, so moving a suite into source runs.
+  expect(workflowIncludes(paths, [file, file.replace('.test.', '.')])).toBe(true)
   expect(shouldRunMobileTests([file, 'src/shared/changed.ts'])).toBe(true)
   expect(shouldRunMobileTests([file, file.replace('.test.', '.')])).toBe(true)
 })
@@ -132,9 +130,7 @@ it.each([
     readFileSync(new URL('../../.github/workflows/mobile.yml', import.meta.url), 'utf8')
   )
   expect(shouldRunMobileTests([file])).toBe(true)
-  for (const paths of [workflow.on.pull_request.paths, workflow.on.push.paths]) {
-    expect(workflowIncludes(paths, [file])).toBe(true)
-  }
+  expect(workflowIncludes(workflow.on.push.paths, [file])).toBe(true)
 })
 
 it('retains unknown suite paths and noncanonical traversal evidence', () => {
@@ -148,7 +144,8 @@ it('skips only tests, after successful detection, and retains all other mobile g
     readFileSync(new URL('../../.github/workflows/mobile.yml', import.meta.url), 'utf8')
   )
   const steps = workflow.jobs.verify.steps
-  expect(workflow.on.pull_request.paths).toContain('config/scripts/mobile-test-change-scope*')
+  expect(workflow.on).toHaveProperty('workflow_call')
+  expect(workflow.on).not.toHaveProperty('pull_request')
   const detector = steps.find((step) => step.id === 'test-scope')
   expect(detector.run).toContain('git diff --name-only --no-renames -z HEAD^1 HEAD')
   expect(detector.run.match(/should_run=true/g)).toHaveLength(2)

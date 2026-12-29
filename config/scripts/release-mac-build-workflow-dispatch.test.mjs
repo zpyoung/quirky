@@ -16,6 +16,7 @@ const options = {
     GITHUB_RUN_ID: '777',
     GITHUB_RUN_ATTEMPT: '1',
     RELEASE_MAC_BUILD_REF: 'main',
+    RELEASE_MAC_BUILD_CANDIDATE_SHA: 'c'.repeat(40),
     RELEASE_MAC_BUILD_TAG: 'v2026.1216.0'
   }),
   apiBaseUrl: 'https://api.github.test'
@@ -99,6 +100,7 @@ describe('isolated macOS release build', () => {
       tag: options.tag,
       release_run_id: '777',
       release_run_attempt: '1',
+      candidate_sha: options.candidateSha,
       javascript_source_sha: javascriptSourceSha
     })
     expect(pause.mock.calls).toEqual([[5_000], [5_000], [30_000]])
@@ -136,8 +138,17 @@ describe('isolated macOS release build', () => {
     expect(remote.requests[3].inputs).toEqual({
       tag: options.tag,
       release_run_id: '777',
-      release_run_attempt: '2'
+      release_run_attempt: '2',
+      candidate_sha: options.candidateSha
     })
+  })
+
+  it('refuses to dispatch a build with bundle evidence from a different cut', async () => {
+    const remote = api()
+    await expect(run(remote, { javascriptSourceSha: 'b'.repeat(40) })).rejects.toThrow(
+      'The release JavaScript source does not match the candidate SHA.'
+    )
+    expect(remote.fetch).not.toHaveBeenCalled()
   })
 
   it.each([null, {}, { workflow_run_id: 0 }, { workflow_run_id: -1 }, { workflow_run_id: 1.5 }])(

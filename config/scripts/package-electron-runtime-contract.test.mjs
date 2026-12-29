@@ -30,11 +30,14 @@ const buildNeeds = {
   'create-release': result(),
   'quirkyd-template': result(),
   'terminal-rendering-golden': result(),
-  'release-javascript': result()
+  'release-javascript': result(),
+  'candidate-regression': result(),
+  'candidate-updater': result(),
+  'candidate-chat': result()
 }
 const publishNeeds = {
   cut: buildNeeds.cut,
-  'build-mac': result(),
+  'build-mac': result('success', { proof_run_id: '111' }),
   'terminal-rendering-golden': result()
 }
 
@@ -101,7 +104,7 @@ describe('Electron runtime package contract', () => {
     }
   })
 
-  it('signs only after the draft, compilation, and blocking golden passed', () => {
+  it('signs only after the exact candidate passed regression, wire, updater, chat and golden gates', () => {
     const job = release.jobs['build-mac']
     expect(canRun(job, buildNeeds)).toBe(true)
     expect(canRun(job, buildNeeds, true)).toBe(false)
@@ -128,6 +131,9 @@ describe('Electron runtime package contract', () => {
     const job = release.jobs['publish-release']
     expect(canRun(job, publishNeeds)).toBe(true)
     expect(canRun(job, publishNeeds, true)).toBe(false)
+    expect(
+      canRun(job, { ...publishNeeds, 'build-mac': result('success', { proof_run_id: '' }) })
+    ).toBe(false)
     for (const name of Object.keys(publishNeeds)) {
       expect(job.needs).toContain(name)
       for (const failure of ['failure', 'cancelled', 'skipped']) {
@@ -135,6 +141,29 @@ describe('Electron runtime package contract', () => {
       }
     }
     expect(job.needs).not.toContain('terminal-rendering-release-evidence')
+  })
+
+  it('does not let scheduled main proofs cancel a release qualification', () => {
+    const github = { ref: 'refs/heads/main', run_id: 777, event: { pull_request: {} } }
+    const format = (pattern, replacement) => pattern.replace('{0}', replacement)
+    for (const file of ['macos-updater-tests.yml', 'chat-workflow-proof.yml']) {
+      const concurrency = readWorkflow(file).concurrency
+      const expression = concurrency.group.slice(concurrency.group.indexOf('${{'))
+      const group = (candidate_sha) =>
+        evaluate(expression, { format, github, inputs: { candidate_sha } })
+      expect(group('')).toBe(github.ref)
+      expect(group('a'.repeat(40))).not.toBe(group(''))
+    }
+  })
+
+  it('keeps frozen chat evidence usable by run ID after a failed attempt', () => {
+    const { steps } = readWorkflow('chat-workflow-proof.yml').jobs.packaged
+    const uploads = steps.filter((step) => step.uses?.startsWith('actions/upload-artifact@'))
+    const download = steps.find((step) => step.with?.['run-id'] === '${{ inputs.frozen_run }}')
+    const frozen = uploads.find((step) => step.with.name === download.with.name)
+    const report = uploads.find((step) => step.if === 'always()')
+    expect(frozen.with.overwrite).toBe(true)
+    expect(report.with.overwrite).toBe(true)
   })
 
   it('routes dry runs around every write job without competing with a live cut', () => {

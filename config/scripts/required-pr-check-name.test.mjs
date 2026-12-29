@@ -15,7 +15,7 @@ it('reserves the required PR context for the full aggregate with both YAML parse
   expect(result.code, result.stderr).toBe(0)
 })
 
-it('checks context names even when workflow-only changes skip root tests', () => {
+it('checks context names before any unit test selection', () => {
   const workflow = parse(readFileSync('.github/workflows/pr.yml', 'utf8'))
   const job = workflow.jobs.code_paths
   const step = job.steps.find(
@@ -25,13 +25,7 @@ it('checks context names even when workflow-only changes skip root tests', () =>
   expect(step.if).toBeUndefined()
   expect(step['continue-on-error']).toBeUndefined()
   const checkout = job.steps.find((candidate) => candidate.uses?.startsWith('actions/checkout@'))
-  for (const path of [
-    '/.github/workflows/',
-    '/.github/scripts/check-required-pr-context.mjs',
-    '/config/.bun-version'
-  ]) {
-    expect(checkout.with['sparse-checkout'].split('\n')).toContain(path)
-  }
+  expect(checkout.with['sparse-checkout']).toBeUndefined()
 })
 
 it('rejects exposing the required PR context on non-PR runs', () => {

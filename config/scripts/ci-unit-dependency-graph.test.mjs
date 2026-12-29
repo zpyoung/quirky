@@ -147,7 +147,7 @@ it.each([
     "import { sqlite } from './assigned-reader'"
   ]
 ])(
-  'keeps real test consumers of %s when another covered source changes',
+  'fails closed when an ambiguous native-loading module changes: %s',
   (_label, owner, source, consumer, testSource) => {
     const graph = collectUnitDependencyGraph(
       fixture({
@@ -158,10 +158,11 @@ it.each([
       })
     )
     const tests = [...graph.files].filter((file) => file.endsWith('.test.ts')).sort()
-    const selected = selectUnitFiles(tests, ['src/selected-input.ts'], graph)
-    expect(selected.full).toBe(false)
-    expect(selected.files).toEqual(expect.arrayContaining([consumer, 'src/selected-input.test.ts']))
-    expect(selected.files).not.toContain('src/unrelated.test.ts')
+    expect(selectUnitFiles(tests, [owner], graph)).toMatchObject({ full: true, files: tests })
+    expect(selectUnitFiles(tests, ['src/selected-input.ts'], graph)).toMatchObject({
+      full: false,
+      files: ['src/selected-input.test.ts']
+    })
   }
 )
 
@@ -197,7 +198,7 @@ describe('unit graph import resolution', () => {
     expect(selectFixture(sources, ['src/component.tsx'])).toEqual(['src/consumer.test.ts'])
   })
 
-  it('does not spread opaque runtime reads through erased imports, but keeps mixed imports and direct coverage', () => {
+  it('does not fan out filesystem imports, but keeps direct runtime and erased consumers', () => {
     const sources = new Map([
       ['src/entry.ts', 'export const selected = true'],
       ['src/entry.test.ts', "import './entry'"],
@@ -215,10 +216,7 @@ describe('unit graph import resolution', () => {
         'export const unrelated = globalThis; new URL("https://example.com")'
       ]
     ])
-    expect(selectFixture(sources, ['src/entry.ts'])).toEqual([
-      'src/entry.test.ts',
-      'src/mixed.test.ts'
-    ])
+    expect(selectFixture(sources, ['src/entry.ts'])).toEqual(['src/entry.test.ts'])
     expect(selectFixture(sources, ['src/filesystem.ts'])).toEqual([
       'src/mixed.test.ts',
       'src/types-only.test.ts'
@@ -311,6 +309,47 @@ describe('unit graph import resolution', () => {
     expect(unitSourceReaders('docs/guide.md', graph.pathReaders)).toEqual(
       new Set(['src/docs-reader.test.ts'])
     )
+  })
+
+  it('retains known readers of a deleted document alongside source coverage', () => {
+    const root = fixture({
+      'docs/guide.md': '# Removed',
+      'src/docs-reader.test.ts':
+        "import { readFileSync } from 'node:fs'; readFileSync('docs/guide.md', 'utf8')",
+      'src/changed.ts': 'export const changed = true',
+      'src/changed.test.ts': "import './changed'"
+    })
+    rmSync(join(root, 'docs/guide.md'))
+    const graph = collectUnitDependencyGraph(root, { dataPaths: ['docs/guide.md'] })
+    expect(
+      selectUnitFiles(
+        ['src/changed.test.ts', 'src/docs-reader.test.ts', 'src/unrelated.test.ts'],
+        ['src/changed.ts', 'docs/guide.md'],
+        graph
+      )
+    ).toMatchObject({ full: false, files: ['src/changed.test.ts', 'src/docs-reader.test.ts'] })
+  })
+
+  it('keeps an integration dependency found only on the base side', () => {
+    const integration = 'config/scripts/verify-packaged-daemon-entry.test.mjs'
+    const input = 'config/scripts/entry.mjs'
+    const root = fixture({
+      [input]: 'export const entry = true',
+      'config/scripts/caller.mjs': "import './entry.mjs'",
+      [integration]: "import './caller.mjs'",
+      'config/scripts/entry.test.mjs': "import './entry.mjs'"
+    })
+    const tests = [integration, 'config/scripts/entry.test.mjs', 'src/unrelated.test.ts']
+    const headOnly = collectUnitDependencyGraph(root)
+    expect(selectUnitFiles(tests, [input], headOnly).files).not.toContain(integration)
+    const both = collectUnitDependencyGraph(root, {
+      baseIntegrationSources: new Map([[integration, "import './entry.mjs'"]]),
+      changed: [input]
+    })
+    expect(selectUnitFiles(tests, [input], both)).toMatchObject({
+      full: false,
+      files: [integration, 'config/scripts/entry.test.mjs']
+    })
   })
 
   it('keeps consumers that import the edited source through a tracked link', () => {

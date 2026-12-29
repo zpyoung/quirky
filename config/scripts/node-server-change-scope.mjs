@@ -4,16 +4,23 @@ import { pathToFileURL } from 'node:url'
 import { nodeServerTestPaths } from './node-server-test-paths.mjs'
 import { nodeServerQualification } from './node-server-qualification.mjs'
 import { classifyNativeCompatChanges } from './node-server-native-compat-scope.mjs'
+import {
+  QUIRKYD_CHILD_ENTRY_POINTS,
+  QUIRKYD_ENTRY_POINT,
+  QUIRKYD_LAUNCHER_ENTRY_POINT
+} from './quirkyd-entry-points.mjs'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const BUILD_SCRIPTS = [
+export const NODE_SERVER_BUILD_SCRIPTS = [
   'config/scripts/build-quirkyd-node.mjs',
   'config/scripts/server-build-target.mjs',
   'config/scripts/pinned-node-downloads.mjs',
   'config/scripts/build-quirkyd.mjs',
   'config/scripts/build-quirkyd-prebuilds.mjs',
   'config/scripts/quirkyd-prebuild-smoke-child.cjs',
-  'config/scripts/run-node-server-tests.mjs',
+  'config/scripts/run-node-server-tests.mjs'
+]
+const TEST_HARNESS_SCRIPTS = [
   'config/vitest.config.ts',
   'config/scripts/vitest-dom-setup.ts',
   'config/scripts/happy-dom-offscreen-canvas.ts',
@@ -77,20 +84,12 @@ export function discoverNodeServerTests(root = ROOT) {
 }
 
 export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {}) {
-  const [
-    { build },
-    {
-      externalNativeAddons,
-      QUIRKYD_CHILD_ENTRY_POINTS,
-      QUIRKYD_ENTRY_POINT,
-      QUIRKYD_LAUNCHER_ENTRY_POINT
-    },
-    { createWorkspaceSourceResolver }
-  ] = await Promise.all([
-    import('esbuild'),
-    import('./quirkyd-entry-build.mjs'),
-    import('./workspace-source-exports.mjs')
-  ])
+  const [{ build }, { externalNativeAddons }, { createWorkspaceSourceResolver }] =
+    await Promise.all([
+      import('esbuild'),
+      import('./quirkyd-entry-build.mjs'),
+      import('./workspace-source-exports.mjs')
+    ])
   const workspace = createWorkspaceSourceResolver(root)
   const manifests = new Set()
   const workspaceSources = {
@@ -110,7 +109,8 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {})
     QUIRKYD_ENTRY_POINT,
     QUIRKYD_LAUNCHER_ENTRY_POINT,
     ...Object.values(QUIRKYD_CHILD_ENTRY_POINTS),
-    ...BUILD_SCRIPTS,
+    ...NODE_SERVER_BUILD_SCRIPTS,
+    ...TEST_HARNESS_SCRIPTS,
     ...discoverNodeServerTests(root)
   ]
   const result = await build({
@@ -204,10 +204,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       : readFileSync(process.argv[modifiedArgument + 1], 'utf8')
           .split('\0')
           .filter(Boolean)
-  const result = await classifyNodeServerChanges(changedFiles, collectNodeServerInputs, {
-    deferGraph: process.argv.includes('--defer-graph'),
-    modifiedFiles
-  })
+  const result = process.argv.includes('--selected')
+    ? { shouldRun: true, reason: 'Selected by the PR deployment gate' }
+    : await classifyNodeServerChanges(changedFiles, collectNodeServerInputs, {
+        deferGraph: process.argv.includes('--defer-graph'),
+        modifiedFiles
+      })
   console.log(result.reason)
   const policy = nodeServerQualification(changedFiles, result, {
     fullQualification: process.argv.includes('--full-qualification')

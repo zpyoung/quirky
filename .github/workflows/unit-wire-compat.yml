@@ -2,6 +2,9 @@ name: Unit wire compatibility
 
 on:
   workflow_call:
+    inputs:
+      candidate_sha:
+        type: string
 
 permissions:
   contents: read
@@ -17,9 +20,31 @@ jobs:
       - name: Checkout with release tags
         uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.candidate_sha || github.sha }}
           fetch-depth: 0
+          fetch-tags: true
           filter: blob:none
           persist-credentials: false
+
+      - name: Checkout trusted baseline selector
+        if: inputs.candidate_sha != ''
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .wire-compat-control
+          sparse-checkout: |
+            /config/scripts/latest-stable-release.mjs
+            /config/scripts/wire-compat-baseline.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Pin a previously published release outside the candidate
+        if: inputs.candidate_sha != ''
+        id: baseline
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .wire-compat-control/config/scripts/wire-compat-baseline.mjs
 
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -27,20 +52,6 @@ jobs:
 
       - name: Install Electron package binary for tests
         run: node config/scripts/install-electron-package-binary.mjs
-
-      - name: Find a v2+ release to compare against
-        id: release
-        run: |
-          if [ -n "$(git tag --list 'v[2-9]*' 'v[1-9][0-9]*')" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No v2.0.0+ release yet; skipping the release crossing checks."
-          fi
-
-      - name: Daemon protocol crossing against newest release
-        if: steps.release.outputs.exists == 'true'
-        run: pnpm run check:daemon-protocol-crossing
 
       - name: Runtime launcher change does not bump daemon protocol
         if: github.event_name == 'pull_request'
@@ -51,14 +62,20 @@ jobs:
           DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
           pnpm run check:runtime-launcher-protocol-ratchet -- --base "$DIFF_BASE"
 
+      - name: Daemon protocol crossing against the release baseline
+        env:
+          QUIRKY_CROSS_VERSION_BASELINE_REF: ${{ steps.baseline.outputs.sha }}
+        run: pnpm run check:daemon-protocol-crossing
+
       # Snapshot fetches are shallow; the PR ratchet above uses the complete commit history.
       - name: Prepare historical compatibility fixtures
-        if: steps.release.outputs.exists == 'true'
+        env:
+          QUIRKY_CROSS_VERSION_BASELINE_REF: ${{ steps.baseline.outputs.sha }}
         run: node tests/e2e/cross-version-wire/prepare-release-fixtures.ts
 
       - name: Old/new client and server compatibility journeys
-        if: steps.release.outputs.exists == 'true'
         env:
+          QUIRKY_CROSS_VERSION_BASELINE_REF: ${{ steps.baseline.outputs.sha }}
           QUIRKY_CROSS_VERSION_REQUIRE_PREPARED: '1'
           GIT_NO_LAZY_FETCH: '1'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/

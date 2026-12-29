@@ -1,18 +1,15 @@
 name: Local check contracts
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - .github/workflows/local-checks.yml
-      - config/scripts/check-explicit-files*
-      - config/scripts/local-check-lock*
-      - config/scripts/oxlint-cli-invocation.mjs
-      - config/scripts/run-oxlint.mjs
-      - config/scripts/run-typecheck-projects-in-parallel*
-      - config/scripts/tsrs-typecheck-compiler.mjs
-      - config/scripts/run-e2e-typecheck*
-      - tests/e2e/electron-window-events.d.ts
-      - tests/e2e/helpers/electron-home-isolation*
+  workflow_call:
+    inputs:
+      cli:
+        type: boolean
+        required: true
+      lock:
+        type: boolean
+        required: true
+  schedule:
+    - cron: '33 5 * * *'
   workflow_dispatch:
     inputs:
       diagnostics:
@@ -37,7 +34,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac_admission:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    if: github.event_name == 'pull_request' && inputs.lock
     permissions:
       actions: read
     uses: ./.github/workflows/pr-macos-admission.yml
@@ -92,7 +89,11 @@ jobs:
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-lock', github.run_id) }}
       queue: max
-    if: ${{ !cancelled() && ((github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts') }}
+    if: >-
+      !cancelled() && (
+        (inputs.lock && (github.event_name != 'pull_request' || needs.mac_admission.result == 'success')) ||
+        github.event_name == 'schedule' || inputs.diagnostics == 'contracts'
+      )
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -104,7 +105,7 @@ jobs:
           node-version: '24'
       - run: node --test config/scripts/local-check-lock.node-test.mjs
   explicit-files:
-    if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts' || inputs.diagnostics == 'regressions'
+    if: inputs.cli || github.event_name == 'schedule' || inputs.diagnostics == 'contracts' || inputs.diagnostics == 'regressions'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -125,6 +126,15 @@ jobs:
           config/scripts/mobile-typecheck-cache.test.mjs
           config/scripts/check-changed-code-quality.test.mjs
           config/scripts/oxc-cli-invocation.test.mjs
+          config/scripts/run-typecheck-bun-queue.test.mjs
+          config/scripts/typecheck-project-coverage.test.mjs
+          config/scripts/pr-tool-scope.test.mjs
+          tests/e2e/helpers/electron-home-isolation.unit.test.ts
+
+      - name: Check broader tooling regressions
+        if: github.event_name == 'schedule' || inputs.diagnostics == 'contracts'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
           config/scripts/pr-code-change-scope.test.mjs
           config/scripts/build-cli.test.mjs
           config/scripts/ci-draft-pr-admission.test.mjs
@@ -133,13 +143,12 @@ jobs:
           config/scripts/ci-native-cache.test.mjs
           config/scripts/node-server-change-scope.test.mjs
           config/scripts/pr-aggregate-gate.test.mjs
-          config/scripts/publish-complete-draft-releases.test.mjs
+          config/scripts/release-cut-source.test.mjs
           config/scripts/release-cut-token-permissions.test.mjs
           src/renderer/src/components/sidebar/sidebar-list-goldens.test.tsx
           src/renderer/src/lib/worktree-runtime-owner.test.ts
           src/renderer/src/store/slices/editor-markdown-link-activation.test.ts
           config/scripts/audit-localization-coverage.test.mjs
-          tests/e2e/helpers/electron-home-isolation.unit.test.ts
 
       - name: Run scoped build and renderer regressions
         if: inputs.diagnostics == 'regressions'

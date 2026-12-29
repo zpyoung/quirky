@@ -1,13 +1,20 @@
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@quirky/process-host'
 import { collectUnitDependencyGraph } from './ci-unit-dependency-graph.mjs'
 import { discoverUnitFiles } from './ci-unit-files.mjs'
+import { isWorkflowPath } from './ci-unit-files-workflow-contracts.mjs'
 import { findVitestPoolFiles } from './vitest-pool-files.mjs'
 import { unitPlanDigest } from './ci-unit-plan-evidence.mjs'
 import { resolveFullShardCount } from './ci-unit-fanout.mjs'
 import { planUnitSelection } from './ci-unit-selection.mjs'
-import { rankFilesByDuration, readTimingBaseline, writeAssignment } from './ci-shard-assignment.mjs'
+import { isDocsOnlyPath } from './pr-code-change-scope.mjs'
+import {
+  integrationFiles,
+  rankFilesByDuration,
+  readTimingBaseline,
+  writeAssignment
+} from './ci-shard-assignment.mjs'
 
 const COMMIT_SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 
@@ -27,8 +34,68 @@ function commitSha(revision) {
   return sha
 }
 
+function isRepositoryPath(file) {
+  return (
+    typeof file === 'string' &&
+    !/[\\:]/.test(file) &&
+    !file.includes('\0') &&
+    !file.split('/').some((part) => ['', '.', '..'].includes(part))
+  )
+}
+
+function readPrRoutingPlan(path, base, source) {
+  if (!path) {
+    throw new Error('PR unit planning requires routing evidence')
+  }
+  const plan = JSON.parse(readFileSync(path, 'utf8'))
+  if (
+    plan?.base !== base ||
+    plan.source !== source ||
+    !Array.isArray(plan.files) ||
+    !plan.files.length ||
+    !plan.files.every(isRepositoryPath) ||
+    new Set(plan.files).size !== plan.files.length ||
+    typeof plan.full !== 'boolean' ||
+    plan.workflow_contracts !== plan.files.some(isWorkflowPath) ||
+    !Array.isArray(plan.isolated) ||
+    new Set(plan.isolated).size !== plan.isolated.length ||
+    plan.isolated.some((file) => !plan.files.includes(file)) ||
+    (plan.owned !== undefined &&
+      (!Array.isArray(plan.owned) ||
+        new Set(plan.owned).size !== plan.owned.length ||
+        plan.owned.some(
+          (file) =>
+            typeof file !== 'string' ||
+            !/^(?:mobile|plugins)\//.test(file) ||
+            !plan.files.includes(file) ||
+            plan.isolated.includes(file)
+        ))) ||
+    ['security', 'destructive', 'remote'].some(
+      (risk) => plan[risk] !== undefined && typeof plan[risk] !== 'boolean'
+    )
+  ) {
+    throw new Error('Invalid PR unit routing evidence for this checkout')
+  }
+  return plan
+}
+
+// Only the dedicated integrations require a base-side import pass. Resolve their
+// old imports against checkout paths and changed paths removed on the merge side.
+function oldIntegrationSources(base, files) {
+  const tracked = [...integrationFiles].filter((file) => files.includes(file))
+  if (!tracked.length) {
+    return new Map()
+  }
+  const old = git(['ls-tree', '-r', '--name-only', '-z', base, '--', ...tracked]).stdout
+  const sources = new Map()
+  for (const file of old.split('\0').filter(Boolean)) {
+    sources.set(file, git(['show', `${base}:${file}`], { maxOutputBytes: 2 * 1024 * 1024 }).stdout)
+  }
+  return sources
+}
+
 function changedSourcePaths(baseSha, sourceSha) {
-  // With rename detection off, a rename retains a deletion and cannot become an eligible addition.
+  // Keep both sides of renames, including workflow files absent from the current checkout.
   const { stdoutBytes } = git(
     [
       'diff',
@@ -46,28 +113,34 @@ function changedSourcePaths(baseSha, sourceSha) {
   )
   const diff = new TextDecoder('utf-8', { fatal: true }).decode(stdoutBytes)
   if (!diff) {
-    return []
+    return { changed: [] }
   }
   if (!diff.endsWith('\0')) {
     throw new Error('Incomplete Git diff evidence')
   }
   const fields = diff.slice(0, -1).split('\0')
-  const files = []
+  const changed = []
+  let unavailableReason
   for (let index = 0; index < fields.length; index += 2) {
-    const header = /^:(000000|100644) (100644) [a-f0-9]+ [a-f0-9]+ ([AM])$/.exec(fields[index])
+    const header =
+      /^:(000000|100644|100755) (000000|100644|100755) [a-f0-9]+ [a-f0-9]+ ([AMD])$/.exec(
+        fields[index]
+      )
     const file = fields[index + 1]
+    if (!isRepositoryPath(file)) {
+      throw new Error('Invalid Git diff path evidence')
+    }
     if (
       !header ||
       (header[1] === '000000') !== (header[3] === 'A') ||
-      !file ||
-      /[\\:\r\n]/.test(file) ||
-      file.split('/').some((part) => ['', '.', '..'].includes(part))
+      (header[2] === '000000') !== (header[3] === 'D') ||
+      (header[3] === 'D' && !isWorkflowPath(file) && !isDocsOnlyPath(file))
     ) {
-      throw new Error('Deleted, renamed or non-regular input changed')
+      unavailableReason = 'Deleted, renamed or non-regular input changed'
     }
-    files.push(file)
+    changed.push(file)
   }
-  return files
+  return { changed, unavailableReason }
 }
 
 export function prepareUnitPlan(env = process.env) {
@@ -100,36 +173,51 @@ export function prepareUnitPlan(env = process.env) {
     overheadMs: baseline.overheadMs,
     event: { pull_request: { draft: !ready } },
     reference,
-    mode: env.QUIRKY_UNIT_SELECTION_MODE || (ready ? 'selected' : 'full'),
+    mode: env.QUIRKY_UNIT_SELECTION_MODE || (ready || reference ? 'selected' : 'full'),
     fullShardCount: fanout.count
   }
   let baseSha = null
-  let selection
-  try {
-    if ((ready || reference) && (request.mode === 'selected' || request.mode === 'shadow')) {
+  if (pullRequest || env.QUIRKY_PR_PLAN) {
+    if (
+      !pullRequest ||
+      !/^refs\/pull\/\d+\/merge$/.test(env.GITHUB_REF) ||
+      env.GITHUB_SHA !== sourceSha
+    ) {
+      throw new Error('PR unit planning requires the exact merge checkout')
+    }
+    commitSha('HEAD^2')
+    baseSha = commitSha('HEAD^1')
+    const routing = readPrRoutingPlan(env.QUIRKY_PR_PLAN, baseSha, sourceSha)
+    request.changed = routing.files
+    request.options = routing
+    if (routing.full) {
+      request.unavailableReason = 'PR routing requires full unit coverage'
+    }
+  } else if (reference) {
+    try {
       if (env.GITHUB_SHA !== sourceSha) {
         throw new Error('Checkout does not match the workflow source SHA')
       }
-      if (ready) {
-        if (!/^refs\/pull\/\d+\/merge$/.test(env.GITHUB_REF)) {
-          throw new Error('No PR merge checkout')
-        }
-        commitSha('HEAD^2')
-        baseSha = commitSha('HEAD^1')
-      } else {
-        const base = env.QUIRKY_UNIT_SELECTION_BASE_SHA
-        if (!COMMIT_SHA.test(base) || base === sourceSha) {
-          throw new Error('Reference requires a distinct ancestor commit SHA')
-        }
-        git(['merge-base', '--is-ancestor', base, sourceSha])
-        baseSha = base
+      const base = env.QUIRKY_UNIT_SELECTION_BASE_SHA
+      if (!COMMIT_SHA.test(base) || base === sourceSha) {
+        throw new Error('Reference requires a distinct ancestor commit SHA')
       }
-      request.changed = changedSourcePaths(baseSha, sourceSha)
+      git(['merge-base', '--is-ancestor', base, sourceSha])
+      baseSha = base
+      Object.assign(request, changedSourcePaths(baseSha, sourceSha))
+    } catch (error) {
+      request.unavailableReason = String(error)
     }
-    selection = planUnitSelection(request)
-  } catch (error) {
-    selection = planUnitSelection({ ...request, unavailableReason: String(error) })
   }
+  if (baseSha && request.changed.length) {
+    request.graph = () =>
+      collectUnitDependencyGraph(process.cwd(), {
+        baseIntegrationSources: oldIntegrationSources(baseSha, files),
+        changed: request.changed,
+        dataPaths: [...request.changed.filter(isDocsOnlyPath), ...(request.options?.owned ?? [])]
+      })
+  }
+  const selection = planUnitSelection(request)
   const plan = {
     ...selection,
     fanout,
@@ -144,7 +232,7 @@ export function prepareUnitPlan(env = process.env) {
   if (env.GITHUB_OUTPUT) {
     appendFileSync(
       env.GITHUB_OUTPUT,
-      `shards=${JSON.stringify(plan.shards)}\nmode=${plan.mode}\nsource_sha=${sourceSha}\nbase_sha=${baseSha ?? ''}\nplan_sha256=${planSha}\n`
+      `shards=${JSON.stringify(plan.shards)}\nmode=${plan.mode}\nsource_sha=${sourceSha}\nbase_sha=${baseSha ?? ''}\nplan_sha256=${planSha}\nworkflow_contracts=${plan.workflowContracts.length > 0}\n`
     )
   }
   const summary = `Unit selection: **${plan.mode}**; ${plan.candidateFiles.length}/${files.length} candidate files; ${plan.poolFiles.length} pool candidates; ${plan.shards.length} execution shards (width ${fanout.source}${fanout.share ? `, ${fanout.share.slots} free slots` : ''}). ${plan.reason}`

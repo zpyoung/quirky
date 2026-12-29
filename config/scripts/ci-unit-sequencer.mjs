@@ -1,7 +1,12 @@
 import { dirname, join, relative } from 'node:path'
 import { existsSync } from 'node:fs'
 import RuntimeSequencer from './vitest-runtime-sequencer.mjs'
-import { balanceUnitFiles, readTimingBaseline, writeAssignment } from './ci-shard-assignment.mjs'
+import {
+  balanceFiles,
+  balanceUnitFiles,
+  readTimingBaseline,
+  writeAssignment
+} from './ci-shard-assignment.mjs'
 import { readPinnedUnitPlan, validateUnitPlan } from './ci-unit-plan-evidence.mjs'
 
 function loadPlan(files, count, baselineSha256) {
@@ -44,12 +49,8 @@ export default class TimingSequencer extends RuntimeSequencer {
       process.env.QUIRKY_UNIT_SELECTION_PLAN_SHA256 && existsSync(weights) ? weights : undefined
     const baseline = (this.timingBaseline ??= readTimingBaseline('unit', weightsPath))
     const selection = loadPlan(specs.map(key), count, baseline.baselineSha256)
-    const assignment = balanceUnitFiles(
-      selection.files,
-      count,
-      baseline.timings,
-      baseline.overheadMs
-    )
+    const balance = selection.mode === 'selected' ? balanceFiles : balanceUnitFiles
+    const assignment = balance(selection.files, count, baseline.timings, baseline.overheadMs)
     writeAssignment(process.env.QUIRKY_SHARD_MANIFEST ?? 'ci-shards/unit-assignment.json', {
       ...assignment,
       baselineSha256: baseline.baselineSha256,

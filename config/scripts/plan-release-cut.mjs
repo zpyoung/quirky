@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { fetchReleases, latestStableDesktopReleaseTag } from './latest-stable-release.mjs'
-import { isTagBuiltFromCurrentRef } from './publish-complete-draft-releases.mjs'
+import { isTagBuiltFromCurrentRef } from './release-cut-source.mjs'
 import { highestForkSuffixForRc, highestRcForBase } from './release-rc-history.mjs'
 import { DESKTOP_RC_TAG, DESKTOP_STABLE_TAG } from './release-tag-patterns.mjs'
 

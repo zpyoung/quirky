@@ -1,9 +1,10 @@
+import { appendFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
 const API_VERSION = '2026-03-10'
 const BOT_LOGIN = 'github-actions[bot]'
-const DEFAULT_TIMEOUT_MINUTES = 165
+const DEFAULT_TIMEOUT_MINUTES = 205
 const DEFAULT_POLL_SECONDS = 30
 
 export function readReleaseMacBuildWorkflowOptions(env = process.env) {
@@ -11,6 +12,7 @@ export function readReleaseMacBuildWorkflowOptions(env = process.env) {
     apiBaseUrl: env.GITHUB_API_URL ?? 'https://api.github.com',
     pollSeconds: positiveInteger(env.RELEASE_MAC_BUILD_POLL_SECONDS, DEFAULT_POLL_SECONDS),
     ref: required(env.RELEASE_MAC_BUILD_REF, 'RELEASE_MAC_BUILD_REF'),
+    candidateSha: required(env.RELEASE_MAC_BUILD_CANDIDATE_SHA, 'RELEASE_MAC_BUILD_CANDIDATE_SHA'),
     javascriptSourceSha: env.RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA,
     releaseRunId: required(env.GITHUB_RUN_ID, 'GITHUB_RUN_ID'),
     releaseRunAttempt: required(env.GITHUB_RUN_ATTEMPT, 'GITHUB_RUN_ATTEMPT'),
@@ -111,6 +113,12 @@ export async function runReleaseMacBuildWorkflow(
     pause = (ms) => sleep(ms, undefined, { signal })
   } = {}
 ) {
+  if (!/^[a-f0-9]{40}$/.test(options.candidateSha)) {
+    throw new Error('The mac release build requires an exact candidate SHA.')
+  }
+  if (options.javascriptSourceSha && options.javascriptSourceSha !== options.candidateSha) {
+    throw new Error('The release JavaScript source does not match the candidate SHA.')
+  }
   const request = createGitHubApiClient(options, fetchImpl)
   const workflowPath = `/workflows/${encodeURIComponent(options.workflow)}`
   const prior = await request(
@@ -133,6 +141,7 @@ export async function runReleaseMacBuildWorkflow(
         release_run_id: options.releaseRunId,
         release_run_attempt: options.releaseRunAttempt,
         tag: options.tag,
+        candidate_sha: options.candidateSha,
         ...(options.javascriptSourceSha
           ? { javascript_source_sha: options.javascriptSourceSha }
           : {})
@@ -217,9 +226,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.once(signal, () => controller.abort(new Error('Release-cut cancelled.')))
   }
   try {
-    await runReleaseMacBuildWorkflow(readReleaseMacBuildWorkflowOptions(), {
+    const run = await runReleaseMacBuildWorkflow(readReleaseMacBuildWorkflowOptions(), {
       signal: controller.signal
     })
+    if (process.env.GITHUB_OUTPUT) {
+      appendFileSync(process.env.GITHUB_OUTPUT, `run_id=${run.id}\n`)
+    }
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

@@ -85,7 +85,9 @@ describe('macOS build workflow policy', () => {
   it('release builds arm64 directly on a hosted runner, keeping retries and signing secrets', () => {
     const job = workflow('release').jobs['build-mac']
     expect(job['runs-on']).toBe('macos-15')
-    const step = job.steps.find((step) => step.name === 'Publish release artifacts (macOS)')
+    const step = job.steps.find(
+      (step) => step.name === 'Build signed macOS release artifacts locally'
+    )
     expect(step.with.command).not.toContain('build-mac-notarization-overlap')
     expect(step.with.command).toContain(
       'QUIRKY_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs --mac'
@@ -123,13 +125,13 @@ describe('macOS build workflow policy', () => {
     expect(job.needs).toBe('qualification-template')
     expect(job.if).toContain('!cancelled()')
     expect(job.if).toContain("needs.qualification-template.result == 'success'")
-    const publish = job.steps.find((step) => step.name === 'Publish release artifacts (macOS)')
-    expect(publish.env.QUIRKY_MAC_PUBLISH).toBe(
-      "${{ inputs.qualification_only && 'never' || 'always' }}"
+    const build = job.steps.find(
+      (step) => step.name === 'Build signed macOS release artifacts locally'
     )
-    expect(publish.with.command.match(/--publish "\$QUIRKY_MAC_PUBLISH"/g)).toHaveLength(1)
+    expect(build.with.command).toContain('--publish never')
+    expect(build.env.GH_TOKEN).toBeUndefined()
     for (const name of [
-      'Require active release-cut before draft upload',
+      'Upload verified macOS assets to the active draft',
       'Verify release remains draft after artifact upload'
     ]) {
       expect(job.steps.find((step) => step.name === name).if).toBe(

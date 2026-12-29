@@ -54,7 +54,8 @@ jobs:
         working-directory: release-source
     outputs:
       tag: ${{ steps.tag.outputs.tag || steps.version.outputs.recovered_tag }}
-      should_release: ${{ steps.tag.outputs.tag != '' || steps.version.outputs.recovered_tag != '' }}
+      should_release: ${{ steps.candidate.outputs.sha != '' }}
+      candidate_sha: ${{ steps.candidate.outputs.sha }}
       ships_quirkyd_template: ${{ steps.quirkyd-template-support.outputs.ships }}
     steps:
       - name: Checkout ref
@@ -87,8 +88,7 @@ jobs:
             /config/scripts/latest-stable-release.mjs
             /config/scripts/release-rc-history.mjs
             /config/scripts/release-tag-patterns.mjs
-            /config/scripts/publish-complete-draft-releases.mjs
-            /config/scripts/verify-release-required-assets.mjs
+            /config/scripts/release-cut-source.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -111,16 +111,9 @@ jobs:
             echo "push_main=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish complete release-cut RC drafts from prior runs
-        id: publish_drafts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node ../release-control/config/scripts/publish-complete-draft-releases.mjs
-
+      # A recovered draft follows the same exact-SHA gate as a new cut.
       - name: Compute next version
         id: version
-        # Recovered RC drafts can satisfy an RC cut without cutting another tag.
-        if: inputs.kind != 'rc' || steps.publish_drafts.outputs.published_count == '0' || steps.publish_drafts.outputs.skipped_count != '0'
         env: &plan_inputs
           GH_TOKEN: ${{ github.token }}
           KIND: ${{ inputs.kind }}
@@ -186,6 +179,15 @@ jobs:
             fi
           fi
           git push origin "$TAG"
+
+      - name: Resolve immutable candidate SHA
+        id: candidate
+        if: steps.tag.outputs.tag != '' || steps.version.outputs.recovered_tag != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag || steps.version.outputs.recovered_tag }}
+        run: |
+          sha="$(git rev-parse --verify "refs/tags/${TAG}^{commit}")"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       # Why: a patch cut from a base older than #24155 has no quirkyd template to build or ship.
       - name: Detect whether the tag ships the quirkyd template
@@ -301,6 +303,38 @@ jobs:
     with:
       ref: refs/tags/${{ needs.cut.outputs.tag }}
 
+  candidate-regression:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/unit-plan.yml
+    with:
+      candidate_sha: ${{ needs.cut.outputs.candidate_sha }}
+
+  candidate-updater:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/macos-updater-tests.yml
+    with:
+      candidate_sha: ${{ needs.cut.outputs.candidate_sha }}
+
+  candidate-chat:
+    needs: cut
+    if: needs.cut.outputs.should_release == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/chat-workflow-proof.yml
+    with:
+      candidate_sha: ${{ needs.cut.outputs.candidate_sha }}
+      packaged: true
+      removal: true
+
   build-mac:
     needs:
       - cut
@@ -308,6 +342,9 @@ jobs:
       - quirkyd-template
       - terminal-rendering-golden
       - release-javascript
+      - candidate-regression
+      - candidate-updater
+      - candidate-chat
     # Why not the implicit success(): a tag without the quirkyd template skips that job on purpose.
     if: >-
       !cancelled() &&
@@ -316,12 +353,17 @@ jobs:
       needs.create-release.result == 'success' &&
       needs.terminal-rendering-golden.result == 'success' &&
       needs.release-javascript.result == 'success' &&
+      needs.candidate-regression.result == 'success' &&
+      needs.candidate-updater.result == 'success' &&
+      needs.candidate-chat.result == 'success' &&
       (needs.quirkyd-template.result == 'success' ||
         (needs.quirkyd-template.result == 'skipped' && needs.cut.outputs.ships_quirkyd_template == 'false'))
     # A failed job must dispatch a fresh signing run when release-cut's failed jobs are rerun.
     runs-on: ubuntu-latest
-    # The poller allows 150m for the child job plus 15m for queueing and completion.
-    timeout-minutes: 175
+    # The child includes signed install and upgrade proof after notarization.
+    timeout-minutes: 215
+    outputs:
+      proof_run_id: ${{ steps.dispatch.outputs.run_id }}
     permissions:
       actions: write
       contents: read
@@ -338,10 +380,12 @@ jobs:
           node-version-file: package.json
 
       - name: Run isolated macOS release build
+        id: dispatch
         run: exec node config/scripts/run-release-mac-build-workflow.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_MAC_BUILD_REF: ${{ github.ref_name }}
+          RELEASE_MAC_BUILD_CANDIDATE_SHA: ${{ needs.cut.outputs.candidate_sha }}
           RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.supported == 'true' && needs.release-javascript.outputs.source_sha || '' }}
           RELEASE_MAC_BUILD_TAG: ${{ needs.cut.outputs.tag }}
           RELEASE_MAC_BUILD_WORKFLOW: release-mac-build.yml
@@ -356,9 +400,11 @@ jobs:
       !cancelled() &&
       needs.cut.result == 'success' &&
       needs.build-mac.result == 'success' &&
+      needs.build-mac.outputs.proof_run_id != '' &&
       needs.terminal-rendering-golden.result == 'success'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - name: Checkout
@@ -389,6 +435,15 @@ jobs:
             exit 1
           fi
 
+      - name: Download the signed candidate's release proof
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-release-candidate-proof
+          path: ${{ runner.temp }}/candidate-proof
+          run-id: ${{ needs.build-mac.outputs.proof_run_id }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+
       - name: Verify release assets complete
         # Why: publish-release is the only intended draft -> published
         # transition. Refuse to un-draft until every updater manifest and
@@ -396,9 +451,32 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
+          CANDIDATE_SHA: ${{ needs.cut.outputs.candidate_sha }}
         run: |
           git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git rev-parse --verify "refs/tags/${TAG}^{commit}")" = "$CANDIDATE_SHA"
           node config/scripts/verify-release-required-assets.mjs "$TAG"
+
+      - name: Require the tested installer and update assets to be unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          CANDIDATE_SHA: ${{ needs.cut.outputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/candidate-proof/proof.json"
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -ec --arg tag "$TAG" 'map(select(.tag_name == $tag and .draft == true)) | select(length == 1) | .[0]')"
+          jq -e -n --arg source "$CANDIDATE_SHA" --slurpfile proof "$proof" --argjson release "$release" '
+            $proof[0] as $verified
+            | $verified.source == $source
+              and ($verified.assets | length == 3)
+              and ($verified.assets | has("latest-mac.yml") and has("quirky-macos-arm64.dmg")
+                and any(keys[]; endswith(".zip")))
+              and all($verified.assets | to_entries[];
+                . as $asset | ($asset.value | test("^sha256:[0-9a-f]{64}$"))
+                  and any($release.assets[]; .name == $asset.key and .digest == $asset.value))
+          '
 
       - name: Publish release
         # Why: derive `--prerelease` from the tag shape (not from whatever

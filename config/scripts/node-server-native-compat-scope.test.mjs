@@ -305,7 +305,7 @@ it('limits the extra job guard to glibc 2.17 and preserves unconditional callers
   }
   expect(workflow.on).toHaveProperty('workflow_dispatch')
   expect(workflow.on).toHaveProperty('workflow_call')
-  expect(workflow.on.schedule).toBeUndefined()
+  expect(workflow.on.schedule).toEqual([{ cron: expect.any(String) }])
 })
 
 it('builds server glibc slots on glibc 2.28 and the compat slot on glibc 2.17 (design D6)', () => {

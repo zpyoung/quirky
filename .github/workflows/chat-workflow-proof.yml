@@ -1,16 +1,17 @@
 name: Chat workflow release proof
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - '.github/workflows/chat-workflow-proof.yml'
-      - 'tests/e2e/plugin-workflow.spec.ts'
-      - 'tests/e2e/helpers/workflow-delivery.ts'
-      - 'config/plugin-projects.json'
-      - 'config/scripts/check-workflow-extraction.mjs'
-      - '.github/workflows/release-javascript.yml'
-      - 'config/scripts/release-javascript-artifact.mjs'
-      - 'plugins/**'
+  schedule:
+    - cron: '13 5 * * 1'
+  workflow_call:
+    inputs:
+      packaged:
+        type: boolean
+        required: true
+      removal:
+        type: boolean
+        required: true
+      candidate_sha:
+        type: string
   push:
     branches: [main]
     paths: ['config/plugin-projects.json']
@@ -23,77 +24,63 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: workflow-release-${{ github.event.pull_request.number || github.ref }}
+  group: workflow-release-${{ inputs.candidate_sha && format('candidate-{0}', github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   # A failed-only rerun has no artifact for its attempt, so every rerun builds on the Mac.
   stock-javascript:
     if: &portable >-
-      ${{ github.run_attempt == '1' && github.event_name == 'pull_request' &&
-      github.event.pull_request.draft != true &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !startsWith(github.head_ref, 'feature/plugin-only-') }}
+      ${{ github.run_attempt == '1' && !inputs.frozen_run &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (inputs.packaged || (github.event_name != 'pull_request' && !inputs.candidate_sha)) }}
     uses: ./.github/workflows/release-javascript.yml
     with:
-      ref: ${{ github.event.pull_request.head.sha }}
+      ref: ${{ inputs.candidate_sha || github.sha }}
       part: stock
       expose_store: true
+      artifact_prefix: chat-
 
   companion-javascript:
     if: *portable
     uses: ./.github/workflows/release-javascript.yml
     with:
-      ref: ${{ github.event.pull_request.head.sha }}
+      ref: ${{ inputs.candidate_sha || github.sha }}
       part: companion
       expose_store: true
+      artifact_prefix: chat-
 
   packaged:
     concurrency:
       group: pr-macos-${{ github.event.pull_request.number || format('run-{0}-packaged', github.run_id) }}
       queue: max
     needs: [stock-javascript, companion-javascript]
-    if: ${{ !cancelled() && !failure() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+    if: >-
+      ${{ !cancelled() && !failure() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (inputs.packaged || (github.event_name != 'pull_request' && !inputs.candidate_sha)) }}
     runs-on: macos-15
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
-      - name: Select the host frozen on main for a plugin-only delivery
-        id: host
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.frozen_run }}
-          BRANCH: ${{ github.head_ref }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [[ "$BRANCH" == feature/plugin-only-* ]]; then
-            read -r RUN SOURCE < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/chat-workflow-proof.yml/runs?branch=main&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0] | [.id, .head_sha] | @tsv')
-            test -n "$RUN" && test -n "$SOURCE"
-            if [[ "$SOURCE" != "$BASE" ]]; then
-              gh api "repos/$GITHUB_REPOSITORY/compare/$SOURCE...$BASE" \
-                --jq '.status == "ahead" and (.files | length < 300) and all(.files[]; (.filename | startswith(".github/workflows/") or startswith("tests/") or startswith("plugins/") or startswith("docs/") or . == "config/ui-scoreboard.json"))' | grep -qx true
-            fi
-          fi
-          echo "run=$RUN" >> "$GITHUB_OUTPUT"
       - name: Choose where the JavaScript is built
         id: build
         env:
-          FROZEN_RUN: ${{ steps.host.outputs.run }}
+          FROZEN_RUN: ${{ inputs.frozen_run }}
           STOCK_SUPPORTED: ${{ needs.stock-javascript.outputs.supported }}
           COMPANION_SUPPORTED: ${{ needs.companion-javascript.outputs.supported }}
           STOCK_SHA: ${{ needs.stock-javascript.outputs.source_sha }}
           COMPANION_SHA: ${{ needs.companion-javascript.outputs.source_sha }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ inputs.candidate_sha || github.sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           if [ -n "$FROZEN_RUN" ]; then
             javascript=frozen
           elif [ "$RUN_ATTEMPT" = 1 ] && [ "$STOCK_SUPPORTED" = true ] && [ "$COMPANION_SUPPORTED" = true ]; then
             if [ "$STOCK_SHA" != "$EXPECTED_SHA" ] || [ "$COMPANION_SHA" != "$EXPECTED_SHA" ]; then
-              echo "::error::Linux JavaScript source differs from the PR head ($STOCK_SHA / $COMPANION_SHA != $EXPECTED_SHA)."
+              echo "::error::Linux JavaScript source differs from this checkout ($STOCK_SHA / $COMPANION_SHA != $EXPECTED_SHA)."
               exit 1
             fi
             javascript=linux
@@ -129,20 +116,20 @@ jobs:
       - uses: actions/download-artifact@v8
         if: *portable-host
         with:
-          name: stock-javascript-${{ github.run_attempt }}
+          name: chat-stock-javascript-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stock-javascript
           digest-mismatch: error
       - uses: actions/download-artifact@v8
         if: *portable-host
         with:
-          name: companion-javascript-${{ github.run_attempt }}
+          name: chat-companion-javascript-${{ github.run_attempt }}
           path: ${{ runner.temp }}/companion-javascript
           digest-mismatch: error
       - name: Join the JavaScript built on Linux
         if: *portable-host
         env:
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: dev
-          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.candidate_sha || github.sha }}
           QUIRKY_RELEASE_JAVASCRIPT_PART: stock
           QUIRKY_SKIP_MODULE_COMPANION: '1'
           VITE_EXPOSE_STORE: 'true'
@@ -151,7 +138,7 @@ jobs:
             "$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript"
           pnpm run verify:built-skills-cli
       - name: Freeze a private package and its matching author kit
-        if: ${{ !steps.host.outputs.run }}
+        if: ${{ !inputs.frozen_run }}
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           VITE_EXPOSE_STORE: 'true'
@@ -167,27 +154,31 @@ jobs:
           (cd "$RUNNER_TEMP/frozen" && shasum -a 256 host.tar | tee host.sha256)
       - wait: verify-native
       - uses: actions/upload-artifact@v7
-        if: ${{ !steps.host.outputs.run }}
+        if: ${{ !inputs.frozen_run }}
         with:
           name: frozen-chat-host
           path: ${{ runner.temp }}/frozen
+          overwrite: true
           compression-level: 1
           retention-days: 14
       - uses: actions/download-artifact@v8
-        if: steps.host.outputs.run
+        if: inputs.frozen_run
         with:
           name: frozen-chat-host
           path: ${{ runner.temp }}/frozen
           github-token: ${{ github.token }}
-          run-id: ${{ steps.host.outputs.run }}
+          run-id: ${{ inputs.frozen_run }}
       - name: Exercise a packaged provider session
         env:
           QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/Quirky.app/Contents/MacOS/Quirky
           QUIRKY_BACKGROUND_LAUNCH: '1'
           SKIP_BUILD: '1'
-          FROZEN_RUN: ${{ steps.host.outputs.run }}
+          FROZEN_RUN: ${{ inputs.frozen_run }}
         run: |
           (cd "$RUNNER_TEMP/frozen" && shasum -a 256 -c host.sha256 && cat source)
+          if [ -z "$FROZEN_RUN" ]; then
+            test "$(cat "$RUNNER_TEMP/frozen/source")" = "$(git rev-parse HEAD)"
+          fi
           tar -xf "$RUNNER_TEMP/frozen/host.tar" out
           tar -xf "$RUNNER_TEMP/frozen/host.tar" -C "$RUNNER_TEMP" Quirky.app
           test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
@@ -196,11 +187,14 @@ jobs:
           test -d out/shared || cp -R "$unpacked/shared" out/shared
           test -f out/package.json || cp "$unpacked/package.json" out/package.json
           node out/cli/index.js --help > /dev/null
+          # Without a delivered project the spec only runs its ordinary-session control.
+          node -e 'const fs = require("node:fs"); if (!require("./config/plugin-projects.json").some(name => fs.existsSync(`plugins/${name}/fixture.json`))) throw new Error("No packaged chat workflow fixture was selected")'
           pnpm run test:e2e tests/e2e/plugin-workflow.spec.ts --workers=1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: packaged-chat-proof
+          overwrite: true
           path: |
             **/appearance-screenshots/*
             ${{ runner.temp }}/frozen/host.sha256
@@ -210,18 +204,21 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces-packaged
+          name: playwright-traces-packaged-attempt-${{ github.run_attempt }}
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
   removal:
-    if: ${{ !inputs.frozen_run && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+    if: >-
+      ${{ !inputs.frozen_run &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (inputs.removal || (github.event_name != 'pull_request' && !inputs.candidate_sha)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.candidate_sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -255,7 +252,7 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces-removal
+          name: playwright-traces-removal-attempt-${{ github.run_attempt }}
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore

@@ -11,8 +11,7 @@ const EMITTED_EXTENSIONS = new Map([
   ['.mjs', ['.mts']],
   ['.cjs', ['.cts']]
 ])
-const INDIRECT_MODULE =
-  /^(?:node:)?(?:fs(?:\/promises)?|child_process|module|worker_threads|vm)$|^(?:@quirky\/process-host|bun|electron|glob|fast-glob|tinyglobby|globby|graceful-fs|fs-extra|execa|shelljs|@parcel\/watcher|esbuild|rolldown|vite)(?:\/|$)/
+const DYNAMIC_LOADER = /^(?:node:)?(?:module|vm)$/
 const EXTRA_INPUT =
   /\b(?:type|require|createRequire|getBuiltinModule|Worker|SharedWorker|importScripts|eval|Function|Bun)\b|\bimport\s*(?:[(./]|$)|\b(?:mock|doMock|unmock|doUnmock|importActual|importMock|new\s+URL)\s*[<(]/
 const PATH_INPUT =
@@ -172,8 +171,6 @@ function collectInputs(file, source, inputs) {
         member === 'importScripts'
       ) {
         inputs.unknown()
-      } else if (['file', 'spawn', 'spawnSync', 'build'].includes(member) && object === 'Bun') {
-        inputs.ambient()
       }
       if (['join', 'resolve'].includes(member ?? id)) {
         // An input root is often assembled separately from the scanner which consumes it.
@@ -207,8 +204,8 @@ function collectInputs(file, source, inputs) {
         load(node.arguments[0])
       } else if (constructor === 'Function') {
         inputs.unknown()
-      } else if (['Worker', 'SharedWorker', 'Glob'].includes(constructor)) {
-        inputs.ambient()
+      } else if (['Worker', 'SharedWorker'].includes(constructor)) {
+        load(node.arguments?.[0])
       }
     }
     if (
@@ -216,7 +213,7 @@ function collectInputs(file, source, inputs) {
       (['createRequire', 'getBuiltinModule'].includes(node.text) ||
         (node.text === 'require' && !usedAsCallee))
     ) {
-      inputs.ambient()
+      inputs.unknown()
     }
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) {
       inputs.path(node.text)
@@ -240,10 +237,13 @@ function addToIndex(index, key, file) {
   readers.add(file)
 }
 
-export function buildUnitDependencyGraph(sources, workspace = { resolve: () => null }) {
+export function buildUnitDependencyGraph(
+  sources,
+  workspace = { resolve: () => null },
+  lookup = sources
+) {
   const reverse = new Map()
   const opaque = new Set()
-  const ambientReaders = new Set()
   const unresolved = new Set()
   const pathReaders = new Map()
   const referencedTests = new Set()
@@ -285,12 +285,11 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
     if (file.endsWith('.json') || /\.(?:md|mdx|txt)$/.test(file)) {
       continue
     }
-    const markAmbient = () => ambientReaders.add(file)
     const markOpaque = () => opaque.add(file)
     function addSpecifier(raw, typeOnly = false) {
       const specifier = raw.replace(/[?#].*$/, '')
-      if (!typeOnly && INDIRECT_MODULE.test(specifier)) {
-        markAmbient()
+      if (!typeOnly && DYNAMIC_LOADER.test(specifier)) {
+        markOpaque()
       }
       if (!typeOnly && (raw.startsWith('#') || raw.startsWith('file:'))) {
         markOpaque()
@@ -303,7 +302,7 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
       let found = false
       // Bun and Vite don't always prefer the same extension. Keep every plausible consumer.
       for (const candidate of possiblePaths(path)) {
-        if (sources.has(candidate)) {
+        if (lookup.has(candidate)) {
           addConsumer(candidate, file, typeOnly)
           found = true
         }
@@ -314,7 +313,6 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
       const extension = posix.extname(path)
       if (!found && !typeOnly && (!extension || EXTENSIONS.includes(extension))) {
         unresolved.add(file)
-        markAmbient()
       }
     }
 
@@ -390,14 +388,12 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
       specifier: addSpecifier,
       path: addPathReferences,
       glob: addGlob,
-      ambient: markAmbient,
       unknown: markOpaque
     })
   }
   return {
     reverse,
     opaque,
-    ambientReaders,
     unresolved,
     pathReaders,
     typeOnlyConsumers,
@@ -405,11 +401,15 @@ export function buildUnitDependencyGraph(sources, workspace = { resolve: () => n
   }
 }
 
-export function collectUnitDependencyGraph(root = process.cwd()) {
+export function collectUnitDependencyGraph(
+  root = process.cwd(),
+  { baseIntegrationSources, changed, dataPaths = [] } = {}
+) {
   root = realpathSync(root)
   const entries = globSync(
     [
       '{src,config,tests,mobile,plugins}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}',
+      '.github/scripts/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}',
       // Documentation nodes, so docs path readers are proven coverage rather than invisible inputs.
       'docs/**/*.{md,mdx,txt}',
       '*.{md,mdx}',
@@ -439,10 +439,20 @@ export function collectUnitDependencyGraph(root = process.cwd()) {
     }
     sources.set(file, readFileSync(path, 'utf8'))
   }
-  const graph = buildUnitDependencyGraph(
-    sources,
-    createWorkspaceSourceResolver(root, { includeDirectSources: true })
-  )
+  // Deleted documents and separately verified package inputs may still have desktop readers.
+  for (const file of dataPaths) {
+    if (!sources.has(file)) {
+      sources.set(file, '')
+    }
+  }
+  const workspace = createWorkspaceSourceResolver(root, { includeDirectSources: true })
+  const graph = buildUnitDependencyGraph(sources, workspace)
+  if (baseIntegrationSources?.size) {
+    const changedPaths = new Set(changed)
+    graph.baseIntegrations = buildUnitDependencyGraph(baseIntegrationSources, workspace, {
+      has: (file) => sources.has(file) || changedPaths.has(file)
+    }).reverse
+  }
   for (const [file, target] of links) {
     if (!sources.has(target)) {
       throw new Error(`Source link target is outside the dependency graph: ${file}`)

@@ -22,7 +22,7 @@ import { createRequire } from 'node:module'
 import configureElectronVite, { electronViteConfig } from '../../electron.vite.config'
 import { BOOTSTRAP_FATAL_EXIT_GUARD_KEY } from '../../src/main/startup/bootstrap-fatal-exit-guard'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from '../../src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
-import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-build.mjs'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-points.mjs'
 import { QUIRKYD_LANGUAGE_SERVER_ENTRY } from '../../src/shared/quirkyd-artifacts'
 import { USAGE_SERVICE_ENTRY_FILENAME } from '../../src/main/usage/usage-service-protocol'
 

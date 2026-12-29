@@ -276,6 +276,8 @@ function writeShardReports(directory, current, { omitLast = false, mutateFirst =
     baselineSha256,
     mode: 'full',
     selectionAvailable: false,
+    workflowPaths: [],
+    workflowContracts: [],
     files,
     candidateFiles: files,
     executionFiles: files,

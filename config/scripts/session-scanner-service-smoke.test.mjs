@@ -6,10 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { smokeSessionScannerService } from './session-scanner-service-smoke.mjs'
 import {
   externalNativeAddons,
-  QUIRKYD_CHILD_ENTRY_POINTS,
   QUIRKYD_EXTERNAL_MODULES,
   quirkydChildOutputFilename
 } from './quirkyd-entry-build.mjs'
+import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-points.mjs'
 
 const ENTRY = quirkydChildOutputFilename(QUIRKYD_CHILD_ENTRY_POINTS.sessionScanner)
 const directories = []
