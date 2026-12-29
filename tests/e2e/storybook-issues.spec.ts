@@ -144,11 +144,38 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await first.press('j')
     await expect(page.locator('#queue-QRK-7')).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('dialog')).toContainText('Restore the last filter')
+    const drawer = page.getByRole('dialog', { name: 'Issue details' })
+    await expect(drawer).toContainText('Restore the last filter')
     await page.keyboard.press('Escape')
-    await page.getByLabel('Search issues').fill('QRK-3')
+    await expect(page.locator('#queue-QRK-7')).toBeFocused()
+
+    await first.click()
+    await expect(drawer.getByRole('heading', { name: issueTitle })).toBeVisible()
+    await expect(drawer.getByRole('region', { name: 'Discussion' })).toContainText('Codex')
+    await expect
+      .poll(() =>
+        drawer.evaluate((node) => {
+          const rect = node.getBoundingClientRect()
+          return rect.right === innerWidth && rect.left > 0 && rect.height === innerHeight
+        })
+      )
+      .toBe(true)
+    await capture(page, testInfo, 'issues-queue-drawer')
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(first).toBeFocused()
+
+    const search = page.getByLabel('Search issues')
+    await search.fill('QRK-3')
     await expect(first).toHaveCount(0)
-    await expect(page.locator('#queue-QRK-3')).toBeVisible()
+    await page.locator('#queue-QRK-3').click()
+    await drawer.getByRole('button', { name: 'Move QRK-3 from Triage' }).click()
+    await page.getByRole('menuitem', { name: /Done/ }).click()
+    await expect(drawer.getByRole('button', { name: 'Move QRK-3 from Done' })).toBeVisible()
+    await page.mouse.click(24, 180)
+    await expect(drawer).toHaveCount(0)
+    await expect(search).toBeFocused()
+    await expect(search).toHaveValue('QRK-3')
+    await expect(page.getByText('No matching issues')).toBeVisible()
 
     await page.goto(design('workbench'))
     const inspector = page.getByRole('region', { name: 'Issue inspector' })

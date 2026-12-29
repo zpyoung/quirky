@@ -30,13 +30,17 @@ const mutation = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), message: z.string() })
 ])
 
-type PreviewProps = { layout: ComponentType<DesignProps>; split?: boolean; dark: boolean }
+type PreviewProps = {
+  layout: ComponentType<DesignProps>
+  details: 'drawer' | 'split' | 'dialog'
+  dark: boolean
+}
 
 // Render the concepts in the story DOM so CoLab can anchor feedback without relaxing the plugin sandbox.
-export function DesignPreview({ layout: Layout, split = false, dark }: PreviewProps) {
+export function DesignPreview({ layout: Layout, details, dark }: PreviewProps) {
   const [data] = useState(() => createIssuesData(false))
   const [issues, setIssues] = useState(data.records)
-  const [current, open] = useState(split ? 'QRK-1' : '')
+  const [current, open] = useState(details === 'split' ? 'QRK-1' : '')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
   const selected = data.detail(current)
@@ -66,7 +70,7 @@ export function DesignPreview({ layout: Layout, split = false, dark }: PreviewPr
   const move: DesignProps['move'] = (issue, status) =>
     save('update', { id: issue.id, ifRevision: issue.revision, status })
   const comment = (body: string) => save('comment', { id: current, body })
-  const showDetail = !split && !!selected
+  const showDetail = details === 'dialog' && !!selected
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -154,6 +158,7 @@ export function DesignPreview({ layout: Layout, split = false, dark }: PreviewPr
               </DialogFooter>
             </form>
           ) : (
+            showDetail &&
             selected && (
               <>
                 <DialogTitle className="sr-only">{selected.issue.id} details</DialogTitle>

@@ -9,6 +9,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { IssueInspector } from './inspector'
 import { cn } from '@/lib/utils'
 import {
   LabelChip,
@@ -28,7 +30,7 @@ const statuses: IssueStatus[] = ['in_progress', 'todo', 'triage', 'backlog', 'do
 const columns =
   'grid grid-cols-[1.125rem_3rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_8rem] sm:gap-3'
 
-export function Queue({ issues, selected, open, create, move }: DesignProps) {
+export function Queue({ issues, selected, open, close, create, move, comment }: DesignProps) {
   const [filter, setFilter] = useState<(typeof filters)[number]>('Open')
   const [query, setQuery] = useState('')
   const [grouped, setGrouped] = useState(true)
@@ -64,7 +66,7 @@ export function Queue({ issues, selected, open, create, move }: DesignProps) {
     }
     if (
       !(event.target instanceof HTMLElement) ||
-      event.target.closest('input, textarea, [contenteditable], [role="menu"]')
+      event.target.closest('input, textarea, [contenteditable], [role="menu"], [role="dialog"]')
     ) {
       return
     }
@@ -227,6 +229,7 @@ export function Queue({ issues, selected, open, create, move }: DesignProps) {
                           <Button
                             id={`queue-${issue.id}`}
                             data-queue-row
+                            aria-haspopup="dialog"
                             variant="ghost"
                             size="sm"
                             tabIndex={active === issue.id ? 0 : -1}
@@ -273,6 +276,34 @@ export function Queue({ issues, selected, open, create, move }: DesignProps) {
           </span>
         </div>
       </footer>
+      {selected && (
+        <Sheet defaultOpen key={selected.issue.id}>
+          <SheetContent
+            side="right"
+            aria-describedby={undefined}
+            portalContainer={document.getElementById('storybook-root') ?? undefined}
+            className="w-full motion-reduce:animate-none! sm:w-3/4"
+            overlayClassName="bg-black/35 backdrop-blur-none motion-reduce:animate-none!"
+            onCloseAutoFocus={(event) => {
+              // Keep the inspector mounted through the slide-out, even if a move hid its row.
+              event.preventDefault()
+              close()
+              const row = document.getElementById(`queue-${selected.issue.id}`)
+              const target = row?.getClientRects().length
+                ? row
+                : document.getElementById(active ? `queue-${active}` : 'issue-search')
+              target?.focus()
+            }}
+          >
+            <SheetHeader className="shrink-0 border-b px-5 py-3.5 sm:px-8">
+              <SheetTitle className="text-sm">Issue details</SheetTitle>
+            </SheetHeader>
+            <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
+              <IssueInspector detail={selected} move={move} comment={comment} />
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
     </section>
   )
 }
