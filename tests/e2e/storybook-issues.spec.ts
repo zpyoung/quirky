@@ -64,8 +64,13 @@ test('renders and exercises the sandboxed Issues stories', async ({ request }, t
         `
         const { app, BrowserWindow } = require('electron')
         app.setPath('userData', __dirname)
+        app.disableHardwareAcceleration()
         app.whenReady().then(() => {
-          const window = new BrowserWindow({ width: 1280, height: 900, show: false })
+          const window = new BrowserWindow({
+            width: 1280, height: 900, useContentSize: true, show: false,
+            // Hidden renderers must keep painting for CDP screenshots and Playwright actions.
+            webPreferences: { backgroundThrottling: false }
+          })
           return window.loadURL('about:blank')
         })
       `
