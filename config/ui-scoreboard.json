@@ -3,8 +3,8 @@
   "entries": [
     {
       "id": "storybook-foundation",
-      "sourceSha": "86175cb90eb8adffff742f981e5e1757898bd44b",
-      "runId": 52613639801,
+      "sourceSha": "2adfb7134e7665683bf758261c0191dc1b8026fa",
+      "runId": 52621142410,
       "specs": ["tests/e2e/storybook-issues.spec.ts", "tests/e2e/plugin-workflow.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
