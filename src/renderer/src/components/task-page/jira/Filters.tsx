@@ -18,7 +18,47 @@ import { matchesJiraProject } from '../../../../../shared/jira-project-reference
 export function TaskPageJiraFilters({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: Pick<
+    TaskPageComposerActionsModel,
+    | 'jiraSavedFilters'
+    | 'jiraActiveSavedFilterId'
+    | 'jiraSavedFiltersReady'
+    | 'jiraSavedFiltersLoading'
+    | 'jiraSavedFiltersPending'
+    | 'jiraSavedFiltersError'
+    | 'retryJiraSavedFilters'
+    | 'applyJiraSavedFilter'
+    | 'createJiraSavedFilter'
+    | 'updateJiraSavedFilter'
+    | 'deleteJiraSavedFilter'
+    | 'clearJiraSavedFilterSelection'
+    | 'setTaskResumeState'
+    | 'jiraPresets'
+    | 'jiraHasWorkspace'
+    | 'setJiraHasWorkspace'
+    | 'jiraLoading'
+    | 'jiraSearchInput'
+    | 'setJiraSearchInput'
+    | 'setAppliedJiraSearch'
+    | 'activeJiraPreset'
+    | 'setActiveJiraPreset'
+    | 'setJiraRefreshNonce'
+    | 'jiraProjectsLoading'
+    | 'setNewJiraIssueOpen'
+    | 'setNewJiraIssueTitle'
+    | 'setNewJiraIssueBody'
+    | 'setNewJiraIssueProjectId'
+    | 'setNewJiraIssueProjectQuery'
+    | 'setNewJiraIssueProjectCommandValue'
+    | 'setNewJiraIssueTypeId'
+    | 'sortedAvailableJiraProjects'
+    | 'jiraProjectFilter'
+    | 'setJiraProjectFilter'
+    | 'jiraFavouriteFilter'
+    | 'jiraTaskSourceScopeKey'
+  > &
+    React.ComponentProps<typeof TaskPageJiraStatusFilters>['model'] &
+    React.ComponentProps<typeof TaskPageJiraFavouriteFilters>['model']
 }): React.JSX.Element | null {
   const railPage = useRailPageMode()
   const Toolbar = railPage ? RailPageToolbar : 'div'

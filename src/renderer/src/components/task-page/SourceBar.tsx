@@ -20,7 +20,47 @@ import {
 export function TaskPageSourceBar({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: Pick<
+    TaskPageComposerActionsModel,
+    | 'openTaskPage'
+    | 'closeTaskPage'
+    | 'updateSettings'
+    | 'selectJiraSite'
+    | 'linearConnected'
+    | 'jiraConnected'
+    | 'linearWorkspaces'
+    | 'selectedLinearWorkspaceId'
+    | 'jiraSites'
+    | 'selectedJiraSiteId'
+    | 'visibleSourceOptions'
+    | 'taskSource'
+    | 'taskSourceAvailabilityNoticeByProvider'
+    | 'taskSourceContextSummary'
+    | 'githubMode'
+    | 'activeGithubTaskKind'
+    | 'displayedGitHubSourceState'
+    | 'githubSourcePreferenceSaving'
+    | 'selectedRepos'
+    | 'taskSourceRepoContexts'
+    | 'taskSourceHostAvailability'
+    | 'accountBackedTaskSourceHostId'
+    | 'hostRegistryById'
+    | 'hostLabelById'
+    | 'taskSourceManuallyChangedRef'
+    | 'setSelectedJiraIssueKey'
+    | 'setSelectedJiraIssueFallback'
+    | 'setJiraIssues'
+    | 'setJiraLoading'
+    | 'setJiraError'
+    | 'defaultLinearTeamSelection'
+    | 'linearTeamSelection'
+    | 'linearTeamOptions'
+    | 'selectedLinearTeamForExternalLink'
+    | 'setLinearConnectOpen'
+    | 'handleLinearWorkspaceChange'
+    | 'handleLinearTeamSelectionChange'
+    | 'handleLinearScopeOpen'
+  >
 }): React.JSX.Element | null {
   const railPage = useRailPageMode()
   const {

@@ -40,7 +40,39 @@ import { TaskPageJiraIssueUserField } from './IssueUserField'
 export function TaskPageJiraIssueDialog({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: Pick<
+    TaskPageComposerActionsModel,
+    | 'submitShortcutLabel'
+    | 'newJiraIssueOpen'
+    | 'setNewJiraIssueOpen'
+    | 'setNewJiraIssueBody'
+    | 'newJiraIssueProjectComboboxOpen'
+    | 'newJiraIssueProjectQuery'
+    | 'setNewJiraIssueProjectQuery'
+    | 'newJiraIssueProjectCommandValue'
+    | 'setNewJiraIssueProjectCommandValue'
+    | 'newJiraIssueTypeId'
+    | 'setNewJiraIssueTypeId'
+    | 'newJiraIssueProjectSearchInputRef'
+    | 'availableJiraIssueTypes'
+    | 'jiraIssueTypesLoading'
+    | 'jiraCreateFieldsLoading'
+    | 'jiraCreateFieldsError'
+    | 'newJiraIssueCustomFieldValues'
+    | 'setNewJiraIssueCustomFieldValues'
+    | 'includeJiraSiteNameInProjectLabel'
+    | 'sortedAvailableJiraProjects'
+    | 'filteredNewJiraIssueProjects'
+    | 'newJiraIssueTargetProjectSelectionKey'
+    | 'newJiraIssueTargetType'
+    | 'visibleJiraCreateFields'
+    | 'hasMissingJiraCreateField'
+    | 'handleNewJiraIssueProjectComboboxOpenChange'
+    | 'handleNewJiraIssueProjectSelect'
+    | 'handleNewJiraIssueProjectTriggerKeyDown'
+  > &
+    Parameters<typeof TaskPageJiraIssueTitleField>[0]['model'] &
+    Parameters<typeof TaskPageJiraIssueAssigneeField>[0]['model']
 }): React.JSX.Element | null {
   const {
     submitShortcutLabel,
