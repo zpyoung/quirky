@@ -1,0 +1,31 @@
+name: Publish Storybook review
+
+on:
+  workflow_run:
+    workflows: [Storybook review]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  publish:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.display_title != 'Storybook metadata edit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: storybook-review-comment-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    steps:
+      # workflow_run has a write-scoped token. Only reviewed code may render or publish;
+      # the triggering run's artifact is read as data and its checkout is never used.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Publish current pull request review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node config/scripts/storybook-review/publish.mjs

@@ -1,0 +1,215 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { runProcess } from '@quirky/process-host'
+import { expect, test } from '@stablyai/playwright-test'
+import { captureStories } from '../../config/scripts/storybook-review/capture.mjs'
+import { renderReview } from '../../config/scripts/storybook-review/render.mjs'
+import { selectStories } from '../../config/scripts/storybook-review/select.mjs'
+import { capture } from './helpers/plugin-agent-chat-steps'
+
+test.use({ channel: 'chrome', headless: true, viewport: { width: 1280, height: 900 } })
+test.skip(!process.env.CI, 'Storybook review browser coverage runs in CI')
+
+const changedId = 'primitives-button--playground'
+const relatedId = 'primitives-button--disabled'
+const mobileId = 'mobile-hosts--root-navigation'
+
+async function decodedSize(element: Element) {
+  if (!(element instanceof HTMLImageElement)) {
+    throw new Error('Expected a story screenshot image')
+  }
+  await element.decode()
+  return { width: element.naturalWidth, height: element.naturalHeight }
+}
+
+async function run(program: string, args: string[], timeoutMs: number, output?: 'tail') {
+  const result = await runProcess(
+    {
+      program,
+      args,
+      env: { ...process.env, STORYBOOK_DISABLE_TELEMETRY: '1' },
+      timeoutMs,
+      terminationBarrier: true
+    },
+    output
+  )
+  expect(result.code, `${program} ${args.join(' ')}\n${result.stdout}\n${result.stderr}`).toBe(0)
+  return result.stdout
+}
+
+test('reviews static Button and mobile stories with and without a baseline', async ({
+  page
+}, testInfo) => {
+  test.setTimeout(300_000)
+  const head = (await run('git', ['rev-parse', 'HEAD'], 10_000)).trim()
+  const changes = JSON.parse(
+    await run(
+      'pnpm',
+      [
+        'exec',
+        'storybook',
+        'tools',
+        '--config-dir',
+        'config/storybook',
+        '--no-attach',
+        '--json',
+        'stories',
+        'changed',
+        '--since',
+        head
+      ],
+      60_000
+    )
+  )
+  // A fresh CI checkout can exercise the real analyzer without depending on PR history.
+  expect(changes.stories).toEqual([])
+  await run('pnpm', ['run', 'build:storybook'], 180_000, 'tail')
+  const headDir = path.resolve('out/storybook')
+  const headIndex = JSON.parse(await readFile(path.join(headDir, 'index.json'), 'utf8'))
+  const selection = { headIndex, baseIndex: headIndex, files: [] }
+  expect(selectStories({ ...selection, changes })).toEqual([])
+
+  // Keep change classification independent of the actual branch diff.
+  const stories = selectStories({
+    ...selection,
+    changes: {
+      ...changes,
+      stories: [
+        {
+          storyId: changedId,
+          importPath: headIndex.entries[changedId].importPath,
+          statusValue: 'status-value:modified'
+        },
+        {
+          storyId: relatedId,
+          importPath: headIndex.entries[relatedId].importPath,
+          statusValue: 'status-value:affected'
+        },
+        {
+          storyId: mobileId,
+          importPath: headIndex.entries[mobileId].importPath,
+          statusValue: 'status-value:modified'
+        }
+      ]
+    }
+  })
+  expect(stories).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: changedId, status: 'modified' }),
+      expect.objectContaining({ id: relatedId, status: 'related' }),
+      expect.objectContaining({ id: mobileId, status: 'modified' })
+    ])
+  )
+  const changed = stories.filter(({ id }: { id: string }) => id === changedId)
+  const related = stories.filter(({ id }: { id: string }) => id === relatedId)
+  const mobile = stories.filter(({ id }: { id: string }) => id === mobileId)
+  // The same static build serves as a deterministic Git-HEAD baseline for this fixture.
+  const [comparison] = await captureStories({ stories: changed, headDir, baseDir: headDir })
+  const [withoutBaseline, rootNavigation] = await captureStories({
+    stories: [...related, ...mobile],
+    headDir,
+    baseDir: null
+  })
+  expect(withoutBaseline.before).toBeNull()
+  for (const shots of [
+    comparison.before,
+    comparison.after,
+    withoutBaseline.after,
+    rootNavigation.after
+  ]) {
+    expect(shots?.dark).toMatch(/^data:image\/jpeg;base64,/)
+    expect(shots?.light).toMatch(/^data:image\/jpeg;base64,/)
+    expect(shots?.dark).not.toBe(shots?.light)
+  }
+
+  const review = {
+    base: head,
+    head,
+    // Use a different real preview on the Before side so swapped columns fail the UI test.
+    stories: [{ ...comparison, before: withoutBaseline.after }, withoutBaseline, rootNavigation]
+  }
+  await page.setContent(renderReview(review, { all: false, embedded: false }))
+  await expect(page.getByRole('heading', { name: 'Storybook review', exact: true })).toBeVisible()
+  const card = page.locator(`article[data-story-id="${changedId}"]`)
+  const relatedCard = page.locator(`article[data-story-id="${relatedId}"]`)
+  await expect(card.getByText(comparison.title, { exact: true })).toBeVisible()
+  await expect(relatedCard).toBeHidden()
+  await expect(page.locator('a[href="./index.html"]')).toBeVisible()
+  const storyLink = card.getByRole('link', { name: /^Open in Storybook/ })
+
+  for (const theme of ['Dark', 'Light'] as const) {
+    const toggle = page.getByRole('button', { name: theme, exact: true })
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    const key = theme === 'Dark' ? 'dark' : 'light'
+    await expect(storyLink).toBeVisible()
+    await expect(storyLink).toHaveAttribute(
+      'href',
+      `./index.html?path=/story/${changedId}&globals=theme:${key}`
+    )
+    for (const side of ['Before', 'After'] as const) {
+      const image = card.getByRole('img', { name: side, exact: true })
+      const shots = side === 'Before' ? withoutBaseline.after : comparison.after
+      await expect(image).toBeVisible()
+      await expect(image).toHaveAttribute('src', shots?.[key] ?? '')
+      const { width, height } = await image.evaluate(decodedSize)
+      expect(width).toBeGreaterThan(0)
+      expect(height).toBeLessThan(width / 2)
+    }
+    if (theme === 'Dark') {
+      await capture(page, testInfo, 'storybook-review-desktop-dark')
+    }
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'All affected', exact: true }).click()
+  await expect(relatedCard).toBeVisible()
+  await expect(relatedCard.getByRole('img', { name: 'Before', exact: true })).toHaveCount(0)
+  const relatedAfter = relatedCard.getByRole('img', { name: 'After', exact: true })
+  await expect(relatedAfter).toBeVisible()
+  await expect(relatedAfter).toHaveAttribute('src', withoutBaseline.after?.light ?? '')
+  const horizontalOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  )
+  expect(horizontalOverflow).toBe(0)
+  await capture(page, testInfo, 'storybook-review-narrow-light')
+  await page.getByRole('button', { name: 'Changed', exact: true }).click()
+  await expect(relatedCard).toBeHidden()
+
+  const mobileAfter = page
+    .locator(`article[data-story-id="${mobileId}"]`)
+    .getByRole('img', { name: 'After', exact: true })
+  for (const theme of ['Dark', 'Light'] as const) {
+    const key = theme === 'Dark' ? 'dark' : 'light'
+    await page.getByRole('button', { name: theme, exact: true }).click()
+    await expect(mobileAfter).toHaveAttribute('src', rootNavigation.after?.[key] ?? '')
+    // Root Navigation puts its bottom bar at the foot of the authored 390×844 iframe.
+    expect(await mobileAfter.evaluate(decodedSize)).toEqual({ width: 390, height: 844 })
+    await mobileAfter.scrollIntoViewIfNeeded()
+    await capture(page, testInfo, `storybook-review-root-navigation-${key}`)
+  }
+
+  const title = 'Button <span data-unescaped-title>unsafe</span> & "quotes"'
+  await page.setContent(
+    renderReview(
+      { ...review, stories: [{ ...review.stories[0], title }, withoutBaseline] },
+      { all: true, embedded: true }
+    )
+  )
+  await expect(card).toContainText(title)
+  await expect(page.locator('[data-unescaped-title]')).toHaveCount(0)
+  await expect(relatedCard).toBeVisible()
+  await expect(page.locator('a[href^="./index.html"]')).toHaveCount(0)
+})
+
+test('shows a readable empty review', async ({ page }) => {
+  await page.setContent(
+    renderReview(
+      { base: 'a'.repeat(40), head: 'b'.repeat(40), stories: [] },
+      { all: false, embedded: false }
+    )
+  )
+  await expect(page.getByRole('heading', { name: 'Storybook review', exact: true })).toBeVisible()
+  await expect(page.getByText('No affected stories.', { exact: true })).toBeVisible()
+  await expect(page.locator('article[data-story-id]')).toHaveCount(0)
+})
