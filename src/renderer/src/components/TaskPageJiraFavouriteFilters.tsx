@@ -15,7 +15,24 @@ import type { TaskPageComposerActionsModel } from './use-task-page-composer-acti
 export function TaskPageJiraFavouriteFilters({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: Pick<
+    TaskPageComposerActionsModel,
+    | 'jiraFavouriteFiltersEnabled'
+    | 'jiraFavouriteFilters'
+    | 'jiraFavouriteFilter'
+    | 'jiraFavouriteFiltersLoading'
+    | 'jiraFavouriteFiltersPending'
+    | 'jiraFavouriteFiltersUnsupported'
+    | 'jiraFavouriteFiltersTruncated'
+    | 'jiraFavouriteFiltersError'
+    | 'retryJiraFavouriteFilters'
+    | 'loadJiraFavouriteFilters'
+    | 'applyJiraFavouriteFilter'
+    | 'clearJiraFavouriteFilter'
+    | 'jiraSavedFiltersLoading'
+    | 'jiraSavedFiltersPending'
+    | 'jiraSavedFiltersReady'
+  >
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const {

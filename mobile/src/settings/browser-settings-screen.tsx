@@ -40,11 +40,8 @@ export default function BrowserSettingsScreen({
 }: {
   onBack?: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const [linkMode, setLinkMode] = useState<MobileTerminalLinkOpenMode>('quirky-browser')
-  const [pickerOpen, setPickerOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const selectionRevision = useRef(0)
   const failedSelectionRevision = useRef<number | null>(null)
@@ -97,8 +94,32 @@ export default function BrowserSettingsScreen({
   }, [])
 
   return (
+    <BrowserSettingsView
+      linkMode={linkMode}
+      error={error}
+      onSelect={selectLinkMode}
+      onBack={onBack ?? (() => router.back())}
+    />
+  )
+}
+
+export function BrowserSettingsView({
+  linkMode,
+  error,
+  onSelect,
+  onBack
+}: {
+  linkMode: MobileTerminalLinkOpenMode
+  error: string | null
+  onSelect: (mode: MobileTerminalLinkOpenMode) => void
+  onBack: () => void
+}) {
+  useMobileColorScheme()
+  const insets = useSafeAreaInsets()
+  const [pickerOpen, setPickerOpen] = useState(false)
+  return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <SettingsScreenHeader title="Browser" onBack={onBack ?? (() => router.back())} />
+      <SettingsScreenHeader title="Browser" onBack={onBack} />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.groupHeading}>LINKS</Text>
@@ -127,7 +148,7 @@ export default function BrowserSettingsScreen({
         title="Open terminal links"
         options={LINK_MODE_OPTIONS}
         selected={linkMode}
-        onSelect={selectLinkMode}
+        onSelect={onSelect}
         onClose={() => setPickerOpen(false)}
       />
     </View>

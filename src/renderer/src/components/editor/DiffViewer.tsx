@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { DiffEditor, type DiffOnMount } from '@monaco-editor/react'
+import { DiffEditor, type DiffEditorProps, type DiffOnMount } from '@monaco-editor/react'
 import type { IDisposable, editor } from 'monaco-editor'
 import { useAppStore } from '@/store'
 import { diffViewStateCache, setWithLRU } from '@/lib/scroll-cache'
@@ -36,6 +36,32 @@ import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 import { useFileReviewComments } from './use-file-review-comments'
 import { withByteOrderMarkOf, withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+
+function ManagedDiffEditor({
+  onMount,
+  ...props
+}: DiffEditorProps & { onMount: DiffOnMount }): React.JSX.Element {
+  const editorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
+
+  useEffect(() => {
+    return () => {
+      // Why: this parent cleanup runs before @monaco-editor/react disposes the child.
+      // Monaco 0.55.1's debounced hunk menu can otherwise outlive its scoped context.
+      editorRef.current?.updateOptions({ renderGutterMenu: false })
+      editorRef.current = null
+    }
+  }, [])
+
+  return (
+    <DiffEditor
+      {...props}
+      onMount={(diffEditor, monaco) => {
+        editorRef.current = diffEditor
+        onMount(diffEditor, monaco)
+      }}
+    />
+  )
+}
 
 export default function DiffViewer({
   modelKey,
@@ -388,7 +414,7 @@ export default function DiffViewer({
             })}
           />
         ) : (
-          <DiffEditor
+          <ManagedDiffEditor
             height="100%"
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}

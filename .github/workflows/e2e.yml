@@ -307,7 +307,7 @@ jobs:
     needs: [plan, build]
     if: inputs.test_files == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.shard == '1/16' && 45 || 30 }}
     strategy:
       fail-fast: false
       # Manual suites leave room for ready PRs: the planner reserves PR capacity first
@@ -385,6 +385,7 @@ jobs:
       # QUIRKY_E2E_FORWARD_APP_LOGS keeps startup failures visible when Electron
       # launches but never creates a BrowserWindow.
       - name: Balance E2E shard from timing evidence
+        id: balance
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
           SKIP_BUILD: '1'
@@ -397,6 +398,20 @@ jobs:
           node config/scripts/ci-e2e-shard-plan.mjs ci-shards/discovery.json '${{ matrix.shard }}' ci-shards
           pnpm exec playwright test --config tests/playwright.config.ts --project=electron-headless --test-list=ci-shards/selected.txt --list --reporter=json > ci-shards/selected-discovery.json
           node config/scripts/ci-e2e-shard-plan.mjs --verify ci-shards/assignment.json ci-shards/selected-discovery.json
+          if grep -Eq '(^|/)storybook-[^/]+\.spec\.ts$' ci-shards/selected.txt; then
+            echo 'storybook=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      # Older refs have no standalone Storybook bundle.
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: &needs_full_storybook_shell steps.balance.outputs.storybook == 'true' && hashFiles('config/scripts/build-storybook-mobile-shell.mjs') != ''
+
+      - name: Build Storybook mobile shell once
+        if: *needs_full_storybook_shell
+        run: &build_storybook_mobile_shell |
+          shell_dir="$(mktemp -d "$RUNNER_TEMP/storybook-mobile-shell.XXXXXX")"
+          node config/scripts/build-storybook-mobile-shell.mjs "$shell_dir"
+          echo "QUIRKY_STORYBOOK_MOBILE_SHELL_DIR=$shell_dir" >> "$GITHUB_ENV"
 
       - name: Run E2E tests (${{ matrix.shard_name }})
         env:
@@ -446,7 +461,7 @@ jobs:
       matrix:
         lane: ${{ fromJSON(needs.plan.outputs.lanes) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: ${{ contains(toJSON(matrix.lane.specs), '"tests/e2e/storybook-') && 60 || 45 }}
 
     steps:
       - name: Checkout
@@ -471,20 +486,12 @@ jobs:
           digest-mismatch: error
           path: out/
 
-      - name: Run Storybook browser tests
-        if: contains(matrix.lane.specs, 'tests/e2e/storybook-issues.spec.ts')
-        env:
-          STORYBOOK_FILES: ${{ inputs.storybook_files || '[]' }}
-        run: |
-          set -euo pipefail
-          chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
-          if [ -z "$chrome" ]; then
-            echo "::error::No Google Chrome on the runner for Storybook browser tests."
-            exit 1
-          fi
-          jq -e 'type == "array" and all(.[]; startswith("config/storybook/") and endswith(".stories.tsx"))' <<<"$STORYBOOK_FILES"
-          mapfile -t STORIES < <(jq -r '.[]' <<<"$STORYBOOK_FILES")
-          QUIRKY_BROWSER_EXECUTABLE="$chrome" pnpm run test:storybook "${STORIES[@]}"
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: &needs_changed_storybook_shell contains(toJSON(matrix.lane.specs), '"tests/e2e/storybook-') && hashFiles('config/scripts/build-storybook-mobile-shell.mjs') != ''
+
+      - name: Build Storybook mobile shell once
+        if: *needs_changed_storybook_shell
+        run: *build_storybook_mobile_shell
 
       - name: Run changed E2E specs
         env:
@@ -598,6 +605,83 @@ jobs:
             .sourceSha == $source and (.specs | index("tests/e2e/ui-evidence.spec.ts") != null) and
             (.screenshotIds | index($id) != null)
           ' "$RUNNER_TEMP/ui-proof.json"
+
+  storybook-browser:
+    name: Storybook browser batch group ${{ matrix.group }}
+    needs: [plan, build]
+    # Run once per request, not once per Playwright lane or spec repetition.
+    if: inputs.test_files == '' || ((github.event_name != 'pull_request' || inputs.run_changed_e2e) && contains(needs.plan.outputs.lanes, '"tests/e2e/storybook-'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.source_sha }}
+
+      # Older tested refs can predate the catalog.
+      - uses: ./.github/actions/install-node-dependencies
+        if: &has_storybook_catalog hashFiles('tests/e2e/storybook-*.spec.ts') != ''
+        with:
+          native-runtime: node
+
+      - uses: actions/download-artifact@v8
+        if: *has_storybook_catalog
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          digest-mismatch: error
+          path: out/
+
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: &needs_browser_storybook_shell hashFiles('tests/e2e/storybook-*.spec.ts') != '' && hashFiles('config/scripts/build-storybook-mobile-shell.mjs') != ''
+
+      - name: Build Storybook mobile shell once
+        if: *needs_browser_storybook_shell
+        run: *build_storybook_mobile_shell
+
+      - name: Run Storybook browser batches
+        if: *has_storybook_catalog
+        env:
+          GROUP: ${{ matrix.group }}
+          GROUP_COUNT: ${{ strategy.job-total }}
+          STORYBOOK_FILES: ${{ inputs.storybook_files || '[]' }}
+        run: |
+          set -euo pipefail
+          jq -e 'type == "array" and all(.[]; startswith("config/storybook/") and endswith(".stories.tsx"))' <<<"$STORYBOOK_FILES"
+          mapfile -t STORIES < <(jq -r '.[]' <<<"$STORYBOOK_FILES")
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [[ -z "$chrome" ]]; then
+            echo "::error::No Google Chrome on the runner for Storybook browser tests."
+            exit 1
+          fi
+          export QUIRKY_BROWSER_EXECUTABLE="$chrome"
+          logs="$RUNNER_TEMP/storybook-browser"
+          mkdir -p "$logs"
+          pnpm exec vitest list --config config/storybook/vitest.config.ts --filesOnly \
+            --json="$logs/files.json" "${STORIES[@]}" 2>&1 | tee "$logs/discovery.log"
+          files="$(jq -er 'length | select(. > 0)' "$logs/files.json")"
+          shard_count=$(( (files + 11) / 12 ))
+          echo "Discovered $files files in $shard_count Chromium batches"
+          status=0
+          for ((shard=GROUP; shard<=shard_count; shard+=GROUP_COUNT)); do
+            # Each invocation starts a new Vitest server and Chromium process.
+            pnpm run test:storybook --shard="$shard/$shard_count" "${STORIES[@]}" 2>&1 \
+              | tee "$logs/shard-$shard-of-$shard_count.log" || status=$?
+          done
+          exit "$status"
+
+      - name: Upload Storybook browser batch logs
+        if: ${{ !cancelled() && hashFiles('tests/e2e/storybook-*.spec.ts') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-browser${{ inputs.artifact_suffix }}-group-${{ matrix.group }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/storybook-browser/
+          retention-days: 7
+          if-no-files-found: ignore
 
   ssh-browser-network-route:
     name: ssh browser network route

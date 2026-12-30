@@ -26,9 +26,11 @@ const fixture = vi.hoisted(() => {
       getLineChanges: () => [{}],
       goToDiff: vi.fn(),
       saveViewState: () => null,
+      updateOptions: vi.fn(),
       focus: vi.fn()
     }
-    return { editor, disposeUpdate, dispose: () => disposals.forEach((callback) => callback()) }
+    const dispose = vi.fn(() => disposals.forEach((callback) => callback()))
+    return { editor, disposeUpdate, dispose }
   }
   const editors: ReturnType<typeof createEditor>[] = []
   const state = {
@@ -135,6 +137,21 @@ afterEach(() => {
 })
 
 describe('file diff word-wrap lifecycle', () => {
+  it('releases the live hunk menu before the mounted diff editor is disposed', async () => {
+    const view = render(<Surface limited={false} />)
+    const next = await view.findByRole('button', { name: 'Next change (1)' })
+    expect(next.hasAttribute('disabled')).toBe(false)
+    const { editor, dispose } = fixture.editors[0]
+    expect(editor.updateOptions).not.toHaveBeenCalledWith({ renderGutterMenu: false })
+    expect(dispose).not.toHaveBeenCalled()
+
+    view.unmount()
+
+    expect(editor.updateOptions).toHaveBeenCalledExactlyOnceWith({ renderGutterMenu: false })
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(editor.updateOptions).toHaveBeenCalledBefore(dispose)
+  })
+
   it('unregisters navigation when inner disposal precedes the large-diff fallback effect', async () => {
     const view = render(<Surface limited={false} />)
     await act(async () => {

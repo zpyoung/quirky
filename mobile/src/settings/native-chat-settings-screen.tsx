@@ -6,19 +6,29 @@ import { settingsScreenStyles } from './settings-screen-styles'
 import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { useMobileDefaultSessionViewPreference } from '../session/use-mobile-default-session-view-preference'
+import {
+  useMobileDefaultSessionViewPreference,
+  type MobileDefaultSessionViewPreference
+} from '../session/use-mobile-default-session-view-preference'
 
 export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => void }) {
-  useMobileColorScheme()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
+  const preference = useMobileDefaultSessionViewPreference()
+  return <ChatSettingsView {...preference} onBack={onBack ?? (() => router.back())} />
+}
 
-  const { defaultView, setDefaultView } = useMobileDefaultSessionViewPreference()
+export function ChatSettingsView({
+  defaultView,
+  setDefaultView,
+  onBack
+}: MobileDefaultSessionViewPreference & { onBack: () => void }) {
+  useMobileColorScheme()
+  const insets = useSafeAreaInsets()
   const chatDefault = defaultView === 'chat'
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <SettingsScreenHeader title="Chat UI" onBack={onBack ?? (() => router.back())} />
+      <SettingsScreenHeader title="Chat UI" onBack={onBack} />
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}

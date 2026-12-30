@@ -13,7 +13,29 @@ import type { TaskPageComposerActionsModel } from './use-task-page-composer-acti
 export function TaskPageJiraStatusFilters({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: Pick<
+    TaskPageComposerActionsModel,
+    | 'jiraHasWorkspace'
+    | 'selectedJiraStatuses'
+    | 'selectJiraStatuses'
+    | 'jiraQuickFiltersReady'
+    | 'jiraQuickFiltersPending'
+    | 'jiraQuickFiltersLoading'
+    | 'jiraQuickFiltersError'
+    | 'retryJiraQuickFilters'
+    | 'jiraStatusCatalog'
+    | 'jiraTaskSourceScopeKey'
+    | 'selectedJiraSiteId'
+    | 'activeJiraPreset'
+    | 'jiraCurrentSprint'
+    | 'jiraSearchInput'
+    | 'setJiraSearchInput'
+    | 'setAppliedJiraSearch'
+    | 'clearJiraSavedFilterSelection'
+    | 'jiraSavedFiltersPending'
+    | 'jiraProjectFilter'
+    | 'jiraFavouriteFilter'
+  >
 }): React.JSX.Element | null {
   const {
     jiraHasWorkspace,
