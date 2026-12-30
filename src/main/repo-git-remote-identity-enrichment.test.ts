@@ -175,6 +175,27 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(10)
   })
 
+  it('reaches later projects even if the first four SSH retries are due on every sweep', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    vi.mocked(probeGitRemoteIdentity).mockImplementation(async (_path, host) =>
+      host === 'ssh:offline' ? { status: 'unavailable' } : sshProbe
+    )
+    const offline = Array.from({ length: 4 }, (_, index) =>
+      makeRepo({ id: `repo-${index}`, path: `/repos/${index}`, executionHostId: 'ssh:offline' })
+    )
+    const reachable = makeRepo({ id: 'reachable', executionHostId: 'ssh:online' })
+    const store = makeStore(...offline, reachable)
+
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(4)
+    vi.setSystemTime(1_000 + 6 * 60 * 1000)
+    await sweep(store)
+
+    expect(reachable.repositoryHomepages).toEqual(homepages)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(8)
+  })
+
   it('does not wait out the refresh TTL after a projection is cleared', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)

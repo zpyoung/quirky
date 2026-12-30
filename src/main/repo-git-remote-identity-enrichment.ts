@@ -60,6 +60,7 @@ const probeRetryAfterByLocation = new Map<string, ProbeDeadline>()
 const pendingChangeListeners = new Set<() => void>()
 let sweepInFlight: Promise<void> | null = null
 let rerunRequested = false
+let nextRefreshIndex = 0
 
 // Keyed on the resolved host, not the raw field: two rows at the same path on different hosts are
 // different locations, and collapsing them shares one probe (and one abort) across both.
@@ -306,7 +307,11 @@ function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
   const now = Date.now()
   const missingLocalIdentities: Repo[] = []
   const refreshes: Repo[] = []
-  for (const repo of store.getRepos()) {
+  const repos = store.getRepos()
+  const start = nextRefreshIndex < repos.length ? nextRefreshIndex : 0
+  for (let offset = 0; offset < repos.length; offset++) {
+    const index = (start + offset) % repos.length
+    const repo = repos[index]!
     const hostId = repo.kind === 'folder' ? null : getRepoProbeHostId(repo)
     if (hostId === null) {
       continue
@@ -318,8 +323,11 @@ function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
       refreshes.length < MAX_IDENTITY_REFRESHES_PER_SWEEP &&
       isIdentityRefreshDue(repo, now)
     ) {
-      // Direct SSH never resolves identity, but all of its probes still share the refresh bound.
       refreshes.push(repo)
+      // Offline hosts may be due again by the next list request. Give later rows a turn.
+      if (refreshes.length === MAX_IDENTITY_REFRESHES_PER_SWEEP) {
+        nextRefreshIndex = index + 1
+      }
     }
   }
   missingLocalIdentities.push(...refreshes)
@@ -399,4 +407,5 @@ export function resetRepoGitRemoteIdentityEnrichmentForTests(): void {
   pendingChangeListeners.clear()
   sweepInFlight = null
   rerunRequested = false
+  nextRefreshIndex = 0
 }
