@@ -13,16 +13,24 @@ describe('countVisibleTagChips', () => {
     expect(countVisibleTagChips({ ...base, chipWidths: [40, 50, 60], availableWidth: 100 })).toBe(1)
   })
 
-  it('gives up a fitting chip when +N would otherwise be pushed out', () => {
-    expect(countVisibleTagChips({ ...base, chipWidths: [40, 50, 60], availableWidth: 98 })).toBe(1)
-    expect(countVisibleTagChips({ ...base, chipWidths: [40, 50, 60], availableWidth: 67 })).toBe(0)
+  it('requires the full width of the leading chip, gap, and +N', () => {
+    expect(countVisibleTagChips({ ...base, chipWidths: [40, 50, 60], availableWidth: 68 })).toBe(1)
+    expect(countVisibleTagChips({ ...base, chipWidths: [40, 50, 60], availableWidth: 67.75 })).toBe(
+      0
+    )
   })
 
-  it('folds everything into +N when no chip fits whole', () => {
-    expect(countVisibleTagChips({ ...base, chipWidths: [120], availableWidth: 60 })).toBe(0)
+  it('shows only +N at its exact width and nothing just below it', () => {
+    expect(countVisibleTagChips({ ...base, chipWidths: [120], availableWidth: 24 })).toBe(0)
+    expect(countVisibleTagChips({ ...base, chipWidths: [120], availableWidth: 23.75 })).toBeNull()
   })
 
-  it('shows nothing before the row has been measured', () => {
-    expect(countVisibleTagChips({ ...base, chipWidths: [], availableWidth: 100 })).toBe(0)
+  it('shows a short chip that fits even when +N is too wide', () => {
+    expect(countVisibleTagChips({ ...base, chipWidths: [20], availableWidth: 20 })).toBe(1)
+    expect(countVisibleTagChips({ ...base, chipWidths: [20], availableWidth: 19.75 })).toBeNull()
+  })
+
+  it('shows nothing when there are no chips', () => {
+    expect(countVisibleTagChips({ ...base, chipWidths: [], availableWidth: 100 })).toBeNull()
   })
 })
