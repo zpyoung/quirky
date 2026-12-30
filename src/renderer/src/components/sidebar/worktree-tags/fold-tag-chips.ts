@@ -5,22 +5,29 @@ type TagChipFoldInput = {
   gap: number
 }
 
-/** How many leading chips stay visible; the rest fold into the +N chip, which must fit too. */
+/** Leading chip count, 0 for +N alone, or null when nothing can be shown. */
 export function countVisibleTagChips({
   chipWidths,
   overflowChipWidth,
   availableWidth,
   gap
-}: TagChipFoldInput): number {
-  const widthOf = (count: number): number =>
-    chipWidths.slice(0, count).reduce((sum, width) => sum + width, 0) + Math.max(0, count - 1) * gap
-  if (widthOf(chipWidths.length) <= availableWidth) {
-    return chipWidths.length
+}: TagChipFoldInput): number | null {
+  if (chipWidths.length === 0) {
+    return null
   }
-  for (let visible = chipWidths.length - 1; visible > 0; visible -= 1) {
-    if (widthOf(visible) + gap + overflowChipWidth <= availableWidth) {
-      return visible
+
+  let foldedCount = overflowChipWidth <= availableWidth ? 0 : null
+  let count = 0
+  let width = 0
+  for (const chipWidth of chipWidths) {
+    width += count === 0 ? chipWidth : gap + chipWidth
+    if (width > availableWidth) {
+      return foldedCount
+    }
+    count += 1
+    if (width + gap + overflowChipWidth <= availableWidth) {
+      foldedCount = count
     }
   }
-  return 0
+  return count
 }

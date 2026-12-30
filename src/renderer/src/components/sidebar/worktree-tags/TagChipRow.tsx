@@ -43,13 +43,12 @@ function OverflowChip({ hidden }: { hidden: readonly TagChipValue[] }): React.JS
 }
 
 /**
- * Chips on the title line. The row takes only the width the title leaves over, and a chip that does
- * not fit whole folds into +N, so the name is never pushed to an ellipsis by a chip.
+ * Chips use only the width left by the title. Tags that don't fit fold into +N if it fits.
  */
 export function TagChipRow({ tags }: { tags: readonly TagChipValue[] }): React.JSX.Element | null {
   const rowRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
-  const [visibleCount, setVisibleCount] = useState(0)
+  const [visibleCount, setVisibleCount] = useState<number | null>(null)
 
   useLayoutEffect(() => {
     const row = rowRef.current
@@ -68,7 +67,7 @@ export function TagChipRow({ tags }: { tags: readonly TagChipValue[] }): React.J
         countVisibleTagChips({
           chipWidths,
           overflowChipWidth,
-          availableWidth: row.clientWidth,
+          availableWidth: row.getBoundingClientRect().width,
           gap: CHIP_GAP_PX
         })
       )
@@ -82,8 +81,6 @@ export function TagChipRow({ tags }: { tags: readonly TagChipValue[] }): React.J
   if (tags.length === 0) {
     return null
   }
-  const visible = tags.slice(0, visibleCount)
-  const hidden = tags.slice(visibleCount)
 
   return (
     <div
@@ -91,10 +88,14 @@ export function TagChipRow({ tags }: { tags: readonly TagChipValue[] }): React.J
       data-tag-chip-row=""
       className="relative flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
     >
-      {visible.map((tag) => (
-        <TagChip key={tag.name} tag={tag} />
-      ))}
-      {hidden.length > 0 ? <OverflowChip hidden={hidden} /> : null}
+      {visibleCount !== null ? (
+        <>
+          {tags.slice(0, visibleCount).map((tag) => (
+            <TagChip key={tag.name} tag={tag} />
+          ))}
+          {visibleCount < tags.length ? <OverflowChip hidden={tags.slice(visibleCount)} /> : null}
+        </>
+      ) : null}
       <div
         ref={measureRef}
         aria-hidden
