@@ -12,7 +12,28 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1230.1] - 2026-12-30
+
+### Added
+
+- **Save a chat setup as a preset.** Choose the engine, provider, model and effort once, then reuse those choices in another chat.
+- **Start a Pi-Bolt chat by name** on desktop or mobile when the workspace host has approved the plugin. Pi-Bolt is available for chat, not terminal sessions.
+- **Owners can grant a plugin access to future projects and folder workspaces.** Reopen the enabled plugin's menu to review or change access.
+
+### Changed
+
+- **Avatar chat stays in the first tab of the floating desktop workspace.** Opening Avatar takes you there without disturbing your other tools or splits.
+- Contributors can preview Issues layouts and compare design tokens in Storybook. Browser checks now exercise controls and overlays across desktop, plugins, web and mobile. Pull requests compare affected desktop and mobile previews.
+- Pull request checks run in parallel against the proposed merge, reuse verified JavaScript and skip unnecessary native builds. The macOS checks share setup work. You can rerun just the tests and hosts that didn't pass in a manual end-to-end run by supplying its run ID.
+
+### Fixed
+
+- **You can edit pipelines visually and run workstreams from their plugins again.** Choose agents on the host that runs the work, set stage limits and skip stages automatically. You can import existing definitions and keep past runs as read-only history.
+- Release checks now verify the previous version's tag against its commit instead of treating the commit ID as a version number.
+
 ## [2026.1230.0] - 2026-12-30
+
+Not published: the build failed. Superseded by 2026.1230.1.
 
 ### Added
 
