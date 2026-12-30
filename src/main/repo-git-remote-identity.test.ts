@@ -28,19 +28,13 @@ beforeEach(() => {
 })
 
 describe('probeGitRemoteIdentity', () => {
-  it('resolves the canonical identity for a non-GitHub remote', async () => {
+  it('keeps the SSH identity without guessing a web address for a private host', async () => {
     vi.mocked(gitExecFileAsync).mockResolvedValue({ stdout: gitlabRemote, stderr: '' })
 
     await expect(probeGitRemoteIdentity('/repos/quirky', 'local')).resolves.toEqual({
       status: 'resolved',
       identity: gitlabIdentity,
-      repositoryHomepages: [
-        {
-          remoteName: 'origin',
-          url: 'https://gitlab.example.com/team/quirky',
-          provider: 'gitlab'
-        }
-      ]
+      repositoryHomepages: []
     })
   })
 
@@ -66,7 +60,7 @@ describe('probeGitRemoteIdentity', () => {
     getTarget.mockReturnValue(target)
     getConnection.mockReturnValue(connection)
     getState.mockReturnValue({ status: 'connected' })
-    execCommand.mockResolvedValue(gitlabRemote)
+    execCommand.mockResolvedValue('origin\thttps://gitlab.example.com/team/quirky.git (fetch)\n')
     const controller = new AbortController()
 
     await expect(
@@ -76,7 +70,9 @@ describe('probeGitRemoteIdentity', () => {
       })
     ).resolves.toMatchObject({
       status: 'resolved',
-      repositoryHomepages: [{ url: 'https://gitlab.example.com/team/quirky' }]
+      repositoryHomepages: [
+        { remoteName: 'origin', provider: 'gitlab', url: 'https://gitlab.example.com/team/quirky' }
+      ]
     })
     expect(getConnection).toHaveBeenCalledWith('builder')
     expect(execCommand).toHaveBeenCalledWith(

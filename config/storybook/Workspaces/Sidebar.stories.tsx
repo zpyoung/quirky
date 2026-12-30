@@ -62,7 +62,9 @@ export const Projects: Story = {
     await expect(await canvas.findByText('Research notes', { exact: true })).toBeVisible()
     await expect(await canvas.findByText('Keyboard shortcuts')).toBeVisible()
     await expect(
-      canvas.queryByRole('button', { name: /open repository|choose.*remote/i })
+      canvas.queryByRole('button', {
+        name: /open .+ repository:|open .+ in Quirky|choose repository remote/i
+      })
     ).not.toBeInTheDocument()
     const board = canvas.getByRole('button', { name: 'Workspace board' })
     await expect(board).toHaveAttribute('aria-pressed', 'false')
@@ -98,7 +100,9 @@ export const RepositoryChooser: Story = {
     const trigger = await canvas.findByRole('button', { name: /choose.*remote/i })
     const page = within(canvasElement.ownerDocument.body)
     await userEvent.click(trigger)
-    await expect(await page.findByRole('menuitem', { name: /release.*gitlab\.com/ })).toBeVisible()
+    await waitFor(() =>
+      expect(page.getByRole('menuitem', { name: /release.*gitlab\.com/ })).toBeVisible()
+    )
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(trigger).toHaveFocus())
   }
@@ -134,7 +138,7 @@ export const RepositoryBrowserUnavailable: Story = {
   parameters: previewParameters,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /github\.com\/zach\/beacon/i }))
-    await expect(await canvas.findByText(/workspace browser unavailable/i)).toBeVisible()
+    await waitFor(() => expect(canvas.getByText(/workspace browser unavailable/i)).toBeVisible())
     await expect(
       canvas.queryByRole('region', { name: 'Repository browser preview' })
     ).not.toBeInTheDocument()
