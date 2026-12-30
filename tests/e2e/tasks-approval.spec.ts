@@ -22,7 +22,6 @@ const LONG_SETUP = [
   'printf "%s\\n" "Everything is ready; the workspace can start without network access"',
   SETUP
 ].join('\n')
-const TRUST_VERSION = /^(?:Run hooks|Run and trust this version)$/
 const HEADING = `Run setup from ${REPO}?`
 const TASKS_GRANTS = ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write']
 const createdWorkspace = z.object({ worktree: z.object({ path: z.string() }) })
@@ -262,10 +261,10 @@ for (const state of ['populated', 'long'] as const) {
             await expect(page.getByText('Setup script', { exact: true })).toBeVisible()
             await expect(page.getByText(setup, { exact: true })).toBeVisible()
             await expect(
-              page.getByText(/^(?:Always trust and run|Trust this repository and run)$/)
-            ).toBeVisible()
-            await expect(page.getByText("Don't run", { exact: true })).toBeVisible()
-            const approve = page.getByText(TRUST_VERSION)
+              page.getByRole('button', { name: /^Trust this repository and run/ })
+            ).toContainText(/archive.*future changes/)
+            await expect(page.getByRole('button', { name: "Don't run" })).toBeVisible()
+            const approve = page.getByRole('button', { name: /^Run and trust this version/ })
             await expect(approve).toBeVisible()
             if (state === 'long') {
               await capture(page, info, 'tasks-approval-dark-narrow-long')
