@@ -1,7 +1,5 @@
 @import '../../src/renderer/src/assets/main.css';
 
-/* Storybook's Vite root excludes the renderer components used by stories. */
-@source '../../src/renderer/src/components/ui';
-@source '../../src/renderer/src/components/ShortcutKeyCombo.tsx';
-@source './**/*.tsx';
-@source './issue-designs';
+/* Storybook's Vite root excludes the production renderer. */
+@source '../../src/renderer/src';
+@source '.';

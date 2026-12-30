@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "storybook-controls",
+      "sourceSha": "028549b64f39fa794277efbf661ef611af06a103",
+      "runId": 52622747158,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "storybook-foundation",
       "sourceSha": "2adfb7134e7665683bf758261c0191dc1b8026fa",
       "runId": 52621142410,

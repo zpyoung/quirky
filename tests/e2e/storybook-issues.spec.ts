@@ -1,10 +1,7 @@
-import { cp } from 'node:fs/promises'
-import path from 'node:path'
-import { runProcess } from '@quirky/process-host'
-import { expect, test } from '@stablyai/playwright-test'
+import { expect, type Page } from '@stablyai/playwright-test'
 import type { StoryEnvironment } from '../../config/storybook/environment'
 import { capture } from './helpers/plugin-agent-chat-steps'
-import { reserveLocalPort } from './helpers/reserve-local-port'
+import { test } from './helpers/storybook-server'
 
 const executablePath = process.env.QUIRKY_BROWSER_EXECUTABLE
 test.use({
@@ -18,54 +15,51 @@ const panelSelector = 'iframe[title="Issues"]'
 const issueTitle = 'Keep the selected issue visible after refresh'
 const issueRow = /QRK-1\b.*Keep the selected issue visible after refresh/
 const emptyMessage = 'No issues here. Change filters or file a new issue.'
+const draftTitle = 'Restore scroll position in the file browser'
+const problems = [
+  [{ connection: 'offline' }, /offline/i],
+  [{ connection: 'reconnecting' }, /reconnecting/i],
+  [{ data: 'error' }, /could not load issues/i]
+] as const
 
-test('exercises the Issues plugin, its design alternatives and CoLab review', async ({
-  request,
-  page
-}, testInfo) => {
-  // CoLab saves comments in the collection itself, never in our tracked copy during tests.
-  const collectionDir = testInfo.outputPath('collections')
-  await cp('config/storybook/collections', collectionDir, { recursive: true })
-  const { port, release } = await reserveLocalPort()
-  await release()
-  const origin = `http://127.0.0.1:${port}`
-  const stop = new AbortController()
-  const server = runProcess(
-    {
-      program: path.resolve('node_modules', '.bin', 'storybook'),
-      args: [
-        'dev',
-        '--config-dir',
-        'config/storybook',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        String(port),
-        '--exact-port'
-      ],
-      env: { ...process.env, STORYBOOK_DISABLE_TELEMETRY: '1', STORYBOOK_COLAB_DIR: collectionDir },
-      timeoutMs: null,
-      signal: stop.signal,
-      terminationBarrier: true
+function previews(page: Page, origin: string) {
+  async function open(id: string, environment: Partial<StoryEnvironment> = {}) {
+    const globals = Object.entries(environment)
+      .map(([name, value]) => `${name}:${value}`)
+      .join(';')
+    await page.goto(
+      `${origin}/iframe.html?id=${id}&viewMode=story${globals ? `&globals=${globals}` : ''}`,
+      { waitUntil: 'domcontentloaded' }
+    )
+  }
+
+  return {
+    open,
+    async panel(
+      story: 'board' | 'detail' | 'empty' | 'new-issue' | 'list' | 'triage',
+      environment?: Partial<StoryEnvironment>
+    ) {
+      await open(`plugins-issues--${story}`, environment)
+      await expect(page.locator(panelSelector)).toHaveAttribute('sandbox', 'allow-scripts')
+      return page.frameLocator(panelSelector)
     },
-    'tail'
-  ).then(({ stdout, stderr }) => `${stdout}\n${stderr}`, String)
+    design(story: 'queue' | 'workbench' | 'flow', environment?: Partial<StoryEnvironment>) {
+      return open(`plugins-issues-designs--${story}`, environment)
+    }
+  }
+}
 
-  try {
-    await expect
-      .poll(
-        async () => {
-          try {
-            return (await request.get(`${origin}/index.json`, { timeout: 1_000 })).status()
-          } catch {
-            return 0
-          }
-        },
-        { message: 'Storybook serves its story index', timeout: 60_000 }
-      )
-      .toBe(200)
+// Storybook servers for the same config share Vite's dependency cache.
+test.describe.configure({ mode: 'default' })
 
-    await page.goto(`${origin}/?path=/story/plugins-issues--list`)
+test('exercises the Issues plugin in the manager and resets state when switching stories', async ({
+  page,
+  storybookOrigin: origin
+}, testInfo) => {
+  await test.step('Review the Issues list and board in the manager', async () => {
+    await page.goto(`${origin}/?path=/story/plugins-issues--list`, {
+      waitUntil: 'domcontentloaded'
+    })
     const preview = page.frameLocator('#storybook-preview-iframe')
     const list = preview.frameLocator(panelSelector)
     const row = list.getByRole('button', { name: issueRow })
@@ -92,22 +86,71 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await list.getByRole('button', { name: 'Clear', exact: true }).click()
     await expect(card).toBeVisible()
 
-    function storyUrl(id: string, environment: Partial<StoryEnvironment> = {}) {
-      const globals = Object.entries(environment)
-        .map(([name, value]) => `${name}:${value}`)
-        .join(';')
-      return `${origin}/iframe.html?id=${id}&viewMode=story${globals ? `&globals=${globals}` : ''}`
-    }
+    await test.step('Switching stories in the manager restores the Issues board', async () => {
+      await list.getByRole('button', { name: 'List', exact: true }).click()
+      await expect(row).toBeVisible()
+      await expect(card).toHaveCount(0)
+      const managerTimeOrigin = await page.evaluate(() => performance.timeOrigin)
+      const previewBody = preview.locator('body')
+      const previewTimeOrigin = await previewBody.evaluate(() => performance.timeOrigin)
+      // Storybook reloads the preview if a switch interrupts a pending render.
+      const waitForStory = (story: 'list' | 'board' | 'detail') =>
+        expect
+          .poll(() =>
+            previewBody.evaluate(() => {
+              // SAFETY: Storybook installs its channel on the preview window before rendering.
+              const { __STORYBOOK_ADDONS_CHANNEL__: channel } = window as typeof window & {
+                __STORYBOOK_ADDONS_CHANNEL__: {
+                  last(event: 'storyFinished'): [{ storyId: string }] | undefined
+                }
+              }
+              return channel.last('storyFinished')?.[0].storyId
+            })
+          )
+          .toBe(`plugins-issues--${story}`)
+      const boardStory = page.locator('[data-item-id="plugins-issues--board"]')
+      const detailStory = page.locator('[data-item-id="plugins-issues--detail"]')
+      const inProgress = list.locator('[data-status="in_progress"]').getByRole('article', {
+        name: 'QRK-1',
+        exact: true
+      })
+      const done = list.locator('[data-status="done"]').getByRole('article', {
+        name: 'QRK-1',
+        exact: true
+      })
 
-    async function openStory(
-      story: 'board' | 'detail' | 'empty' | 'new-issue' | 'list' | 'triage',
-      environment?: Partial<StoryEnvironment>
-    ) {
-      await page.goto(storyUrl(`plugins-issues--${story}`, environment))
-      await expect(page.locator(panelSelector)).toHaveAttribute('sandbox', 'allow-scripts')
-      return page.frameLocator(panelSelector)
-    }
+      await waitForStory('list')
+      await boardStory.click()
+      await expect(page).toHaveURL(/[?&]path=\/story\/plugins-issues--board(?:&|$)/)
+      await waitForStory('board')
+      await expect(inProgress).toBeVisible()
+      await list.getByRole('combobox', { name: 'Move QRK-1', exact: true }).selectOption('done')
+      await expect(done).toBeVisible()
+      await expect(inProgress).toHaveCount(0)
 
+      await detailStory.click()
+      await expect(page).toHaveURL(/[?&]path=\/story\/plugins-issues--detail(?:&|$)/)
+      await waitForStory('detail')
+      await expect(selected).toBeVisible()
+
+      await boardStory.click()
+      await expect(page).toHaveURL(/[?&]path=\/story\/plugins-issues--board(?:&|$)/)
+      await waitForStory('board')
+      await expect(inProgress).toBeVisible()
+      await expect(done).toHaveCount(0)
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(managerTimeOrigin)
+      expect(await previewBody.evaluate(() => performance.timeOrigin)).toBe(previewTimeOrigin)
+      await capture(page, testInfo, 'storybook-issues-board-reset')
+    })
+  })
+})
+
+test('exercises standalone Issues previews and their URL globals', async ({
+  page,
+  storybookOrigin: origin
+}, testInfo) => {
+  const { panel: openStory } = previews(page, origin)
+  await test.step('Review the standalone board, detail, triage, empty and creation states', async () => {
     const board = await openStory('board')
     await expect(board.getByRole('article', { name: 'QRK-1', exact: true })).toBeVisible()
     await capture(page, testInfo, 'storybook-issues-board')
@@ -142,7 +185,6 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     ).toBeVisible()
     await expect(create.getByRole('textbox', { name: 'Title', exact: true })).toBeEditable()
     await capture(page, testInfo, 'storybook-issues-new-issue')
-    const draftTitle = 'Restore scroll position in the file browser'
     await create.getByRole('textbox', { name: 'Title', exact: true }).fill(draftTitle)
     await create.getByRole('button', { name: 'File issue' }).click()
     await expect(create.getByRole('heading', { name: new RegExp(draftTitle) })).toBeVisible()
@@ -150,10 +192,49 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     const restored = await openStory('list')
     await expect(restored.getByRole('button', { name: issueRow })).toBeVisible()
     await expect(restored.getByText(draftTitle)).toHaveCount(0)
+  })
 
-    const design = (id: string, environment?: Partial<StoryEnvironment>) =>
-      storyUrl(`plugins-issues-designs--${id}`, environment)
-    await page.goto(design('queue'))
+  await test.step('URL globals change the sandboxed Issues panel without leaking into defaults', async () => {
+    const panel = await openStory('list', {
+      theme: 'light',
+      workspace: 'folder',
+      connection: 'remote',
+      data: 'empty'
+    })
+    const project = panel.getByRole('combobox', { name: 'Project or folder', exact: true })
+    await expect(project).toBeVisible()
+    await expect(
+      project.getByRole('option', { name: 'Quirky Remote Folder (folder)', exact: true })
+    ).toHaveJSProperty('selected', true)
+    await expect(panel.locator('html')).toHaveClass('light')
+    await expect(panel.getByText(emptyMessage, { exact: true })).toBeVisible()
+    await capture(page, testInfo, 'storybook-issues-remote-folder-empty')
+
+    for (const [environment, problem] of problems) {
+      const blocked = await openStory('list', environment)
+      await expect(blocked.getByRole('alert')).toContainText(problem)
+    }
+
+    const defaults = await openStory('list')
+    await expect(defaults.getByRole('button', { name: issueRow })).toBeVisible()
+    const defaultProject = defaults.getByRole('combobox', {
+      name: 'Project or folder',
+      exact: true
+    })
+    await expect(defaultProject.getByRole('option')).toHaveText(['Quirky'])
+    await expect(defaults.locator('html')).toHaveClass('dark')
+  })
+})
+
+test('exercises the standalone Issues design alternatives', async ({
+  page,
+  storybookOrigin: origin
+}, testInfo) => {
+  const { design } = previews(page, origin)
+  const inspector = page.getByRole('region', { name: 'Issue inspector' })
+
+  await test.step('Review the queue, workbench and flow interactions', async () => {
+    await design('queue')
     const first = page.locator('#queue-QRK-1')
     await expect(first).toContainText(issueTitle)
     await capture(page, testInfo, 'issues-queue')
@@ -194,8 +275,7 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await expect(search).toHaveValue('QRK-3')
     await expect(page.getByText('No matching issues')).toBeVisible()
 
-    await page.goto(design('workbench'))
-    const inspector = page.getByRole('region', { name: 'Issue inspector' })
+    await design('workbench')
     await expect(inspector.getByRole('heading', { name: issueTitle })).toBeVisible()
     await capture(page, testInfo, 'issues-workbench')
     await page.locator('#workbench-QRK-3').click()
@@ -208,7 +288,7 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await expect(page.locator('#workbench-QRK-1')).toBeVisible()
     await page.setViewportSize({ width: 1280, height: 900 })
 
-    await page.goto(design('flow', { theme: 'light' }))
+    await design('flow', { theme: 'light' })
     await expect(page.getByTestId('flow-lane-in_progress')).toContainText(issueTitle)
     await capture(page, testInfo, 'issues-flow')
     await page.getByRole('button', { name: 'Move QRK-1 from In progress' }).click()
@@ -219,139 +299,141 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
     await page.getByLabel('Title', { exact: true }).fill(draftTitle)
     await page.getByRole('button', { name: 'File issue' }).click()
     await expect(page.getByRole('dialog')).toContainText(draftTitle)
+  })
 
-    const problems = [
-      [{ connection: 'offline' }, /offline/i],
-      [{ connection: 'reconnecting' }, /reconnecting/i],
-      [{ data: 'error' }, /could not load issues/i]
-    ] as const
+  await test.step('Issues designs handle empty, overloaded, and difficult content fixtures', async () => {
+    await design('queue', { workspace: 'folder', data: 'empty' })
+    await expect(page.getByText('Quirky Folder', { exact: true })).toBeVisible()
+    await expect(page.getByText('No matching issues', { exact: true })).toBeVisible()
+    await expect(page.getByRole('status')).toHaveText('0 issues')
 
-    await test.step('URL globals change the sandboxed Issues panel without leaking into defaults', async () => {
-      const panel = await openStory('list', {
-        theme: 'light',
-        workspace: 'folder',
-        connection: 'remote',
-        data: 'empty'
-      })
-      const project = panel.getByRole('combobox', { name: 'Project or folder', exact: true })
-      await expect(project).toBeVisible()
+    await design('queue', { workspace: 'worktree', data: 'overloaded' })
+    await page.getByRole('button', { name: 'All', exact: true }).click()
+    const resultCount = page.getByRole('status')
+    await expect(resultCount).toHaveText(/^\d{3,} issues$/)
+    const total = Number.parseInt(await resultCount.innerText(), 10)
+    expect(total).toBeGreaterThanOrEqual(120)
+    await page.getByLabel('Search issues').fill(issueTitle)
+    await expect(page.getByRole('button', { name: issueRow })).toBeVisible()
+    expect(Number.parseInt(await resultCount.innerText(), 10)).toBeLessThan(total)
+
+    for (const [content, query] of [
+      ['longNames', 'Workspace synchronization'],
+      ['unicode', '東京']
+    ] as const) {
+      await design('queue', { content })
+      await page.getByLabel('Search issues').fill(query)
       await expect(
-        project.getByRole('option', { name: 'Quirky Remote Folder (folder)', exact: true })
-      ).toHaveJSProperty('selected', true)
-      await expect(panel.locator('html')).toHaveClass('light')
-      await expect(panel.getByText(emptyMessage, { exact: true })).toBeVisible()
-      await capture(page, testInfo, 'storybook-issues-remote-folder-empty')
+        page.getByRole('button', { name: new RegExp(`QRK-1\\b.*${query}`) })
+      ).toBeVisible()
+    }
 
-      for (const [environment, problem] of problems) {
-        const blocked = await openStory('list', environment)
-        await expect(blocked.getByRole('alert')).toContainText(problem)
-      }
-
-      const defaults = await openStory('list')
-      await expect(defaults.getByRole('button', { name: issueRow })).toBeVisible()
-      const defaultProject = defaults.getByRole('combobox', {
-        name: 'Project or folder',
-        exact: true
-      })
-      await expect(defaultProject.getByRole('option')).toHaveText(['Quirky'])
-      await expect(defaults.locator('html')).toHaveClass('dark')
-    })
-
-    await test.step('Issues designs handle empty, overloaded, and difficult content fixtures', async () => {
-      await page.goto(design('queue', { workspace: 'folder', data: 'empty' }))
-      await expect(page.getByText('Quirky Folder', { exact: true })).toBeVisible()
-      await expect(page.getByText('No matching issues', { exact: true })).toBeVisible()
-      await expect(page.getByRole('status')).toHaveText('0 issues')
-
-      await page.goto(design('queue', { workspace: 'worktree', data: 'overloaded' }))
-      await page.getByRole('button', { name: 'All', exact: true }).click()
-      const resultCount = page.getByRole('status')
-      await expect(resultCount).toHaveText(/^\d{3,} issues$/)
-      const total = Number.parseInt(await resultCount.innerText(), 10)
-      expect(total).toBeGreaterThanOrEqual(120)
-      await page.getByLabel('Search issues').fill(issueTitle)
-      await expect(page.getByRole('button', { name: issueRow })).toBeVisible()
-      expect(Number.parseInt(await resultCount.innerText(), 10)).toBeLessThan(total)
-
-      for (const [content, query] of [
-        ['longNames', 'Workspace synchronization'],
-        ['unicode', '東京']
-      ] as const) {
-        await page.goto(design('queue', { content }))
-        await page.getByLabel('Search issues').fill(query)
-        await expect(
-          page.getByRole('button', { name: new RegExp(`QRK-1\\b.*${query}`) })
-        ).toBeVisible()
-      }
-
-      await page.setViewportSize({ width: 375, height: 760 })
-      await page.goto(design('workbench', { content: 'longPaths', connection: 'remote' }))
-      await expect(page.getByText('Quirky Remote', { exact: true })).toBeVisible()
-      const longTitle = inspector.getByRole('heading', { name: /packages\/workspaces\// })
-      await expect(longTitle).toBeVisible()
-      await expect(inspector.getByText(/^packages\/workspaces\//)).toBeVisible()
-      await expect
-        .poll(() =>
-          longTitle.evaluate(
-            (node) =>
-              node.getBoundingClientRect().right <= innerWidth &&
-              node.scrollWidth <= node.clientWidth
-          )
-        )
-        .toBe(true)
-      await capture(page, testInfo, 'issues-workbench-long-path-narrow')
-      await page.setViewportSize({ width: 1280, height: 900 })
-
-      for (const [environment, problem] of problems) {
-        await page.goto(design('queue', environment))
-        await expect(page.getByRole('alert')).toContainText(problem)
-      }
-      await page.goto(design('queue'))
-      await expect(page.getByRole('button', { name: issueRow })).toBeVisible()
-      await expect(page.getByRole('alert')).toHaveCount(0)
-    })
-
-    await test.step('the token gallery compares themes at desktop and narrow widths', async () => {
-      await page.goto(storyUrl('design-tokens--gallery'))
-      const dark = page.getByRole('region', { name: 'Dark', exact: true })
-      const light = page.getByRole('region', { name: 'Light', exact: true })
-      for (const region of [dark, light]) {
-        await expect(region.getByText('--background', { exact: true })).toBeVisible()
-        await expect(
-          region.getByRole('heading', { name: 'Semantic colors and contrast', exact: true })
-        ).toBeVisible()
-      }
-      const [darkBackground, lightBackground] = await Promise.all(
-        [dark, light].map((region) =>
-          region.evaluate((node) => getComputedStyle(node).backgroundColor)
+    await page.setViewportSize({ width: 375, height: 760 })
+    await design('workbench', { content: 'longPaths', connection: 'remote' })
+    await expect(page.getByText('Quirky Remote', { exact: true })).toBeVisible()
+    const longTitle = inspector.getByRole('heading', { name: /packages\/workspaces\// })
+    await expect(longTitle).toBeVisible()
+    await expect(inspector.getByText(/^packages\/workspaces\//)).toBeVisible()
+    await expect
+      .poll(() =>
+        longTitle.evaluate(
+          (node) =>
+            node.getBoundingClientRect().right <= innerWidth && node.scrollWidth <= node.clientWidth
         )
       )
-      expect(darkBackground).not.toBe(lightBackground)
-      await capture(page, testInfo, 'design-tokens-gallery')
+      .toBe(true)
+    await capture(page, testInfo, 'issues-workbench-long-path-narrow')
+    await page.setViewportSize({ width: 1280, height: 900 })
 
-      await page.setViewportSize({ width: 375, height: 760 })
-      for (const region of [dark, light]) {
-        await expect
-          .poll(() =>
-            region.evaluate((node) => {
-              const bounds = node.getBoundingClientRect()
-              return (
-                bounds.left >= 0 &&
-                bounds.right <= innerWidth &&
-                node.scrollWidth <= node.clientWidth
-              )
-            })
-          )
-          .toBe(true)
-      }
-      await capture(page, testInfo, 'design-tokens-gallery-narrow')
-      await page.setViewportSize({ width: 1280, height: 900 })
+    for (const [environment, problem] of problems) {
+      await design('queue', environment)
+      await expect(page.getByRole('alert')).toContainText(problem)
+    }
+    await design('queue')
+    await expect(page.getByRole('button', { name: issueRow })).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+})
+
+test('renders the standalone token gallery and Button playground', async ({
+  page,
+  storybookOrigin: origin
+}, testInfo) => {
+  const { open } = previews(page, origin)
+  await test.step('the token gallery compares themes at desktop and narrow widths', async () => {
+    await open('design-tokens--gallery')
+    const dark = page.getByRole('region', { name: 'Dark', exact: true })
+    const light = page.getByRole('region', { name: 'Light', exact: true })
+    for (const region of [dark, light]) {
+      await expect(region.getByText('--background', { exact: true })).toBeVisible()
+      await expect(
+        region.getByRole('heading', { name: 'Semantic colors and contrast', exact: true })
+      ).toBeVisible()
+    }
+    const [darkBackground, lightBackground] = await Promise.all(
+      [dark, light].map((region) =>
+        region.evaluate((node) => getComputedStyle(node).backgroundColor)
+      )
+    )
+    expect(darkBackground).not.toBe(lightBackground)
+    await capture(page, testInfo, 'design-tokens-gallery')
+
+    await page.setViewportSize({ width: 375, height: 760 })
+    for (const region of [dark, light]) {
+      await expect
+        .poll(() =>
+          region.evaluate((node) => {
+            const bounds = node.getBoundingClientRect()
+            return (
+              bounds.left >= 0 && bounds.right <= innerWidth && node.scrollWidth <= node.clientWidth
+            )
+          })
+        )
+        .toBe(true)
+    }
+    await capture(page, testInfo, 'design-tokens-gallery-narrow')
+    await page.setViewportSize({ width: 1280, height: 900 })
+  })
+
+  await open('primitives-button--playground')
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeEnabled()
+})
+
+test('keeps confirmation dialogs inside narrow Storybook Docs previews', async ({
+  page,
+  storybookOrigin: origin
+}, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 760 })
+  await page.goto(`${origin}/iframe.html?id=controls-shortcuts--docs&viewMode=docs`, {
+    waitUntil: 'domcontentloaded'
+  })
+  const notice = page.locator('#story--controls-shortcuts--acknowledge-notice')
+  await notice.getByRole('button', { name: 'Open prompt' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Worktree is unavailable' })
+  await expect(dialog).toBeInViewport({ ratio: 1 })
+  await expect(dialog.getByRole('button', { name: 'Got it' })).toBeEnabled()
+  await capture(page, testInfo, 'storybook-controls-confirmation-docs')
+  await dialog.getByRole('button', { name: 'Got it' }).click()
+  await expect(dialog).toHaveCount(0)
+  const rename = page.locator('#story--controls-shortcuts--confirmation-with-field')
+  await rename.getByRole('button', { name: 'Open prompt' }).click()
+  const form = page.getByRole('dialog', { name: 'Rename worktree' })
+  await expect(form).toBeInViewport({ ratio: 1 })
+  await expect(form.getByRole('textbox', { name: 'Worktree name' })).toBeEditable()
+  await expect(form.getByRole('button', { name: 'Rename' })).toBeEnabled()
+  await capture(page, testInfo, 'storybook-controls-rename-docs')
+})
+
+test('reviews the Issues collection and submits a CoLab comment', async ({
+  request,
+  page,
+  storybookOrigin: origin
+}, testInfo) => {
+  await test.step('Review the design previews and comment on the workbench', async () => {
+    await page.goto(`${origin}/?path=/story/colab-collection-issues-designs--collection`, {
+      waitUntil: 'domcontentloaded'
     })
-
-    await page.goto(storyUrl('primitives-button--playground'))
-    await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeEnabled()
-
-    await page.goto(`${origin}/?path=/story/colab-collection-issues-designs--collection`)
+    const preview = page.frameLocator('#storybook-preview-iframe')
     for (const id of ['queue', 'workbench', 'flow']) {
       const story = preview.frameLocator(`iframe[src*="plugins-issues-designs--${id}"]`)
       await expect(story.locator(`#${id}-QRK-1`)).toContainText(issueTitle, { timeout: 30_000 })
@@ -407,12 +489,5 @@ test('exercises the Issues plugin, its design alternatives and CoLab review', as
         })
       })
     )
-  } catch (error) {
-    stop.abort()
-    await testInfo.attach('storybook-server', { body: await server, contentType: 'text/plain' })
-    throw error
-  } finally {
-    stop.abort()
-    await server
-  }
+  })
 })

@@ -1,5 +1,8 @@
 import type { Preview } from '@storybook/react-vite'
-import { environmentDefaults, environmentToolbar } from './environment'
+import { jsx } from 'react/jsx-runtime'
+import { environmentDefaults, environmentToolbar, storyEnvironment } from './environment'
+import { installPreviewHost } from './preview-host'
+import { RendererPreview } from './renderer-preview'
 import './preview.css'
 
 function viewport(name: string, width: number, height: number, type: 'desktop' | 'mobile') {
@@ -16,6 +19,12 @@ function toolbar(
 }
 
 const preview: Preview = {
+  beforeAll: installPreviewHost,
+  beforeEach: installPreviewHost,
+  decorators: [
+    (Story, { globals, id }) =>
+      jsx(RendererPreview, { theme: storyEnvironment(globals).theme, children: jsx(Story, {}) }, id)
+  ],
   parameters: {
     layout: 'fullscreen',
     backgrounds: { disable: true },

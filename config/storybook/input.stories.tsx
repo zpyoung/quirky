@@ -1,26 +1,33 @@
+import { useId, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn } from 'storybook/test'
 import { Input } from '@/components/ui/input'
 
+function WorkspaceNameInput(args: ComponentProps<typeof Input>) {
+  const hintId = useId()
+  const invalid = args['aria-invalid'] === true || args['aria-invalid'] === 'true'
+  return (
+    <div className="grid w-72 max-w-full gap-2">
+      <label className="grid gap-2 text-sm font-medium">
+        Workspace name
+        <Input {...args} aria-describedby={invalid ? hintId : args['aria-describedby']} />
+      </label>
+      {invalid ? (
+        <p id={hintId} className="text-sm text-destructive">
+          Workspace name is required.
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 const meta = {
-  title: 'Primitives/Input',
+  title: 'Controls/Input',
+  id: 'primitives-input',
   component: Input,
   tags: ['autodocs'],
-  decorators: [
-    (Story, { globals }) => (
-      <div className={globals.theme === 'light' ? '' : 'dark'}>
-        <div className="bg-background p-6 text-foreground">
-          <Story />
-        </div>
-      </div>
-    )
-  ],
-  render: (args) => (
-    <label className="grid w-72 max-w-full gap-2 text-sm font-medium">
-      Workspace name
-      <Input {...args} />
-    </label>
-  ),
+  parameters: { layout: 'padded' },
+  render: (args) => <WorkspaceNameInput {...args} />,
   args: {
     type: 'text',
     placeholder: 'e.g. Desktop app',
@@ -82,6 +89,26 @@ export const Disabled: Story = {
     await userEvent.keyboard('Project')
     await expect(input).toHaveValue('Archived workspace')
     await expect(args.onChange).not.toHaveBeenCalled()
+  }
+}
+
+export const Invalid: Story = {
+  args: { 'aria-invalid': true },
+  async play({ canvas }) {
+    const input = canvas.getByRole('textbox', { name: 'Workspace name' })
+    await expect(input).toBeInvalid()
+    await expect(input).toHaveAccessibleDescription('Workspace name is required.')
+  }
+}
+
+export const ReadOnly: Story = {
+  args: { readOnly: true, defaultValue: 'Managed workspace' },
+  async play({ canvas, userEvent }) {
+    const input = canvas.getByRole('textbox', { name: 'Workspace name' })
+    await userEvent.tab()
+    await expect(input).toHaveFocus()
+    await userEvent.keyboard('Project')
+    await expect(input).toHaveValue('Managed workspace')
   }
 }
 

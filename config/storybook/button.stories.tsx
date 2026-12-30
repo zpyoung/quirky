@@ -3,15 +3,14 @@ import { expect, fn } from 'storybook/test'
 import { Button } from '@/components/ui/button'
 
 const meta = {
-  title: 'Primitives/Button',
+  id: 'primitives-button',
+  title: 'Controls/Button',
   component: Button,
   tags: ['autodocs'],
   decorators: [
-    (Story, { globals }) => (
-      <div className={globals.theme === 'light' ? '' : 'dark'}>
-        <div className="bg-background p-6 text-foreground">
-          <Story />
-        </div>
+    (Story) => (
+      <div className="bg-background p-6 text-foreground">
+        <Story />
       </div>
     )
   ],
