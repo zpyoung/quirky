@@ -14,10 +14,16 @@ import { isExecutionHostAliasForWorktree } from './worktree-execution-host-alias
 function projectBrowserUnavailable(): Error {
   return new Error(
     translate(
-      'browser.projectRepository.unavailable',
+      'projectRepository.browserUnavailable',
       'Workspace browser unavailable. Reconnect and try again.'
     )
   )
+}
+
+export class ProjectWorkspaceUnavailableError extends Error {
+  constructor() {
+    super('Project workspace unavailable.')
+  }
 }
 
 export async function openProjectRepository(repo: Repo, url: string): Promise<void> {
@@ -64,9 +70,7 @@ export async function openProjectRepository(repo: Repo, url: string): Promise<vo
   }
   const target = active ?? recent ?? main
   if (!target) {
-    throw new Error(
-      translate('browser.projectRepository.noWorkspace', 'Project workspace unavailable.')
-    )
+    throw new ProjectWorkspaceUnavailableError()
   }
   const identity = browserLinkUrlIdentity(url)
   const homepage = identity && new URL(identity)

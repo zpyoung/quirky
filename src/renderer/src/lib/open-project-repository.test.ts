@@ -2,7 +2,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type * as BrowserFocusModule from '@/components/browser-pane/host-guest/browser-focus'
 import { createStoreCascadesMockApi } from '@/store/slices/store-cascades-test-harness'
 import { makeWorktree } from '@/store/slices/store-test-helpers'
-import { TEST_REPO } from '@/store/slices/worktrees-slice-test-fixtures'
+import { TEST_REPO as BASE_REPO } from '@/store/slices/worktrees-slice-test-fixtures'
+import { getDefaultSettings } from '../../../shared/constants'
+import type { Repo } from '../../../shared/repo-types'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import { getWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import {
@@ -10,7 +12,7 @@ import {
   WORKSPACE,
   type BrowserLinkTestStore
 } from './browser-link-open.test-fixture'
-import { openProjectRepository } from './open-project-repository'
+import { openProjectRepository, ProjectWorkspaceUnavailableError } from './open-project-repository'
 import { beginLinkOpenRequest } from './link-open-request'
 
 const mocks = vi.hoisted(() => ({ getState: vi.fn(), subscribe: vi.fn(), createRemote: vi.fn() }))
@@ -36,6 +38,10 @@ Object.assign(createStoreCascadesMockApi(), {
 })
 
 const HOMEPAGE = 'https://github.com/team/repo'
+const TEST_REPO: Repo = {
+  ...BASE_REPO,
+  repositoryHomepages: [{ remoteName: 'origin', provider: 'github', url: HOMEPAGE }]
+}
 const main = makeWorktree({
   id: 'repo1::/repo1',
   repoId: TEST_REPO.id,
@@ -195,11 +201,59 @@ it('targets the clicked server even when its local twin is selected, without sel
 
 it('rejects a stale project row instead of navigating a live same-ID copy', async () => {
   const remote = { ...TEST_REPO, executionHostId: 'runtime:removed' as const }
-  await expect(openProjectRepository(remote, HOMEPAGE)).rejects.toThrow(
-    'Project workspace unavailable'
+  await expect(openProjectRepository(remote, HOMEPAGE)).rejects.toBeInstanceOf(
+    ProjectWorkspaceUnavailableError
   )
   expect(store.getState().browserTabsByWorktree[WORKSPACE]).toBeUndefined()
 })
+
+it('rejects a URL no longer listed on the live project, even if passed with a stale row', async () => {
+  store.setState({ repos: [{ ...TEST_REPO, repositoryHomepages: [] }] })
+  await expect(openProjectRepository(TEST_REPO, HOMEPAGE)).rejects.toThrow(
+    'Workspace browser unavailable'
+  )
+  expect(store.getState().browserTabsByWorktree[WORKSPACE]).toBeUndefined()
+})
+
+it.each(['removed homepage', 'replaced homepage', 'changed profile'] as const)(
+  'does not create or reveal an SSH page after preflight with a %s',
+  async (change) => {
+    const ssh = { ...TEST_REPO, executionHostId: 'ssh:checkout' as const }
+    store.setState({
+      repos: [ssh],
+      activeWorktreeId: unrelated.id,
+      worktreesByRepo: { repo1: [{ ...main, hostId: ssh.executionHostId }], other: [unrelated] }
+    })
+    const preparation = Promise.withResolvers<{ partition: string }>()
+    prepareSshWorkspacePartition.mockReturnValue(preparation.promise)
+    const opening = openProjectRepository(ssh, HOMEPAGE)
+    expect(prepareSshWorkspacePartition).toHaveBeenCalledOnce()
+    if (change === 'changed profile') {
+      store.setState({
+        settings: {
+          ...getDefaultSettings('/home/test'),
+          browserDefaultProfileIdByHostId: { local: 'new-profile' }
+        }
+      })
+    } else {
+      store.setState({
+        repos: [
+          {
+            ...ssh,
+            repositoryHomepages:
+              change === 'removed homepage'
+                ? []
+                : [{ remoteName: 'origin', provider: 'github', url: `${HOMEPAGE}-other` }]
+          }
+        ]
+      })
+    }
+    preparation.resolve({ partition: 'persist:ssh' })
+    await expect(opening).rejects.toThrow('Workspace browser unavailable')
+    expect(store.getState().activeWorktreeId).toBe(unrelated.id)
+    expect(store.getState().browserTabsByWorktree[main.id]).toBeUndefined()
+  }
+)
 
 it('leaves the current workspace visible when the destination SSH browser cannot prepare', async () => {
   const ssh = { ...TEST_REPO, executionHostId: 'ssh:checkout' as const }

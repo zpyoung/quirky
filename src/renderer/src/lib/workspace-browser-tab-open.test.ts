@@ -11,7 +11,8 @@ import * as clientCreationActionPolicy from './client-creation-action-policy'
 import {
   canOpenWorkspaceBrowserTabOnRuntime,
   canOpenWorkspaceBrowserTabOnSsh,
-  openWorkspaceBrowserTab
+  openWorkspaceBrowserTab,
+  openWorkspaceBrowserTabForLink
 } from './workspace-browser-tab-open'
 
 function createBrowserTabMock() {
@@ -640,6 +641,9 @@ describe('openWorkspaceBrowserTab', () => {
       message: 'Unable to search with Kagi.',
       details: { kind: 'computer-not-found' }
     })
+    await expect(
+      openWorkspaceBrowserTabForLink({ ...request, linkContext: { linkIntent: null } })
+    ).resolves.toEqual({ status: 'failed', failure: { kind: 'computer-not-found' } })
     expect(mocks.createRemote).not.toHaveBeenCalled()
 
     for (const state of [
