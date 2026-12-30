@@ -3,8 +3,8 @@
   "entries": [
     {
       "id": "project-repository-shortcut",
-      "sourceSha": "6b7e26e9762ef1c556ea25802df2e925c1be3980",
-      "runId": 52844996634,
+      "sourceSha": "e0057215e4d51186aa0cafeec167f2bd51f0e9c5",
+      "runId": 52854782933,
       "specs": ["tests/e2e/storybook-catalog.spec.ts"],
       "artifacts": ["appearance-screenshots", "e2e-ui-screenshots-1-attempt-1"],
       "surfaces": [
@@ -17,10 +17,14 @@
         "src/renderer/src/components/sidebar/worktree-list/rows/ProjectRepositoryButton.tsx",
         "src/renderer/src/components/sidebar/worktree-list/rows/SectionHeader.tsx",
         "src/renderer/src/components/sidebar/worktree-list/rows/header-event-guards.ts",
+        "src/renderer/src/components/sidebar/worktree-tags/TagChipRow.tsx",
+        "src/renderer/src/components/sidebar/worktree-tags/fold-tag-chips.ts",
         "src/renderer/src/i18n/locales/en.json",
         "src/renderer/src/lib/browser-link-destination.ts",
+        "src/renderer/src/lib/browser-link-session.ts",
         "src/renderer/src/lib/browser-workspace-tab-activation.ts",
         "src/renderer/src/lib/open-project-repository.ts",
+        "src/renderer/src/lib/project-ssh-browser-preparation.ts",
         "src/renderer/src/lib/workspace-browser-link-open.ts",
         "src/renderer/src/lib/workspace-browser-tab-open.ts",
         "src/renderer/src/runtime/web-runtime-browser-creation-context.ts",
