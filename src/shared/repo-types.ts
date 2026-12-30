@@ -5,6 +5,7 @@ import type { GitHubRepositoryIdentity } from './github/pull-request-types'
 import type { RepoHookSettings } from './quirky-yaml-hook-types'
 import type { ForkSyncMode } from './git-fork-sync'
 import type { GitRemoteIdentity } from './git-remote-identity'
+import type { RepositoryHomepage } from './repository-homepages'
 import type { RepoSourceControlAiOverrides } from './source-control-ai-types'
 import type { RepoProjectHostSetupMethod } from './project-types'
 import type { JiraProjectReference } from './jira-project-reference'
@@ -97,6 +98,8 @@ export type Repo = {
   forkSyncMode?: ForkSyncMode
   /** Canonical identity for the repo remote Quirky should use for provider-level grouping. */
   gitRemoteIdentity?: GitRemoteIdentity | null
+  /** Last successful homepage projection; absent is unknown, empty is confirmed none. */
+  repositoryHomepages?: RepositoryHomepage[]
   /** Controls whether worktrees Quirky did not create appear in the sidebar. */
   externalWorktreeVisibility?: ExternalWorktreeVisibility
   /** True when the repo predates hidden-by-default external worktrees. */
