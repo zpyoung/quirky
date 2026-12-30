@@ -48,6 +48,7 @@ jobs:
       compiler: ${{ steps.filter.outputs.compiler }}
       registration: ${{ steps.filter.outputs.registration }}
       startup: ${{ steps.filter.outputs.startup }}
+      modules: ${{ steps.filter.outputs.modules }}
       updater: ${{ steps.filter.outputs.updater }}
       chat: ${{ steps.filter.outputs.chat }}
       removal: ${{ steps.filter.outputs.removal }}
@@ -314,8 +315,11 @@ jobs:
 
   startup:
     needs: [code_paths]
-    if: needs.code_paths.outputs.startup == 'true'
-    uses: ./.github/workflows/macos-packaged-startup.yml
+    if: needs.code_paths.outputs.startup == 'true' || needs.code_paths.outputs.modules == 'true'
+    uses: ./.github/workflows/local-modules-package.yml
+    with:
+      startup: ${{ needs.code_paths.outputs.startup == 'true' }}
+      modules: ${{ needs.code_paths.outputs.modules == 'true' }}
 
   updater:
     needs: [code_paths]
@@ -413,5 +417,6 @@ jobs:
           requireResult('darwin', any('darwin','rust_native'))
           requireResult('local_checks', any('cli','lock'))
           requireResult('chat_proof', any('chat','removal'))
-          for (const name of ['cross-version-wire','mobile-web-shell-native','server','mobile','pack','compiler','startup','updater','rendered','storybook-alignment']) requireResult(name, selected(name))
+          requireResult('startup', any('startup','modules'))
+          for (const name of ['cross-version-wire','mobile-web-shell-native','server','mobile','pack','compiler','updater','rendered','storybook-alignment']) requireResult(name, selected(name))
           plan.source

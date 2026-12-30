@@ -44,7 +44,9 @@ const WORKFLOW_READERS = {
   'pr-platform-scope': 'pr unit-wire-compat unit-darwin',
   'pr-runtime-comparison': 'pr',
   'pr-merge-diff': 'pr',
-  'pr-mac-release-scope': 'pr chat-workflow-proof macos-updater-tests macos-packaged-startup',
+  'pr-mac-release-scope':
+    'pr chat-workflow-proof macos-updater-tests macos-packaged-startup local-modules-package release-javascript',
+  'release-javascript-artifact': 'release-javascript macos-packaged-startup local-modules-package',
   'pr-tool-scope': 'pr local-checks ci-diagnostics',
   'wire-compat-baseline': 'unit-wire-compat',
   'pr-reference-selection': 'pr unit-plan',
