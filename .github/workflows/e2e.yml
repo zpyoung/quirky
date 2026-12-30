@@ -1,6 +1,6 @@
 name: E2E
 
-run-name: E2E ${{ inputs.ref || github.ref }}
+run-name: E2E ${{ inputs.rerun_of && format('rerun of {0}', inputs.rerun_of) || inputs.ref || github.ref }}
 
 # Why actions: a manual run may download another manual run's build of the same source.
 permissions:
@@ -65,11 +65,14 @@ on:
         type: choice
         default: auto
         options: [auto, '["1/2","2/2"]', '["1/1"]']
-      repeat_each:
-        description: Run each spec in the changed-spec lane this many times (1-20) on one build, to sample a flaky test
+      rerun_of:
+        description: Finished manual E2E run ID. Rerun unproven coverage on that source by default; never counts as a full suite.
         required: false
         type: string
-        default: '1'
+      repeat_each:
+        description: Runs per changed spec (1-20); omit to inherit the original repeat count or run once
+        required: false
+        type: string
       profile_mobile_web:
         description: Record the largest script inputs while building the selected mobile web suite.
         type: boolean
@@ -86,6 +89,13 @@ jobs:
     timeout-minutes: 5
     outputs:
       source_sha: ${{ steps.plan.outputs.source_sha }}
+      run_full_matrix: ${{ steps.plan.outputs.run_full_matrix }}
+      project_specs: ${{ steps.plan.outputs.project_specs }}
+      headless: ${{ steps.plan.outputs.headless }}
+      profile_mobile_web: ${{ steps.plan.outputs.profile_mobile_web }}
+      storybook_groups: ${{ steps.plan.outputs.storybook_groups }}
+      storybook_group_count: ${{ steps.plan.outputs.storybook_group_count }}
+      managed_specs: ${{ steps.plan.outputs.managed_specs }}
       routes: ${{ steps.plan.outputs.routes }}
       needs_build: ${{ steps.plan.outputs.needs_build }}
       lanes: ${{ steps.plan.outputs.lanes }}
@@ -100,15 +110,47 @@ jobs:
           sparse-checkout: |
             .github/workflows/e2e.yml
             config/scripts
+            config/e2e-failure-tracking.json
           sparse-checkout-cone-mode: false
+      - name: Find results from the original request
+        id: evidence
+        if: inputs.rerun_of
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          TEST_FILES_JSON: ${{ inputs.test_files }}
+        run: |
+          if [[ -n "$TEST_FILES_JSON" ]]; then
+            echo '::error::rerun_of picks its own specs; leave test_files empty.'
+            exit 1
+          fi
+          node config/scripts/ci-e2e-rerun.mjs find "$RERUN_OF" "$RUNNER_TEMP/rerun/evidence.json"
+      - uses: actions/download-artifact@v8
+        if: inputs.rerun_of
+        with:
+          artifact-ids: ${{ steps.evidence.outputs.artifact_ids }}
+          run-id: ${{ inputs.rerun_of }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/rerun/reports
+      - name: Read original source
+        id: original
+        if: inputs.rerun_of
+        run: node config/scripts/ci-e2e-rerun.mjs source "$RUNNER_TEMP/rerun/reports"
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ inputs.ref || steps.original.outputs.source_sha || github.sha }}
           path: .e2e-source
           filter: blob:none
           persist-credentials: false
           sparse-checkout: package.json
           sparse-checkout-cone-mode: false
+      - name: Select coverage without a complete pass
+        if: inputs.rerun_of
+        run: >-
+          node config/scripts/ci-e2e-rerun.mjs plan "$RUNNER_TEMP/rerun/evidence.json"
+          "$RUNNER_TEMP/rerun/reports" "$RUNNER_TEMP/rerun/plan.json"
+          "$(git -C .e2e-source rev-parse HEAD)"
       - name: Plan lanes and request identity
         id: plan
         env:
@@ -119,7 +161,16 @@ jobs:
           MANAGED_SSH_SHARDS: ${{ inputs.managed_ssh_shards }}
           PROFILE_MOBILE_WEB: ${{ inputs.profile_mobile_web }}
           CALLED_WORKFLOW: ${{ inputs.called_workflow }}
-        run: node config/scripts/ci-e2e-request.mjs plan "$(git -C .e2e-source rev-parse HEAD)" ci-e2e/request.json
+          RERUN_PLAN: ${{ inputs.rerun_of && format('{0}/rerun/plan.json', runner.temp) || '' }}
+        run: node config/scripts/ci-e2e-request.mjs plan "$(git -C .e2e-source rev-parse HEAD)" ci-e2e/request.json "$RERUN_PLAN"
+      # Recovery records outlive the one-day dedupe claim.
+      - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        if: ${{ !inputs.called_workflow && github.event_name == 'workflow_dispatch' }}
+        with:
+          name: e2e-plan-attempt-${{ github.run_attempt }}
+          path: ci-e2e/request.json
+          retention-days: 14
       # Creation times order identical requests that start together.
       - uses: actions/upload-artifact@v7
         id: claim
@@ -269,7 +320,7 @@ jobs:
       - uses: ./.github/actions/build-mobile-web-bundle
         if: steps.borrow.outcome != 'success' && hashFiles('.github/actions/build-mobile-web-bundle/action.yml') != ''
         env:
-          QUIRKY_MOBILE_WEB_BUNDLE_PROFILE: ${{ inputs.profile_mobile_web && '1' || '' }}
+          QUIRKY_MOBILE_WEB_BUNDLE_PROFILE: ${{ needs.plan.outputs.profile_mobile_web == 'true' && '1' || '' }}
 
       # Foreground: a background JavaScript action reads the event payload while later steps rewrite it.
       - name: Upload E2E build output
@@ -305,7 +356,7 @@ jobs:
   e2e:
     name: e2e ${{ matrix.shard_name }}
     needs: [plan, build]
-    if: inputs.test_files == ''
+    if: needs.plan.outputs.run_full_matrix == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.shard == '1/16' && 45 || 30 }}
     strategy:
@@ -495,27 +546,81 @@ jobs:
 
       - name: Run changed E2E specs
         env:
-          LANES_JSON: ${{ needs.plan.outputs.lanes }}
+          PROJECT_SPECS_JSON: ${{ needs.plan.outputs.project_specs }}
+          HEADLESS: ${{ needs.plan.outputs.headless }}
+          LANE_JSON: ${{ toJSON(matrix.lane) }}
           LANE_SPECS_JSON: ${{ toJSON(matrix.lane.specs) }}
           REPEAT_EACH: ${{ matrix.lane.repeat }}
+          BENCHMARK: ${{ matrix.lane.benchmark }}
+          RERUN_OF: ${{ inputs.rerun_of }}
+          RECORD_RERUN_EVIDENCE: ${{ !inputs.called_workflow && github.event_name == 'workflow_dispatch' }}
           RECORD_UI_EVIDENCE: ${{ (!inputs.called_workflow && github.event_name == 'workflow_dispatch') || contains(matrix.lane.specs, 'tests/e2e/ui-evidence.spec.ts') }}
         run: |
-          mapfile -t ALL_FILES < <(jq -r '[.[].specs[]] | unique[]' <<<"$LANES_JSON")
-          mapfile -t TEST_FILES < <(jq -r '.[]' <<<"$LANE_SPECS_JSON")
+          mapfile -t ALL_FILES < <(jq -r '.[]' <<<"$PROJECT_SPECS_JSON")
+          if [[ -n "$RERUN_OF" ]]; then
+            node --input-type=module <<'NODE' > "$RUNNER_TEMP/rerun-specs"
+          import { statSync } from 'node:fs'
+          for (const file of JSON.parse(process.env.LANE_SPECS_JSON)) {
+            if (!statSync(file).isFile()) throw new Error(`Not a spec file: ${file}`)
+            console.log(file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
+          }
+          NODE
+            mapfile -t TEST_FILES < "$RUNNER_TEMP/rerun-specs"
+          else
+            mapfile -t TEST_FILES < <(jq -r '.[]' <<<"$LANE_SPECS_JSON")
+          fi
           test "${#TEST_FILES[@]}" -gt 0
-          E2E_ENV=(SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1 QUIRKY_E2E_WEB_CLIENT=1)
+          E2E_ENV=(SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1)
+          E2E_COMMAND=(pnpm run test:e2e)
           E2E_PROJECT_ARGS=()
           REPORTER_ARGS=()
+          if [[ "$BENCHMARK" == 'true' ]]; then
+            E2E_COMMAND=(pnpm exec playwright test --config tests/playwright.config.ts)
+            E2E_PROJECT_ARGS+=(--project=electron-headful)
+          else
+            E2E_ENV+=(QUIRKY_E2E_WEB_CLIENT=1)
+            # Preserve the original request's project selection even if rerun_of narrows its files.
+            if [[ "$HEADLESS" != 'true' ]] && (( ${#ALL_FILES[@]} )) && grep -l '@headful' "${ALL_FILES[@]}" >/dev/null; then
+              E2E_PROJECT_ARGS+=(--project=electron-headful)
+            fi
+          fi
+          if [[ "$RECORD_RERUN_EVIDENCE" == 'true' ]]; then
+            mkdir -p ci-shards
+            jq -n --arg sourceSha "$(git rev-parse HEAD)" --argjson lane "$LANE_JSON" \
+              '{sourceSha:$sourceSha, lane:$lane}' > ci-shards/lane.json
+            if ! env "${E2E_ENV[@]}" PLAYWRIGHT_JSON_OUTPUT_FILE="$PWD/ci-shards/discovery.json" \
+              "${E2E_COMMAND[@]}" "${TEST_FILES[@]}" "${E2E_PROJECT_ARGS[@]}" --list --reporter=json; then
+              echo '::warning::E2E discovery unavailable; later reruns will repeat this lane.'
+              rm -f ci-shards/discovery.json
+            fi
+          fi
           if [[ "$RECORD_UI_EVIDENCE" == 'true' ]]; then
             export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/ui-playwright.json"
             REPORTER_ARGS+=(--reporter=list,json)
           fi
-          # Every lane keeps the projects that the whole request selects.
-          if grep -l '@headful' "${ALL_FILES[@]}" >/dev/null; then
-            E2E_PROJECT_ARGS+=(--project=electron-headful)
-          fi
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env "${E2E_ENV[@]}" \
-            pnpm run test:e2e "${TEST_FILES[@]}" --workers=1 --repeat-each="$REPEAT_EACH" "${E2E_PROJECT_ARGS[@]}" "${REPORTER_ARGS[@]}"
+            "${E2E_COMMAND[@]}" "${TEST_FILES[@]}" --workers=1 --repeat-each="$REPEAT_EACH" "${E2E_PROJECT_ARGS[@]}" "${REPORTER_ARGS[@]}"
+
+      - name: Summarize and preserve changed E2E results
+        if: always() && !inputs.called_workflow && github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: |
+          if [[ -f "$RUNNER_TEMP/ui-playwright.json" ]]; then
+            cp "$RUNNER_TEMP/ui-playwright.json" ci-shards/results.json
+            if [[ -f config/scripts/ci-e2e-failure-summary.mjs ]]; then
+              node config/scripts/ci-e2e-failure-summary.mjs ci-shards/results.json
+            fi
+          fi
+
+      - name: Upload changed E2E results
+        if: always() && !inputs.called_workflow && github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-changed-lane-${{ matrix.lane.index }}-attempt-${{ github.run_attempt }}
+          path: ci-shards/
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Upload Playwright traces
         if: failure() || cancelled()
@@ -610,13 +715,13 @@ jobs:
     name: Storybook browser batch group ${{ matrix.group }}
     needs: [plan, build]
     # Run once per request, not once per Playwright lane or spec repetition.
-    if: inputs.test_files == '' || ((github.event_name != 'pull_request' || inputs.run_changed_e2e) && contains(needs.plan.outputs.lanes, '"tests/e2e/storybook-'))
+    if: needs.plan.outputs.storybook_groups != '[]' && (needs.plan.outputs.run_full_matrix == 'true' || github.event_name != 'pull_request' || inputs.run_changed_e2e)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4]
+        group: ${{ fromJSON(needs.plan.outputs.storybook_groups) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -646,7 +751,8 @@ jobs:
         if: *has_storybook_catalog
         env:
           GROUP: ${{ matrix.group }}
-          GROUP_COUNT: ${{ strategy.job-total }}
+          # A rerun keeps the original stride, even when only one group is selected.
+          GROUP_COUNT: ${{ needs.plan.outputs.storybook_group_count }}
           STORYBOOK_FILES: ${{ inputs.storybook_files || '[]' }}
         run: |
           set -euo pipefail
@@ -858,7 +964,8 @@ jobs:
           mv out/quirkyd-template "$RUNNER_TEMP/quirkyd-convert-template"
       - name: Run managed SSH specs on a Docker host
         env:
-          TEST_FILES_JSON: ${{ inputs.test_files }}
+          TEST_FILES_JSON: ${{ needs.plan.outputs.managed_specs }}
+          RERUN_OF: ${{ inputs.rerun_of }}
           SKIP_BUILD: '1'
           QUIRKY_E2E_SSH_DOCKER: '1'
           QUIRKY_E2E_QUIRKYD_CONVERT_HOST: docker
@@ -873,7 +980,9 @@ jobs:
           // Older checkout refs retain their full-suite behavior.
           const specs = selection.selectManagedSshE2eSpecs
             ? selection.selectManagedSshE2eSpecs(process.env.TEST_FILES_JSON)
-            : ['tests/e2e/ssh-quirkyd-']
+            : process.env.RERUN_OF && process.env.TEST_FILES_JSON
+              ? JSON.parse(process.env.TEST_FILES_JSON)
+              : ['tests/e2e/ssh-quirkyd-']
           for (const spec of specs) {
             console.log(spec.endsWith('.spec.ts') ? spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' : spec)
           }

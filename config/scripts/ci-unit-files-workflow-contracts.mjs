@@ -17,6 +17,7 @@ const WORKFLOW_READERS = {
   'ci-dependency-download-cache':
     'ci-cache-warmup mobile pr unit-tests unit-plan release-cut release-mac-build terminal-rendering-e2e',
   'ci-macos-release-cache': 'ci-cache-warmup release-mac-build',
+  'ci-e2e-rerun': 'e2e',
   'ci-managed-ssh-execution': 'e2e pr',
   'ci-native-cache': 'e2e',
   'ci-unit-module-cache': 'unit-tests ci-diagnostics',
