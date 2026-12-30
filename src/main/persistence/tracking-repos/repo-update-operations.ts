@@ -105,6 +105,7 @@ export class RepoUpdatePersistenceOperations {
         | 'repoIcon'
         | 'upstream'
         | 'gitRemoteIdentity'
+        | 'repositoryHomepages'
         | 'hookSettings'
         | 'editorFormatter'
         | 'worktreeBaseRef'
@@ -154,6 +155,8 @@ export class RepoUpdatePersistenceOperations {
     ) {
       delete repo.folderUpgradeGitRootPath
       delete sanitizedUpdates.folderUpgradeGitRootPath
+      delete repo.repositoryHomepages
+      delete sanitizedUpdates.repositoryHomepages
     }
     if (
       'agentWorktreeVisibility' in sanitizedUpdates &&

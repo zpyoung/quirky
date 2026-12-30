@@ -1,8 +1,20 @@
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../shared/execution-host'
+import {
+  getSshTargetIdForExecutionHost,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../shared/execution-host'
 import type { Repo } from '../shared/repo-types'
 import { deriveGitRemoteIdentity, type GitRemoteIdentity } from '../shared/git-remote-identity'
+import { deriveRepositoryHomepages, type RepositoryHomepage } from '../shared/repository-homepages'
+import { quotePosixShell } from '../shared/shell-argument-quoting'
 import { gitExecFileAsync } from './git/runner'
 import { resolveGitRouteForHost } from './providers/execution-host-provider-dispatch'
+import { getSshConnectionGeneration } from './ssh/connection/ssh-connection-generation'
+import { execCommand } from './ssh/remote-exec/remote-exec-command'
+import {
+  getSshConnectionManager,
+  getSshTargetRegistryStore
+} from './ssh/targets/ssh-target-registry'
 
 // Why: the runner only arms its kill timer when a timeout is passed, so an unbounded local probe
 // never settles on a hung NFS/SMB cwd (the path walk blocks).
@@ -19,8 +31,8 @@ export type GitRemoteIdentityProbeOptions = {
  *  `unavailable` means the probe never reached git (host down, SSH not up
  *  yet, git error) and says nothing about the repo. */
 export type GitRemoteIdentityProbe =
-  | { status: 'resolved'; identity: GitRemoteIdentity }
-  | { status: 'no-remote' }
+  | { status: 'resolved'; identity: GitRemoteIdentity; repositoryHomepages: RepositoryHomepage[] }
+  | { status: 'no-remote'; repositoryHomepages: RepositoryHomepage[] }
   | { status: 'unavailable' }
 
 /** Runs a read-only git command in `repoPath` on the host that owns it, bounded by the probe
@@ -31,8 +43,7 @@ export async function runGitProbeOnHost(
   executionHostId: ExecutionHostId,
   options: GitRemoteIdentityProbeOptions = {}
 ): Promise<{ stdout: string } | null> {
-  // A runtime server runs its own git (its repo row's SSH target is nested in that server's
-  // namespace), and this process serves no `ssh:` host.
+  // Generic Git probes are local-only; the catalog's read-only SSH probe is separately fenced.
   if (resolveGitRouteForHost(executionHostId).kind !== 'local') {
     return null
   }
@@ -43,6 +54,43 @@ export async function runGitProbeOnHost(
   })
 }
 
+async function readSshGitRemotes(
+  repoPath: string,
+  targetId: string,
+  options: GitRemoteIdentityProbeOptions
+): Promise<string | null> {
+  const target = getSshTargetRegistryStore()?.getTarget(targetId)
+  const connection = getSshConnectionManager()?.getConnection(targetId)
+  // A managed server publishes its own catalog; its transport is not direct SSH authority.
+  if (
+    !target ||
+    target.quirkydFence ||
+    target.quirkydProvisioning ||
+    !connection ||
+    connection.getState().status !== 'connected' ||
+    connection.getTarget().generation !== target.generation
+  ) {
+    return null
+  }
+
+  const generation = getSshConnectionGeneration(targetId)
+  const targetGeneration = target.generation
+  const stdout = await execCommand(connection, `git -C ${quotePosixShell(repoPath)} remote -v`, {
+    timeoutMs: options.timeoutMs ?? LOCAL_PROBE_TIMEOUT_MS,
+    signal: options.signal
+  })
+  const currentTarget = getSshTargetRegistryStore()?.getTarget(targetId)
+  return currentTarget &&
+    !currentTarget.quirkydFence &&
+    !currentTarget.quirkydProvisioning &&
+    currentTarget.generation === targetGeneration &&
+    getSshConnectionManager()?.getConnection(targetId) === connection &&
+    getSshConnectionGeneration(targetId) === generation &&
+    connection.getState().status === 'connected'
+    ? stdout
+    : null
+}
+
 export async function probeGitRemoteIdentity(
   repoPath: string,
   executionHostId: ExecutionHostId,
@@ -51,12 +99,18 @@ export async function probeGitRemoteIdentity(
   try {
     // Inside the try on purpose: an id naming no host must land on `unavailable` like every other
     // probe that never reached git. It must never become the local answer for a remote path.
-    const result = await runGitProbeOnHost(['remote', '-v'], repoPath, executionHostId, options)
-    if (!result) {
+    const targetId = getSshTargetIdForExecutionHost(executionHostId)
+    const stdout = targetId
+      ? await readSshGitRemotes(repoPath, targetId, options)
+      : (await runGitProbeOnHost(['remote', '-v'], repoPath, executionHostId, options))?.stdout
+    if (stdout == null) {
       return { status: 'unavailable' }
     }
-    const identity = deriveGitRemoteIdentity(result.stdout)
-    return identity ? { status: 'resolved', identity } : { status: 'no-remote' }
+    const identity = deriveGitRemoteIdentity(stdout)
+    const repositoryHomepages = deriveRepositoryHomepages(stdout)
+    return identity
+      ? { status: 'resolved', identity, repositoryHomepages }
+      : { status: 'no-remote', repositoryHomepages }
   } catch {
     // Repo creation must not fail because a best-effort remote probe failed. A timeout or an abort
     // lands here too, and must stay `unavailable`: only `no-remote` may clear a resolved identity.

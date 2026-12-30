@@ -1,7 +1,9 @@
 import {
   getRepoExecutionHostId,
-  getRepoSshConnectionId,
+  isUnresolvedOwnerHostId,
   LOCAL_EXECUTION_HOST_ID,
+  normalizeHostPart,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../shared/execution-host'
 import type { Repo } from '../shared/repo-types'
@@ -9,8 +11,9 @@ import type { RepoHostTarget } from '../shared/repo-host-identity'
 import { githubAvatarIcon, type RepoIcon } from '../shared/repo-icon'
 import { isUnresolvedSshHostAlias } from '../shared/git-remote-host-alias'
 import { getProjectProviderIdentity } from '../shared/project-host-setup-projection'
+import { structuralValuesEqual } from '../shared/structural-value-equality'
 import { getStoredRepoExecutionHostId } from './repo-execution-host'
-import { probeGitRemoteIdentity } from './repo-git-remote-identity'
+import { probeGitRemoteIdentity, type GitRemoteIdentityProbe } from './repo-git-remote-identity'
 
 const NO_IDENTITY_RETRY_TTL_MS = 5 * 60 * 1000
 // Why 6h: a resolved identity only changes when a remote is added or the project is renamed or
@@ -24,13 +27,12 @@ const RESOLVED_IDENTITY_REFRESH_STARTUP_DELAY_MS = 5 * 60 * 1000
 // list call behind N sequential probes (each an SSH round trip for off-host repos).
 const MAX_IDENTITY_REFRESHES_PER_SWEEP = 4
 
+type ProbeUpdates = Pick<Partial<Repo>, 'gitRemoteIdentity' | 'repoIcon' | 'repositoryHomepages'>
+
 type RepoIdentityStore = {
   getRepos(): Repo[]
   getRepo?(id: string, hostId?: ExecutionHostId): Repo | undefined
-  updateRepo(
-    target: RepoHostTarget,
-    updates: Pick<Partial<Repo>, 'gitRemoteIdentity' | 'repoIcon'>
-  ): Repo | null
+  updateRepo(target: RepoHostTarget, updates: ProbeUpdates): Repo | null
 }
 
 type EnrichmentOptions = {
@@ -64,8 +66,14 @@ function getRepoLocationKey(repo: Pick<Repo, 'path' | 'connectionId' | 'executio
 // client addresses files registered in *this* process (`getStoredRepoExecutionHostId`), so that row
 // keeps the local probe it has always had — dropping it leaves its identity permanently pending.
 function getRepoProbeHostId(repo: Repo): ExecutionHostId | null {
+  if (
+    repo.executionHostId != null &&
+    (!parseExecutionHostId(repo.executionHostId) || isUnresolvedOwnerHostId(repo.executionHostId))
+  ) {
+    return null
+  }
   const hostId = getStoredRepoExecutionHostId(repo)
-  return hostId === LOCAL_EXECUTION_HOST_ID && getRepoSshConnectionId(repo) ? null : hostId
+  return hostId === LOCAL_EXECUTION_HOST_ID && normalizeHostPart(repo.connectionId) ? null : hostId
 }
 
 function getCurrentRepo(store: RepoIdentityStore, snapshot: Repo): Repo | undefined {
@@ -83,7 +91,9 @@ function isSameProbedRepo(snapshot: Repo, current: Repo | undefined): current is
     !!current &&
     current.kind !== 'folder' &&
     current.path === snapshot.path &&
-    getRepoExecutionHostId(current) === getRepoExecutionHostId(snapshot)
+    current.addedAt === snapshot.addedAt &&
+    current.executionHostId === snapshot.executionHostId &&
+    current.connectionId === snapshot.connectionId
   )
 }
 
@@ -127,32 +137,35 @@ function getAutomaticGitHubIconRefresh(
     : icon
 }
 
-function writeIdentity(
+function writeProbeResult(
   store: RepoIdentityStore,
   snapshot: Repo,
-  gitRemoteIdentity: Repo['gitRemoteIdentity']
+  current: Repo,
+  result: Exclude<GitRemoteIdentityProbe, { status: 'unavailable' }>
 ): boolean {
-  // A peer's repo metadata must never be repaired from a client-local probe.
-  if (!getRepoProbeHostId(snapshot)) {
+  const gitRemoteIdentity = result.status === 'resolved' ? result.identity : null
+  const repositoryHomepages = result.repositoryHomepages
+  const identityUnchanged = structuralValuesEqual(
+    current.gitRemoteIdentity,
+    snapshot.gitRemoteIdentity
+  )
+  const writeIdentity = identityUnchanged && shouldWriteProbedIdentity(current, gitRemoteIdentity)
+  const repoIcon =
+    identityUnchanged && gitRemoteIdentity
+      ? getAutomaticGitHubIconRefresh(current, gitRemoteIdentity)
+      : undefined
+  const writeHomepages =
+    !structuralValuesEqual(current.repositoryHomepages, repositoryHomepages) &&
+    structuralValuesEqual(current.repositoryHomepages, snapshot.repositoryHomepages)
+  if (!writeIdentity && !repoIcon && !writeHomepages) {
     return false
   }
-  const current = getCurrentRepo(store, snapshot)
-  if (!isSameProbedRepo(snapshot, current)) {
-    return false
-  }
-  const writeRemote = shouldWriteProbedIdentity(current, gitRemoteIdentity)
-  const icon = gitRemoteIdentity
-    ? getAutomaticGitHubIconRefresh(current, gitRemoteIdentity)
-    : undefined
-  // The row's own identity, not the probe's host: a `runtime:` row probed locally is only
-  // addressable under its own stamp.
-  const update = (updates: Pick<Partial<Repo>, 'gitRemoteIdentity' | 'repoIcon'>): Repo | null => {
-    return store.updateRepo(snapshot, updates)
-  }
-  if (icon) {
-    return !!update({ ...(writeRemote ? { gitRemoteIdentity } : {}), repoIcon: icon })
-  }
-  return writeRemote && !!update({ gitRemoteIdentity })
+  // A runtime-stamped row probed natively is still only addressable under its own stamp.
+  return !!store.updateRepo(snapshot, {
+    ...(writeIdentity ? { gitRemoteIdentity } : {}),
+    ...(repoIcon ? { repoIcon } : {}),
+    ...(writeHomepages ? { repositoryHomepages } : {})
+  })
 }
 
 async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo): Promise<boolean> {
@@ -170,11 +183,6 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
   if (inFlight) {
     return inFlight.promise
   }
-  // Why: a failed refresh of an already-resolved repo backs off on the long TTL — an SSH host that
-  // is down for the day must not re-probe every five minutes for an identity we already hold.
-  const missTtlMs = repo.gitRemoteIdentity
-    ? RESOLVED_IDENTITY_REFRESH_TTL_MS
-    : NO_IDENTITY_RETRY_TTL_MS
   const controller = new AbortController()
   const promise = (async () => {
     const result = await probeGitRemoteIdentity(repo.path, hostId, {
@@ -187,18 +195,20 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       return false
     }
 
-    if (result.status !== 'resolved') {
-      // Why: repos without a parseable remote are common; cache misses briefly so
-      // list calls stay cheap while still allowing recent remote changes to land.
-      probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
-      // Why: only a probe that actually reached git settles "no usable remote".
-      // An unreachable host leaves the identity unknown so consumers can keep
-      // treating the repo as pending instead of ineligible.
-      return result.status === 'no-remote' ? writeIdentity(store, repo, null) : false
+    const current = getCurrentRepo(store, repo)
+    if (!isSameProbedRepo(repo, current)) {
+      return false
     }
 
-    probeRetryAfterByLocation.set(locationKey, Date.now() + RESOLVED_IDENTITY_REFRESH_TTL_MS)
-    return writeIdentity(store, repo, result.identity)
+    const resolved =
+      result.status === 'resolved' ||
+      (current.gitRemoteIdentity &&
+        (result.status === 'no-remote' || current.repositoryHomepages !== undefined))
+    probeRetryAfterByLocation.set(
+      locationKey,
+      Date.now() + (resolved ? RESOLVED_IDENTITY_REFRESH_TTL_MS : NO_IDENTITY_RETRY_TTL_MS)
+    )
+    return result.status !== 'unavailable' && writeProbeResult(store, repo, current, result)
   })().finally(() => {
     // Why compare the controller: retirement may already have replaced this location's entry, and
     // only the probe that owns the current one may clear it.
@@ -214,6 +224,9 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
   const locationKey = getRepoLocationKey(repo)
   const dueAt = probeRetryAfterByLocation.get(locationKey)
   if (dueAt === undefined) {
+    if (repo.repositoryHomepages === undefined) {
+      return true
+    }
     probeRetryAfterByLocation.set(locationKey, now + RESOLVED_IDENTITY_REFRESH_STARTUP_DELAY_MS)
     return false
   }
@@ -251,7 +264,7 @@ function selectEnrichmentCandidates(store: RepoIdentityStore): Repo[] {
     .filter((repo) => repo.kind !== 'folder' && getRepoProbeHostId(repo) !== null)
   // Why: the settled `null` marker stays a candidate on purpose — a repo that
   // gains a remote later must still resolve. Do not tighten this to
-  // `=== undefined`; the retry TTL already bounds the cost and `writeIdentity`
+  // `=== undefined`; the retry TTL already bounds the cost and `writeProbeResult`
   // skips the redundant rewrite.
   const candidates = repos.filter((repo) => !repo.gitRemoteIdentity)
   // Why re-probe at all: an identity resolved once is otherwise frozen for the life of the repo
