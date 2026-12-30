@@ -10,6 +10,7 @@
     "open": "Open {{address}} in Quirky",
     "openProvider": "Open {{provider}} repository: {{address}}",
     "lastKnown": "Last known: {{action}}",
+    "noWorkspace": "Project workspace unavailable.",
     "browserUnavailable": "Workspace browser unavailable. Reconnect and try again."
   },
   "emulatorErrors": {
