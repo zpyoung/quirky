@@ -46,6 +46,46 @@ describe('repository homepages', () => {
   })
 
   it.each([
+    ['github.com', 'github'],
+    ['gitlab.com', 'gitlab'],
+    ['bitbucket.org', 'bitbucket'],
+    ['codeberg.org', 'codeberg']
+  ])('deduplicates www and trailing-dot aliases of %s', (host, provider) => {
+    const homepages = derive(
+      ['backup', `https://${host}/Team/Beacon.git`],
+      ['mirror', `https://www.${host}./Team/Beacon.git`],
+      ['release', `https://${host}./Team/Beacon.git`]
+    )
+    expect(homepages).toEqual([
+      { remoteName: 'backup', url: `https://${host}/Team/Beacon`, provider }
+    ])
+    expect(
+      sanitizeRepositoryHomepages([
+        ...homepages,
+        { remoteName: 'mirror', url: `https://www.${host}./Team/Beacon`, provider }
+      ])
+    ).toEqual(homepages)
+  })
+
+  it('keeps distinct origins on an unrecognized host', () => {
+    const homepages = derive(
+      ['backup', 'https://forge.company.test/Team/Beacon.git'],
+      ['mirror', 'https://www.forge.company.test/Team/Beacon.git'],
+      ['release', 'https://forge.company.test./Team/Beacon.git']
+    )
+    expect(homepages).toEqual([
+      { remoteName: 'backup', url: 'https://forge.company.test/Team/Beacon', provider: 'other' },
+      {
+        remoteName: 'mirror',
+        url: 'https://www.forge.company.test/Team/Beacon',
+        provider: 'other'
+      },
+      { remoteName: 'release', url: 'https://forge.company.test./Team/Beacon', provider: 'other' }
+    ])
+    expect(sanitizeRepositoryHomepages(homepages)).toEqual(homepages)
+  })
+
+  it.each([
     [
       'http://alice:password@gitlab.company.test:8080/tools/Team/Sub/Pr%6Fj%20A.git/?token=secret#secret',
       'http://gitlab.company.test:8080/tools/Team/Sub/Pr%6Fj%20A',
@@ -87,6 +127,21 @@ describe('repository homepages', () => {
       'https://forge.company.test/bitbucket/projects/TEAM/repos/repo',
       'bitbucket'
     ],
+    [
+      'https://bitbucket.company.test/scm/Team/repo.git',
+      'https://bitbucket.company.test/projects/Team/repos/repo',
+      'bitbucket'
+    ],
+    [
+      'https://forge.company.test/scm/Team/repo.git',
+      'https://forge.company.test/scm/Team/repo',
+      'other'
+    ],
+    [
+      'https://github.company.test/Team/Beacon.git',
+      'https://github.company.test/Team/Beacon',
+      'github'
+    ],
     ['git@codeberg.org:me/Beacon.git', 'https://codeberg.org/me/Beacon', 'codeberg'],
     [
       'https://notgitlab.company.test/team/repo.git',
@@ -102,6 +157,20 @@ describe('repository homepages', () => {
     const homepages = derive(['origin', clone])
     expect(homepages).toEqual([{ remoteName: 'origin', url, provider }])
     expect(sanitizeRepositoryHomepages(homepages)).toEqual(homepages)
+  })
+
+  it.each([
+    'github.io',
+    'www.gitlab.io.',
+    'bitbucket.io',
+    'github.io.company.test',
+    'gitlab.io.company.test',
+    'bitbucket.io.company.test',
+    'github.net'
+  ])('preserves unrecognized sites such as %s as generic links', (host) => {
+    expect(derive(['origin', `https://${host}/team/docs/repo.git`])).toEqual([
+      { remoteName: 'origin', url: `https://${host}/team/docs/repo`, provider: 'other' }
+    ])
   })
 
   it.each([
