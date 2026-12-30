@@ -37,7 +37,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const baseline = selectPublishedWireBaseline(releases, CANDIDATE_SHA, (tag) =>
     resolveCommit(`refs/tags/${tag}`)
   )
-  appendFileSync(GITHUB_OUTPUT, `sha=${baseline.sha}\n`)
+  appendFileSync(GITHUB_OUTPUT, `tag=${baseline.tag}\nsha=${baseline.sha}\n`)
   console.log(
     `Qualifying candidate ${CANDIDATE_SHA} against published ${baseline.tag} (${baseline.sha})`
   )
