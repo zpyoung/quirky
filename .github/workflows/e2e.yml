@@ -22,6 +22,10 @@ on:
         description: JSON array of story files for the browser lane; empty runs the catalog
         type: string
         default: '[]'
+      ui_receipts:
+        description: Attach screenshot digests and passing test titles for the UI audit
+        type: boolean
+        default: false
       run_changed_e2e:
         description: PR detector found specs requiring the general changed-spec lane.
         required: false
@@ -554,6 +558,7 @@ jobs:
           BENCHMARK: ${{ matrix.lane.benchmark }}
           RERUN_OF: ${{ inputs.rerun_of }}
           RECORD_RERUN_EVIDENCE: ${{ !inputs.called_workflow && github.event_name == 'workflow_dispatch' }}
+          AUDIT_RECEIPTS: ${{ inputs.ui_receipts }}
           RECORD_UI_EVIDENCE: ${{ (!inputs.called_workflow && github.event_name == 'workflow_dispatch') || contains(matrix.lane.specs, 'tests/e2e/ui-evidence.spec.ts') }}
         run: |
           mapfile -t ALL_FILES < <(jq -r '.[]' <<<"$PROJECT_SPECS_JSON")
@@ -598,7 +603,7 @@ jobs:
             export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/ui-playwright.json"
             REPORTER_ARGS+=(--reporter=list,json)
           fi
-          if [[ "$RECORD_RERUN_EVIDENCE" == true && -f tests/ui-evidence-reporter.mjs ]]; then
+          if [[ ( "$RECORD_RERUN_EVIDENCE" == true || "$AUDIT_RECEIPTS" == true ) && -f tests/ui-evidence-reporter.mjs ]]; then
             export QUIRKY_UI_SOURCE_SHA="$(git rev-parse HEAD)"
             REPORTER_ARGS=("--reporter=list${PLAYWRIGHT_JSON_OUTPUT_FILE:+,json},./tests/ui-evidence-reporter.mjs")
           fi

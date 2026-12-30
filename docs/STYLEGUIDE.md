@@ -415,6 +415,19 @@ CI verifies the render evidence. The implementing agent arranges the independent
 It doesn't require another GitHub account, human sign-off or a paid model key.
 The repository owner decides when to merge.
 
+### UI consistency audit
+
+The **UI consistency audit** runs Mondays and on demand. Open `review.md` in its artifact
+to compare the gallery with settings, activity and notification screens. Review changed
+pairs and removed captures against the last available baseline. If history is unavailable,
+the artifact still includes current screens. File recurring problems against the shared
+control in Quirky Issues.
+
+Optional hosted review sends synthetic screenshots and task context to OpenAI on `main`
+only. Set `QUIRKY_UI_VISION=true` and provide `OPENAI_API_KEY`. Manual dispatch also
+requires opting in. `UI_REVIEW_MODEL` defaults to `gpt-5-mini`. See the report artifact
+for the full findings. An advisory result never blocks a PR or invalidates captures.
+
 ### Screen UX review rubric
 
 Use this rubric when reviewing any Quirky IDE screen, screenshot, or prototype. A good review should name the highest-impact friction first, then give concrete changes the implementer can make.
