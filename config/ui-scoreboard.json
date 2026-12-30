@@ -64,6 +64,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "storybook-settings-parity",
+      "sourceSha": "a1372cfeed3f67e345cf5084fe472f930040a804",
+      "runId": 52628354219,
+      "specs": [
+        "tests/e2e/storybook-inventory.spec.ts",
+        "tests/e2e/storybook-parity.spec.ts",
+        "tests/e2e/storybook-pr-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-queue-drawer",
       "sourceSha": "a9cdabb8d55957e7697e8093ea21e50924fe5686",
       "runId": 52565950997,

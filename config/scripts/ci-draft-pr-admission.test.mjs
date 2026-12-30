@@ -29,7 +29,14 @@ const workflows = readdirSync('.github/workflows')
     return hasPullRequest && file !== 'ci-closed-pr-caches.yml' ? [{ file, workflow }] : []
   })
 
-function admitted(condition, draft, needs = {}, eventName = 'pull_request', inputs = {}) {
+function admitted(
+  condition,
+  draft,
+  needs = {},
+  eventName = 'pull_request',
+  inputs = {},
+  event = {}
+) {
   const failed = Object.values(needs).some((job) => job.result === 'failure')
   const source = String(condition ?? 'true').replace(/\bfailure\(\)/g, failed ? 'true' : 'false')
   return (
@@ -37,7 +44,7 @@ function admitted(condition, draft, needs = {}, eventName = 'pull_request', inpu
       github: {
         event_name: eventName,
         repository: 'stablyai/orca',
-        event: { pull_request: { draft } }
+        event: { ...event, pull_request: { draft } }
       },
       needs,
       inputs
@@ -58,26 +65,65 @@ it.each(workflows)('$file starts no CI jobs for a draft PR', ({ workflow }) => {
   }
 })
 
-it.each(workflows)('$file starts CI when ready and cancels it when drafted', ({ workflow }) => {
-  const types = workflow.on.pull_request?.types
-  expect(types).toEqual(
-    expect.arrayContaining([
-      'opened',
-      'synchronize',
-      'reopened',
-      'ready_for_review',
-      'converted_to_draft'
-    ])
-  )
-  // A job with a status function starts even when a fork or rerun skips the jobs it needs.
-  expect(
-    Object.values(workflow.jobs).some(
-      (job) => (!job.needs || /!cancelled\(\)/.test(job.if)) && admitted(job.if, false)
+const prWorkflow = readWorkflow('pr.yml')
+const retargetWorkflow = readWorkflow('storybook-retarget.yml')
+
+it('starts retarget detection only when a ready PR changes base without replacing required CI', () => {
+  expect(prWorkflow.on.pull_request.types).not.toContain('edited')
+  expect(retargetWorkflow.on.pull_request.types).toEqual(['edited', 'converted_to_draft'])
+  const { code_paths, 'storybook-alignment': alignment } = retargetWorkflow.jobs
+  const edited = (changes) => ({ action: 'edited', changes })
+  const detects = (draft, changes) =>
+    admitted(code_paths.if, draft, {}, 'pull_request', {}, edited(changes))
+
+  const baseChange = { base: { ref: { from: 'old-base' } } }
+  expect(detects(false, baseChange)).toBe(true)
+  expect(detects(true, baseChange)).toBe(false)
+  expect(detects(false, { title: { from: 'Old title' } })).toBe(false)
+  expect(detects(false, { body: { from: 'Old body' } })).toBe(false)
+
+  const group = retargetWorkflow.concurrency.group
+  const groupKey = compileAggregateExpression(group.slice(group.indexOf('${{')), ['github'])
+  const key = (action, changes) =>
+    groupKey({
+      github: { run_id: 72, event: { action, changes, pull_request: { number: 41 } } }
+    }).coerceString()
+  expect(key('edited', baseChange)).toBe('41')
+  expect(key('converted_to_draft')).toBe('41')
+  expect(key('edited', { title: { from: 'Old title' } })).toBe('metadata-72')
+  expect(retargetWorkflow.concurrency['cancel-in-progress']).toBe(true)
+
+  for (const storybook of ['true', 'false', '']) {
+    expect(admitted(alignment.if, false, { code_paths: { outputs: { storybook } } })).toBe(
+      storybook === 'true'
     )
-  ).toBe(true)
-  const concurrency = workflow.concurrency['cancel-in-progress']
-  expect(typeof concurrency === 'boolean' ? concurrency : admitted(concurrency, true)).toBe(true)
+  }
 })
+
+const lifecycleWorkflows = workflows.filter(({ file }) => file !== 'storybook-retarget.yml')
+it.each(lifecycleWorkflows)(
+  '$file starts CI when ready and cancels it when drafted',
+  ({ workflow }) => {
+    const types = workflow.on.pull_request.types
+    expect(types).toEqual(
+      expect.arrayContaining([
+        'opened',
+        'synchronize',
+        'reopened',
+        'ready_for_review',
+        'converted_to_draft'
+      ])
+    )
+    // A job with a status function starts even when a fork or rerun skips the jobs it needs.
+    expect(
+      Object.values(workflow.jobs).some(
+        (job) => (!job.needs || /!cancelled\(\)/.test(job.if)) && admitted(job.if, false)
+      )
+    ).toBe(true)
+    const concurrency = workflow.concurrency['cancel-in-progress']
+    expect(typeof concurrency === 'boolean' ? concurrency : admitted(concurrency, true)).toBe(true)
+  }
+)
 
 it.each(workflows)('$file keeps its non-PR entry points eligible', ({ workflow }) => {
   const needs = Object.fromEntries(
@@ -93,20 +139,10 @@ it.each(workflows)('$file keeps its non-PR entry points eligible', ({ workflow }
 })
 
 it('keeps the root and README guards on ready docs-only PRs without another runner', () => {
-  const { workflow: prWorkflow } = workflows.find(({ file }) => file === 'pr.yml')
   const detector = prWorkflow.jobs.code_paths
-  const eligible = compileAggregateExpression(detector.if ?? 'true', ['github', 'steps', 'needs'])
   expect(admitted(detector.if, true)).toBe(false)
   expect(admitted(prWorkflow.jobs.verify.if, true)).toBe(false)
-  for (const shouldRun of ['false', 'true']) {
-    expect(
-      eligible({
-        github: { event_name: 'pull_request', event: { pull_request: { draft: false } } },
-        steps: { filter: { outputs: { should_run: shouldRun } } },
-        needs: {}
-      }).coerceString()
-    ).toBe('true')
-  }
+  expect(admitted(detector.if, false)).toBe(true)
   expect(detector.needs).toBeUndefined()
   for (const name of ['Reject new root-level files and folders', 'Check README local links']) {
     const step = detector.steps.find((candidate) => candidate.name === name)

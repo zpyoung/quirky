@@ -1,0 +1,64 @@
+name: Nightly Storybook alignment
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  scope:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ui_changed: ${{ steps.scope.outputs.ui_changed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            /config/scripts/storybook-review/scope.mjs
+            /config/storybook/
+            /plugins/*/src/ui/
+          sparse-checkout-cone-mode: false
+      - name: Find UI changes since the last successful scheduled run
+        id: scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          baseline=$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/storybook-alignment-nightly.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f event=schedule -f status=success -F per_page=2 |
+            jq -r --arg current "$GITHUB_RUN_ID" \
+              '[.workflow_runs[] | select((.id | tostring) != $current)][0].head_sha // empty')
+          unset GH_TOKEN
+          if [ -z "$baseline" ] || ! git cat-file -e "$baseline^{commit}" 2>/dev/null ||
+            ! git merge-base --is-ancestor "$baseline" HEAD; then
+            echo 'No usable scheduled baseline; running the full alignment check.'
+            echo 'ui_changed=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git diff --name-only --no-renames -z "$baseline" HEAD -- |
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              import { hasStorybookUiChanges } from "./config/scripts/storybook-review/scope.mjs";
+              console.log(`ui_changed=${hasStorybookUiChanges(readFileSync(0, "utf8").split("\0").filter(Boolean))}`);
+            ' >> "$GITHUB_OUTPUT"
+
+  storybook-alignment:
+    needs: scope
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
+      (needs.scope.result == 'success' && needs.scope.outputs.ui_changed == 'true'))
+    uses: ./.github/workflows/e2e.yml
+    with:
+      test_files: '["tests/e2e/storybook-inventory.spec.ts","tests/e2e/storybook-parity.spec.ts"]'
+      called_workflow: true

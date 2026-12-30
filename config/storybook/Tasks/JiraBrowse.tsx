@@ -59,7 +59,7 @@ export const savedFilter = {
   id: 'sprint-review',
   name: 'Importer review',
   jql: 'project = ATLAS AND status = "In Progress"'
-}
+} satisfies JiraSavedFilter
 const favourite: JiraFavouriteFilter = {
   ...savedFilter,
   id: '110',
@@ -67,12 +67,14 @@ const favourite: JiraFavouriteFilter = {
   siteId: jiraProjects[0].siteId
 }
 const scopeKey = 'storybook-jira-browse'
-const presets: { id: JiraIssueFilter; label: string }[] = [
-  { id: 'all', label: 'All issues' },
-  { id: 'assigned', label: 'Assigned to me' },
-  { id: 'reported', label: 'Reported by me' },
-  { id: 'done', label: 'Done' }
-]
+const presets = Object.values({
+  all: { id: 'all', label: 'All issues' },
+  assigned: { id: 'assigned', label: 'Assigned to me' },
+  reported: { id: 'reported', label: 'Reported by me' },
+  done: { id: 'done', label: 'Done' }
+} satisfies {
+  [Id in JiraIssueFilter]: JiraBrowseModel['jiraPresets'][number] & { id: Id }
+})
 
 function failureFor(state: BrowseState, environment: StoryEnvironment) {
   if (state === 'permission') {
@@ -212,7 +214,7 @@ export function JiraBrowse({
     handleLinearScopeOpen: unsupportedSourceAction,
     jiraConnected: connected,
     jiraStatusReady: true,
-    jiraSites: jiraStatus.sites ?? [],
+    jiraSites: jiraStatus.sites,
     selectedJiraSiteId: site,
     selectJiraSite: async (next: string) => {
       setSite(next)

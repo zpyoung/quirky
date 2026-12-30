@@ -37,7 +37,7 @@ async function run(program: string, args: string[], timeoutMs: number, output?: 
   return result.stdout
 }
 
-test('reviews static Button and mobile stories with and without a baseline', async ({
+test('reviews static Button and mobile stories and captures a portal-only Jira dialog', async ({
   page
 }, testInfo) => {
   test.setTimeout(300_000)
@@ -66,6 +66,14 @@ test('reviews static Button and mobile stories with and without a baseline', asy
   await run('pnpm', ['run', 'build:storybook'], 180_000, 'tail')
   const headDir = path.resolve('out/storybook')
   const headIndex = JSON.parse(await readFile(path.join(headDir, 'index.json'), 'utf8'))
+  const dialogId = Object.keys(headIndex.entries).find(
+    (id) =>
+      id.endsWith('--connect-server-token') &&
+      headIndex.entries[id].importPath.endsWith('/Tasks/Jira.stories.tsx')
+  )
+  if (!dialogId) {
+    throw new Error('ConnectServerToken is missing from the static Storybook index')
+  }
   const selection = { headIndex, baseIndex: headIndex, files: [] }
   expect(selectStories({ ...selection, changes })).toEqual([])
 
@@ -86,6 +94,11 @@ test('reviews static Button and mobile stories with and without a baseline', asy
           statusValue: 'status-value:affected'
         },
         {
+          storyId: dialogId,
+          importPath: headIndex.entries[dialogId].importPath,
+          statusValue: 'status-value:affected'
+        },
+        {
           storyId: mobileId,
           importPath: headIndex.entries[mobileId].importPath,
           statusValue: 'status-value:modified'
@@ -97,19 +110,45 @@ test('reviews static Button and mobile stories with and without a baseline', asy
     expect.arrayContaining([
       expect.objectContaining({ id: changedId, status: 'modified' }),
       expect.objectContaining({ id: relatedId, status: 'related' }),
+      expect.objectContaining({ id: dialogId, status: 'related' }),
       expect.objectContaining({ id: mobileId, status: 'modified' })
     ])
   )
   const changed = stories.filter(({ id }: { id: string }) => id === changedId)
   const related = stories.filter(({ id }: { id: string }) => id === relatedId)
+  const dialog = stories.filter(({ id }: { id: string }) => id === dialogId)
   const mobile = stories.filter(({ id }: { id: string }) => id === mobileId)
   // The same static build serves as a deterministic Git-HEAD baseline for this fixture.
   const [comparison] = await captureStories({ stories: changed, headDir, baseDir: headDir })
-  const [withoutBaseline, rootNavigation] = await captureStories({
-    stories: [...related, ...mobile],
+  const [withoutBaseline, dialogOnly, rootNavigation] = await captureStories({
+    stories: [...related, ...dialog, ...mobile],
     headDir,
     baseDir: null
   })
+  // The portal-only preview must yield a full-size screenshot with visible dialog content.
+  const paintedDialog = await page.evaluate(async (src) => {
+    const image = new Image()
+    image.src = src
+    await image.decode()
+    const { naturalWidth: width, naturalHeight: height } = image
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) {
+      throw new Error('Could not inspect the Jira screenshot')
+    }
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(width / 4, height / 4, width / 2, height / 2)
+    let min = 255
+    let max = 0
+    for (let i = 0; i < data.length; i += 4) {
+      min = Math.min(min, data[i])
+      max = Math.max(max, data[i])
+    }
+    return { width, height, hasContrast: max - min > 64 }
+  }, dialogOnly.after?.dark ?? '')
+  expect(paintedDialog).toEqual({ width: 960, height: 760, hasContrast: true })
   expect(withoutBaseline.before).toBeNull()
   for (const shots of [
     comparison.before,

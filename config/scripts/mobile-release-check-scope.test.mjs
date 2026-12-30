@@ -135,10 +135,11 @@ function fixture(detectorStep = detector) {
   }
   write('mobile/src/view.tsx', 'export const view = 1\n')
   write('mobile/fastlane/Fastfile', 'default_platform(:ios)\n')
-  mkdirSync(join(directory, 'config/scripts'), { recursive: true })
+  mkdirSync(join(directory, 'config/scripts/storybook-review'), { recursive: true })
   for (const file of [
     'package.json',
     'config/scripts/pr-code-change-scope.mjs',
+    'config/scripts/storybook-review/scope.mjs',
     'config/scripts/pr-package-test-paths.mjs',
     'config/scripts/pr-layout-oracle-route.mjs',
     'config/scripts/mobile-release-check-scope.mjs',

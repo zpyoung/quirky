@@ -10,6 +10,7 @@ import { isDirectInvocation } from './script-entry-detection.mjs'
 import { resolveTsrsTypecheckCommand, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
 
 const BYTES_PER_GIB = 1024 ** 3
+const STORYBOOK_PROJECT = 'config/storybook/tsconfig.json'
 
 // Legacy tsc peak-heap estimates for the compiler benchmarks.
 export const TYPECHECK_PROJECTS = [
@@ -17,7 +18,7 @@ export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.tc.web.json', heapGib: 6 },
   { config: 'config/tsconfig.tc.cli.json', heapGib: 2 },
   // The catalog and browser runner share a graph without renderer unit tests.
-  { config: 'config/storybook/tsconfig.json', heapGib: 4 },
+  { config: STORYBOOK_PROJECT, heapGib: 4 },
   // Root projects exclude workspace package tests.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
 ]
@@ -76,7 +77,7 @@ export function resolveProjectCompiler(config, root = repoRoot) {
 // Bun 1.4.3 targets TypeScript 7.0.2; compiler upgrades require a new parity comparison.
 export const BUN_TYPESCRIPT_VERSION = '7.0.2'
 
-export function parseTypecheckOptions(args) {
+export function parseTypecheckOptions(args, env = process.env) {
   const options = {
     compiler: 'tsrs',
     bunConcurrency: null,
@@ -126,6 +127,8 @@ export function parseTypecheckOptions(args) {
   }
   if (selected.length > 0) {
     options.projects = selected
+  } else if (env.QUIRKY_SKIP_STORYBOOK_TYPECHECK === '1') {
+    options.projects = TYPECHECK_PROJECTS.filter(({ config }) => config !== STORYBOOK_PROJECT)
   }
   return options
 }

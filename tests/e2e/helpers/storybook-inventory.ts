@@ -6,6 +6,7 @@ import type { SettingsNavTarget } from '../../../src/renderer/src/lib/settings-n
 import { TASK_PROVIDERS, type TaskProvider } from '../../../src/shared/task-providers'
 import type { RightSidebarTab, TopLevelView } from '../../../src/shared/ui-chrome-types'
 import { desktopSurfaces } from './storybook-desktop-states'
+import { isLiveStoryEntry, storyIndex } from './storybook-live-entries'
 import { loadPluginInventory } from './storybook-plugin-inventory'
 
 export type LiveStory = { title: string; id: string; install?: 'bundled' | 'optional' }
@@ -364,4 +365,75 @@ export async function nativeInventory() {
 
 export function pluginInventory() {
   return loadPluginInventory(states)
+}
+
+function compareInventory(
+  problems: Set<string>,
+  label: string,
+  declared: readonly string[],
+  mapped: readonly string[]
+): void {
+  const missing = new Set(declared)
+  for (const item of mapped) {
+    if (!missing.delete(item)) {
+      problems.add(`${label}: stale inventory entry ${item}`)
+    }
+  }
+  for (const item of missing) {
+    problems.add(`${label}: missing inventory entry ${item}`)
+  }
+}
+
+function assertNoInventoryProblems(problems: Set<string>): void {
+  if (problems.size > 0) {
+    throw new Error(`Storybook inventory mismatch:\n${[...problems].sort().join('\n')}`)
+  }
+}
+
+export async function assertLiveStoryInventory(index: unknown): Promise<void> {
+  const { entries } = storyIndex.parse(index)
+  const mobile = mobileWebInventory()
+  const plugins = await pluginInventory()
+  const problems = new Set<string>()
+  compareInventory(problems, 'Mobile web routes', mobile.routes, mobile.mappedRoutes)
+  compareInventory(problems, 'Visual plugin contributions', plugins.declared, plugins.mapped)
+  for (const id of plugins.missingBundledManifests) {
+    problems.add(`${id}: missing bundled plugin manifest`)
+  }
+  for (const id of plugins.pluginsWithoutInventory) {
+    problems.add(`${id}: first-party plugin manifest without an inventory`)
+  }
+
+  const approvedIds = new Set<string>()
+  for (const item of [...desktopStoryInventory(), ...mobile.stories, ...plugins.stories]) {
+    approvedIds.add(item.id)
+    const entry = Object.hasOwn(entries, item.id) ? entries[item.id] : undefined
+    if (!entry || !isLiveStoryEntry(entry) || entry.id !== item.id || entry.title !== item.title) {
+      problems.add(`${item.id}: missing live story under ${item.title}`)
+      continue
+    }
+    if (item.install) {
+      const matchesInstall =
+        item.install === 'optional'
+          ? entry.tags.includes('optional') || entry.tags.includes('optional-plugin')
+          : entry.tags.includes('bundled')
+      if (!matchesInstall) {
+        problems.add(`${item.id}: missing ${item.install} plugin tag`)
+      }
+    }
+  }
+  for (const [id, entry] of Object.entries(entries)) {
+    if (isLiveStoryEntry(entry) && !approvedIds.has(id)) {
+      problems.add(`${id}: unapproved live story under ${entry.title}`)
+    }
+  }
+  assertNoInventoryProblems(problems)
+}
+
+export async function assertNativeRouteInventory() {
+  const native = await nativeInventory()
+  const problems = new Set<string>()
+  compareInventory(problems, 'Mobile native routes', native.routeFiles, native.classified)
+  assertNoInventoryProblems(problems)
+  return native
 }

@@ -1,8 +1,9 @@
 name: PR Checks
-run-name: 'PR ${{ github.event.pull_request.number }} | source ${{ github.sha }}'
+run-name: 'PR ${{ github.event.pull_request.number }} | source ${{ github.sha }} | base ${{ github.event.pull_request.base.ref }}'
 
 on:
   pull_request:
+    # Keep metadata edits out of the required check; retargets have a separate workflow.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 
 concurrency:
@@ -54,6 +55,8 @@ jobs:
       rendered: ${{ steps.filter.outputs.rendered }}
       specs: ${{ steps.filter.outputs.specs }}
       stories: ${{ steps.filter.outputs.stories }}
+      storybook-alignment: ${{ steps.filter.outputs.storybook-alignment }}
+      storybook_typecheck: ${{ steps.filter.outputs.storybook_typecheck }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -139,6 +142,7 @@ jobs:
         background: true
         env:
           SELECTED: ${{ needs.code_paths.outputs.typecheck }}
+          QUIRKY_SKIP_STORYBOOK_TYPECHECK: ${{ needs.code_paths.outputs.storybook_typecheck == 'false' && '1' || '0' }}
         run: if [ "$SELECTED" = true ]; then pnpm run typecheck:ci; fi
       - name: Lint and format changed files
         run: node config/scripts/pr-static-checks.mjs "$RUNNER_TEMP/routing/pr-plan.json"
@@ -335,6 +339,13 @@ jobs:
       test_files: ${{ needs.code_paths.outputs.specs }}
       storybook_files: ${{ needs.code_paths.outputs.stories }}
 
+  storybook-alignment:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.storybook-alignment == 'true'
+    uses: ./.github/workflows/storybook-review.yml
+    permissions:
+      contents: read
+
   verify:
     name: PR checks passed
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
@@ -355,7 +366,8 @@ jobs:
         startup,
         updater,
         chat_proof,
-        rendered
+        rendered,
+        storybook-alignment
       ]
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -384,6 +396,7 @@ jobs:
           const tools = selected('mobile_ci_tools')
           const test = selected('test')
           const contracts = selected('workflow_contracts')
+          if (selected('storybook_typecheck') && !selected('typecheck')) throw Error('Missing Storybook typecheck')
           if (any('localization','extraction','registration','visual','mobile_dependencies') && !staticCheck) throw Error('Missing static checks')
           if (tools && (!staticCheck || !test)) throw Error('Missing mobile tool checks')
           if ((selected('quirkyd_browser') || contracts) && (!test || tools)) throw Error('Missing required unit tests')
@@ -400,5 +413,5 @@ jobs:
           requireResult('darwin', any('darwin','rust_native'))
           requireResult('local_checks', any('cli','lock'))
           requireResult('chat_proof', any('chat','removal'))
-          for (const name of ['cross-version-wire','mobile-web-shell-native','server','mobile','pack','compiler','startup','updater','rendered']) requireResult(name, selected(name))
+          for (const name of ['cross-version-wire','mobile-web-shell-native','server','mobile','pack','compiler','startup','updater','rendered','storybook-alignment']) requireResult(name, selected(name))
           plan.source

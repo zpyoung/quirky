@@ -4,6 +4,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { isLayoutOracleSource } from './pr-layout-oracle-route.mjs'
 import { LINUX_PACKAGE_TESTS } from './pr-package-test-paths.mjs'
+import { hasStorybookUiChanges } from './storybook-review/scope.mjs'
 
 const DOCS_ONLY_FILES = new Set([
   'README.md',
@@ -528,6 +529,7 @@ export function classifyPrJobs(
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
   // Workflow readers are root units even for mobile-only or otherwise excluded paths.
   jobs.test ||= changedFiles.some((file) => file.startsWith('.github/workflows/'))
+  const alignment = hasStorybookUiChanges(changedFiles)
   const mobileCiTools =
     allowMobileCiTools &&
     !emptyDiff &&
@@ -539,6 +541,16 @@ export function classifyPrJobs(
     mobile_ci_tools: mobileCiTools,
     'mobile-web-shell-native':
       emptyDiff || changedFiles.some((file) => MOBILE_WEB_SHELL_NATIVE_INPUT.test(file)),
+    'storybook-alignment': alignment,
+    // Nonvisual project sources still need a compiler when the browser job is absent.
+    storybook_typecheck:
+      !alignment &&
+      (emptyDiff ||
+        changedFiles.some((file) =>
+          /^(?:config\/storybook\/.*\.[cm]?[jt]sx?|tests\/e2e\/(?:helpers\/)?storybook-[^/]+\.ts|src\/renderer\/src\/.*\.d\.ts)$/.test(
+            file
+          )
+        )),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),

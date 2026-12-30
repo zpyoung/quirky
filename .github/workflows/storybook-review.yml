@@ -1,11 +1,7 @@
 name: Storybook review
-run-name: >-
-  ${{ github.event.action == 'edited' && !github.event.changes.base
-      && 'Storybook metadata edit' || format('Storybook review into {0}', github.base_ref || github.ref_name) }}
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+  workflow_call:
   workflow_dispatch:
     inputs:
       base_ref:
@@ -17,98 +13,70 @@ permissions:
   contents: read
 
 concurrency:
-  # Title and body edits must not cancel an in-flight comparison.
-  group: storybook-review-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.event.pull_request.number || github.ref }}
+  # A retarget comparison must not cancel alignment in the required PR gate.
+  group: storybook-review-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  review:
-    if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base != null))
+  storybook-alignment:
+    name: storybook-alignment
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       STORYBOOK_DISABLE_TELEMETRY: '1'
       STORYBOOK_CHROMATIC: '0'
     steps:
-      - name: Check out the exact head
+      - name: Check out the same source as the PR gate
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Find the fork point and classify the diff
+      - name: Resolve the comparison baseline
         id: changes
         shell: bash
         env:
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           INPUT_BASE_REF: ${{ inputs.base_ref || 'main' }}
         run: |
-          head="$(git rev-parse HEAD)"
-          if [[ -n "$EVENT_BASE_SHA" ]]; then
-            # The event's base can disappear from branch history after a force push.
-            if ! git cat-file -e "$EVENT_BASE_SHA^{commit}" 2>/dev/null; then
-              git fetch --no-tags origin "$EVENT_BASE_SHA"
-            fi
-            base_tip="$EVENT_BASE_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Attribute the tested merge to its PR parent, never to a different branch tip.
+            test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
+            base="$(git rev-parse HEAD^1)"
+            printf 'PR head `%s` · tested merge `%s` · base `%s`\n' "$PR_HEAD_SHA" "$GITHUB_SHA" "$base" >> "$GITHUB_STEP_SUMMARY"
           else
             branch="${INPUT_BASE_REF#refs/heads/}"
             if ! base_tip="$(git rev-parse --verify --end-of-options "refs/remotes/origin/$branch^{commit}" 2>/dev/null)"; then
               base_tip="$(git rev-parse --verify --end-of-options "$INPUT_BASE_REF^{commit}")"
             fi
+            base="$(git merge-base "$base_tip" HEAD)"
           fi
-          base="$(git merge-base "$base_tip" "$head")"
-          git diff --name-only --no-renames -z "$base" "$head" > "$RUNNER_TEMP/storybook-review-paths"
-          preview=false
-          tests=false
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              config/scripts/storybook-review/*|.github/workflows/storybook-review*.yml)
-                preview=true
-                tests=true
-                ;;
-              config/storybook/*)
-                preview=true
-                ;;
-              *.md|*.test.*|*.spec.*)
-                ;;
-              src/renderer/*|src/shared/*|src/packages/*|src/types/*|plugins/*|resources/*|mobile/*|\
-              config/build-plugins/*|config/patches/*|config/pnpmfile.cjs|config/tsconfig*.json|\
-              config/scripts/build-mobile-web*|config/scripts/verify-mobile-web*|config/vitest.config.ts|\
-              .github/actions/install-node-dependencies/*|.github/actions/restore-pnpm-verification/*|\
-              .github/actions/install-mobile-dependencies/*|.github/actions/build-mobile-web-bundle/*|\
-              package.json|pnpm-lock.yaml|pnpm-workspace.yaml|tsconfig.json|*.vite.config.*|vite.*.config.*|components.json|.nvmrc)
-                preview=true
-                ;;
-            esac
-          done < "$RUNNER_TEMP/storybook-review-paths"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            preview=true
-          fi
-          printf 'base=%s\nhead=%s\npreview=%s\ntests=%s\n' "$base" "$head" "$preview" "$tests" >> "$GITHUB_OUTPUT"
+          printf 'base=%s\n' "$base" >> "$GITHUB_OUTPUT"
 
       - name: Install head dependencies and build internal packages
-        if: steps.changes.outputs.preview == 'true'
         uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
 
-      - name: Run Storybook review unit tests
-        if: steps.changes.outputs.tests == 'true'
-        run: pnpm exec vitest run --config config/vitest.config.ts config/scripts/storybook-review/select.test.mjs config/scripts/storybook-review/publish.test.mjs
-
       - name: Build head mobile web bundle
-        if: steps.changes.outputs.preview == 'true' && hashFiles('config/storybook/Mobile/mobile-bundle.ts') != ''
         uses: ./.github/actions/build-mobile-web-bundle
 
+      - name: Build head Storybook mobile shell once
+        id: mobile-shell
+        shell: bash
+        run: |
+          shell_dir="$(mktemp -d "$RUNNER_TEMP/storybook-mobile-shell.XXXXXX")"
+          node config/scripts/build-storybook-mobile-shell.mjs "$shell_dir"
+          printf 'directory=%s\n' "$shell_dir" >> "$GITHUB_OUTPUT"
+
       - name: Build head Storybook
-        if: steps.changes.outputs.preview == 'true'
+        id: head-build
+        env:
+          QUIRKY_STORYBOOK_MOBILE_SHELL_DIR: ${{ steps.mobile-shell.outputs.directory }}
         run: pnpm run build:storybook
 
       - name: Build merge-base Storybook when available
-        if: steps.changes.outputs.preview == 'true'
         id: baseline
         shell: bash
         env:
@@ -133,17 +101,34 @@ jobs:
             pnpm run build:mobile-web
           fi
           pnpm run build:storybook
+          if [[ ! -s out/storybook/index.json ]]; then
+            echo '::error::Merge-base Storybook did not produce its static index.'
+            exit 1
+          fi
           printf 'directory=%s\n' "$worktree/out/storybook" >> "$GITHUB_OUTPUT"
 
-      - name: Capture story changes with Chrome
-        if: steps.changes.outputs.preview == 'true'
+      - name: Resolve Chrome for Storybook
+        id: chrome
+        shell: bash
+        run: |
+          if ! chrome="$(command -v google-chrome || command -v google-chrome-stable)"; then
+            echo '::error::No Google Chrome executable on the runner.'
+            exit 1
+          fi
+          "$chrome" --version
+          printf 'executable=%s\n' "$chrome" >> "$GITHUB_OUTPUT"
+
+      - name: Check alignment and capture story changes with Chrome
+        id: alignment
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
         shell: bash
         env:
           BASE: ${{ steps.changes.outputs.base }}
           BASELINE_DIR: ${{ steps.baseline.outputs.directory }}
+          STORYBOOK_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          QUIRKY_BROWSER_EXECUTABLE: ${{ steps.chrome.outputs.executable }}
         run: |
-          # Storybook can regenerate this tracked metadata. Restore the exact head copy,
-          # preserving any edits already committed on the PR branch.
+          # Storybook can regenerate this tracked metadata. Restore the tested revision.
           if git ls-files --error-unmatch config/storybook/storybook.lock >/dev/null 2>&1; then
             git restore --source=HEAD --worktree -- config/storybook/storybook.lock
           fi
@@ -151,21 +136,62 @@ jobs:
           if [[ -n "$BASELINE_DIR" ]]; then
             args+=("$BASELINE_DIR")
           fi
-          node config/scripts/storybook-review/build.mjs "${args[@]}"
+          mkdir -p out/storybook-review
+          node config/scripts/storybook-review/build.mjs "${args[@]}" 2>&1 | tee out/storybook-review/capture.log
 
-      - name: Record a non-UI diff
-        if: steps.changes.outputs.preview != 'true'
+      - name: Test affected stories with Chrome
+        id: affected
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && hashFiles('out/storybook-review/affected.json') != '' }}
         shell: bash
         env:
-          BASE: ${{ steps.changes.outputs.base }}
-          HEAD_SHA: ${{ steps.changes.outputs.head }}
+          QUIRKY_BROWSER_EXECUTABLE: ${{ steps.chrome.outputs.executable }}
+          QUIRKY_STORYBOOK_MOBILE_SHELL_DIR: ${{ steps.mobile-shell.outputs.directory }}
         run: |
-          # The publisher uses this to clear an older preview for the same PR.
+          node config/scripts/storybook-review/test-affected.mjs out/storybook-review/affected.json 2>&1 | tee out/storybook-review/affected.log
+
+      - name: Check Storybook inventory
+        id: inventory
+        if: ${{ !cancelled() && steps.head-build.outcome == 'success' }}
+        run: node config/scripts/storybook-review/check-inventory.mjs out/storybook/index.json
+
+      - name: Typecheck Storybook
+        id: typecheck
+        if: ${{ !cancelled() && steps.mobile-shell.outcome == 'success' }}
+        run: node config/scripts/run-typecheck-projects-in-parallel.mjs --project=config/storybook/tsconfig.json
+
+      - name: Summarize Storybook alignment
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          ALIGNMENT_OUTCOME: ${{ steps.alignment.outcome }}
+          AFFECTED_OUTCOME: ${{ steps.affected.outcome }}
+          INVENTORY_OUTCOME: ${{ steps.inventory.outcome }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+        run: |
           mkdir -p out/storybook-review
-          printf '{"base":"%s","head":"%s","stories":[]}\n' "$BASE" "$HEAD_SHA" > out/storybook-review/review.json
-          echo 'No UI changes in this diff. Storybook build skipped.' >> "$GITHUB_STEP_SUMMARY"
+          report=out/storybook-review/alignment.md
+          if [[ ! -f "$report" ]]; then
+            printf '## Storybook alignment\n\nNo alignment report was produced. See the failed step in the job log.\n' > "$report"
+          fi
+          printf '\n### Check results\n\n- Alignment and captures: %s\n- Affected browser tests: %s\n- Inventory: %s\n- Typecheck: %s\n' \
+            "$ALIGNMENT_OUTCOME" "$AFFECTED_OUTCOME" "$INVENTORY_OUTCOME" "$TYPECHECK_OUTCOME" >> "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload alignment diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-alignment-attempt-${{ github.run_attempt }}
+          path: |
+            out/storybook-review/alignment.md
+            out/storybook-review/affected.json
+            out/storybook-review/capture.log
+            out/storybook-review/affected.log
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload review data
+        if: ${{ !cancelled() && (steps.alignment.outcome == 'success' || hashFiles('out/storybook-review/review.json') != '') }}
         uses: actions/upload-artifact@v7
         with:
           name: storybook-review-data-attempt-${{ github.run_attempt }}
@@ -174,7 +200,7 @@ jobs:
           retention-days: 14
 
       - name: Upload static Storybook
-        if: steps.changes.outputs.preview == 'true'
+        if: ${{ !cancelled() && steps.head-build.outcome == 'success' }}
         id: preview
         uses: actions/upload-artifact@v7
         with:
@@ -184,7 +210,7 @@ jobs:
           retention-days: 14
 
       - name: Link to the review and preview
-        if: steps.preview.outputs.artifact-url != ''
+        if: ${{ !cancelled() && steps.preview.outputs.artifact-url != '' }}
         shell: bash
         env:
           PREVIEW_URL: ${{ steps.preview.outputs.artifact-url }}

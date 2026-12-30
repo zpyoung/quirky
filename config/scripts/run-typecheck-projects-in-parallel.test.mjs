@@ -284,11 +284,26 @@ describe('local and CI compiler selection', () => {
   })
 
   it('narrows to the requested projects and rejects unknown ones', () => {
-    expect(parseTypecheckOptions(['--project=config/tsconfig.node.json']).projects).toEqual([
+    expect(parseTypecheckOptions(['--project=config/tsconfig.node.json'], {}).projects).toEqual([
       TYPECHECK_PROJECTS[0]
     ])
-    expect(parseTypecheckOptions([]).projects).toEqual(TYPECHECK_PROJECTS)
-    expect(() => parseTypecheckOptions(['--project=config/tsconfig.json'])).toThrow()
+    expect(parseTypecheckOptions([], {}).projects).toEqual(TYPECHECK_PROJECTS)
+    expect(() => parseTypecheckOptions(['--project=config/tsconfig.json'], {})).toThrow()
+  })
+
+  it('omits only Storybook from the default project set when requested by preflight', () => {
+    const env = { QUIRKY_SKIP_STORYBOOK_TYPECHECK: '1' }
+    expect(parseTypecheckOptions([], env).projects.map(({ config }) => config)).toEqual(
+      TYPECHECK_PROJECTS.map(({ config }) => config).filter(
+        (config) => config !== 'config/storybook/tsconfig.json'
+      )
+    )
+  })
+
+  it('honors an explicit Storybook project even when preflight opts out', () => {
+    const env = { QUIRKY_SKIP_STORYBOOK_TYPECHECK: '1' }
+    const options = parseTypecheckOptions(['--project=config/storybook/tsconfig.json'], env)
+    expect(options.projects.map(({ config }) => config)).toEqual(['config/storybook/tsconfig.json'])
   })
 
   it('runs the resolved Bun and refuses to silently fall back when it is missing', () => {

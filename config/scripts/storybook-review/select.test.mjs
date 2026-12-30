@@ -126,6 +126,105 @@ describe('selectStories', () => {
     ])
   })
 
+  it('includes the preview wrapper and browser host in global preview impact', () => {
+    for (const file of ['renderer-preview.tsx', 'preview-host.ts']) {
+      expect(
+        selectStories({
+          changes: null,
+          headIndex: index(primary, input),
+          baseIndex: index(primary, input),
+          files: [`config/storybook/${file}`]
+        })
+      ).toEqual([selected(primary, 'related'), selected(input, 'related')])
+    }
+  })
+
+  it('selects bundle-wide changes for mobile stories, but ignores test-only mobile files', () => {
+    const mobile = story('mobile-shell--default', './config/storybook/Mobile/Shell.stories.tsx')
+    const catalog = index(primary, mobile)
+    const options = { changes: null, headIndex: catalog, baseIndex: catalog }
+    for (const file of [
+      'mobile/web-entry/route-manifest.ts',
+      'config/storybook/Mobile/shell-bridge.ts',
+      'config/scripts/build-storybook-mobile-shell.mjs',
+      'config/scripts/mobile-web-app-route-manifest.mjs',
+      'config/scripts/mobile-web-language-catalog.mjs'
+    ]) {
+      expect(selectStories({ ...options, files: [file] }), file).toEqual([
+        selected(mobile, 'related')
+      ])
+    }
+    for (const file of [
+      'mobile/render-check/RenderHarness.tsx',
+      'mobile/rpc-foundation/RpcHarness.tsx',
+      'mobile/scripts/InspectRoutes.tsx',
+      'mobile/app/_layout.tsx',
+      'mobile/src/theme/colors.ts',
+      'mobile/web-entry/__fixtures__/Route.tsx',
+      'mobile/package.json',
+      'mobile/babel.config.js',
+      'mobile/metro.config.js',
+      'mobile/pnpm-workspace.yaml',
+      'mobile/pnpm-lock.yaml',
+      'config/scripts/build-mobile-web.mjs',
+      'config/scripts/mobile-web-app-chunk-budget.mjs',
+      'config/scripts/mobile-web-app-route-manifest.test.mjs'
+    ]) {
+      expect(selectStories({ ...options, files: [file] }), file).toEqual([])
+    }
+    expect(
+      selectStories({
+        ...options,
+        changes: { stories: [status(mobile, 'affected')] },
+        files: ['mobile/src/home/Home.test.tsx']
+      })
+    ).toEqual([])
+  })
+
+  it('limits plugin UI fallback to the owning plugin stories', () => {
+    const host = story(
+      'project-resources-host--default',
+      './config/storybook/Plugins/ProjectResources-host.stories.tsx'
+    )
+    const panel = story('pipelines--default', './config/storybook/Plugins/Pipelines.stories.tsx')
+    const catalog = index(primary, host, panel)
+    for (const file of [
+      'plugins/project-resources/src/ui/view.css',
+      'plugins/project-resources/src/scope-options.ts'
+    ]) {
+      expect(
+        selectStories({ changes: null, headIndex: catalog, baseIndex: catalog, files: [file] }),
+        file
+      ).toEqual([selected(host, 'related')])
+    }
+  })
+
+  it('reviews alignment-affected stories as related without upgrading a test subtype', () => {
+    const test = { ...story('button--unit', buttonPath), subtype: 'test' }
+    const catalog = index(primary, input, test)
+    expect(
+      selectStories({
+        changes: null,
+        headIndex: catalog,
+        baseIndex: catalog,
+        files: ['src/renderer/src/components/ui/button.tsx'],
+        affectedFiles: ['config/storybook/button.stories.tsx']
+      })
+    ).toEqual([selected(primary, 'related')])
+  })
+
+  it('keeps a prototype tag edit local to its story file', () => {
+    const catalog = index(primary, input)
+    expect(
+      selectStories({
+        changes: null,
+        headIndex: index({ ...primary, tags: ['prototype'] }, input),
+        baseIndex: catalog,
+        files: ['config/storybook/button.stories.tsx']
+      })
+    ).toEqual([selected(primary, 'modified')])
+  })
+
   it('keeps global impact separate from direct changes and ignores collection edits', () => {
     const options = {
       changes: { stories: [status(primary, 'affected')] },
