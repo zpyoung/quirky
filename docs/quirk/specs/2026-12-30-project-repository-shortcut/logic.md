@@ -90,6 +90,6 @@ None. The discussion stayed within scope.
 
 ## Status & amendments
 
-Design and written spec approved on 2026-12-30.
+Design and written spec approved on 2026-12-30. [Technical spec](tech.md) required: the change crosses the Git catalog, sidebar and browser.
 
 **Amendments:** None.
