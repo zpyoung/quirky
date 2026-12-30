@@ -1,6 +1,7 @@
 import {
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../shared/execution-host'
 import type { Repo } from '../shared/repo-types'
@@ -27,12 +28,12 @@ export type GitRemoteIdentityProbeOptions = {
   timeoutMs?: number
 }
 
-/** `no-remote` means git answered and the repo has no usable remote;
- *  `unavailable` means the probe never reached git (host down, SSH not up
- *  yet, git error) and says nothing about the repo. */
+/** `no-remote` means local git answered with no usable identity; `homepages-only` means
+ * direct SSH answered without probing identity. `unavailable` says nothing about the repo. */
 export type GitRemoteIdentityProbe =
   | { status: 'resolved'; identity: GitRemoteIdentity; repositoryHomepages: RepositoryHomepage[] }
   | { status: 'no-remote'; repositoryHomepages: RepositoryHomepage[] }
+  | { status: 'homepages-only'; repositoryHomepages: RepositoryHomepage[] }
   | { status: 'unavailable' }
 
 /** Runs a read-only git command in `repoPath` on the host that owns it, bounded by the probe
@@ -106,8 +107,13 @@ export async function probeGitRemoteIdentity(
     if (stdout == null) {
       return { status: 'unavailable' }
     }
-    const identity = deriveGitRemoteIdentity(stdout)
     const repositoryHomepages = deriveRepositoryHomepages(stdout)
+    // The direct SSH route is only for the shortcut. The identity also carries the raw clone URL,
+    // which can contain credentials and must not enter this process's catalog from that host.
+    if (targetId) {
+      return { status: 'homepages-only', repositoryHomepages }
+    }
+    const identity = deriveGitRemoteIdentity(stdout)
     return identity
       ? { status: 'resolved', identity, repositoryHomepages }
       : { status: 'no-remote', repositoryHomepages }
@@ -123,6 +129,9 @@ export async function detectGitRemoteIdentity(
   executionHostId: ExecutionHostId,
   options: GitRemoteIdentityProbeOptions = {}
 ): Promise<GitRemoteIdentity | null> {
+  if (parseExecutionHostId(executionHostId)?.kind !== 'local') {
+    return null
+  }
   const probe = await probeGitRemoteIdentity(repoPath, executionHostId, options)
   return probe.status === 'resolved' ? probe.identity : null
 }

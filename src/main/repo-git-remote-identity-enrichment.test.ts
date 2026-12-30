@@ -39,6 +39,10 @@ const resolvedProbe: GitRemoteIdentityProbe = {
   repositoryHomepages: homepages
 }
 const noRemoteProbe: GitRemoteIdentityProbe = { status: 'no-remote', repositoryHomepages: [] }
+const sshProbe: GitRemoteIdentityProbe = {
+  status: 'homepages-only',
+  repositoryHomepages: homepages
+}
 
 function makeRepo(overrides: Partial<Repo> = {}): Repo {
   return {
@@ -118,7 +122,7 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.mocked(probeGitRemoteIdentity)
       .mockResolvedValueOnce({ status: 'unavailable' })
       .mockImplementation(async (_path, hostId) =>
-        hostId === 'ssh:builder' ? resolvedProbe : noRemoteProbe
+        hostId === 'ssh:builder' ? sshProbe : noRemoteProbe
       )
     const repo = makeRepo({ gitRemoteIdentity: remoteIdentity, executionHostId: 'ssh:builder' })
     const twin = makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: [] })
@@ -147,6 +151,45 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     ).toHaveLength(2)
   })
 
+  it('bounds SSH homepage backfill even when none of the rows has a remote identity', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(sshProbe)
+    const repos = Array.from({ length: 6 }, (_, index) =>
+      makeRepo({ id: `repo-${index}`, path: `/repos/${index}`, executionHostId: 'ssh:builder' })
+    )
+    const store = makeStore(...repos)
+
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(4)
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(6)
+    expect(repos.map((repo) => repo.repositoryHomepages)).toEqual(repos.map(() => homepages))
+    expect(repos.every((repo) => repo.gitRemoteIdentity === undefined)).toBe(true)
+
+    vi.setSystemTime(1_000 + REFRESH_STARTUP_DELAY_MS)
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(6)
+    vi.setSystemTime(1_000 + REFRESH_TTL_MS)
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(10)
+  })
+
+  it('does not wait out the refresh TTL after a projection is cleared', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(sshProbe)
+    const repo = makeRepo({ executionHostId: 'ssh:builder' })
+    const store = makeStore(repo)
+
+    await sweep(store)
+    expect(repo.repositoryHomepages).toEqual(homepages)
+    delete repo.repositoryHomepages
+    await sweep(store)
+
+    expect(repo.repositoryHomepages).toEqual(homepages)
+  })
+
   it('discards a homepage backfill from before an ownership change', async () => {
     const probe = deferred<GitRemoteIdentityProbe>()
     vi.mocked(probeGitRemoteIdentity).mockReturnValue(probe.promise)
@@ -173,10 +216,11 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
 
     enrichMissingRepoGitRemoteIdentities(store)
     repo.repositoryHomepages = []
-    probe.resolve(resolvedProbe)
+    probe.resolve({ ...resolvedProbe, identity: movedIdentity })
     await drainEnrichmentSweep()
 
     expect(repo.repositoryHomepages).toEqual([])
+    expect(repo.gitRemoteIdentity).toEqual(remoteIdentity)
     expect(store.updateRepo).not.toHaveBeenCalled()
   })
 
@@ -273,7 +317,7 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
   it('probes an SSH row that carries only executionHostId on its own host', async () => {
     // Why: a row minted with the unified spelling has no `connectionId`, and reading the raw field
     // would run `git remote -v` against a same-named path on this machine (#11163).
-    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(sshProbe)
     const store = makeStore(makeRepo({ executionHostId: 'ssh:builder' }))
 
     enrichMissingRepoGitRemoteIdentities(store)
@@ -284,6 +328,20 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     )
     await flushRepoGitRemoteIdentityEnrichmentForTests()
+  })
+
+  it('does not probe either host when the SSH stamp contradicts its connection id', async () => {
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(sshProbe)
+    const repo = makeRepo({ executionHostId: 'ssh:builder', connectionId: 'different' })
+    const store = makeStore(repo)
+
+    await sweep(store)
+    expect(probeGitRemoteIdentity).not.toHaveBeenCalled()
+    expect(repo.repositoryHomepages).toBeUndefined()
+
+    repo.connectionId = 'builder'
+    await sweep(store)
+    expect(repo.repositoryHomepages).toEqual(homepages)
   })
 
   it('never probes a runtime row that names a nested SSH target', async () => {
@@ -644,6 +702,32 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     // The kept repo is still inside its 6h refresh window, so pruning its sibling
     // must not make it due again.
     expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a queued SSH probe after its row was removed', async () => {
+    const firstProbe = deferred<GitRemoteIdentityProbe>()
+    vi.mocked(probeGitRemoteIdentity)
+      .mockReturnValueOnce(firstProbe.promise)
+      .mockResolvedValue(sshProbe)
+    const first = makeRepo()
+    const removed = makeRepo({
+      id: 'repo-2',
+      path: '/repos/removed',
+      executionHostId: 'ssh:builder'
+    })
+    const live = [first, removed]
+    const store = {
+      ...makeStore(first, removed),
+      getRepo: (id: string) => live.find((repo) => repo.id === id),
+      getRepos: () => live
+    }
+
+    enrichMissingRepoGitRemoteIdentities(store)
+    live.pop()
+    firstProbe.resolve(resolvedProbe)
+    await drainEnrichmentSweep()
+
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(1)
   })
 
   it('does not write stale identity data after the repo path changes', async () => {
