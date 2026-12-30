@@ -5,7 +5,7 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
+import { getRepoExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import type { OpenWorkspaceBrowserTabRequest } from './workspace-browser-tab-open'
 import { openLocalBrowserLink, browserLinkCommitIsValid } from './browser-link-open'
 import {
@@ -13,25 +13,81 @@ import {
   browserOpenResultForPage,
   currentBrowserLinkMatch,
   type BrowserLinkDestination,
-  type BrowserOpenOutcome
+  type BrowserOpenOutcome,
+  type BrowserOpenResult
 } from './browser-link-destination'
 import { activateBrowserWorkspaceTab } from './browser-workspace-tab-activation'
 import {
   getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
+  resolveWorktreeOperationRoute,
+  resolveWorktreeOperationRouteForHost
 } from './worktree-operation-route'
 import { getWorkspaceClientCreationActionPolicy } from './client-creation-action-policy'
 import { selectWorkspaceSurface } from './workspace-surface-reveal'
 import { showWorkspaceTabs } from './http-link-browser-placement'
+import { markVisited, readPreviousActive } from './worktree-activation-visit'
+
+export function resolveWorkspaceBrowserOperationRoute(
+  state: AppState,
+  request: OpenWorkspaceBrowserTabRequest
+) {
+  const hostId = request.projectRepositoryHostId
+  if (hostId) {
+    const worktree = state.getKnownWorktreeById(request.workspaceId, hostId)
+    if (
+      !worktree ||
+      worktree.isArchived ||
+      worktree.isBare ||
+      !state.repos.some(
+        (repo) =>
+          repo.id === worktree.repoId &&
+          repo.kind !== 'folder' &&
+          getRepoExecutionHostId(repo) === hostId
+      )
+    ) {
+      return null
+    }
+    const route = resolveWorktreeOperationRouteForHost(state, request.workspaceId, hostId)
+    return route?.executionHostId === hostId ? route : null
+  }
+  return (
+    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
+    resolveWorktreeOperationRoute(state, request.workspaceId)
+  )
+}
+
+export function revealProjectRepositoryBrowser(
+  state: AppState,
+  result: BrowserOpenResult
+): boolean {
+  if (
+    !activateBrowserWorkspaceTab(
+      {
+        worktreeId: result.worktreeId,
+        workspaceId: result.browserWorkspaceId,
+        pageId: result.browserPageId,
+        executionHostId: result.executionHostId
+      },
+      result.executionHostId
+    )
+  ) {
+    return false
+  }
+  markVisited(state, result.worktreeId, readPreviousActive(state), result.executionHostId)
+  if (!state.isNavigatingHistory) {
+    state.recordWorktreeVisit(result.worktreeId)
+  }
+  showWorkspaceTabs(state, result.worktreeId)
+  focusOpenedBrowserLink(result)
+  return true
+}
 
 function ownsBrowserRoute(
   state: AppState,
   request: OpenWorkspaceBrowserTabRequest,
   destination: BrowserLinkDestination
 ): boolean {
-  const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
-    resolveWorktreeOperationRoute(state, request.workspaceId)
+  const route = resolveWorkspaceBrowserOperationRoute(state, request)
   if (!route?.executionHostId) {
     return false
   }
@@ -43,8 +99,9 @@ function ownsBrowserRoute(
     )(route.executionHostId) &&
     (!destination.browserRuntimeEnvironmentId ||
       route.runtimeEnvironmentId === destination.browserRuntimeEnvironmentId) &&
-    getWorkspaceClientCreationActionPolicy(state, request.workspaceId)['managed-browser'].state ===
-      'enabled'
+    (request.projectRepositoryHostId ||
+      getWorkspaceClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
+        .state === 'enabled')
   )
 }
 
@@ -62,6 +119,7 @@ export function workspaceBrowserLinkDestination(
     browserRuntimeEnvironmentId: runtimeId,
     profileHostId: sessionHostId,
     ...resolveBrowserLinkSession(state, request.workspaceId, sessionHostId),
+    ...(request.projectRepositoryHostId ? { reuseProjectHomepage: true } : {}),
     resource: { kind: 'website', url: request.url }
   }
 }

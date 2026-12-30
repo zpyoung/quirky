@@ -77,6 +77,9 @@ export async function createWebRuntimeSessionBrowserTab(
         )
       }
     }
+    if (args.validateRoute && (!args.validateRoute() || args.isCurrentRequest?.() === false)) {
+      throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
     const navigateAfterCreate =
@@ -206,6 +209,9 @@ export async function createWebRuntimeSessionBrowserTab(
     }
     // Why: materialization means the snapshot has taken ownership of these rows, so nothing
     // downstream may still unwind them as an optimistic stage.
+    if (args.validateRoute?.() === false) {
+      throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
     completeWebRuntimeBrowserCreation(context)
     materializedPageId = created.browserPageId
   } catch (error) {

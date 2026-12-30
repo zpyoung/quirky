@@ -8,12 +8,21 @@ import {
   isSshDeploymentClientBrowserRoute,
   isExpectedSshBrowserRoute
 } from './workspace-browser-route-eligibility'
-import type { BrowserLinkOpenContext, BrowserOpenOutcome } from './browser-link-destination'
+import {
+  browserOpenResultForPage,
+  type BrowserLinkOpenContext,
+  type BrowserOpenOutcome
+} from './browser-link-destination'
+import { captureBrowserLinkReveal } from './browser-link-reveal'
+import { isPairedWebClientWindow } from './desktop-window-chrome'
+import { resolveSshWorkspaceBrowserRouteEligibility } from './ssh-workspace-browser-route-eligibility'
 import {
   workspaceBrowserLinkDestination,
   openClientWorkspaceBrowserLink,
   prepareRuntimeBrowserLink,
-  materializedBrowserLinkOutcome
+  materializedBrowserLinkOutcome,
+  resolveWorkspaceBrowserOperationRoute,
+  revealProjectRepositoryBrowser
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/web-runtime-browser-creation'
 import {
@@ -34,12 +43,11 @@ import type { BrowserClientHostPlacementPreference } from '../../../shared/brows
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 import {
   getClientCreationActionPolicy,
+  resolveClientCreationActionPolicy,
+  runtimeHostsPagesOnThisDesktop,
   type ClientCreationActionAvailability
 } from './client-creation-action-policy'
-import {
-  getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
-} from './worktree-operation-route'
+import type { WorktreeOperationRoute } from './worktree-operation-route'
 import {
   BrowserOpenFailure,
   intentPresentation,
@@ -66,6 +74,8 @@ export type OpenWorkspaceBrowserTabRequest = {
   selectWorktree?: boolean
   expectedRuntimeEnvironmentId?: string
   expectedSshConnectionId?: string
+  /** Pin the project checkout's owner and opt into exact homepage reuse. */
+  projectRepositoryHostId?: ExecutionHostId
   /** Keep an existing desktop provider, only after matching the asserted source owner. */
   allowClientBrowserFallback?: boolean
   /** Override placement for links whose pane explicitly requires server ownership. */
@@ -83,6 +93,42 @@ async function createClientBrowserTab(
 ): Promise<string | null> {
   if (request.linkContext) {
     const destination = workspaceBrowserLinkDestination(request, ownerHostId, null, hostId)
+    if (request.projectRepositoryHostId && ownerHostId !== LOCAL_EXECUTION_HOST_ID) {
+      const current = useAppStore.getState()
+      const route = resolveWorkspaceBrowserOperationRoute(current, request)
+      const ssh = resolveSshWorkspaceBrowserRouteEligibility(
+        ownerHostId,
+        current.settings,
+        current.runtimeEnvironments
+      )
+      if (!route || !ssh?.eligible) {
+        throw openFailure(presentation.error, { kind: 'blocked' })
+      }
+      // The browser pane verifies this same partition before mounting. Check it before
+      // switching workspace so missing SSH or forwarding doesn't replace the user's view.
+      await window.api.browser.prepareSshWorkspacePartition({
+        targetId: ssh.targetId,
+        browserProfileId: destination.sessionProfileId ?? 'default',
+        expectedSshTargetGeneration: ssh.expectedSshTargetGeneration,
+        skipProbe: current.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds?.includes(
+          ssh.targetId
+        )
+      })
+      const latest = useAppStore.getState()
+      const latestSsh = resolveSshWorkspaceBrowserRouteEligibility(
+        ownerHostId,
+        latest.settings,
+        latest.runtimeEnvironments
+      )
+      if (
+        !sameProjectBrowserRoute(latest, request, route) ||
+        !latestSsh?.eligible ||
+        latestSsh.targetId !== ssh.targetId ||
+        latestSsh.expectedSshTargetGeneration !== ssh.expectedSshTargetGeneration
+      ) {
+        throw openFailure(presentation.error, { kind: 'blocked' })
+      }
+    }
     const outcome = await openClientWorkspaceBrowserLink(request, destination, presentation.title)
     request.onLinkOutcome?.(outcome)
     return outcome.status === 'opened' ? outcome.result.browserPageId : null
@@ -107,6 +153,34 @@ async function createClientBrowserTab(
       code: 'client_create_rejected'
     })
   }
+}
+
+function sameProjectBrowserRoute(
+  state: AppState,
+  request: OpenWorkspaceBrowserTabRequest,
+  expected: WorktreeOperationRoute
+): boolean {
+  const current = resolveWorkspaceBrowserOperationRoute(state, request)
+  return (
+    !!current &&
+    current.executionHostId === expected.executionHostId &&
+    current.runtimeEnvironmentId === expected.runtimeEnvironmentId
+  )
+}
+
+function projectBrowserAvailability(
+  state: AppState,
+  route: WorktreeOperationRoute
+): ClientCreationActionAvailability {
+  const environmentId = route.runtimeEnvironmentId
+  return resolveClientCreationActionPolicy({
+    surface: isPairedWebClientWindow() ? 'paired-web' : 'electron',
+    runtimeStatus: environmentId
+      ? (state.runtimeStatusByEnvironmentId?.get(environmentId)?.status ?? null)
+      : null,
+    runtimeHostsPagesOnThisDesktop:
+      !!environmentId && runtimeHostsPagesOnThisDesktop(state, environmentId)
+  })['managed-browser']
 }
 
 function assertManagedBrowserEnabled(
@@ -135,11 +209,13 @@ export async function openWorkspaceBrowserTab(
     throw openFailure(presentation.error, { kind: 'not-web-link' })
   }
   const state = useAppStore.getState()
-  const availability = getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
+  const projectRequest = request.projectRepositoryHostId !== undefined
+  const route = resolveWorkspaceBrowserOperationRoute(state, request)
+  const availability =
+    projectRequest && route
+      ? projectBrowserAvailability(state, route)
+      : getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
   assertManagedBrowserEnabled(availability, presentation)
-  const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
-    resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route) {
     throw openFailure(presentation.error, { kind: 'computer-not-found' })
   }
@@ -159,7 +235,9 @@ export async function openWorkspaceBrowserTab(
   const environmentId = route.runtimeEnvironmentId?.trim() || null
   const expectedEnvironmentId =
     request.expectedRuntimeEnvironmentId === undefined
-      ? null
+      ? projectRequest
+        ? environmentId
+        : null
       : request.expectedRuntimeEnvironmentId.trim()
   const expectedSshConnectionId =
     request.expectedSshConnectionId === undefined ? null : request.expectedSshConnectionId.trim()
@@ -174,7 +252,7 @@ export async function openWorkspaceBrowserTab(
       route,
       request.workspaceId,
       expectedEnvironmentId,
-      request.allowClientBrowserFallback
+      !projectRequest && request.allowClientBrowserFallback
     )
   const sshDeploymentClientRoute =
     expectedEnvironmentId !== null &&
@@ -219,7 +297,7 @@ export async function openWorkspaceBrowserTab(
   if (
     (expectedEnvironmentId === null ||
       sshDeploymentClientRoute ||
-      (request.allowClientBrowserFallback && runtimeOwnerRoute)) &&
+      (!projectRequest && request.allowClientBrowserFallback && runtimeOwnerRoute)) &&
     availability.provider === 'local-client'
   ) {
     const localHostId = host && host.kind !== 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
@@ -269,7 +347,12 @@ export async function openWorkspaceBrowserTab(
         : {}),
       ...(request.afterTabId ? { clientAfterTabId: request.afterTabId } : {}),
       // Owner-pinned links need the host tab published before client reconciliation.
-      ...(expectedEnvironmentId !== null ? { waitForRegistration: true } : {}),
+      ...(expectedEnvironmentId !== null && !projectRequest ? { waitForRegistration: true } : {}),
+      ...(projectRequest
+        ? {
+            validateRoute: () => sameProjectBrowserRoute(useAppStore.getState(), request, route)
+          }
+        : {}),
       ...(request.placementPreference !== undefined
         ? { placementPreference: request.placementPreference }
         : {}),
@@ -300,14 +383,49 @@ export async function openWorkspaceBrowserTab(
 export async function openWorkspaceBrowserTabForLink(
   request: OpenWorkspaceBrowserTabRequest & { linkContext: BrowserLinkOpenContext }
 ): Promise<BrowserOpenOutcome> {
-  let outcome: BrowserOpenOutcome = { status: 'failed' }
+  const project = request.projectRepositoryHostId ? useAppStore.getState() : null
+  const projectRoute = project ? resolveWorkspaceBrowserOperationRoute(project, request) : null
+  const reveal =
+    project && projectRoute
+      ? captureBrowserLinkReveal(
+          useAppStore.getState,
+          useAppStore.subscribe,
+          () =>
+            useAppStore.getState().activeTabId === project.activeTabId &&
+            request.linkContext.canReveal?.() !== false
+        )
+      : null
+  const recorded: { outcome: BrowserOpenOutcome } = { outcome: { status: 'failed' } }
   try {
     await openWorkspaceBrowserTab({
       ...request,
+      ...(projectRoute ? { selectWorktree: false, focusOnCreate: false } : {}),
       onLinkOutcome: (result) => {
-        outcome = result
+        recorded.outcome = result
       }
     })
+    const outcome = recorded.outcome
+    if (projectRoute && request.linkContext.isCurrentRequest?.() === false) {
+      return { status: 'superseded' }
+    }
+    if (projectRoute && reveal?.canReveal() && outcome.status === 'opened') {
+      const current = useAppStore.getState()
+      const opened = outcome.result
+      const actual = browserOpenResultForPage(
+        current,
+        { ...opened, reuseProjectHomepage: true },
+        opened.browserWorkspaceId,
+        opened.browserPageId
+      )
+      if (
+        !sameProjectBrowserRoute(current, request, projectRoute) ||
+        !actual ||
+        !revealProjectRepositoryBrowser(current, actual)
+      ) {
+        return { status: 'refused' }
+      }
+    }
+    return outcome
   } catch (error) {
     if (request.linkContext.isCurrentRequest?.() === false) {
       return { status: 'superseded' }
@@ -315,6 +433,7 @@ export async function openWorkspaceBrowserTabForLink(
     return error instanceof BrowserOpenFailure
       ? { status: 'failed', failure: error.details }
       : { status: 'failed' }
+  } finally {
+    reveal?.dispose()
   }
-  return outcome
 }
