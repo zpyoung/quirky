@@ -5,32 +5,43 @@ import Sidebar from '@/components/Sidebar'
 import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
 import { storyEnvironment } from '../environment'
 import { WorkspaceScenarioScope, type WorkspaceScenario } from './sidebar-data'
+import { RepositoryLinkPreview, type LinkPreview } from './RepositoryLinkPreview'
 
-function WorkspaceSidebar() {
+function WorkspaceSidebar({ preview }: { preview?: LinkPreview }) {
+  const sidebar = useRef<HTMLDivElement>(null)
   const scrollOffset = useRef(0)
   const scrollAnchor = useRef<VirtualizedScrollAnchor>(null)
   return (
-    <div className="flex h-[min(42rem,calc(100vh-2rem))] w-[330px] flex-col rounded-lg border bg-worktree-sidebar">
-      <Sidebar
-        docked
-        worktreeScrollOffsetRef={scrollOffset}
-        worktreeScrollAnchorRef={scrollAnchor}
-      />
+    <div
+      className="flex max-w-[calc(100vw-2rem)] flex-col gap-2"
+      style={{ width: preview === 'narrow' ? 240 : 330 }}
+    >
+      <div
+        ref={sidebar}
+        className="flex h-[min(42rem,calc(100vh-2rem))] min-h-96 flex-col rounded-lg border bg-worktree-sidebar can-hover:[&_[data-repo-header-id]:has([data-remote-link])>div:first-child]:pr-18"
+      >
+        <Sidebar
+          docked
+          worktreeScrollOffsetRef={scrollOffset}
+          worktreeScrollAnchorRef={scrollAnchor}
+        />
+      </div>
+      {preview && <RepositoryLinkPreview sidebar={sidebar} preview={preview} />}
     </div>
   )
 }
 
-const meta: Meta<{ scenario: WorkspaceScenario }> = {
+const meta: Meta<{ scenario: WorkspaceScenario; preview?: LinkPreview }> = {
   title: 'Workspaces/Sidebar',
   parameters: { layout: 'centered' },
-  render: ({ scenario }, { globals, id }) => {
+  render: ({ scenario, preview }, { globals, id }) => {
     const environment = storyEnvironment(globals)
     return (
       <WorkspaceScenarioScope
-        key={`${id}:${JSON.stringify(environment)}`}
+        key={`${id}:${preview}:${JSON.stringify(environment)}`}
         {...{ scenario, environment, storyId: id }}
       >
-        <WorkspaceSidebar />
+        <WorkspaceSidebar preview={preview} />
       </WorkspaceScenarioScope>
     )
   }
@@ -56,6 +67,83 @@ export const Projects: Story = {
     await waitFor(() =>
       expect(page.queryByRole('dialog', { name: 'Workspace board' })).not.toBeInTheDocument()
     )
+  }
+}
+
+const previewParameters = {
+  docs: {
+    description: {
+      story:
+        'Design preview. Click a host icon to see the destination in local preview tabs below the sidebar. No site is contacted.'
+    }
+  }
+}
+
+export const ProjectsWithRemotes: Story = {
+  tags: ['prototype'],
+  args: { scenario: 'Projects', preview: 'projects' },
+  parameters: previewParameters,
+  play: async ({ canvas, userEvent }) => {
+    const shortcut = await canvas.findByRole('button', {
+      name: 'Open github.com/zach/beacon in Quirky'
+    })
+    await userEvent.click(shortcut)
+    await expect(await canvas.findByText('https://github.com/zach/beacon')).toBeVisible()
+    await expect(canvas.getByText('Index metrics', { exact: true })).toBeVisible()
+    await userEvent.click(shortcut)
+    await expect(canvas.getAllByRole('tab', { name: 'GitHub' })).toHaveLength(1)
+    await userEvent.click(canvas.getByRole('button', { name: 'Hide browser preview' }))
+  }
+}
+
+export const RepositoryChooser: Story = {
+  tags: ['prototype'],
+  args: { scenario: 'Projects', preview: 'chooser' },
+  parameters: previewParameters,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const trigger = await canvas.findByRole('button', { name: 'Choose repository remote' })
+    const page = within(canvasElement.ownerDocument.body)
+    await userEvent.click(trigger)
+    await userEvent.click(await page.findByRole('menuitem', { name: /release.*gitlab.com/ }))
+    await expect(await canvas.findByText('https://gitlab.com/team/beacon')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Hide browser preview' }))
+  }
+}
+
+export const BitbucketAndAzureRepos: Story = {
+  tags: ['prototype'],
+  args: { scenario: 'Projects', preview: 'providers' },
+  parameters: previewParameters
+}
+export const CodebergAndGenericHost: Story = {
+  tags: ['prototype'],
+  args: { scenario: 'Projects', preview: 'other' },
+  parameters: previewParameters
+}
+export const NarrowProjectLinks: Story = {
+  tags: ['prototype'],
+  args: { scenario: 'Projects', preview: 'narrow' },
+  parameters: previewParameters,
+  globals: { content: 'longNames' }
+}
+export const LastKnownRepository: Story = {
+  tags: ['prototype'],
+  args: { scenario: 'Projects', preview: 'offline' },
+  parameters: previewParameters,
+  globals: { connection: 'offline' }
+}
+export const RepositoryBrowserUnavailable: Story = {
+  tags: ['prototype'],
+  args: { scenario: 'Projects', preview: 'error' },
+  parameters: previewParameters,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Open github.com/zach/beacon in Quirky' })
+    )
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'Workspace browser unavailable'
+    )
+    await expect(canvas.queryByRole('tab', { name: 'GitHub' })).not.toBeInTheDocument()
   }
 }
 

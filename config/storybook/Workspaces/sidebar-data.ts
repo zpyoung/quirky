@@ -123,7 +123,12 @@ function mountWorkspaceScenario(
     projectGroupId: scenario === 'Projects' || scenario === 'Stale' ? group.id : undefined,
     ...(ssh && { connectionId: buildHost, executionHostId: sshHostId })
   })
-  const other = makeRepo('story-beacon', 'Beacon')
+  const other = makeRepo(
+    'story-beacon',
+    scenario === 'Projects' && environment.content === 'longNames'
+      ? 'Beacon rendering service for desktop'
+      : 'Beacon'
+  )
   const hidden = makeRepo('story-observatory', 'Observatory', { hiddenAt: 1 })
   const displayName =
     environment.content === 'longNames'
