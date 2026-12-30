@@ -26,7 +26,11 @@ const TRUST_VERSION = /^(?:Run hooks|Run and trust this version)$/
 const HEADING = `Run setup from ${REPO}?`
 const TASKS_GRANTS = ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write']
 const createdWorkspace = z.object({ worktree: z.object({ path: z.string() }) })
-const requestFrame = z.object({ id: z.string(), method: z.string(), params: z.unknown() })
+const requestFrame = z.object({
+  id: z.string(),
+  method: z.string(),
+  params: z.unknown().optional()
+})
 
 test.use({ channel: 'chrome', headless: true, reducedMotion: 'reduce' })
 
@@ -121,6 +125,9 @@ async function openTasks(
   await page.exposeFunction('forwardTasksApprovalRequest', async (raw: unknown) => {
     const { id, method, params } = requestFrame.parse(raw)
     const reply = await phone.request(method, params, 60_000)
+    if (!reply.ok) {
+      console.warn(`Tasks fixture ${method}: ${reply.error.code}: ${reply.error.message}`)
+    }
     await beforeReply(method)
     if (reply.ok && method === 'worktree.create') {
       onCreated(createdWorkspace.parse(reply.result).worktree.path)
