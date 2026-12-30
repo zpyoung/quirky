@@ -557,14 +557,19 @@ jobs:
           RECORD_UI_EVIDENCE: ${{ (!inputs.called_workflow && github.event_name == 'workflow_dispatch') || contains(matrix.lane.specs, 'tests/e2e/ui-evidence.spec.ts') }}
         run: |
           mapfile -t ALL_FILES < <(jq -r '.[]' <<<"$PROJECT_SPECS_JSON")
-          mapfile -t TEST_FILES < <(jq -r '.[]' <<<"$LANE_SPECS_JSON")
-          test "${#TEST_FILES[@]}" -gt 0
           if [[ -n "$RERUN_OF" ]]; then
-            for i in "${!TEST_FILES[@]}"; do
-              test -f "${TEST_FILES[$i]}"
-              TEST_FILES[$i]="$(sed 's/[][.*+?^${}()|\\]/\\&/g' <<<"${TEST_FILES[$i]}")\$"
-            done
+            node --input-type=module <<'NODE' > "$RUNNER_TEMP/rerun-specs"
+          import { statSync } from 'node:fs'
+          for (const file of JSON.parse(process.env.LANE_SPECS_JSON)) {
+            if (!statSync(file).isFile()) throw new Error(`Not a spec file: ${file}`)
+            console.log(file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
+          }
+          NODE
+            mapfile -t TEST_FILES < "$RUNNER_TEMP/rerun-specs"
+          else
+            mapfile -t TEST_FILES < <(jq -r '.[]' <<<"$LANE_SPECS_JSON")
           fi
+          test "${#TEST_FILES[@]}" -gt 0
           E2E_ENV=(SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1)
           E2E_COMMAND=(pnpm run test:e2e)
           E2E_PROJECT_ARGS=()
