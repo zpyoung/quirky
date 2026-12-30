@@ -54,12 +54,18 @@ export function getActivatableBrowserWorkspaceTab(params: BrowserWorkspaceTabTar
   return unifiedTab
 }
 
-export function activateBrowserWorkspaceTab(params: BrowserWorkspaceTabTarget): boolean {
+export function activateBrowserWorkspaceTab(
+  params: BrowserWorkspaceTabTarget,
+  selectHost?: ExecutionHostId
+): boolean {
   const unifiedTab = getActivatableBrowserWorkspaceTab(params)
   if (!unifiedTab) {
     return false
   }
   const state = useAppStore.getState()
+  if (selectHost) {
+    state.setActiveWorktree(params.worktreeId, selectHost)
+  }
   state.focusGroup(params.worktreeId, unifiedTab.groupId)
   state.activateTab(unifiedTab.id, { worktreeId: params.worktreeId })
   state.setActiveBrowserTab(params.workspaceId)

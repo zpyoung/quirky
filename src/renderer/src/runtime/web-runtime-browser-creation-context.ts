@@ -35,6 +35,7 @@ import type { RuntimeBrowserOpenFailure } from './web-runtime-browser-create-fai
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
   isCurrentRequest?: () => boolean
+  validateRoute?: () => boolean
   onMaterialized?: (remotePageId: string) => void
   onFailure?: (failure: RuntimeBrowserOpenFailure) => void
   environmentId: string | null
