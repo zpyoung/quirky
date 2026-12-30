@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { gitExecFileAsync } from './git/runner'
-import { probeGitRemoteIdentity } from './repo-git-remote-identity'
+import { detectGitRemoteIdentity, probeGitRemoteIdentity } from './repo-git-remote-identity'
 
 vi.mock('./git/runner', () => ({ gitExecFileAsync: vi.fn() }))
 
@@ -60,7 +60,9 @@ describe('probeGitRemoteIdentity', () => {
     getTarget.mockReturnValue(target)
     getConnection.mockReturnValue(connection)
     getState.mockReturnValue({ status: 'connected' })
-    execCommand.mockResolvedValue('origin\thttps://gitlab.example.com/team/quirky.git (fetch)\n')
+    execCommand.mockResolvedValue(
+      'origin\thttps://user:clone-secret@gitlab.example.com/team/quirky.git (fetch)\n'
+    )
     const controller = new AbortController()
 
     await expect(
@@ -68,8 +70,8 @@ describe('probeGitRemoteIdentity', () => {
         signal: controller.signal,
         timeoutMs: 500
       })
-    ).resolves.toMatchObject({
-      status: 'resolved',
+    ).resolves.toEqual({
+      status: 'homepages-only',
       repositoryHomepages: [
         { remoteName: 'origin', provider: 'gitlab', url: 'https://gitlab.example.com/team/quirky' }
       ]
@@ -81,6 +83,17 @@ describe('probeGitRemoteIdentity', () => {
       expect.objectContaining({ timeoutMs: 500, signal: controller.signal })
     )
     expect(gitExecFileAsync).not.toHaveBeenCalled()
+  })
+
+  it('keeps SSH out of identity detection during repo registration', async () => {
+    const target = { id: 'builder', generation: 1 }
+    getTarget.mockReturnValue(target)
+    getConnection.mockReturnValue({ getState, getTarget: () => target })
+    getState.mockReturnValue({ status: 'connected' })
+    execCommand.mockResolvedValue(gitlabRemote)
+
+    await expect(detectGitRemoteIdentity('/repos/quirky', 'ssh:builder')).resolves.toBeNull()
+    expect(execCommand).not.toHaveBeenCalled()
   })
 
   it('does not probe a fenced SSH source; the managed server refreshes its own catalog', async () => {

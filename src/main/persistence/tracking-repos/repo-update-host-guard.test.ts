@@ -150,6 +150,26 @@ describe('updateRepo host guard', () => {
     expect(moved).not.toHaveProperty('repositoryHomepages')
   })
 
+  it.each(['git', 'folder'] as const)(
+    'clears the persisted projection when switching to %s',
+    (kind) => {
+      const repo = makeRepo({
+        id: 'repo-1',
+        kind: kind === 'git' ? 'folder' : 'git',
+        repositoryHomepages: [
+          { remoteName: 'origin', url: 'https://github.com/org/project', provider: 'github' }
+        ]
+      })
+      const { operations } = makeOperations([repo])
+
+      const changed = operations.updateRepo(repo, { kind })
+
+      expect(changed?.kind).toBe(kind)
+      expect(repo).not.toHaveProperty('repositoryHomepages')
+      expect(hydrateRepo(repo, new Map())).not.toHaveProperty('repositoryHomepages')
+    }
+  )
+
   it('omits a malformed saved projection without turning it into a confirmed empty list', () => {
     const repo = makeRepo({
       id: 'repo-1',
