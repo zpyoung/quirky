@@ -1,4 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
+import { parse, stringify } from 'yaml'
+import { callerUnchanged, unchangedPrCaller } from './pr-workflow-caller-inputs.mjs'
+import { classifyPrJobs, PR_WORKFLOW } from './pr-code-change-scope.mjs'
 import { planChecks } from './pr-check-plan.mjs'
 import { staticInputs } from './pr-static-checks.mjs'
 
@@ -17,6 +21,167 @@ const plan = (files, overrides = {}) =>
     },
     { PR_NUMBER: '41' }
   )
+
+const mobile = 'mobile-web-shell-native'
+const workflow = readFileSync(PR_WORKFLOW, 'utf8')
+const before = parse(workflow)
+
+it.each([
+  [
+    'unit runner',
+    (jobs) => {
+      jobs.test.with.runner = 'ubuntu-latest'
+    }
+  ],
+  [
+    'preflight steps',
+    (jobs) => {
+      jobs.preflight.steps.push({ run: 'echo lint' })
+    }
+  ],
+  [
+    'advisory job',
+    (jobs) => {
+      delete jobs.unit_selection_evidence
+    }
+  ],
+  [
+    'unconsumed detector output',
+    (jobs) => {
+      jobs.code_paths.outputs.darwin = 'false'
+    }
+  ]
+])('skips native builds but keeps mandatory contracts for changes to %s', (_, edit) => {
+  const after = parse(workflow)
+  edit(after.jobs)
+  expect(callerUnchanged(before, after, mobile)).toBe(true)
+  expect(callerUnchanged(after, before, mobile)).toBe(true)
+})
+
+it.each([
+  [
+    'call',
+    (w) => {
+      w.jobs[mobile].uses = './.github/workflows/changed.yml'
+    }
+  ],
+  [
+    'job permissions',
+    (w) => {
+      w.jobs[mobile].permissions = { contents: 'none' }
+    }
+  ],
+  [
+    'workflow permissions',
+    (w) => {
+      w.permissions.actions = 'none'
+    }
+  ],
+  [
+    'workflow trigger',
+    (w) => {
+      w.on.pull_request.types.push('edited')
+    }
+  ],
+  [
+    'concurrency',
+    (w) => {
+      w.concurrency['cancel-in-progress'] = false
+    }
+  ],
+  [
+    'output',
+    (w) => {
+      w.jobs.code_paths.outputs[mobile] = 'false'
+    }
+  ],
+  [
+    'plan producer',
+    (w) => {
+      w.jobs.code_paths.steps.find((step) => step.id === 'filter').run = 'exit 1'
+    }
+  ],
+  [
+    'earlier step affecting the environment',
+    (w) => {
+      w.jobs.code_paths.steps.unshift({ run: 'echo X=1 >> $GITHUB_ENV' })
+    }
+  ],
+  [
+    'prerequisite',
+    (w) => {
+      w.jobs[mobile].needs.push('preflight')
+    }
+  ],
+  [
+    'gate',
+    (w) => {
+      w.jobs.verify.steps[0].run = 'exit 0'
+    }
+  ],
+  [
+    'gate membership',
+    (w) => {
+      w.jobs.verify.needs = w.jobs.verify.needs.filter((id) => id !== mobile)
+    }
+  ],
+  [
+    'missing caller',
+    (w) => {
+      delete w.jobs[mobile]
+    }
+  ]
+])('retains the mobile build for a changed or missing %s', (_, edit) => {
+  const after = parse(workflow)
+  edit(after)
+  expect(callerUnchanged(before, after, mobile)).toBe(false)
+  expect(callerUnchanged(after, before, mobile)).toBe(false)
+})
+
+it('only discounts the workflow path when both revisions prove the native call identical', () => {
+  const after = parse(workflow)
+  after.jobs.preflight.steps.push({ run: 'echo lint' })
+  const versions = () => [workflow, stringify(after, { lineWidth: 0 })]
+  const result = plan([PR_WORKFLOW], { versions })
+  expect(result.checks).toMatchObject({
+    [mobile]: false,
+    test: true,
+    workflow_contracts: true,
+    typecheck: true,
+    static_analysis: true
+  })
+  expect(result.decisions[mobile]).toContain('unchanged')
+  for (const file of [
+    '.github/workflows/mobile-web-shell-native.yml',
+    '.github/actions/build-mobile-web-bundle/action.yml',
+    '.github/actions/install-mobile-dependencies/action.yml',
+    'mobile/package.json',
+    'mobile/modules/quirky-mobile-web-shell/ios/View.swift'
+  ]) {
+    expect(classifyPrJobs([PR_WORKFLOW, file], { mobileCallerUnchanged: true })[mobile], file).toBe(
+      true
+    )
+  }
+  for (const pair of [[], [workflow], ['jobs: [', workflow], [workflow, 'jobs: {}']]) {
+    expect(unchangedPrCaller({ files: [PR_WORKFLOW], versions: () => pair }, mobile)).toBe(false)
+  }
+})
+
+it('does not discount transitive dependencies, opaque reads or cycles', () => {
+  const a = parse(workflow)
+  a.jobs[mobile].needs.push('helper')
+  a.jobs.helper = { needs: 'preflight', steps: [{ run: 'node check.mjs' }] }
+  const b = structuredClone(a)
+  b.jobs.preflight.steps.push({ run: 'echo input' })
+  expect(callerUnchanged(a, b, mobile)).toBe(false)
+  a.jobs[mobile].if = "toJSON(needs) != ''"
+  b.jobs.preflight = a.jobs.preflight
+  b.jobs[mobile].if = a.jobs[mobile].if
+  b.jobs.code_paths.outputs.darwin = 'false'
+  expect(callerUnchanged(a, b, mobile)).toBe(false)
+  a.jobs.helper.needs = mobile
+  expect(callerUnchanged(a, a, mobile)).toBe(false)
+})
 
 it('keeps a workflow reader mandatory through the mobile tool shortcut without a global build', () => {
   const { checks, decisions } = plan([

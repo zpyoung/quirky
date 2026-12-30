@@ -47,8 +47,10 @@ const MOBILE_CI_TOOL_FILES = new Set([
   'config/scripts/mobile-test-change-scope.test.mjs'
 ])
 
+export const PR_WORKFLOW = '.github/workflows/pr.yml'
+
 const GLOBAL_FORCE_PREFIXES = [
-  '.github/workflows/pr.yml',
+  PR_WORKFLOW,
   '.github/actions/install-node-dependencies/',
   '.github/actions/restore-pnpm-verification/',
   '.github/actions/prepare-native-runtime/',
@@ -59,7 +61,7 @@ const GLOBAL_FORCE_PREFIXES = [
 const GLOBAL_FORCE_FILES = new Set(['package.json', 'pnpm-lock.yaml'])
 
 const MOBILE_WEB_SHELL_NATIVE_INPUT =
-  /^(?:mobile\/(?:modules\/quirky-mobile-web-shell\/|scripts\/maven-central-mirror\.gradle$|app\.(?:json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github\/workflows\/(?:pr|mobile-web-shell-native)\.yml$)/
+  /^(?:mobile\/(?:modules\/quirky-mobile-web-shell\/|scripts\/maven-central-mirror\.gradle$|app\.(?:json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github\/(?:workflows\/mobile-web-shell-native\.yml$|actions\/(?:build-mobile-web-bundle|install-mobile-dependencies|install-node-dependencies)\/))/
 
 const GIT_COMPAT_PREFIXES = [
   '.github/actions/prepare-git-compatibility/',
@@ -498,7 +500,11 @@ export function isDaemonInitTestSupportChange(files, modifiedOnly = false) {
 
 export function classifyPrJobs(
   changedFiles,
-  { allowMobileCiTools = false, allowDaemonInitTestSupport = false } = {}
+  {
+    allowMobileCiTools = false,
+    allowDaemonInitTestSupport = false,
+    mobileCallerUnchanged = false
+  } = {}
 ) {
   const emptyDiff = changedFiles.length === 0
   const shouldRun = shouldRunPrChecks(changedFiles)
@@ -540,7 +546,10 @@ export function classifyPrJobs(
     should_run: shouldRun,
     mobile_ci_tools: mobileCiTools,
     'mobile-web-shell-native':
-      emptyDiff || changedFiles.some((file) => MOBILE_WEB_SHELL_NATIVE_INPUT.test(file)),
+      emptyDiff ||
+      changedFiles.some((file) =>
+        file === PR_WORKFLOW ? !mobileCallerUnchanged : MOBILE_WEB_SHELL_NATIVE_INPUT.test(file)
+      ),
     'storybook-alignment': alignment,
     // Nonvisual project sources still need a compiler when the browser job is absent.
     storybook_typecheck:
