@@ -13,6 +13,7 @@ import {
 } from './helpers/electron-home-isolation'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './helpers/electron-process-shutdown'
 import { getE2ECompletedOnboardingProfile } from './helpers/e2e-completed-onboarding-profile'
+import { readPersistedProfileState } from './helpers/persisted-profile-state'
 
 const {
   QUIRKY_RELEASE_INSTALLED_EXECUTABLE: installed,
@@ -138,7 +139,15 @@ test('a failed native update leaves the old app usable before the candidate repl
   }
   try {
     const first = await launch(previousVersion)
-    await first.evaluate(() => window.api.settings.set({ terminalFontSize: 19 }))
+    const saved = await first.evaluate(() => window.api.settings.set({ terminalFontSize: 19 }))
+    expect(saved).toMatchObject({ terminalFontSize: 19 })
+    // The settings IPC returns before the debounced profile write commits.
+    await expect
+      .poll(() => readPersistedProfileState(directory).settings, {
+        timeout: 30_000,
+        message: 'The installed release did not persist the setting before the update'
+      })
+      .toMatchObject({ terminalFontSize: 19 })
     expect(await checkUpdate(app!)).toBe('error')
     expect(failedDownloads).toBeGreaterThan(0)
     await closeElectronAppForE2E(app!, { cleanupDaemonsForUserDataDir: directory })
