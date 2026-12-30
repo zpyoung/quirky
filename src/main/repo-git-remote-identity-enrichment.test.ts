@@ -180,6 +180,55 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     expect(store.updateRepo).not.toHaveBeenCalled()
   })
 
+  it('discards homepages probed before an identity change and retries after the short delay', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    const probe = deferred<GitRemoteIdentityProbe>()
+    const movedHomepages: NonNullable<Repo['repositoryHomepages']> = [
+      { remoteName: 'upstream', url: 'https://github.com/platform/sample-app', provider: 'github' }
+    ]
+    vi.mocked(probeGitRemoteIdentity).mockReturnValueOnce(probe.promise).mockResolvedValue({
+      status: 'resolved',
+      identity: movedIdentity,
+      repositoryHomepages: movedHomepages
+    })
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    const store = makeStore(repo)
+    const onChanged = vi.fn()
+
+    enrichMissingRepoGitRemoteIdentities(store, { onChanged })
+    repo.gitRemoteIdentity = movedIdentity
+    probe.resolve(resolvedProbe)
+    await drainEnrichmentSweep()
+
+    expect(repo.gitRemoteIdentity).toEqual(movedIdentity)
+    expect(repo.repositoryHomepages).toBeUndefined()
+    expect(onChanged).not.toHaveBeenCalled()
+
+    await sweep(store)
+    expect(repo.repositoryHomepages).toBeUndefined()
+
+    vi.setSystemTime(1_000 + REFRESH_STARTUP_DELAY_MS)
+    await sweep(store)
+    expect(repo.repositoryHomepages).toEqual(movedHomepages)
+  })
+
+  it('keeps a valid homepage backfill after unrelated repo changes', async () => {
+    const probe = deferred<GitRemoteIdentityProbe>()
+    vi.mocked(probeGitRemoteIdentity).mockReturnValue(probe.promise)
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    const store = makeStore(repo)
+
+    enrichMissingRepoGitRemoteIdentities(store)
+    repo.displayName = 'Renamed sample app'
+    repo.gitRemoteIdentity = { ...remoteIdentity }
+    probe.resolve(resolvedProbe)
+    await drainEnrichmentSweep()
+
+    expect(repo.displayName).toBe('Renamed sample app')
+    expect(repo.repositoryHomepages).toEqual(homepages)
+  })
+
   it('limits the first sweep of a resolved catalog missing homepages', async () => {
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
     const repos = Array.from({ length: 6 }, (_, index) =>

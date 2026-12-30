@@ -145,15 +145,10 @@ function writeProbeResult(
 ): boolean {
   const gitRemoteIdentity = result.status === 'resolved' ? result.identity : null
   const repositoryHomepages = result.repositoryHomepages
-  const identityUnchanged = structuralValuesEqual(
-    current.gitRemoteIdentity,
-    snapshot.gitRemoteIdentity
-  )
-  const writeIdentity = identityUnchanged && shouldWriteProbedIdentity(current, gitRemoteIdentity)
-  const repoIcon =
-    identityUnchanged && gitRemoteIdentity
-      ? getAutomaticGitHubIconRefresh(current, gitRemoteIdentity)
-      : undefined
+  const writeIdentity = shouldWriteProbedIdentity(current, gitRemoteIdentity)
+  const repoIcon = gitRemoteIdentity
+    ? getAutomaticGitHubIconRefresh(current, gitRemoteIdentity)
+    : undefined
   const writeHomepages =
     !structuralValuesEqual(current.repositoryHomepages, repositoryHomepages) &&
     structuralValuesEqual(current.repositoryHomepages, snapshot.repositoryHomepages)
@@ -197,6 +192,12 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
 
     const current = getCurrentRepo(store, repo)
     if (!isSameProbedRepo(repo, current)) {
+      return false
+    }
+    // A concurrent identity change can leave the homepage field untouched. Discard the entire
+    // result so old remotes cannot populate it, and don't defer a fresh probe for six hours.
+    if (!structuralValuesEqual(current.gitRemoteIdentity, repo.gitRemoteIdentity)) {
+      probeRetryAfterByLocation.set(locationKey, Date.now() + NO_IDENTITY_RETRY_TTL_MS)
       return false
     }
 
