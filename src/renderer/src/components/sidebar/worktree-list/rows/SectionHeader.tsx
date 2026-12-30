@@ -1,6 +1,8 @@
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
+import { ProjectRepositoryButton } from './ProjectRepositoryButton'
+import { isGitRepoKind } from '../../../../../../shared/repo-kind'
 import type { ProjectHeaderHostContext } from './project-header-host-context'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
@@ -111,6 +113,10 @@ export function renderWorktreeSectionHeaderRow(args: {
   const isRepoHeader = ctx.groupBy === 'repo' && row.repo !== undefined
   const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
   const headerRepo = isRepoHeader ? row.repo : undefined
+  const shortcutRepo =
+    headerRepo && isGitRepoKind(headerRepo) && headerRepo.repositoryHomepages?.length
+      ? headerRepo
+      : undefined
   const projectIdForHeader = headerRepo?.id
   const isCurrentProject = Boolean(
     headerRepo &&
@@ -213,6 +219,31 @@ export function renderWorktreeSectionHeaderRow(args: {
       headerWorkspaceStatus !== null ||
       isPinnedHeader ||
       row.viewSection !== undefined)
+  const expanded = showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined
+  const headerLabel = hostContext ? `${label} — ${hostContext.label}` : undefined
+  const headerIcon = (
+    <span
+      aria-hidden
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
+        repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
+      )}
+    >
+      {row.repo ? (
+        <RepoIconGlyph
+          repoIcon={row.repo.repoIcon}
+          color={repoHeaderColor}
+          className="size-4"
+          iconClassName="size-3.5"
+        />
+      ) : (
+        <headerVisual.icon className="size-3" />
+      )}
+    </span>
+  )
+  const headerName = (
+    <span className="min-w-0 truncate text-[13px] font-semibold leading-4">{label}</span>
+  )
   return (
     <div
       key={vItem.key}
@@ -239,14 +270,14 @@ export function renderWorktreeSectionHeaderRow(args: {
       )}
       style={isActiveStickyHeader ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
     >
-      <ProjectHeaderHostTooltip label={label} context={hostContext}>
+      <ProjectHeaderHostTooltip label={label} context={shortcutRepo ? undefined : hostContext}>
         <div
           id={getWorktreeOptionId(row.key)}
-          role="button"
-          tabIndex={0}
-          aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
-          aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
-          aria-current={isCurrentProject || undefined}
+          role={shortcutRepo ? 'presentation' : 'button'}
+          tabIndex={shortcutRepo ? undefined : 0}
+          aria-label={shortcutRepo ? undefined : headerLabel}
+          aria-expanded={shortcutRepo ? undefined : expanded}
+          aria-current={shortcutRepo ? undefined : isCurrentProject || undefined}
           data-current={isCurrentProject || undefined}
           data-repo-header-id={projectIdForHeader}
           data-repo-header-index={repoHeaderIndex}
@@ -339,7 +370,7 @@ export function renderWorktreeSectionHeaderRow(args: {
             ctx.toggleGroupWithScrollAnchor(collapseKey)
           }}
           onKeyDown={(e) => {
-            if (shouldIgnoreRepoHeaderToggle(e)) {
+            if (shortcutRepo || shouldIgnoreRepoHeaderToggle(e)) {
               return
             }
             if (e.key === 'Enter' || e.key === ' ') {
@@ -356,32 +387,34 @@ export function renderWorktreeSectionHeaderRow(args: {
             data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-              hostContext && 'can-hover:pr-18',
+              shortcutRepo ? '@container' : hostContext && 'can-hover:pr-18',
               (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
                 'cursor-grab active:cursor-grabbing'
             )}
           >
-            <div
-              className={cn(
-                'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
-                repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
-              )}
-            >
-              {row.repo ? (
-                <RepoIconGlyph
-                  repoIcon={row.repo.repoIcon}
-                  color={repoHeaderColor}
-                  className="size-4"
-                  iconClassName="size-3.5"
-                />
-              ) : (
-                <headerVisual.icon className="size-3" />
-              )}
-            </div>
-
+            {!shortcutRepo && headerIcon}
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
-                <div className="min-w-0 truncate text-[13px] font-semibold leading-4">{label}</div>
+                {shortcutRepo ? (
+                  <>
+                    <ProjectHeaderHostTooltip label={label} context={hostContext}>
+                      <button
+                        type="button"
+                        data-repo-header-disclosure=""
+                        aria-label={headerLabel}
+                        aria-expanded={expanded}
+                        aria-current={isCurrentProject || undefined}
+                        className="flex h-6 min-w-0 cursor-[inherit] items-center gap-1.5 rounded-md text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                      >
+                        {headerIcon}
+                        {headerName}
+                      </button>
+                    </ProjectHeaderHostTooltip>
+                    <ProjectRepositoryButton repo={shortcutRepo} />
+                  </>
+                ) : (
+                  headerName
+                )}
                 {row.viewSection ? (
                   <ViewSectionNote viewSection={row.viewSection} count={row.count} />
                 ) : null}
@@ -389,7 +422,15 @@ export function renderWorktreeSectionHeaderRow(args: {
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
                 {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
-                {headerRepo ? <ProjectHeaderTagChips repo={headerRepo} /> : null}
+                {headerRepo ? (
+                  shortcutRepo ? (
+                    <span className="contents @max-[12rem]:hidden">
+                      <ProjectHeaderTagChips repo={headerRepo} />
+                    </span>
+                  ) : (
+                    <ProjectHeaderTagChips repo={headerRepo} />
+                  )
+                ) : null}
                 {!headerRepo && projectGroupForHeader?.tags ? (
                   <WorktreeCardTagChips tagNames={projectGroupForHeader.tags} />
                 ) : null}
@@ -402,7 +443,7 @@ export function renderWorktreeSectionHeaderRow(args: {
             collapsed={isHeaderCollapsed}
           />
 
-          <ProjectHeaderActions>
+          <ProjectHeaderActions reserveSpace={Boolean(shortcutRepo)}>
             {showHeaderCollapseAffordance ? (
               <div
                 className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
