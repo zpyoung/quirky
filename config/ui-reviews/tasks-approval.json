@@ -1,0 +1,19 @@
+{
+  "kind": "routine",
+  "intent": "Use the same setup trust choices in mobile Tasks and New Workspace without changing when a repository script runs or what a choice approves.",
+  "reference": "mobile/src/components/SetupHookTrustContent.tsx",
+  "referenceSpec": "tests/e2e/storybook-gallery.spec.ts",
+  "referenceImage": "gallery-mobile-light-regular-populated",
+  "reuse": ["BottomDrawer", "SetupHookTrustContent", "Mobile theme"],
+  "interactions": "Open a GitHub issue in mobile Tasks and create a workspace. While waiting for the owner, retain the name and disable creation. Show the repository and full script before any decision. Trusting this version remembers only the displayed script. Trusting the repository covers all hooks, including future changes. Don't run skips setup. Check both themes, narrow screens and a multiline script.",
+  "states": ["long"],
+  "remote": true,
+  "surfaces": [
+    {
+      "prefix": "tasks-approval",
+      "platform": "mobile",
+      "spec": "tests/e2e/tasks-approval.spec.ts",
+      "sources": ["mobile/src/tasks/mobile-tasks-workspace-trust-drawers.tsx"]
+    }
+  ]
+}
