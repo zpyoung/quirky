@@ -16,6 +16,7 @@ type Destination = Omit<RepositoryHomepage, 'remoteName'>
 const REMOTE_NAME = /^[a-z0-9][a-z0-9._-]*$/i
 const UNSAFE_URL_TEXT = /[\s\\\p{Cc}\p{Cf}]/u
 const WEB_URL = /^https?:\/\/([^/?#]+)(\/[^?#]*)?(?:[?#]|$)/i
+const PAGES_HOST = /(?:^|\.)(?:github\.io|gitlab\.io|bitbucket\.io|codeberg\.page|pages\.dev)$/
 const SSH_URL = /^ssh:\/\/[^/?#]+(\/[^?#]+)$/i
 const SCP_URL = /^(?:[^@:/?#]+@)?([a-z0-9.-]+):\/?([^?#]+)$/i
 
@@ -108,8 +109,11 @@ function webDestination(value: string, fromClone: boolean): Destination | undefi
 
   const host = foldWebHostAlias(parsed.hostname)
   const azureCloud = host === 'dev.azure.com' || host.endsWith('.visualstudio.com')
-  let provider = webProvider(host)
-  const azurePath = provider === 'other' && segments.length >= 3 && segments.at(-2) === '_git'
+  // Pages tenants can choose provider-like names and publish arbitrary paths.
+  const pagesHost = PAGES_HOST.test(host)
+  let provider = pagesHost ? 'other' : webProvider(host)
+  const azurePath =
+    !pagesHost && provider === 'other' && segments.length >= 3 && segments.at(-2) === '_git'
   if (host === 'ssh.dev.azure.com' || (azureCloud && !azurePath)) {
     return undefined
   }
@@ -131,10 +135,12 @@ function webDestination(value: string, fromClone: boolean): Destination | undefi
   }
 
   const scmIndex = segments.length - 3
-  const bitbucketContext = provider === 'other' && segments[scmIndex - 1] === 'bitbucket'
+  const bitbucketContext =
+    !pagesHost && provider === 'other' && segments[scmIndex - 1] === 'bitbucket'
   const bitbucketClone =
     fromClone && segments[scmIndex] === 'scm' && (provider === 'bitbucket' || bitbucketContext)
   const bitbucketWeb =
+    !pagesHost &&
     (provider === 'bitbucket' || provider === 'other') &&
     segments.at(-4) === 'projects' &&
     segments.at(-2) === 'repos'

@@ -186,6 +186,22 @@ describe('repository homepages', () => {
   })
 
   it.each([
+    ['github.github.io', 'team/docs/repo'],
+    ['gitlab.gitlab.io', 'team/repo'],
+    ['bitbucket.bitbucket.io', 'team/repo'],
+    ['github.pages.dev', 'team/repo'],
+    ['codeberg.codeberg.page', 'team/repo'],
+    ['www.github.github.io.', 'team/project/_git/repo'],
+    ['project.bitbucket.io', 'projects/team/repos/repo'],
+    ['project.pages.dev', 'bitbucket/scm/team/repo']
+  ])('keeps Pages address %s/%s generic', (host, path) => {
+    const url = `https://${host}/${path}`
+    const homepage = { remoteName: 'origin', url, provider: 'other' }
+    expect(derive(['origin', url])).toEqual([homepage])
+    expect(sanitizeRepositoryHomepages([{ ...homepage, provider: 'github' }])).toEqual([homepage])
+  })
+
+  it.each([
     'file:///Team/Beacon.git',
     'javascript:alert(1)',
     '/Team/Beacon.git',
