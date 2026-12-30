@@ -10,6 +10,7 @@ import type { OpenWorkspaceBrowserTabRequest } from './workspace-browser-tab-ope
 import { openLocalBrowserLink, browserLinkCommitIsValid } from './browser-link-open'
 import {
   selectBrowserLinkDestination,
+  browserLinkUrlIdentity,
   browserOpenResultForPage,
   currentBrowserLinkMatch,
   type BrowserLinkDestination,
@@ -34,15 +35,19 @@ export function resolveWorkspaceBrowserOperationRoute(
   const hostId = request.projectRepositoryHostId
   if (hostId) {
     const worktree = state.getKnownWorktreeById(request.workspaceId, hostId)
+    if (!worktree || worktree.isArchived || worktree.isBare) {
+      return null
+    }
+    const project = state.repos.find(
+      (repo) => repo.id === worktree.repoId && getRepoExecutionHostId(repo) === hostId
+    )
+    const identity = browserLinkUrlIdentity(request.url)
     if (
-      !worktree ||
-      worktree.isArchived ||
-      worktree.isBare ||
-      !state.repos.some(
-        (repo) =>
-          repo.id === worktree.repoId &&
-          repo.kind !== 'folder' &&
-          getRepoExecutionHostId(repo) === hostId
+      !project ||
+      project.kind === 'folder' ||
+      !identity ||
+      !project.repositoryHomepages?.some(
+        (homepage) => browserLinkUrlIdentity(homepage.url) === identity
       )
     ) {
       return null
@@ -127,7 +132,8 @@ export function workspaceBrowserLinkDestination(
 export async function openClientWorkspaceBrowserLink(
   request: OpenWorkspaceBrowserTabRequest,
   destination: BrowserLinkDestination,
-  title: string
+  title: string,
+  validateProjectRoute?: (state: AppState) => boolean
 ): Promise<BrowserOpenOutcome> {
   if (!request.linkContext) {
     return { status: 'failed' }
@@ -137,7 +143,7 @@ export async function openClientWorkspaceBrowserLink(
     context: request.linkContext,
     url: request.url,
     options: { title, activate: request.focusOnCreate !== false },
-    ownsRoute: (state) => ownsBrowserRoute(state, request, destination),
+    ownsRoute: validateProjectRoute ?? ((state) => ownsBrowserRoute(state, request, destination)),
     reveal: () => {
       const state = useAppStore.getState()
       selectWorkspaceSurface(state, request.workspaceId)
