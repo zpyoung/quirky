@@ -27,7 +27,7 @@ Fixes #
 
 <!-- How did you verify this? Steps a reviewer can follow. Which platforms did you actually test (macOS / Linux server / SSH)? -->
 
-- [ ] I manually tested these changes locally
+- [ ] I checked the affected workflow and linked the CI evidence
 - [ ] Automated tests added/updated, or explained why not below
 
 ## AI Disclosure
@@ -51,4 +51,4 @@ Ensure no issues in: Security, Cross-platoform support (Mac, Linux remote hosts)
 - [ ] Before/after screenshots or videos attached for UI changes, or `N/A` with reason
 - [ ] Self-reviewed for correctness, security, and performance
 - [ ] Cross-platform, SSH/remote, and path/shortcut impact considered (or N/A)
-- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass (or CI will cover; local preferred)
+- [ ] CI covers lint, typechecking, tests and the affected builds
