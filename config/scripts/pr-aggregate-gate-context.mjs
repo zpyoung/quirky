@@ -25,6 +25,7 @@ export const aggregateSelectors = [
   'lock',
   'compiler',
   'startup',
+  'modules',
   'updater',
   'chat',
   'removal',

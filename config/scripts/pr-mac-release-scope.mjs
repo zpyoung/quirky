@@ -7,7 +7,9 @@ const LIFECYCLE =
 const UPDATE =
   /^(?:\.github\/workflows\/macos-updater-tests\.yml$|src\/main\/(?:updater|macos-update-running-instances|local-builds\/|cli\/packaged-cli-assets)|src\/shared\/(?:update-status-types\.ts$|local-build-compatibility-contract\.json$)|src\/cli\/runtime\/mac-packaged-cli|src\/packages\/process-host\/|native\/macos-shipit-scheduling\/|config\/scripts\/(?:macos-shipit-scheduling|macos-updater-lockfile-scope|verify-macos-candidate)|tests\/e2e\/macos-release-upgrade\.spec\.ts$)/
 const STARTUP =
-  /^(?:\.github\/workflows\/macos-packaged-startup\.yml$|tests\/e2e\/(?:macos-packaged-startup|packaged-(?:plugin-(?:pilots|swap)|issues|pipelines|workstreams|module-overrides|local-modules-[^/]+))\.spec\.ts$|tests\/e2e\/helpers\/(?:issues-pilot|pipelines-pilot|workstreams-pilot|local-modules-[^/]+|packaged-old-quirky|quirky-app)\.ts$|(?:src\/(?:main|shared)\/local-modules|config\/module-lab)\/)/
+  /^(?:\.github\/workflows\/(?:macos-packaged-startup|local-modules-package)\.yml$|config\/electron-vite-target\.config\.cts$|tests\/e2e\/(?:macos-packaged-startup|packaged-(?:plugin-(?:pilots|swap)|issues|pipelines|workstreams|module-overrides|local-modules-[^/]+))\.spec\.ts$|tests\/e2e\/helpers\/(?:issues-pilot|pipelines-pilot|workstreams-pilot|local-modules-[^/]+|packaged-old-quirky|quirky-app)\.ts$|(?:src\/(?:main|shared)\/local-modules|config\/module-lab)\/)/
+const MODULES =
+  /^(?:\.github\/workflows\/(?:local-modules-package|macos-packaged-startup|release-javascript)\.yml$|config\/module-lab\/|config\/scripts\/(?:release-javascript-artifact\.mjs$|local-modules-[^/]*$|ci-packaged-native-helpers(?:\.test)?\.mjs$|(?:run-electron-vite-build|project-renderer-web-client)\.mjs$)|config\/(?:build-plugins\/renderer-react-compiler\.ts|electron-builder\.config\.cjs)$|electron\.vite\.config\.ts$|src\/(?:main|shared)\/local-modules\/|src\/(?:[^/]+\/)*(?:local-modules-|LocalModule)[^/]*$|src\/cli\/(?:handlers|specs)\/dev\.ts$|tests\/e2e\/(?:packaged-(?:module-overrides|local-modules-[^/]+)\.spec\.ts|helpers\/(?:local-modules-[^/]+|packaged-old-quirky|quirky-app)\.ts)$)/
 const CHAT =
   /^(?:\.github\/workflows\/chat-workflow-proof\.yml$|tests\/e2e\/(?:plugin-workflow\.spec\.ts|helpers\/(?:workflow-(?:delivery|chat)|structured-claude-stub)\.ts)$|src\/main\/(?:plugins\/(?:plugin-(?:chat|workflow|artifact-validation)|.*provider)|(?:runtime\/agent-session|agent-session)\/)|src\/shared\/(?:plugins\/(?:chat-workflow|plugin-manifest)|rpc-contract\/agent-session-workflow|agent-session-wire)|src\/renderer\/src\/.*(?:chat.*(?:composer|workflow)|(?:composer|workflow).*chat)|plugins\/(?:[^/]*chat[^/]*|[^/]*workflow[^/]*)\/)/i
 const REMOVAL =
@@ -36,6 +38,7 @@ export function macReleaseScope({ files, lines, runtime, native, tooling, import
   )
   return {
     startup: bundle || lifecycle || updates || files.some((file) => STARTUP.test(file)),
+    modules: files.some((file) => MODULES.test(file)),
     updater: bundle || lifecycle || updates,
     chat:
       bundle ||

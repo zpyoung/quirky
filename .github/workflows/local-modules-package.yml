@@ -1,47 +1,94 @@
-name: Packaged local modules
+name: PR packaged macOS evidence
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - '.github/workflows/local-modules-package.yml'
-      - '.github/workflows/macos-packaged-startup.yml'
-      - '.github/workflows/release-javascript.yml'
-      - 'config/scripts/release-javascript-artifact.mjs'
-      - 'config/module-lab/**'
-      - 'config/scripts/local-modules-*'
-      - 'config/scripts/ci-packaged-native-helpers.mjs'
-      - 'config/scripts/ci-packaged-native-helpers.test.mjs'
-      - 'config/build-plugins/renderer-react-compiler.ts'
-      - 'config/scripts/run-electron-vite-build.mjs'
-      - 'config/scripts/project-renderer-web-client.mjs'
-      - 'config/electron-builder.config.cjs'
-      - 'electron.vite.config.ts'
-      - 'src/main/local-modules/**'
-      - 'src/shared/local-modules/**'
-      - 'src/**/local-modules-*'
-      - 'src/**/LocalModule*'
-      - 'src/cli/handlers/dev.ts'
-      - 'src/cli/specs/dev.ts'
-      - 'tests/e2e/packaged-module-overrides.spec.ts'
-      - 'tests/e2e/packaged-local-modules-*.spec.ts'
-      - 'tests/e2e/helpers/local-modules-*.ts'
-      - 'tests/e2e/helpers/packaged-old-quirky.ts'
-      - 'tests/e2e/helpers/quirky-app.ts'
+  workflow_call:
+    inputs:
+      startup:
+        type: boolean
+        required: true
+      modules:
+        type: boolean
+        required: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: local-modules-package-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
+  # A failed-only rerun has no artifacts for its attempt, so it builds on the Mac.
+  stock-javascript:
+    if: &portable >-
+      ${{ (inputs.startup || inputs.modules) && github.run_attempt == '1' &&
+      github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
+      github.event.pull_request.head.repo.full_name == github.repository }}
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+      part: stock
+
+  companion-javascript:
+    if: *portable
+    uses: ./.github/workflows/release-javascript.yml
+    with:
+      ref: ${{ github.sha }}
+      part: companion
+      # Startup samples stacks by function name; all other files are shared with qualification.
+      named_main: ${{ inputs.startup }}
+
   qualify:
-    if: github.event.pull_request.draft != true
-    # a called job cannot request more than its caller grants
-    permissions:
-      contents: read
+    needs: &producers [stock-javascript, companion-javascript]
+    if: ${{ !cancelled() && !failure() && github.event.pull_request.draft != true && inputs.modules }}
     uses: ./.github/workflows/macos-packaged-startup.yml
     with:
       module_experiment: true
+      producers: ${{ toJSON(needs) }}
+
+  startup:
+    needs: *producers
+    if: ${{ !cancelled() && !failure() && github.event.pull_request.draft != true && inputs.startup }}
+    uses: ./.github/workflows/macos-packaged-startup.yml
+    with:
+      module_experiment: false
+      producers: ${{ toJSON(needs) }}
+
+  verify:
+    name: Require selected macOS package jobs
+    needs: [stock-javascript, companion-javascript, qualify, startup]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require exact results
+        id: results
+        shell: bash
+        env:
+          PORTABLE: *portable
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          MODULES: ${{ inputs.modules }}
+          STARTUP: ${{ inputs.startup }}
+          STOCK_RESULT: ${{ needs.stock-javascript.result }}
+          COMPANION_RESULT: ${{ needs.companion-javascript.result }}
+          MODULES_RESULT: ${{ needs.qualify.result }}
+          STARTUP_RESULT: ${{ needs.startup.result }}
+        run: |
+          require_result() {
+            local name="$1" selected="$2" actual="$3" expected=skipped
+            if [ "$selected" = true ]; then expected=success; fi
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$name returned ${actual:-no result}; expected $expected."
+              exit 1
+            fi
+          }
+          if [ "$STARTUP" != true ] && [ "$MODULES" != true ]; then
+            echo '::error::No macOS package checks were selected.'
+            exit 1
+          fi
+          require_producer() {
+            local name="$1" actual="$2"
+            # Failed-only reruns can keep a producer's earlier success, but never use its artifacts.
+            if [ "$RUN_ATTEMPT" -gt 1 ] && [ "$actual" = success ]; then return; fi
+            require_result "$name" "$PORTABLE" "$actual"
+          }
+          require_producer stock-javascript "$STOCK_RESULT"
+          require_producer companion-javascript "$COMPANION_RESULT"
+          require_result qualify "$MODULES" "$MODULES_RESULT"
+          require_result startup "$STARTUP" "$STARTUP_RESULT"

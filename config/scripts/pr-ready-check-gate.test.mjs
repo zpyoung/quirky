@@ -28,6 +28,16 @@ it('accepts complete docs, code and targeted plans for the tested merge revision
   }
 })
 
+it.each(['startup', 'modules'])(
+  'requires packaged evidence when only %s is selected',
+  (selector) => {
+    const needs = aggregateNeeds('false', { [selector]: 'true' })
+    expect(verify(needs)).toBe(aggregateSource)
+    needs.startup.result = 'skipped'
+    expect(() => verify(needs)).toThrow()
+  }
+)
+
 it('rejects missing, failed, cancelled, unexpected and incorrectly skipped results', () => {
   for (const selected of ['true', 'false']) {
     for (const job of ['code_paths', ...aggregateRequiredJobs]) {

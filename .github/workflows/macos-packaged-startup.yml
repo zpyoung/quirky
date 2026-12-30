@@ -8,6 +8,10 @@ on:
       module_experiment:
         type: boolean
         default: false
+      producers:
+        description: Results of the shared JavaScript producers in the caller
+        type: string
+        default: '{}'
   workflow_dispatch:
     inputs:
       module_experiment:
@@ -28,21 +32,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # the stock app and its local module companion are separate bundles, joined on macOS; both
-  # workflows need the same pair, and the stock control package needs the first one alone
+  # PR callers provide shared parts; only manual split trials build parts in this workflow.
   stock-javascript:
     # a failed-only rerun has no artifact for its attempt, so every rerun builds locally
     if: &portable >-
-      ${{ github.run_attempt == '1' &&
+      ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
       (inputs.trial == 'split' && !inputs.module_experiment ||
-      inputs.trial == 'candidate-split' && inputs.module_experiment == true ||
-      github.event_name == 'pull_request' && github.event.pull_request.draft != true &&
-      github.event.pull_request.head.repo.full_name == github.repository) }}
+      inputs.trial == 'candidate-split' && inputs.module_experiment) }}
     uses: ./.github/workflows/release-javascript.yml
     with:
       ref: ${{ github.sha }}
       part: stock
-      keep_main_names: ${{ !inputs.module_experiment }}
 
   companion-javascript:
     if: *portable
@@ -50,6 +50,7 @@ jobs:
     with:
       ref: ${{ github.sha }}
       part: companion
+      named_main: ${{ !inputs.module_experiment }}
 
   packaged-startup:
     concurrency:
@@ -101,10 +102,10 @@ jobs:
         env:
           MODULES: ${{ inputs.module_experiment }}
           NEEDS_STOCK: ${{ contains(matrix.lane.stages, 'stock') }}
-          STOCK_SUPPORTED: ${{ needs.stock-javascript.outputs.supported }}
-          COMPANION_SUPPORTED: ${{ needs.companion-javascript.outputs.supported }}
-          STOCK_SHA: ${{ needs.stock-javascript.outputs.source_sha }}
-          COMPANION_SHA: ${{ needs.companion-javascript.outputs.source_sha }}
+          STOCK_SUPPORTED: ${{ fromJSON(github.event_name == 'pull_request' && inputs.producers || toJSON(needs)).stock-javascript.outputs.supported }}
+          COMPANION_SUPPORTED: ${{ fromJSON(github.event_name == 'pull_request' && inputs.producers || toJSON(needs)).companion-javascript.outputs.supported }}
+          STOCK_SHA: ${{ fromJSON(github.event_name == 'pull_request' && inputs.producers || toJSON(needs)).stock-javascript.outputs.source_sha }}
+          COMPANION_SHA: ${{ fromJSON(github.event_name == 'pull_request' && inputs.producers || toJSON(needs)).companion-javascript.outputs.source_sha }}
           EXPECTED_SHA: ${{ github.sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
@@ -316,6 +317,12 @@ jobs:
           name: companion-javascript-${{ github.run_attempt }}
           path: ${{ runner.temp }}/companion-javascript
           digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        if: steps.portable.outputs.variant == 'startup'
+        with:
+          name: named-main-javascript-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/named-main-javascript
+          digest-mismatch: error
       - name: Join the portable JavaScript
         id: split-restore
         if: *joins
@@ -325,11 +332,14 @@ jobs:
           QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ github.sha }}
           QUIRKY_RELEASE_JAVASCRIPT_PART: stock
           QUIRKY_SKIP_MODULE_COMPANION: '1'
-          QUIRKY_MAIN_KEEP_NAMES: ${{ steps.portable.outputs.variant == 'startup' && '1' || '' }}
+          VARIANT: ${{ steps.portable.outputs.variant }}
         run: |
+          parts=("$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript")
+          if [ "$VARIANT" = startup ]; then
+            parts+=("$RUNNER_TEMP/named-main-javascript")
+          fi
           {
-            node config/scripts/release-javascript-artifact.mjs restore \
-              "$RUNNER_TEMP/stock-javascript" "$RUNNER_TEMP/companion-javascript" &&
+            node config/scripts/release-javascript-artifact.mjs restore "${parts[@]}" &&
             pnpm run verify:built-skills-cli
           } 2>&1 | tee "${QUIRKY_LAB_REPORT_DIR:-$RUNNER_TEMP}/renderer-build.log"
       - name: Package the split startup build
@@ -337,7 +347,6 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          QUIRKY_MAIN_KEEP_NAMES: '1'
         run: |
           . "$RUNNER_TEMP/measure-build.sh"
           measure_build package_startup
@@ -597,3 +606,20 @@ jobs:
           name: plugin-kit
           path: ${{ runner.temp }}/plugin-kit
           retention-days: 14
+
+  verify:
+    name: Require macOS package result
+    needs: [packaged-startup]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require an executed and successful package job
+        id: result
+        env:
+          RESULT: ${{ needs.packaged-startup.result }}
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "::error::macOS package checks returned ${RESULT:-no result}."
+            exit 1
+          fi
