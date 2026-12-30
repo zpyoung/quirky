@@ -134,8 +134,8 @@ test('renders product families and opaque first-party panels from the catalog', 
     'workspaces-sidebar--projects-with-remotes',
     'Workspaces',
     async (preview) => {
-      const beacon = preview.locator('[data-repo-header-id]').filter({ hasText: 'Beacon' })
-      await beacon.getByText('Beacon', { exact: true }).click()
+      const beacon = preview.getByRole('button', { name: 'Beacon', exact: true })
+      await beacon.click()
       await expect(beacon).toHaveAttribute('aria-expanded', 'false')
 
       const shortcut = projectRepository(preview, 'github.com/zach/beacon')
