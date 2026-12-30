@@ -389,11 +389,9 @@ it.each(['failed', 'scope-changed', 'superseded'] as const)(
           }
     )
 
-    if (change === 'superseded') {
-      await opening
-    } else {
-      await expect(opening).rejects.toThrow('Workspace browser unavailable')
-    }
+    await (change === 'superseded'
+      ? expect(opening).resolves.toBeUndefined()
+      : expect(opening).rejects.toThrow('Workspace browser unavailable'))
     expect(prepareSshWorkspacePartition).not.toHaveBeenCalled()
     expect(store.getState().activeWorktreeId).toBe(unrelated.id)
     expect(store.getState().browserTabsByWorktree[main.id]).toBeUndefined()
