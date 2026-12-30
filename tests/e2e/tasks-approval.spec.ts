@@ -258,6 +258,12 @@ for (const state of ['populated', 'long'] as const) {
               review.emit('release')
             }
             await expect(heading).toBeVisible({ timeout: 20_000 })
+            const sheet = page.getByTestId('tasks-setup-approval')
+            await expect(sheet.getByText(TITLE, { exact: true })).toBeVisible()
+            await expect(sheet.getByText(/#42/)).toBeVisible()
+            await expect(
+              sheet.getByText(/on the workspace host before the workspace starts/)
+            ).toBeVisible()
             await expect(page.getByText('Setup script', { exact: true })).toBeVisible()
             await expect(page.getByText(setup, { exact: true })).toBeVisible()
             await expect(

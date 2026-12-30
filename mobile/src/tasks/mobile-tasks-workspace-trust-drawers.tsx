@@ -214,16 +214,22 @@ export function renderMobileTasksQuirkyYamlTrustDrawer(model: ConnectionPresenta
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       {quirkyYamlTrustPrompt ? (
-        <SetupHookTrustContent
-          prompt={quirkyYamlTrustPrompt}
-          busy={creatingKey === quirkyYamlTrustPrompt.item.key}
-          onTrustVersion={() => void trustAndRun(quirkyYamlTrustPrompt, false)}
-          onAlwaysTrust={() => void trustAndRun(quirkyYamlTrustPrompt, true)}
-          onDontRun={() => {
-            setQuirkyYamlTrustPrompt(null)
-            void createFromPrompt(quirkyYamlTrustPrompt, 'skip')
-          }}
-        />
+        <View testID="tasks-setup-approval">
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>{quirkyYamlTrustPrompt.item.title}</Text>
+            <Text style={styles.sheetSubtitle}>{quirkyYamlTrustPrompt.item.subtitle}</Text>
+          </View>
+          <SetupHookTrustContent
+            prompt={quirkyYamlTrustPrompt}
+            busy={creatingKey === quirkyYamlTrustPrompt.item.key}
+            onTrustVersion={() => void trustAndRun(quirkyYamlTrustPrompt, false)}
+            onAlwaysTrust={() => void trustAndRun(quirkyYamlTrustPrompt, true)}
+            onDontRun={() => {
+              setQuirkyYamlTrustPrompt(null)
+              void createFromPrompt(quirkyYamlTrustPrompt, 'skip')
+            }}
+          />
+        </View>
       ) : null}
     </BottomDrawer>
   )
