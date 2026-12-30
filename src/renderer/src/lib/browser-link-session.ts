@@ -6,6 +6,14 @@ import { QUIRKY_BROWSER_PARTITION } from '../../../shared/constants'
 import { getQuirkyProfileBrowserDefaultPartition } from '../../../shared/quirky-profiles'
 import { resolveNewBrowserTabProfile } from '@/store/slices/browser/browser-new-tab-profile'
 
+function fallbackDesktopDefaultPartition(state: AppState): string {
+  return (
+    (state.activeQuirkyProfileId
+      ? getQuirkyProfileBrowserDefaultPartition(state.activeQuirkyProfileId)
+      : null) ?? QUIRKY_BROWSER_PARTITION
+  )
+}
+
 function createPartitionResolver(
   state: AppState,
   hostId: ExecutionHostId
@@ -15,11 +23,7 @@ function createPartitionResolver(
   )
   const defaultPartition =
     profiles.get('default')?.partition ??
-    (hostId === LOCAL_EXECUTION_HOST_ID
-      ? ((state.activeQuirkyProfileId
-          ? getQuirkyProfileBrowserDefaultPartition(state.activeQuirkyProfileId)
-          : null) ?? QUIRKY_BROWSER_PARTITION)
-      : null)
+    (hostId === LOCAL_EXECUTION_HOST_ID ? fallbackDesktopDefaultPartition(state) : null)
   return (id, explicit) => {
     if (explicit) {
       return explicit
@@ -50,8 +54,23 @@ export function createBrowserLinkSessionMatcher(
   state: AppState,
   hostId: ExecutionHostId,
   profileId: string | null,
-  explicitPartition: string | null
+  explicitPartition: string | null,
+  verifiedProjectSshDefaultPartition?: string
 ): (workspace: BrowserWorkspace) => boolean {
+  if (verifiedProjectSshDefaultPartition) {
+    // The pane overrides the toolbar's stored desktop Default partition after SSH preparation.
+    // Still require explicit Default profile metadata; a legacy or different profile is not proof.
+    const desktopDefault =
+      state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find(
+        (row) => row.id === 'default'
+      )?.partition ?? fallbackDesktopDefaultPartition(state)
+    return (workspace) =>
+      (workspace.sessionProfileId === null || workspace.sessionProfileId === 'default') &&
+      (!workspace.sessionPartition ||
+        workspace.sessionPartition === explicitPartition ||
+        workspace.sessionPartition === desktopDefault ||
+        workspace.sessionPartition === verifiedProjectSshDefaultPartition)
+  }
   const partitionFor = createPartitionResolver(state, hostId)
   const expectedPartition = partitionFor(profileId, explicitPartition)
   // The verified SSH route derives a partition from this target and profile even before its list loads.

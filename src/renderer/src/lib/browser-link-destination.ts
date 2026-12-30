@@ -25,6 +25,7 @@ export type BrowserLinkDestination = {
   sessionProfileId: string | null
   sessionPartition: string | null
   reuseProjectHomepage?: boolean
+  verifiedProjectSshDefaultPartition?: string
   resource:
     | { kind: 'website'; url: string }
     | { kind: 'local-file'; url: string }
@@ -86,7 +87,8 @@ export function createBrowserLinkPageMatcher(
     state,
     destination.profileHostId,
     destination.sessionProfileId,
-    destination.sessionPartition
+    destination.sessionPartition,
+    destination.verifiedProjectSshDefaultPartition
   )
   const worktreeRuntimeId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
     state,

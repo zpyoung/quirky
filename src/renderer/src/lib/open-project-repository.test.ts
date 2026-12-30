@@ -3,7 +3,8 @@ import type * as BrowserFocusModule from '@/components/browser-pane/host-guest/b
 import { createStoreCascadesMockApi } from '@/store/slices/store-cascades-test-harness'
 import { makeWorktree } from '@/store/slices/store-test-helpers'
 import { TEST_REPO as BASE_REPO } from '@/store/slices/worktrees-slice-test-fixtures'
-import { getDefaultSettings } from '../../../shared/constants'
+import { getDefaultSettings, QUIRKY_BROWSER_PARTITION } from '../../../shared/constants'
+import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import type { Repo } from '../../../shared/repo-types'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import { getWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
@@ -28,10 +29,12 @@ vi.mock('@/components/browser-pane/host-guest/browser-focus', async (importOrigi
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 const prepareSshWorkspacePartition = vi.fn()
+const sessionEnsureManagedProfile = vi.fn()
 const openExternal = vi.fn()
 Object.assign(createStoreCascadesMockApi(), {
   browser: {
     prepareSshWorkspacePartition,
+    sessionEnsureManagedProfile,
     notifyActiveTabChanged: vi.fn().mockResolvedValue(undefined)
   },
   shell: { openExternal }
@@ -68,6 +71,7 @@ beforeEach(() => {
   mocks.subscribe.mockImplementation(store.subscribe)
   mocks.createRemote.mockReset().mockResolvedValue(false)
   prepareSshWorkspacePartition.mockReset()
+  sessionEnsureManagedProfile.mockReset()
   openExternal.mockClear()
 })
 
@@ -312,6 +316,143 @@ it('selects the asserted SSH twin without reusing an identical local page', asyn
     state.unifiedTabsByWorktree[WORKSPACE]?.find((tab) => tab.entityId === state.activeBrowserTabId)
   ).toMatchObject({ executionHostId: ssh.executionHostId })
 })
+
+it.each(['repo', 'worktree'] as const)(
+  'waits for the first managed %s profile before preparing the SSH homepage',
+  async (scope) => {
+    const ssh = { ...TEST_REPO, executionHostId: 'ssh:checkout' as const }
+    store.setState({
+      repos: [ssh],
+      activeWorktreeId: unrelated.id,
+      worktreesByRepo: { repo1: [{ ...main, hostId: ssh.executionHostId }], other: [unrelated] },
+      settings: { ...getDefaultSettings('/home/test'), browserProfileScope: scope }
+    })
+    const materialization = Promise.withResolvers<BrowserSessionProfile>()
+    sessionEnsureManagedProfile.mockReturnValue(materialization.promise)
+    prepareSshWorkspacePartition.mockResolvedValue({ partition: 'persist:ssh-managed' })
+
+    const opening = openProjectRepository(ssh, HOMEPAGE)
+    expect(prepareSshWorkspacePartition).not.toHaveBeenCalled()
+    expect(store.getState().activeWorktreeId).toBe(unrelated.id)
+    materialization.resolve({
+      id: 'minted-by-main',
+      scope: 'isolated',
+      partition: 'persist:quirky-browser-session-minted-by-main',
+      label: 'Managed checkout profile',
+      source: null,
+      owner: { kind: scope, id: scope === 'repo' ? ssh.id : main.id }
+    })
+    await opening
+
+    expect(
+      prepareSshWorkspacePartition.mock.calls.map(([request]) => request.browserProfileId)
+    ).toEqual(['minted-by-main'])
+    expect(store.getState().browserTabsByWorktree[main.id]?.[0]).toMatchObject({
+      sessionProfileId: 'minted-by-main',
+      url: HOMEPAGE
+    })
+    expect(store.getState().activeWorktreeId).toBe(main.id)
+  }
+)
+
+it.each(['failed', 'scope-changed', 'superseded'] as const)(
+  'does not prepare or reveal a managed SSH homepage when materialization is %s',
+  async (change) => {
+    const ssh = { ...TEST_REPO, executionHostId: 'ssh:checkout' as const }
+    const settings = getDefaultSettings('/home/test')
+    store.setState({
+      repos: [ssh],
+      activeWorktreeId: unrelated.id,
+      worktreesByRepo: { repo1: [{ ...main, hostId: ssh.executionHostId }], other: [unrelated] },
+      settings: { ...settings, browserProfileScope: 'repo' }
+    })
+    const materialization = Promise.withResolvers<BrowserSessionProfile | null>()
+    sessionEnsureManagedProfile.mockReturnValue(materialization.promise)
+    prepareSshWorkspacePartition.mockResolvedValue({ partition: 'persist:ssh-managed' })
+    const opening = openProjectRepository(ssh, HOMEPAGE)
+    if (change === 'scope-changed') {
+      store.setState({ settings: { ...settings, browserProfileScope: 'worktree' } })
+    }
+    if (change === 'superseded') {
+      beginLinkOpenRequest()
+    }
+    materialization.resolve(
+      change === 'failed'
+        ? null
+        : {
+            id: 'minted-by-main',
+            scope: 'isolated',
+            partition: 'persist:quirky-browser-session-minted-by-main',
+            label: 'Managed checkout profile',
+            source: null,
+            owner: { kind: 'repo', id: ssh.id }
+          }
+    )
+
+    if (change === 'superseded') {
+      await opening
+    } else {
+      await expect(opening).rejects.toThrow('Workspace browser unavailable')
+    }
+    expect(prepareSshWorkspacePartition).not.toHaveBeenCalled()
+    expect(store.getState().activeWorktreeId).toBe(unrelated.id)
+    expect(store.getState().browserTabsByWorktree[main.id]).toBeUndefined()
+  }
+)
+
+it.each(['unloaded', 'loaded'] as const)(
+  'reuses a toolbar Default tab after verifying the SSH route with an %s catalog',
+  async (catalog) => {
+    const ssh = { ...TEST_REPO, executionHostId: 'ssh:checkout' as const }
+    store.setState({
+      repos: [ssh],
+      activeWorkspaceExecutionHostId: ssh.executionHostId,
+      worktreesByRepo: { repo1: [{ ...recent, hostId: ssh.executionHostId }] },
+      browserSessionProfilesByHostId:
+        catalog === 'unloaded'
+          ? {}
+          : {
+              [ssh.executionHostId]: [
+                {
+                  id: 'default',
+                  scope: 'default',
+                  partition: QUIRKY_BROWSER_PARTITION,
+                  label: 'Default',
+                  source: null
+                }
+              ]
+            }
+    })
+    const toolbar = store.getState().createBrowserTab(WORKSPACE, HOMEPAGE, {
+      targetGroupId: 'c',
+      executionHostId: ssh.executionHostId,
+      browserRuntimeEnvironmentId: null,
+      sessionProfileId: 'default',
+      sessionPartition: QUIRKY_BROWSER_PARTITION,
+      activate: true
+    })
+    const differentProfile = store.getState().createBrowserTab(WORKSPACE, HOMEPAGE, {
+      targetGroupId: 'c',
+      executionHostId: ssh.executionHostId,
+      browserRuntimeEnvironmentId: null,
+      sessionProfileId: 'isolated',
+      sessionPartition: QUIRKY_BROWSER_PARTITION,
+      activate: true
+    })
+    prepareSshWorkspacePartition.mockResolvedValue({ partition: 'persist:ssh-default' })
+
+    await openProjectRepository(ssh, HOMEPAGE)
+
+    expect(prepareSshWorkspacePartition).toHaveBeenCalledWith(
+      expect.objectContaining({ targetId: 'checkout', browserProfileId: 'default' })
+    )
+    expect(store.getState().browserTabsByWorktree[WORKSPACE]?.map((tab) => tab.id)).toEqual([
+      toolbar.id,
+      differentProfile.id
+    ])
+    expect(store.getState().activeBrowserTabId).toBe(toolbar.id)
+  }
+)
 
 it('does not create or reveal a page when a later open supersedes the SSH preflight', async () => {
   const ssh = { ...TEST_REPO, executionHostId: 'ssh:checkout' as const }
