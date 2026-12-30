@@ -11,7 +11,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
-import { openProjectRepository } from '@/lib/open-project-repository'
+import {
+  openProjectRepository,
+  ProjectWorkspaceUnavailableError
+} from '@/lib/open-project-repository'
 import { resolveBrowserRouteHostConnection } from '@/lib/worktree-host-connection-phase'
 import {
   isConnectedRuntimeHostState,
@@ -23,7 +26,9 @@ import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   isRuntimeOwnedSshTargetId,
-  parseExecutionHostId
+  normalizeHostPart,
+  parseExecutionHostId,
+  parseRoutableExecutionHostId
 } from '../../../../../../shared/execution-host'
 import {
   sanitizeRepositoryHomepages,
@@ -78,10 +83,39 @@ function homepageAddress(url: string): string {
   return `${host}${pathname === '/' ? '' : pathname}`
 }
 
-export function ProjectRepositoryButton({ repo }: { repo: Repo }) {
-  const homepages = isGitRepoKind(repo)
-    ? sanitizeRepositoryHomepages(repo.repositoryHomepages)
-    : undefined
+export function getProjectRepositoryHomepages(
+  repo: Repo
+): readonly RepositoryHomepage[] | undefined {
+  if (!isGitRepoKind(repo)) {
+    return undefined
+  }
+  const connectionId = normalizeHostPart(repo.connectionId)
+  if (repo.connectionId != null && !connectionId) {
+    return undefined
+  }
+  // Check explicit ownership before any permissive fallback to local or legacy SSH.
+  // A runtime may legitimately name a nested SSH connection on that runtime.
+  if (repo.executionHostId != null) {
+    const host = parseRoutableExecutionHostId(repo.executionHostId)
+    if (
+      !host ||
+      (connectionId &&
+        (host.kind === 'local' || (host.kind === 'ssh' && host.targetId !== connectionId)))
+    ) {
+      return undefined
+    }
+  }
+  const homepages = sanitizeRepositoryHomepages(repo.repositoryHomepages)
+  return homepages?.length ? homepages : undefined
+}
+
+export function ProjectRepositoryButton({
+  repo,
+  homepages = getProjectRepositoryHomepages(repo)
+}: {
+  repo: Repo
+  homepages?: readonly RepositoryHomepage[]
+}) {
   const first = homepages?.[0]
   if (!homepages || !first) {
     return null
@@ -96,7 +130,7 @@ function RepositoryShortcut({
 }: {
   repo: Repo
   first: RepositoryHomepage
-  homepages: RepositoryHomepage[]
+  homepages: readonly RepositoryHomepage[]
 }) {
   useTranslation()
   const openRepository = useContext(ProjectRepositoryOpener)
@@ -137,12 +171,14 @@ function RepositoryShortcut({
   async function activate(url: string): Promise<void> {
     try {
       await openRepository(repo, url)
-    } catch {
+    } catch (error) {
       toast.error(
-        translate(
-          'projectRepository.browserUnavailable',
-          'Workspace browser unavailable. Reconnect and try again.'
-        )
+        error instanceof ProjectWorkspaceUnavailableError
+          ? translate('projectRepository.noWorkspace', 'Project workspace unavailable.')
+          : translate(
+              'projectRepository.browserUnavailable',
+              'Workspace browser unavailable. Reconnect and try again.'
+            )
       )
     }
   }

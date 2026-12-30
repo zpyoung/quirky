@@ -1,8 +1,7 @@
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
-import { ProjectRepositoryButton } from './ProjectRepositoryButton'
-import { isGitRepoKind } from '../../../../../../shared/repo-kind'
+import { getProjectRepositoryHomepages, ProjectRepositoryButton } from './ProjectRepositoryButton'
 import type { ProjectHeaderHostContext } from './project-header-host-context'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/utils'
@@ -113,10 +112,7 @@ export function renderWorktreeSectionHeaderRow(args: {
   const isRepoHeader = ctx.groupBy === 'repo' && row.repo !== undefined
   const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
   const headerRepo = isRepoHeader ? row.repo : undefined
-  const shortcutRepo =
-    headerRepo && isGitRepoKind(headerRepo) && headerRepo.repositoryHomepages?.length
-      ? headerRepo
-      : undefined
+  const shortcutHomepages = headerRepo && getProjectRepositoryHomepages(headerRepo)
   const projectIdForHeader = headerRepo?.id
   const isCurrentProject = Boolean(
     headerRepo &&
@@ -270,14 +266,14 @@ export function renderWorktreeSectionHeaderRow(args: {
       )}
       style={isActiveStickyHeader ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
     >
-      <ProjectHeaderHostTooltip label={label} context={shortcutRepo ? undefined : hostContext}>
+      <ProjectHeaderHostTooltip label={label} context={shortcutHomepages ? undefined : hostContext}>
         <div
           id={getWorktreeOptionId(row.key)}
-          role={shortcutRepo ? 'presentation' : 'button'}
-          tabIndex={shortcutRepo ? undefined : 0}
-          aria-label={shortcutRepo ? undefined : headerLabel}
-          aria-expanded={shortcutRepo ? undefined : expanded}
-          aria-current={shortcutRepo ? undefined : isCurrentProject || undefined}
+          role={shortcutHomepages ? 'presentation' : 'button'}
+          tabIndex={shortcutHomepages ? undefined : 0}
+          aria-label={shortcutHomepages ? undefined : headerLabel}
+          aria-expanded={shortcutHomepages ? undefined : expanded}
+          aria-current={shortcutHomepages ? undefined : isCurrentProject || undefined}
           data-current={isCurrentProject || undefined}
           data-repo-header-id={projectIdForHeader}
           data-repo-header-index={repoHeaderIndex}
@@ -370,7 +366,7 @@ export function renderWorktreeSectionHeaderRow(args: {
             ctx.toggleGroupWithScrollAnchor(collapseKey)
           }}
           onKeyDown={(e) => {
-            if (shortcutRepo || shouldIgnoreRepoHeaderToggle(e)) {
+            if (shortcutHomepages || shouldIgnoreRepoHeaderToggle(e)) {
               return
             }
             if (e.key === 'Enter' || e.key === ' ') {
@@ -387,46 +383,52 @@ export function renderWorktreeSectionHeaderRow(args: {
             data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-              shortcutRepo ? '@container' : hostContext && 'can-hover:pr-18',
+              !shortcutHomepages && hostContext && 'can-hover:pr-18',
               (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
                 'cursor-grab active:cursor-grabbing'
             )}
           >
-            {!shortcutRepo && headerIcon}
+            {!shortcutHomepages && headerIcon}
             <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1.5">
-                {shortcutRepo ? (
-                  <>
-                    <ProjectHeaderHostTooltip label={label} context={hostContext}>
-                      <button
-                        type="button"
-                        data-repo-header-disclosure=""
-                        aria-label={headerLabel}
-                        aria-expanded={expanded}
-                        aria-current={isCurrentProject || undefined}
-                        className="flex h-6 min-w-0 cursor-[inherit] items-center gap-1.5 rounded-md text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
-                      >
-                        {headerIcon}
-                        {headerName}
-                      </button>
-                    </ProjectHeaderHostTooltip>
-                    <ProjectRepositoryButton repo={shortcutRepo} />
-                  </>
-                ) : (
-                  headerName
-                )}
-                {row.viewSection ? (
-                  <ViewSectionNote viewSection={row.viewSection} count={row.count} />
-                ) : null}
-                {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
-                <RepoForkIndicator upstream={row.repo?.upstream} />
-                <FolderPathStatusIndicator status={projectGroupPathStatus} />
-                {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+              <div className={cn('flex min-w-0 items-center', !shortcutHomepages && 'gap-1.5')}>
+                <div
+                  className={shortcutHomepages ? 'flex min-w-0 items-center gap-1.5' : 'contents'}
+                >
+                  {headerRepo && shortcutHomepages ? (
+                    <>
+                      <ProjectHeaderHostTooltip label={label} context={hostContext}>
+                        <button
+                          type="button"
+                          data-repo-header-disclosure=""
+                          aria-label={headerLabel}
+                          aria-expanded={expanded}
+                          aria-current={isCurrentProject || undefined}
+                          className="flex h-6 min-w-0 cursor-[inherit] items-center gap-1.5 rounded-md text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+                        >
+                          {headerIcon}
+                          {headerName}
+                        </button>
+                      </ProjectHeaderHostTooltip>
+                      <ProjectRepositoryButton repo={headerRepo} homepages={shortcutHomepages} />
+                    </>
+                  ) : (
+                    headerName
+                  )}
+                  {row.viewSection ? (
+                    <ViewSectionNote viewSection={row.viewSection} count={row.count} />
+                  ) : null}
+                  {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
+                  <RepoForkIndicator upstream={row.repo?.upstream} />
+                  <FolderPathStatusIndicator status={projectGroupPathStatus} />
+                  {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                </div>
                 {headerRepo ? (
-                  shortcutRepo ? (
-                    <span className="contents @max-[12rem]:hidden">
+                  shortcutHomepages ? (
+                    // Give tags only leftover width. Their gap disappears with the tag lane
+                    // instead of shortening a name that would otherwise fit.
+                    <div className="flex min-w-0 flex-1 overflow-hidden [&>*]:ml-1.5">
                       <ProjectHeaderTagChips repo={headerRepo} />
-                    </span>
+                    </div>
                   ) : (
                     <ProjectHeaderTagChips repo={headerRepo} />
                   )
@@ -443,7 +445,7 @@ export function renderWorktreeSectionHeaderRow(args: {
             collapsed={isHeaderCollapsed}
           />
 
-          <ProjectHeaderActions reserveSpace={Boolean(shortcutRepo)}>
+          <ProjectHeaderActions reserveSpace={Boolean(shortcutHomepages)}>
             {showHeaderCollapseAffordance ? (
               <div
                 className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"

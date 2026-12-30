@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { ProjectWorkspaceUnavailableError } from '@/lib/open-project-repository'
 import type { Repo } from '../../../../../../shared/repo-types'
 import { ProjectRepositoryButton, ProjectRepositoryOpener } from './ProjectRepositoryButton'
 
@@ -16,7 +17,10 @@ const { store, reportFailure } = vi.hoisted(() => ({
 vi.mock('@/store', () => ({
   useAppStore: (select: (state: typeof store) => unknown) => select(store)
 }))
-vi.mock('@/lib/open-project-repository', () => ({ openProjectRepository: vi.fn() }))
+vi.mock('@/lib/open-project-repository', () => ({
+  openProjectRepository: vi.fn(),
+  ProjectWorkspaceUnavailableError: class extends Error {}
+}))
 vi.mock('sonner', () => ({ toast: { error: reportFailure } }))
 
 const repo: Repo = {
@@ -69,20 +73,22 @@ async function render(project: Repo) {
   })
 }
 
-it.each([
+it.each<Partial<Repo>>([
   { repositoryHomepages: undefined },
   { repositoryHomepages: [] },
-  { kind: 'folder' as const },
+  { kind: 'folder' },
+  { executionHostId: 'runtime:' },
+  { executionHostId: 'runtime:unresolved-owner' },
+  { executionHostId: 'local', connectionId: 'builder' },
+  { executionHostId: 'ssh:builder', connectionId: 'another-builder' },
+  { connectionId: ' ' },
   {
     repositoryHomepages: [
-      {
-        remoteName: 'origin',
-        provider: 'github' as const,
-        url: 'https://token@github.com/zach/beacon'
-      }
+      ...repo.repositoryHomepages!,
+      { remoteName: 'mirror', provider: 'github', url: 'https://token@github.com/zach/beacon' }
     ]
   }
-])('omits the shortcut without a safe Git destination: %j', async (change) => {
+])('omits the shortcut without a safe destination and owner: %j', async (change) => {
   await render({ ...repo, ...change })
   expect(container.querySelector('button')).toBeNull()
 })
@@ -100,6 +106,52 @@ it('names the provider and address and activates without bubbling to the header'
   })
   expect(open).toHaveBeenCalledExactlyOnceWith(repo, 'https://github.com/zach/beacon')
   expect(onHeaderEvent).not.toHaveBeenCalled()
+})
+
+it('keeps the saved shortcut for a paired server checkout on nested SSH', async () => {
+  await render({ ...repo, executionHostId: 'runtime:server', connectionId: 'builder' })
+  expect(container.querySelector('button')?.getAttribute('aria-label')).toContain('Last known:')
+})
+
+it('opens directly when two remotes name the same homepage', async () => {
+  const project: Repo = {
+    ...repo,
+    repositoryHomepages: [
+      { remoteName: 'mirror', provider: 'github', url: 'https://github.com/zach/beacon' },
+      { remoteName: 'release', provider: 'github', url: 'https://github.com/zach/beacon/' }
+    ]
+  }
+  await render(project)
+  const button = container.querySelector('button')!
+  expect(button.getAttribute('aria-label')).toContain('github.com/zach/beacon')
+  await act(async () => button.click())
+  expect(open).toHaveBeenCalledExactlyOnceWith(project, 'https://github.com/zach/beacon')
+})
+
+it('shows the destination after 400 ms of mouse hover', async () => {
+  vi.useFakeTimers()
+  try {
+    await render(repo)
+    const button = container.querySelector('button')!
+    await act(async () => {
+      button.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+      await vi.advanceTimersByTimeAsync(399)
+    })
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+    await act(async () => vi.advanceTimersByTimeAsync(1))
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
+      'github.com/zach/beacon'
+    )
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('explains when the project has no workspace', async () => {
+  open.mockRejectedValueOnce(new ProjectWorkspaceUnavailableError())
+  await render(repo)
+  await act(async () => container.querySelector('button')!.click())
+  expect(reportFailure).toHaveBeenCalledExactlyOnceWith('Project workspace unavailable.')
 })
 
 it('labels a disconnected SSH host’s address as last known and reports an error without leaking its details', async () => {
