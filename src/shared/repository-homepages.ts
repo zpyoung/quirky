@@ -63,17 +63,22 @@ function hostedProvider(host: string): RepositoryHomepage['provider'] {
   }
 }
 
+function foldWebHostAlias(host: string): string {
+  return foldWwwHostAlias(host.replace(/\.$/, ''))
+}
+
 function webProvider(host: string): RepositoryHomepage['provider'] {
-  const normalized = foldWwwHostAlias(host.replace(/\.$/, ''))
-  const hosted = hostedProvider(normalized)
+  const hosted = hostedProvider(host)
   if (hosted !== 'other') {
     return hosted
   }
-  if (normalized.endsWith('.ghe.com')) {
+  if (host.endsWith('.ghe.com')) {
     return 'github'
   }
-  const [label, domain] = normalized.split('.')
-  if (!domain || hostedProvider(`${label}.${domain}`) !== 'other') {
+  // A provider subdomain on an independent domain can indicate self-hosting.
+  // A lookalike starting with the provider's public domain is not that signal.
+  const [label, domain, suffix] = host.split('.', 3)
+  if (!suffix || domain === 'io' || hostedProvider(`${label}.${domain}`) !== 'other') {
     return 'other'
   }
   switch (label) {
@@ -101,9 +106,9 @@ function webDestination(value: string, fromClone: boolean): Destination | undefi
     return undefined
   }
 
-  const host = foldWwwHostAlias(parsed.hostname.replace(/\.$/, ''))
+  const host = foldWebHostAlias(parsed.hostname)
   const azureCloud = host === 'dev.azure.com' || host.endsWith('.visualstudio.com')
-  let provider = webProvider(parsed.hostname)
+  let provider = webProvider(host)
   const azurePath = provider === 'other' && segments.length >= 3 && segments.at(-2) === '_git'
   if (host === 'ssh.dev.azure.com' || (azureCloud && !azurePath)) {
     return undefined
@@ -126,10 +131,13 @@ function webDestination(value: string, fromClone: boolean): Destination | undefi
   }
 
   const scmIndex = segments.length - 3
-  const bitbucketHost = provider === 'bitbucket' || provider === 'other'
-  const bitbucketClone = bitbucketHost && fromClone && segments[scmIndex] === 'scm'
+  const bitbucketContext = provider === 'other' && segments[scmIndex - 1] === 'bitbucket'
+  const bitbucketClone =
+    fromClone && segments[scmIndex] === 'scm' && (provider === 'bitbucket' || bitbucketContext)
   const bitbucketWeb =
-    bitbucketHost && segments.at(-4) === 'projects' && segments.at(-2) === 'repos'
+    (provider === 'bitbucket' || provider === 'other') &&
+    segments.at(-4) === 'projects' &&
+    segments.at(-2) === 'repos'
   if (bitbucketClone) {
     segments[scmIndex] = 'projects'
     segments.splice(scmIndex + 2, 0, 'repos')
@@ -162,10 +170,11 @@ function sshDestination(value: string): Destination | undefined {
   const scp = ssh ? null : SCP_URL.exec(value)
   const parsed = ssh ? URL.parse(value) : null
   const path = ssh?.[1] ?? (scp?.[2] ? `/${scp[2]}` : undefined)
-  let host = (parsed?.hostname ?? scp?.[1])?.toLowerCase()
-  if (!path || !host) {
+  const remoteHost = parsed?.hostname ?? scp?.[1]
+  if (!path || !remoteHost) {
     return undefined
   }
+  let host = foldWebHostAlias(remoteHost)
   if (parsed?.port && parsed.port !== '22') {
     if (
       parsed.port !== '443' ||
@@ -184,7 +193,7 @@ function sshDestination(value: string): Destination | undefined {
       true
     )
   }
-  host = normalizeGitLabRemoteHost(normalizeGitHubRemoteHost(foldWwwHostAlias(host)))
+  host = normalizeGitLabRemoteHost(normalizeGitHubRemoteHost(host))
   if (host === 'altssh.bitbucket.org') {
     host = 'bitbucket.org'
   }
@@ -206,10 +215,18 @@ function selectHomepages(entries: RepositoryHomepage[]): RepositoryHomepage[] {
   entries.sort((a, b) => (a.remoteName < b.remoteName ? -1 : a.remoteName > b.remoteName ? 1 : 0))
   const seen = new Set<string>()
   return entries.filter(({ url }) => {
-    const key = url.replace(/%[\da-f]{2}/gi, (escape) => {
-      const char = String.fromCharCode(Number.parseInt(escape.slice(1), 16))
-      return /[\w.~-]/.test(char) ? char : escape.toUpperCase()
-    })
+    const key = url
+      .replace(/^(https?:\/\/)([a-z0-9.-]+)(?=[:/])/, (origin, scheme: string, host: string) => {
+        const alias = foldWebHostAlias(host)
+        // Only established aliases share a key; keep the selected URL and its origin intact.
+        return hostedProvider(alias) !== 'other' || alias === 'dev.azure.com'
+          ? `${scheme}${alias}`
+          : origin
+      })
+      .replace(/%[\da-f]{2}/gi, (escape) => {
+        const char = String.fromCharCode(Number.parseInt(escape.slice(1), 16))
+        return /[\w.~-]/.test(char) ? char : escape.toUpperCase()
+      })
     if (seen.has(key)) {
       return false
     }
