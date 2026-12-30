@@ -1,0 +1,296 @@
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+
+const LOOPBACK = '127.0.0.1'
+const TIMEOUT = 30_000
+const PARALLELISM = 3
+const DESKTOP = { width: 960, height: 760 }
+const MOBILE = { width: 375, height: 760 }
+
+async function serve(directory, servers) {
+  const server = await preview({
+    configFile: false,
+    envDir: false,
+    appType: 'mpa',
+    build: { outDir: directory },
+    preview: { host: LOOPBACK, port: 0, strictPort: true, open: false }
+  })
+  servers.push(server)
+  return `http://${LOOPBACK}:${server.httpServer.address().port}`
+}
+
+// Listen before Storybook initializes: the story can finish before navigation returns.
+function observeStory(id) {
+  if (window !== window.top) {
+    return
+  }
+  let currentPreview
+  const result = (window.__quirkyStorybookReview = { finished: false, error: null })
+  const failure = (error) => {
+    result.error ??= Array.isArray(error)
+      ? error.map((item) => item?.message ?? String(item)).join('; ')
+      : [error?.title, error?.description, error?.message].filter(Boolean).join(': ') ||
+        String(error ?? 'Storybook reported a render error')
+  }
+
+  Object.defineProperty(window, '__STORYBOOK_PREVIEW__', {
+    configurable: true,
+    get: () => currentPreview,
+    set(value) {
+      currentPreview = value
+      const channel = value.channel
+      channel.on('storyFinished', ({ storyId, status }) => {
+        if (storyId !== id) {
+          return
+        }
+        if (status === 'success') {
+          result.finished = true
+        } else {
+          failure(`Storybook finished with status ${status}`)
+        }
+      })
+      for (const event of [
+        'configError',
+        'storyErrored',
+        'storyThrewException',
+        'playFunctionThrewException',
+        'unhandledErrorsWhilePlaying'
+      ]) {
+        channel.on(event, failure)
+      }
+      channel.on('storyMissing', () => failure(`Story not found: ${id}`))
+    }
+  })
+}
+
+async function waitForPaint(frame, selector) {
+  await frame.waitForFunction(
+    (rootSelector) => {
+      const root = document.querySelector(rootSelector)
+      return (
+        root?.getClientRects().length &&
+        (root.firstElementChild || root.textContent.trim()) &&
+        document.readyState === 'complete' &&
+        document.fonts.status === 'loaded'
+      )
+    },
+    selector,
+    { timeout: TIMEOUT }
+  )
+  await frame.waitForFunction(
+    async () => {
+      await document.fonts.ready
+      // Commit the font layout and pending DOM changes before taking the screenshot.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return true
+    },
+    null,
+    { timeout: TIMEOUT }
+  )
+}
+
+async function waitForFrames(frame, selector) {
+  for (const iframe of await frame.locator(`${selector} iframe`).all()) {
+    if (!(await iframe.isVisible())) {
+      continue
+    }
+    const handle = await iframe.elementHandle()
+    const child = await handle.contentFrame()
+    await handle.dispose()
+    if (!child) {
+      throw new Error('A visible story iframe has no document')
+    }
+    await child.waitForURL((url) => url.href !== 'about:blank', { timeout: TIMEOUT })
+    if (
+      (await iframe.getAttribute('title')) === 'Issues' &&
+      (await iframe.getAttribute('srcdoc'))
+    ) {
+      // The opaque-origin sandbox loads its fixture via the async host message bridge.
+      await child.waitForFunction(
+        () => {
+          const panel = document.querySelector('main[aria-label="Issues"]')
+          return (
+            panel &&
+            !panel.hasAttribute('aria-busy') &&
+            (panel.querySelector('#view')?.childElementCount ||
+              panel.querySelector('#feedback[role="alert"]'))
+          )
+        },
+        null,
+        { timeout: TIMEOUT }
+      )
+    }
+    await waitForPaint(child, 'body')
+    await waitForFrames(child, 'body')
+  }
+}
+
+function compactPreviewClip() {
+  const { innerWidth: width, innerHeight, scrollX, scrollY } = window
+  const { scrollWidth, scrollHeight } = document.scrollingElement
+  if (scrollX || scrollY || scrollWidth > width || scrollHeight > innerHeight) {
+    return undefined
+  }
+
+  // The Storybook root can fill the viewport even when its contents do not.
+  const preview = document.createRange()
+  preview.selectNodeContents(document.querySelector('#storybook-root'))
+  const { top, bottom, height } = preview.getBoundingClientRect()
+  if (!height || height >= innerHeight / 2 || top < 0 || bottom > innerHeight) {
+    return undefined
+  }
+
+  const overlays = document.querySelectorAll(
+    'iframe, dialog[open], :popover-open, [role="dialog"], [role="alertdialog"], [role="tooltip"], [role="menu"], [role="listbox"]'
+  )
+  for (const overlay of overlays) {
+    if (overlay.checkVisibility({ visibilityProperty: true })) {
+      return undefined
+    }
+  }
+
+  // Keep both sides at the same width without including the unthemed canvas below.
+  const y = Math.max(0, Math.floor(top))
+  const edge = Math.min(innerHeight, Math.ceil(bottom))
+  return { x: 0, y, width, height: edge - y }
+}
+
+async function captureTheme(browser, origin, story, theme, side, mobile) {
+  const page = await browser.newPage({
+    viewport: mobile ? MOBILE : DESKTOP,
+    hasTouch: mobile,
+    colorScheme: theme,
+    reducedMotion: 'reduce'
+  })
+  page.setDefaultTimeout(TIMEOUT)
+  let rejectPageError
+  const pageError = new Promise((_, reject) => {
+    rejectPageError = reject
+  })
+  page.on('pageerror', rejectPageError)
+  try {
+    return await Promise.race([
+      pageError,
+      (async () => {
+        await page.addInitScript(observeStory, story.id)
+        const url = new URL('/iframe.html', origin)
+        url.search = new URLSearchParams({
+          id: story.id,
+          viewMode: 'story',
+          globals: `theme:${theme}`
+        })
+        const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' })
+        if (!response?.ok()) {
+          throw new Error(`iframe.html returned HTTP ${response?.status() ?? 'no response'}`)
+        }
+
+        const completion = await page.waitForFunction(() => {
+          const result = window.__quirkyStorybookReview
+          return result?.error || result?.finished ? result : false
+        })
+        const { error } = await completion.jsonValue()
+        if (error) {
+          throw new Error(error)
+        }
+        await waitForPaint(page.mainFrame(), '#storybook-root')
+        const mobileFrameSize = await page.evaluate(() => {
+          const frame = document.querySelector('#storybook-root iframe[src^="/storybook-mobile/"]')
+          if (!(frame instanceof HTMLIFrameElement)) {
+            return null
+          }
+          // Read authored sizes: max-width can already have shrunk the rendered iframe.
+          return {
+            width: Number.parseFloat(frame.style.width),
+            height: Number.parseFloat(frame.style.height)
+          }
+        })
+        if (mobileFrameSize) {
+          await page.setViewportSize(mobileFrameSize)
+        }
+        await waitForFrames(page.mainFrame(), '#storybook-root')
+        const clip = await page.evaluate(compactPreviewClip)
+        const screenshot = await page.screenshot({
+          clip,
+          type: 'jpeg',
+          quality: 90,
+          caret: 'hide',
+          animations: 'disabled'
+        })
+        return `data:image/jpeg;base64,${screenshot.toString('base64')}`
+      })()
+    ])
+  } catch (error) {
+    throw new Error(
+      `Could not capture ${side} ${theme} screenshot of ${story.id}: ${error.message}`,
+      { cause: error }
+    )
+  } finally {
+    await page.close()
+  }
+}
+
+async function captureSide(browser, origin, story, side, mobile) {
+  return {
+    dark: await captureTheme(browser, origin, story, 'dark', side, mobile),
+    light: await captureTheme(browser, origin, story, 'light', side, mobile)
+  }
+}
+
+export async function captureStories({ stories, headDir, baseDir }) {
+  if (!stories.length) {
+    return []
+  }
+  const servers = []
+  let browser
+  try {
+    const head = stories.some(({ status }) => status !== 'removed')
+      ? await serve(headDir, servers)
+      : null
+    const base =
+      baseDir && stories.some(({ status }) => status !== 'new')
+        ? await serve(baseDir, servers)
+        : null
+    if (head || base) {
+      const executablePath = process.env.QUIRKY_BROWSER_EXECUTABLE
+      browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'chrome' })
+    }
+
+    const results = []
+    let next = 0
+    let failed = false
+    const workers = Array.from({ length: Math.min(PARALLELISM, stories.length) }, async () => {
+      try {
+        while (!failed && next < stories.length) {
+          const index = next++
+          const story = stories[index]
+          const mobile = /\bmobile\b/i.test(`${story.title}/${story.name}`)
+          const before =
+            base && story.status !== 'new'
+              ? await captureSide(browser, base, story, 'base', mobile)
+              : null
+          const after =
+            head && story.status !== 'removed'
+              ? await captureSide(browser, head, story, 'head', mobile)
+              : null
+          results[index] = { ...story, before, after }
+        }
+      } catch (error) {
+        failed = true
+        throw error
+      }
+    })
+    // Drain active captures before closing Chrome and the servers, including on failure.
+    const outcomes = await Promise.allSettled(workers)
+    const failure = outcomes.find(({ status }) => status === 'rejected')
+    if (failure) {
+      throw failure.reason
+    }
+    return results
+  } finally {
+    try {
+      await browser?.close()
+    } finally {
+      await Promise.all(servers.map((server) => server.close()))
+    }
+  }
+}
