@@ -147,6 +147,7 @@ export class RepoLifecycleOperations {
         | 'repoIcon'
         | 'upstream'
         | 'gitRemoteIdentity'
+        | 'repositoryHomepages'
         | 'defaultJiraProject'
         | 'hookSettings'
         | 'editorFormatter'

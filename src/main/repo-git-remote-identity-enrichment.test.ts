@@ -20,7 +20,7 @@ type RepoIdentityStore = {
   getRepo: (id: string) => Repo | undefined
   updateRepo: (
     target: RepoHostTarget,
-    updates: Pick<Partial<Repo>, 'gitRemoteIdentity'>
+    updates: Pick<Partial<Repo>, 'gitRemoteIdentity' | 'repositoryHomepages'>
   ) => Repo | null
 }
 
@@ -30,7 +30,15 @@ const remoteIdentity: GitRemoteIdentity = {
   remoteUrl: 'git@git.company.test:team/sample-app.git'
 }
 
-const resolvedProbe: GitRemoteIdentityProbe = { status: 'resolved', identity: remoteIdentity }
+const homepages: NonNullable<Repo['repositoryHomepages']> = [
+  { remoteName: 'upstream', url: 'https://github.com/team/sample-app', provider: 'github' }
+]
+const resolvedProbe: GitRemoteIdentityProbe = {
+  status: 'resolved',
+  identity: remoteIdentity,
+  repositoryHomepages: homepages
+}
+const noRemoteProbe: GitRemoteIdentityProbe = { status: 'no-remote', repositoryHomepages: [] }
 
 function makeRepo(overrides: Partial<Repo> = {}): Repo {
   return {
@@ -104,6 +112,92 @@ afterEach(() => {
 })
 
 describe('enrichMissingRepoGitRemoteIdentities', () => {
+  it('backs off an unavailable homepage backfill briefly, then notifies on a homepage-only write', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    vi.mocked(probeGitRemoteIdentity)
+      .mockResolvedValueOnce({ status: 'unavailable' })
+      .mockImplementation(async (_path, hostId) =>
+        hostId === 'ssh:builder' ? resolvedProbe : noRemoteProbe
+      )
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity, executionHostId: 'ssh:builder' })
+    const twin = makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: [] })
+    const store = makeStore(twin, repo)
+    const onChanged = vi.fn()
+
+    await sweep(store)
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(1)
+    expect(repo.repositoryHomepages).toBeUndefined()
+
+    vi.setSystemTime(1_000 + REFRESH_STARTUP_DELAY_MS)
+    enrichMissingRepoGitRemoteIdentities(store, { onChanged })
+    await drainEnrichmentSweep()
+
+    expect(store.updateRepo).toHaveBeenCalledExactlyOnceWith(repoTarget(repo.id, 'ssh:builder'), {
+      repositoryHomepages: homepages
+    })
+    expect(repo.repositoryHomepages).toEqual(homepages)
+    expect(twin.repositoryHomepages).toEqual([])
+    expect(onChanged).toHaveBeenCalledTimes(1)
+
+    await sweep(store)
+    expect(
+      vi.mocked(probeGitRemoteIdentity).mock.calls.filter(([, host]) => host === 'ssh:builder')
+    ).toHaveLength(2)
+  })
+
+  it('discards a homepage backfill from before an ownership change', async () => {
+    const probe = deferred<GitRemoteIdentityProbe>()
+    vi.mocked(probeGitRemoteIdentity).mockReturnValue(probe.promise)
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    const store = makeStore(repo)
+    const onChanged = vi.fn()
+
+    enrichMissingRepoGitRemoteIdentities(store, { onChanged })
+    repo.executionHostId = 'runtime:other'
+    repo.connectionId = 'nested'
+    probe.resolve(resolvedProbe)
+    await drainEnrichmentSweep()
+
+    expect(repo.repositoryHomepages).toBeUndefined()
+    expect(store.updateRepo).not.toHaveBeenCalled()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('does not overwrite new homepage metadata published while the probe was pending', async () => {
+    const probe = deferred<GitRemoteIdentityProbe>()
+    vi.mocked(probeGitRemoteIdentity).mockReturnValue(probe.promise)
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    const store = makeStore(repo)
+
+    enrichMissingRepoGitRemoteIdentities(store)
+    repo.repositoryHomepages = []
+    probe.resolve(resolvedProbe)
+    await drainEnrichmentSweep()
+
+    expect(repo.repositoryHomepages).toEqual([])
+    expect(store.updateRepo).not.toHaveBeenCalled()
+  })
+
+  it('limits the first sweep of a resolved catalog missing homepages', async () => {
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
+    const repos = Array.from({ length: 6 }, (_, index) =>
+      makeRepo({
+        id: `repo-${index}`,
+        path: `/workspace/repo-${index}`,
+        gitRemoteIdentity: remoteIdentity
+      })
+    )
+    const store = makeStore(...repos)
+
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(4)
+    await sweep(store)
+    expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(6)
+    expect(repos.map((repo) => repo.repositoryHomepages)).toEqual(Array(6).fill(homepages))
+  })
+
   it('schedules remote identity enrichment without blocking the caller', async () => {
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
     const repo = makeRepo()
@@ -173,7 +267,8 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     )
     expect(store.updateRepo).toHaveBeenCalledWith(repoTarget('repo-1', 'runtime:env-a'), {
-      gitRemoteIdentity: remoteIdentity
+      gitRemoteIdentity: remoteIdentity,
+      repositoryHomepages: homepages
     })
     expect(repo.gitRemoteIdentity).toEqual(remoteIdentity)
   })
@@ -218,7 +313,7 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
   it('caches no-identity probes briefly so list calls do not retry every time', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
-    vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'no-remote' })
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(noRemoteProbe)
     const repo = makeRepo()
     const store = makeStore(repo)
 
@@ -231,7 +326,7 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
   })
 
   it('settles a repo git answered for but that has no usable remote', async () => {
-    vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'no-remote' })
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(noRemoteProbe)
     const repo = makeRepo()
     const store = makeStore(repo)
 
@@ -239,7 +334,8 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     await flushRepoGitRemoteIdentityEnrichmentForTests()
 
     expect(store.updateRepo).toHaveBeenCalledWith(repoTarget('repo-1', 'local'), {
-      gitRemoteIdentity: null
+      gitRemoteIdentity: null,
+      repositoryHomepages: []
     })
     expect(repo.gitRemoteIdentity).toBeNull()
   })
@@ -257,8 +353,8 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
   })
 
   it('does not rewrite the no-remote marker on a later retry', async () => {
-    vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'no-remote' })
-    const repo = makeRepo({ gitRemoteIdentity: null })
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(noRemoteProbe)
+    const repo = makeRepo({ gitRemoteIdentity: null, repositoryHomepages: [] })
     const store = makeStore(repo)
 
     enrichMissingRepoGitRemoteIdentities(store)
@@ -269,14 +365,15 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
 
   it('resolves a settled no-remote repo once it gains a remote', async () => {
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
-    const repo = makeRepo({ gitRemoteIdentity: null })
+    const repo = makeRepo({ gitRemoteIdentity: null, repositoryHomepages: [] })
     const store = makeStore(repo)
 
     enrichMissingRepoGitRemoteIdentities(store)
     await flushRepoGitRemoteIdentityEnrichmentForTests()
 
     expect(store.updateRepo).toHaveBeenCalledWith(repoTarget('repo-1', 'local'), {
-      gitRemoteIdentity: remoteIdentity
+      gitRemoteIdentity: remoteIdentity,
+      repositoryHomepages: homepages
     })
   })
 
@@ -284,7 +381,9 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
-    const store = makeStore(makeRepo({ gitRemoteIdentity: remoteIdentity }))
+    const store = makeStore(
+      makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: homepages })
+    )
 
     // Why two sweeps: the first only schedules the re-probe, so a restart cannot fan out at launch.
     await sweep(store)
@@ -303,7 +402,9 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
-    const store = makeStore(makeRepo({ gitRemoteIdentity: remoteIdentity }))
+    const store = makeStore(
+      makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: homepages })
+    )
 
     await sweep(store)
     vi.setSystemTime(1_000 + REFRESH_STARTUP_DELAY_MS + 1)
@@ -319,9 +420,10 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.setSystemTime(1_000)
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
       status: 'resolved',
-      identity: movedIdentity
+      identity: movedIdentity,
+      repositoryHomepages: homepages
     })
-    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: homepages })
     const store = makeStore(repo)
     const onChanged = vi.fn()
 
@@ -342,9 +444,12 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.setSystemTime(1_000)
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
       status: 'resolved',
-      identity: { ...remoteIdentity, remoteUrl: 'https://git.company.test/team/sample-app.git' }
+      identity: { ...remoteIdentity, remoteUrl: 'https://git.company.test/team/sample-app.git' },
+      repositoryHomepages: homepages.map((page) => ({ ...page }))
     })
-    const store = makeStore(makeRepo({ gitRemoteIdentity: remoteIdentity }))
+    const store = makeStore(
+      makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: homepages })
+    )
     const onChanged = vi.fn()
 
     await sweep(store)
@@ -361,7 +466,11 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'unavailable' })
-    const repo = makeRepo({ connectionId: 'builder', gitRemoteIdentity: remoteIdentity })
+    const repo = makeRepo({
+      connectionId: 'builder',
+      gitRemoteIdentity: remoteIdentity,
+      repositoryHomepages: homepages
+    })
     const store = makeStore(repo)
 
     await sweep(store)
@@ -371,21 +480,28 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(1)
     expect(store.updateRepo).not.toHaveBeenCalled()
     expect(repo.gitRemoteIdentity).toEqual(remoteIdentity)
+    expect(repo.repositoryHomepages).toEqual(homepages)
   })
 
-  it('keeps the existing identity when a re-probe reports no usable remote', async () => {
+  it('clears saved homepages without clearing the existing identity on confirmed removal', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
-    vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'no-remote' })
-    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(noRemoteProbe)
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: homepages })
     const store = makeStore(repo)
+    const onChanged = vi.fn()
 
     await sweep(store)
     vi.setSystemTime(1_000 + REFRESH_STARTUP_DELAY_MS + 1)
-    await sweep(store)
+    enrichMissingRepoGitRemoteIdentities(store, { onChanged })
+    await drainEnrichmentSweep()
 
-    expect(store.updateRepo).not.toHaveBeenCalled()
+    expect(store.updateRepo).toHaveBeenCalledExactlyOnceWith(repoTarget(repo.id, 'local'), {
+      repositoryHomepages: []
+    })
     expect(repo.gitRemoteIdentity).toEqual(remoteIdentity)
+    expect(repo.repositoryHomepages).toEqual([])
+    expect(onChanged).toHaveBeenCalledTimes(1)
   })
 
   it('bounds re-probes per sweep so a large repo list drains gradually', async () => {
@@ -396,7 +512,8 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
       makeRepo({
         id: `repo-${index}`,
         path: `/workspace/sample-app-${index}`,
-        gitRemoteIdentity: remoteIdentity
+        gitRemoteIdentity: remoteIdentity,
+        repositoryHomepages: homepages
       })
     )
     const store = makeStore(...repos)
@@ -427,7 +544,7 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
-    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    const repo = makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: homepages })
     const live: Repo[] = [repo]
     const store: RepoIdentityStore = {
       getRepos: () => live,
@@ -451,11 +568,12 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue(resolvedProbe)
-    const kept = makeRepo({ gitRemoteIdentity: remoteIdentity })
+    const kept = makeRepo({ gitRemoteIdentity: remoteIdentity, repositoryHomepages: homepages })
     const removed = makeRepo({
       id: 'repo-2',
       path: '/workspace/other-app',
-      gitRemoteIdentity: remoteIdentity
+      gitRemoteIdentity: remoteIdentity,
+      repositoryHomepages: homepages
     })
     const live: Repo[] = [kept, removed]
     const store: RepoIdentityStore = {

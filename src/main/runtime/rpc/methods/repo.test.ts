@@ -13,6 +13,7 @@ import {
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime-client-capabilities'
 import { REPO_SEARCH_REFS_MAX_LIMIT } from '../../../../shared/repo-search-limits'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from '../../../../shared/ssh-target-management'
+import type { Repo } from '../../../../shared/repo-types'
 
 function makeRequest(method: string, params?: unknown): RpcRequest {
   return { id: 'req-1', authToken: 'tok', method, params }
@@ -137,6 +138,37 @@ describe('repo RPC methods', () => {
     expect(
       JSON.parse(currentReplies[0]!).result.repos[0].externalWorktreeVisibility
     ).toBeUndefined()
+  })
+
+  it('lists the owner’s saved homepages without conflating unknown and confirmed absence', async () => {
+    const repo: Repo = {
+      id: 'repo-1',
+      path: '/repo',
+      displayName: 'Example',
+      badgeColor: '#000000',
+      addedAt: 1,
+      kind: 'git'
+    }
+    const repositoryHomepages: NonNullable<Repo['repositoryHomepages']> = [
+      { remoteName: 'origin', url: 'https://github.com/team/project', provider: 'github' }
+    ]
+    const dispatcher = repoDispatcher({
+      getRuntimeId: () => 'managed-owner',
+      listVisibleRepos: () => [
+        { ...repo, repositoryHomepages },
+        { ...repo, id: 'empty', repositoryHomepages: [] },
+        { ...repo, id: 'unknown' }
+      ]
+    })
+
+    const replies: string[] = []
+    await dispatcher.dispatchStreaming(makeRequest('repo.list'), (reply) => replies.push(reply), {
+      clientCapabilities: []
+    })
+    const [known, empty, unknown] = JSON.parse(replies[0]!).result.repos
+    expect(known.repositoryHomepages).toEqual(repositoryHomepages)
+    expect(empty.repositoryHomepages).toEqual([])
+    expect(unknown).not.toHaveProperty('repositoryHomepages')
   })
 
   it('projects inherited visibility on repo mutation responses for old clients', async () => {
