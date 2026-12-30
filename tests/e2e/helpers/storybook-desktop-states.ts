@@ -43,7 +43,8 @@ export const desktopSurfaces = {
     'UnexpectedExitReport RecoverableUiReport ReportLoading NoCapturedReport',
   'Workspaces/Sidebar':
     'Projects StatusGroups RemoteProject HiddenProjects SavedView TagFilter WorkspaceLineage ' +
-    'Empty Discovering StaleFolder',
+    'Empty Discovering StaleFolder ProjectsWithRemotes RepositoryChooser BitbucketAndAzureRepos ' +
+    'CodebergAndGenericHost NarrowProjectLinks LastKnownRepository RepositoryBrowserUnavailable',
   'Workspaces/Board': 'StatusLanes Empty Filtered',
   'Workspaces/Project Dialogs': 'PreservedBranchBatchReview NonGitFolder',
   'Workspaces/Cards':

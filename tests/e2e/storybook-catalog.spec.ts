@@ -125,6 +125,140 @@ test('renders product families and opaque first-party panels from the catalog', 
     })
   }
 
+  const projectRepository = (preview: FrameLocator, address: string) =>
+    preview.getByRole('button', { name: new RegExp(address.replaceAll('.', '\\.'), 'i') })
+  const repositoryBrowser = (preview: FrameLocator) =>
+    preview.getByRole('region', { name: 'Repository browser preview' })
+
+  await review(
+    'workspaces-sidebar--projects-with-remotes',
+    'Workspaces',
+    async (preview) => {
+      const beacon = preview.locator('[data-repo-header-id]').filter({ hasText: 'Beacon' })
+      await beacon.getByText('Beacon', { exact: true }).click()
+      await expect(beacon).toHaveAttribute('aria-expanded', 'false')
+
+      const shortcut = projectRepository(preview, 'github.com/zach/beacon')
+      await shortcut.press('Enter')
+      await expect(preview.getByText('Beacon · Index metrics')).toBeVisible()
+      const browser = repositoryBrowser(preview)
+      await expect(browser.getByRole('tabpanel')).toHaveText('https://github.com/zach/beacon')
+      await expect(beacon).toHaveAttribute('aria-expanded', 'false')
+
+      await browser.getByRole('tab', { name: 'Issue 42' }).click()
+      await expect(browser.getByRole('tabpanel')).toHaveText(
+        'https://github.com/zach/beacon/issues/42'
+      )
+      await shortcut.press('Space')
+      const homepage = browser.getByRole('tab', { name: 'GitHub', exact: true })
+      await expect(homepage).toHaveCount(1)
+      await expect(homepage).toHaveAttribute('aria-selected', 'true')
+      await expect(browser.getByRole('tab', { name: 'Issue 42' })).toBeVisible()
+      await expect(beacon).toHaveAttribute('aria-expanded', 'false')
+
+      await projectRepository(preview, 'gitlab.com/team/atlas').click()
+      await expect(preview.getByText('Atlas · Keyboard shortcuts')).toBeVisible()
+      await expect(browser.getByRole('tabpanel')).toHaveText('https://gitlab.com/team/atlas')
+      await expect(browser.getByRole('tab', { name: 'Issue 42' })).toHaveCount(0)
+      await shortcut.click()
+      await expect(browser.getByRole('tabpanel')).toHaveText('https://github.com/zach/beacon')
+    },
+    'repository-shortcut'
+  )
+
+  await review(
+    'workspaces-sidebar--repository-chooser',
+    'Workspaces',
+    async (preview) => {
+      const atlas = preview.locator('[data-repo-header-id]').filter({ hasText: 'Atlas' })
+      await expect(atlas).toBeVisible()
+      await expect(atlas.getByRole('button', { name: /repository/i })).toHaveCount(0)
+
+      const chooser = preview.getByRole('button', { name: /choose.*remote/i })
+      await chooser.press('Enter')
+      const mirror = preview.getByRole('menuitem', { name: /mirror.*github\.com\/ops\/beacon/ })
+      const release = preview.getByRole('menuitem', { name: /release.*gitlab\.com\/team\/beacon/ })
+      await expect(mirror).toBeVisible()
+      await expect(release).toBeVisible()
+      await expect(mirror).toBeFocused()
+      await mirror.press('Escape')
+      await expect(chooser).toBeFocused()
+      await expect(repositoryBrowser(preview)).toHaveCount(0)
+
+      await chooser.press('ArrowDown')
+      await expect(mirror).toBeFocused()
+      await mirror.press('ArrowDown')
+      await expect(release).toBeFocused()
+      await release.press('Enter')
+      await expect(repositoryBrowser(preview).getByRole('tabpanel')).toHaveText(
+        'https://gitlab.com/team/beacon'
+      )
+    },
+    'repository-chooser'
+  )
+
+  for (const [id, addresses] of [
+    [
+      'bitbucket-and-azure-repos',
+      ['bitbucket.org/team/beacon', 'dev.azure.com/team/Apps/_git/atlas']
+    ],
+    ['codeberg-and-generic-host', ['codeberg.org/team/beacon', 'code.example.org/team/atlas']]
+  ] as const) {
+    await review(
+      `workspaces-sidebar--${id}`,
+      'Workspaces',
+      async (preview) => {
+        for (const address of addresses) {
+          await expect(projectRepository(preview, address)).toBeVisible()
+        }
+      },
+      `repository-${id}`
+    )
+  }
+
+  await review(
+    'workspaces-sidebar--narrow-project-links',
+    'Workspaces',
+    async (preview) => {
+      const name = 'Beacon rendering service for desktop'
+      const shortcut = projectRepository(preview, 'github.com/zach/beacon')
+      await expect(preview.getByText(name, { exact: true })).toBeVisible()
+      await shortcut.hover()
+      await expect(shortcut).toBeInViewport()
+      await expect(
+        preview.getByRole('button', { name: `Create workspace for ${name}` })
+      ).toBeInViewport()
+      const actions = preview.getByRole('button', { name: `Project actions for ${name}` })
+      await actions.click()
+      await expect(preview.getByRole('menu')).toBeVisible()
+      await preview.getByRole('menu').press('Escape')
+    },
+    'repository-narrow'
+  )
+
+  await review(
+    'workspaces-sidebar--last-known-repository',
+    'Workspaces',
+    async (preview) => {
+      const shortcut = projectRepository(preview, 'gitlab.com/team/atlas')
+      await shortcut.hover()
+      await expect(preview.getByRole('tooltip')).toContainText(/last known/i)
+      await expect(preview.getByRole('tooltip')).toContainText('team/atlas')
+    },
+    'repository-last-known'
+  )
+
+  await review(
+    'workspaces-sidebar--repository-browser-unavailable',
+    'Workspaces',
+    async (preview) => {
+      await expect(preview.getByText(/workspace browser unavailable/i)).toBeVisible()
+      await expect(preview.getByText('Keyboard shortcuts', { exact: true })).toBeVisible()
+      await expect(repositoryBrowser(preview)).toHaveCount(0)
+    },
+    'repository-browser-unavailable'
+  )
+
   await review('shell-window--linux-windowed', 'Shell', async (preview) => {
     await expect(preview.getByRole('button', { name: /^Minimize$/ })).toBeVisible()
   })
