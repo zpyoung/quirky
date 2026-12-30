@@ -3,6 +3,7 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { classifyPrJobs, isDocsOnlyPath, requestedPrUnitMode } from './pr-code-change-scope.mjs'
 import { readPrDiff } from './pr-merge-diff.mjs'
+import { unchangedPrCaller } from './pr-workflow-caller-inputs.mjs'
 import { staticInputs } from './pr-static-checks.mjs'
 import { runtimeComparison } from './pr-runtime-comparison.mjs'
 import { platformScope } from './pr-platform-scope.mjs'
@@ -46,7 +47,8 @@ const reasons = {
 
 export function planChecks(diff, env = process.env) {
   const { files, base, source, edited, links } = diff
-  const previous = classifyPrJobs(files, { allowMobileCiTools: true })
+  const mobileCallerUnchanged = unchangedPrCaller(diff, 'mobile-web-shell-native')
+  const previous = classifyPrJobs(files, { allowMobileCiTools: true, mobileCallerUnchanged })
   const dependencies = runtimeComparison(diff)
   const context = { ...diff, ...dependencies }
   const platform = platformScope(context)
@@ -184,6 +186,10 @@ export function planChecks(diff, env = process.env) {
         : `${checks[name] ? 'Matched' : 'No match'}: ${reason}`
     ])
   )
+  if (mobileCallerUnchanged && !checks['mobile-web-shell-native']) {
+    decisions['mobile-web-shell-native'] =
+      'PR workflow caller, prerequisites and gate unchanged; no native shell inputs'
+  }
   return {
     base,
     source,
