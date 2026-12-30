@@ -90,6 +90,6 @@ None. The discussion stayed within scope.
 
 ## Status & amendments
 
-Design approved. Written spec awaiting sign-off.
+Design and written spec approved on 2026-12-30.
 
 **Amendments:** None.
