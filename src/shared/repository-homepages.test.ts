@@ -47,6 +47,7 @@ describe('repository homepages', () => {
 
   it.each([
     ['github.com', 'github'],
+    ['team.ghe.com', 'github'],
     ['gitlab.com', 'gitlab'],
     ['bitbucket.org', 'bitbucket'],
     ['codeberg.org', 'codeberg']
@@ -65,6 +66,17 @@ describe('repository homepages', () => {
         { remoteName: 'mirror', url: `https://www.${host}./Team/Beacon`, provider }
       ])
     ).toEqual(homepages)
+  })
+
+  it('recognizes an Azure organization with and without a final DNS dot', () => {
+    const url = 'https://org.visualstudio.com/App/_git/Beacon'
+    expect(derive(['mirror', url], ['backup', url.replace('.com/', '.com./')])).toEqual([
+      {
+        remoteName: 'backup',
+        url: 'https://org.visualstudio.com./App/_git/Beacon',
+        provider: 'azure'
+      }
+    ])
   })
 
   it('keeps distinct origins on an unrecognized host', () => {

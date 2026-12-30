@@ -219,7 +219,10 @@ function selectHomepages(entries: RepositoryHomepage[]): RepositoryHomepage[] {
       .replace(/^(https?:\/\/)([a-z0-9.-]+)(?=[:/])/, (origin, scheme: string, host: string) => {
         const alias = foldWebHostAlias(host)
         // Only established aliases share a key; keep the selected URL and its origin intact.
-        return hostedProvider(alias) !== 'other' || alias === 'dev.azure.com'
+        return hostedProvider(alias) !== 'other' ||
+          alias === 'dev.azure.com' ||
+          alias.endsWith('.visualstudio.com') ||
+          alias.endsWith('.ghe.com')
           ? `${scheme}${alias}`
           : origin
       })

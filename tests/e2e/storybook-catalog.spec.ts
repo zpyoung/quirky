@@ -226,7 +226,7 @@ test('renders product families and opaque first-party panels from the catalog', 
       await shortcut.hover()
       await expect(shortcut).toBeInViewport()
       await expect(
-        preview.getByRole('button', { name: `Create workspace for ${name}` })
+        preview.getByRole('button', { name: `Create new worktree for ${name}` })
       ).toBeInViewport()
       const actions = preview.getByRole('button', { name: `Project actions for ${name}` })
       await actions.click()

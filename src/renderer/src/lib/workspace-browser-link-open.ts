@@ -6,6 +6,7 @@ import type { AppState } from '@/store/types'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { getRepoExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
+import { sanitizeRepositoryHomepages } from '../../../shared/repository-homepages'
 import type { OpenWorkspaceBrowserTabRequest } from './workspace-browser-tab-open'
 import { openLocalBrowserLink, browserLinkCommitIsValid } from './browser-link-open'
 import {
@@ -46,8 +47,8 @@ export function resolveWorkspaceBrowserOperationRoute(
       !project ||
       project.kind === 'folder' ||
       !identity ||
-      !project.repositoryHomepages?.some(
-        (homepage) => browserLinkUrlIdentity(homepage.url) === identity
+      !sanitizeRepositoryHomepages(project.repositoryHomepages)?.some(
+        (homepage) => homepage.url === identity
       )
     ) {
       return null

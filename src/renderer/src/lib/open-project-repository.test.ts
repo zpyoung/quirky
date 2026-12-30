@@ -207,6 +207,19 @@ it('rejects a stale project row instead of navigating a live same-ID copy', asyn
   expect(store.getState().browserTabsByWorktree[WORKSPACE]).toBeUndefined()
 })
 
+it('rejects a non-homepage even if it is present in corrupted host metadata', async () => {
+  const url = `${HOMEPAGE}/issues/42`
+  store.setState({
+    repos: [
+      { ...TEST_REPO, repositoryHomepages: [{ remoteName: 'origin', provider: 'github', url }] }
+    ]
+  })
+  await expect(openProjectRepository(TEST_REPO, url)).rejects.toThrow(
+    'Workspace browser unavailable'
+  )
+  expect(store.getState().browserTabsByWorktree[WORKSPACE]).toBeUndefined()
+})
+
 it('rejects a URL no longer listed on the live project, even if passed with a stale row', async () => {
   store.setState({ repos: [{ ...TEST_REPO, repositoryHomepages: [] }] })
   await expect(openProjectRepository(TEST_REPO, HOMEPAGE)).rejects.toThrow(
