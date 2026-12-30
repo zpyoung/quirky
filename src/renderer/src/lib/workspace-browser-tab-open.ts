@@ -37,7 +37,9 @@ import { resolveNewBrowserTabProfile } from '@/store/slices/browser/browser-new-
 import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/browser-host-state'
 import {
   getManagedBrowserProfileOwner,
-  isManagedBrowserProfileOf
+  isManagedBrowserProfileOf,
+  unadmittedBrowserPartition,
+  type ManagedBrowserProfileOwner
 } from '../../../shared/browser-profile-scope'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -91,21 +93,27 @@ export type OpenWorkspaceBrowserTabRequest = {
 
 type ProjectBrowserOpen = { validateRoute: (state: AppState) => boolean }
 
-function usesPreparedSshProfile(state: AppState, destination: BrowserLinkDestination): boolean {
-  const { profileHostId, worktreeId, sessionProfileId } = destination
-  const owner = getManagedBrowserProfileOwner(state.settings?.browserProfileScope, worktreeId)
-  if (!owner) {
-    return (
-      (getDefaultBrowserProfileForHost(state, profileHostId) ?? 'default') ===
-      (sessionProfileId ?? 'default')
-    )
-  }
-  // Why: resolving a new tab's managed profile again could mint a placeholder or call main
-  // during commit validation. Check the prepared profile against the live catalog instead.
-  const profile = state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find((row) =>
+function managedSshProfileId(
+  state: AppState,
+  owner: ManagedBrowserProfileOwner
+): string | undefined {
+  return state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find((row) =>
     isManagedBrowserProfileOf(row, owner)
-  )
-  return profile?.id === sessionProfileId
+  )?.id
+}
+
+function waitForManagedSshProfile(placeholderId: string): Promise<void> | undefined {
+  if (useAppStore.getState().managedBrowserProfileStatusById[placeholderId] !== 'pending') {
+    return
+  }
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const unsubscribe = useAppStore.subscribe((state) => {
+    if (state.managedBrowserProfileStatusById[placeholderId] !== 'pending') {
+      unsubscribe()
+      resolve()
+    }
+  })
+  return promise
 }
 
 async function createClientBrowserTab(
@@ -121,7 +129,7 @@ async function createClientBrowserTab(
   if (request.linkContext) {
     const destination = workspaceBrowserLinkDestination(request, ownerHostId, null, hostId)
     if (projectOpen && ownerHostId !== LOCAL_EXECUTION_HOST_ID) {
-      const current = useAppStore.getState()
+      let current = useAppStore.getState()
       const validateRoute = projectOpen.validateRoute
       const ssh = resolveSshWorkspaceBrowserRouteEligibility(
         ownerHostId,
@@ -131,9 +139,62 @@ async function createClientBrowserTab(
       if (!validateRoute(current) || !ssh?.eligible) {
         throw openFailure(presentation.error, { kind: 'blocked' })
       }
+      const profileOwner = getManagedBrowserProfileOwner(
+        current.settings?.browserProfileScope,
+        request.workspaceId
+      )
+      const initialProfileId = destination.sessionProfileId
+      if (
+        initialProfileId &&
+        destination.sessionPartition === unadmittedBrowserPartition(initialProfileId)
+      ) {
+        // Main's preflight only accepts a real profile. Join the store's in-flight creation
+        // instead of sending the placeholder or starting a second profile creation.
+        await waitForManagedSshProfile(initialProfileId)
+        if (request.linkContext.isCurrentRequest?.() === false) {
+          request.onLinkOutcome?.({ status: 'superseded' })
+          return null
+        }
+        current = useAppStore.getState()
+        const profileId = profileOwner && managedSshProfileId(current, profileOwner)
+        if (!profileId || profileId === initialProfileId) {
+          throw openFailure(presentation.error, { kind: 'blocked' })
+        }
+        destination.sessionProfileId = profileId
+        destination.sessionPartition = null
+      }
+      projectOpen.validateRoute = (latest) => {
+        if (!validateRoute(latest)) {
+          return false
+        }
+        const latestSsh = resolveSshWorkspaceBrowserRouteEligibility(
+          ownerHostId,
+          latest.settings,
+          latest.runtimeEnvironments
+        )
+        const latestOwner = getManagedBrowserProfileOwner(
+          latest.settings?.browserProfileScope,
+          request.workspaceId
+        )
+        const profileId = latestOwner
+          ? managedSshProfileId(latest, latestOwner)
+          : getDefaultBrowserProfileForHost(latest, hostId)
+        return (
+          latestSsh?.eligible === true &&
+          latestSsh.targetId === ssh.targetId &&
+          latestSsh.expectedSshTargetGeneration === ssh.expectedSshTargetGeneration &&
+          latestOwner?.kind === profileOwner?.kind &&
+          latestOwner?.id === profileOwner?.id &&
+          profileId !== undefined &&
+          (profileId ?? 'default') === (destination.sessionProfileId ?? 'default')
+        )
+      }
+      if (!projectOpen.validateRoute(current)) {
+        throw openFailure(presentation.error, { kind: 'blocked' })
+      }
       // The browser pane verifies this same partition before mounting. Check it before
       // switching workspace so missing SSH or forwarding doesn't replace the user's view.
-      await window.api.browser.prepareSshWorkspacePartition({
+      const { partition } = await window.api.browser.prepareSshWorkspacePartition({
         targetId: ssh.targetId,
         browserProfileId: destination.sessionProfileId ?? 'default',
         expectedSshTargetGeneration: ssh.expectedSshTargetGeneration,
@@ -145,21 +206,12 @@ async function createClientBrowserTab(
         request.onLinkOutcome?.({ status: 'superseded' })
         return null
       }
-      projectOpen.validateRoute = (latest) => {
-        if (!validateRoute(latest)) {
-          return false
-        }
-        const latestSsh = resolveSshWorkspaceBrowserRouteEligibility(
-          ownerHostId,
-          latest.settings,
-          latest.runtimeEnvironments
-        )
-        return (
-          latestSsh?.eligible === true &&
-          latestSsh.targetId === ssh.targetId &&
-          latestSsh.expectedSshTargetGeneration === ssh.expectedSshTargetGeneration &&
-          usesPreparedSshProfile(latest, destination)
-        )
+      if (
+        hostId === ownerHostId &&
+        parseExecutionHostId(hostId)?.kind === 'ssh' &&
+        (destination.sessionProfileId ?? 'default') === 'default'
+      ) {
+        destination.verifiedProjectSshDefaultPartition = partition
       }
     }
     const outcome = await openClientWorkspaceBrowserLink(
