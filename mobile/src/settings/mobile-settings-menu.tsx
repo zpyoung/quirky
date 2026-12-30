@@ -15,16 +15,24 @@ export function MobileSettingsFrame({
   children: ReactNode
   onBack?: () => void
 }) {
-  useMobileColorScheme()
+  return onBack ? (
+    <SettingsFrame onBack={onBack}>{children}</SettingsFrame>
+  ) : (
+    <RoutedSettingsFrame>{children}</RoutedSettingsFrame>
+  )
+}
+
+function RoutedSettingsFrame({ children }: { children: ReactNode }) {
   const router = useRouter()
+  return <SettingsFrame onBack={() => router.back()}>{children}</SettingsFrame>
+}
+
+function SettingsFrame({ children, onBack }: { children: ReactNode; onBack: () => void }) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
-      <SettingsScreenHeader
-        title="Settings"
-        onBack={onBack ?? (() => router.back())}
-        spacing="flush"
-      />
+      <SettingsScreenHeader title="Settings" onBack={onBack} spacing="flush" />
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.lg }}
         showsVerticalScrollIndicator={false}

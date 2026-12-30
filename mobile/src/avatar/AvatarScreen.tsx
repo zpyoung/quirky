@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ListChecks } from 'lucide-react-native'
@@ -7,7 +7,7 @@ import type { InboxItem } from '../../../src/shared/avatar/avatar-types'
 import { HostRouteNoticeBanner } from '../components/HostRouteNoticeBanner'
 import { NeedsYouSections } from '../needs-you/NeedsYouSections'
 import { needsYouSourceHref } from '../needs-you/needs-you-source-target'
-import { useNeedsYou } from '../needs-you/use-needs-you'
+import { useNeedsYou, type NeedsYouController } from '../needs-you/use-needs-you'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -15,10 +15,10 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { AvatarChat } from './AvatarChat'
-import { AvatarFloorHolds, useFloorHoldQueue } from './AvatarNeedsYouCards'
+import { AvatarFloorHolds, useFloorHoldQueue, type FloorHoldQueue } from './AvatarNeedsYouCards'
 import { useAvatarFloorHolds } from './avatar-floor-holds'
 import { mobileScreenContext, useLastMobileScreenVisit } from './avatar-screen-context'
-import { useAvatar } from './use-avatar'
+import { useAvatar, type AvatarView } from './use-avatar'
 
 const NO_ITEMS: readonly InboxItem[] = []
 
@@ -50,28 +50,84 @@ export function AvatarScreen({
   onOpenHref: (href: string) => void
   footer?: ReactNode
 }) {
-  useMobileColorScheme()
-  const insets = useSafeAreaInsets()
-  const keyboard = useSoftKeyboard()
-  const [answerFocused, setAnswerFocused] = useState(false)
-  const [dismissedBanner, setDismissedBanner] = useState<string | null>(null)
   const avatar = useAvatar({ hostId, client, connState })
   const visit = useLastMobileScreenVisit()
   const screenContext = useMemo(
     () => (visit === null ? null : mobileScreenContext(visit, hostId)),
     [visit, hostId]
   )
+  const floorHolds = useAvatarFloorHolds({
+    client,
+    hostCapabilities,
+    sessionId: avatar.state?.session.sessionId ?? null
+  })
+  const holdQueue = useFloorHoldQueue(floorHolds)
+  const needsYouList = useNeedsYou(pairedHostIds)
+  return (
+    <AvatarScreenView
+      avatar={avatar}
+      connState={connState}
+      holdQueue={holdQueue}
+      needsYouList={needsYouList}
+      onOpenRules={onOpenRules}
+      onOpenHref={onOpenHref}
+      footer={footer}
+      renderChat={(props) => (
+        <AvatarChat
+          {...props}
+          client={client}
+          connState={connState}
+          hostId={hostId}
+          hostCapabilities={hostCapabilities}
+          screenContext={screenContext}
+        />
+      )}
+      renderHolds={() => (
+        <AvatarFloorHolds
+          client={isUnreachable(connState) ? null : client}
+          queue={holdQueue}
+          onAnswered={avatar.refresh}
+        />
+      )}
+    />
+  )
+}
+
+export function AvatarScreenView({
+  avatar,
+  connState,
+  holdQueue,
+  needsYouList,
+  onOpenRules,
+  onOpenHref,
+  footer,
+  renderChat,
+  renderHolds
+}: {
+  avatar: Omit<AvatarView, 'refresh'>
+  connState: ConnectionState
+  holdQueue: Pick<FloorHoldQueue, 'holds'>
+  needsYouList: NeedsYouController
+  onOpenRules: () => void
+  onOpenHref: (href: string) => void
+  footer?: ReactNode
+  renderChat: (
+    props: Pick<
+      ComponentProps<typeof AvatarChat>,
+      'thread' | 'agent' | 'locked' | 'items' | 'transcriptHidden' | 'keyboardInset'
+    >
+  ) => ReactNode
+  renderHolds: () => ReactNode
+}) {
+  useMobileColorScheme()
+  const insets = useSafeAreaInsets()
+  const keyboard = useSoftKeyboard()
+  const [answerFocused, setAnswerFocused] = useState(false)
+  const [dismissedBanner, setDismissedBanner] = useState<string | null>(null)
   const { state, thread } = avatar
   const unreachable = isUnreachable(connState)
   const down = state?.session.status === 'down'
   const items = state?.items ?? NO_ITEMS
-  const floorHolds = useAvatarFloorHolds({
-    client,
-    hostCapabilities,
-    sessionId: state?.session.sessionId ?? null
-  })
-  const holdQueue = useFloorHoldQueue(floorHolds)
-  const needsYouList = useNeedsYou(pairedHostIds)
   const { view } = needsYouList
   const needsYou = view.count + holdQueue.holds.length
   const cardShowing =
@@ -138,11 +194,7 @@ export function AvatarScreen({
       ) : (
         <>
           <ScrollView style={decisionAreaStyle} keyboardShouldPersistTaps="handled">
-            <AvatarFloorHolds
-              client={unreachable ? null : client}
-              queue={holdQueue}
-              onAnswered={avatar.refresh}
-            />
+            {renderHolds()}
             <NeedsYouSections
               controller={needsYouList}
               variant="embedded"
@@ -152,19 +204,14 @@ export function AvatarScreen({
           </ScrollView>
           <View style={answerOwnsKeyboard ? styles.hidden : styles.chat}>
             {thread !== null && isStructuredAgentId(agent) && avatar.availability !== 'absent' ? (
-              <AvatarChat
-                client={client}
-                connState={connState}
-                hostId={hostId}
-                hostCapabilities={hostCapabilities}
-                thread={thread}
-                agent={agent}
-                locked={down || unreachable}
-                screenContext={screenContext}
-                items={items}
-                transcriptHidden={cardShowing}
-                keyboardInset={keyboard.height}
-              />
+              renderChat({
+                thread,
+                agent,
+                locked: down || unreachable,
+                items,
+                transcriptHidden: cardShowing,
+                keyboardInset: keyboard.height
+              })
             ) : (
               <View style={styles.centered}>
                 <Text style={styles.notice}>{chatNotice}</Text>

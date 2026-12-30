@@ -6,6 +6,7 @@ import { build } from 'esbuild'
 import { mergeConfig, type Plugin } from 'vite'
 import { markdownParserAliases } from '../build-plugins/markdown-parser-exports'
 import { resolveBuildSourceCommit } from '../scripts/build-source-commit.mjs'
+import { mobileBundle } from './Mobile/mobile-bundle'
 
 const rendererRoot = resolve('src/renderer/src')
 const panelSdkAliases = {
@@ -62,7 +63,7 @@ export default defineMain({
   typescript: { reactDocgen: false, docgenSpecifier: 'typescript-api' },
   viteFinal(config) {
     return mergeConfig(config, {
-      plugins: [react(), tailwindcss(), panelScript],
+      plugins: [react(), tailwindcss(), panelScript, mobileBundle()],
       define: { QUIRKY_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()) },
       optimizeDeps: {
         // These packages and subpaths were first discovered while rendering the

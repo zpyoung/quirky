@@ -59,6 +59,7 @@ const EXPECTED_MATRIX = {
   '.github/workflows/e2e.yml#quirkyd-serve-mode-switch': { actions: 'read', contents: 'read' },
   '.github/workflows/e2e.yml#quirkyd-ssh-docker': { actions: 'read', contents: 'read' },
   '.github/workflows/e2e.yml#ssh-browser-network-route': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#storybook-browser': { actions: 'read', contents: 'read' },
   '.github/workflows/release-mac-build.yml#build-mac': { actions: 'read', contents: 'write' },
   '.github/workflows/release-mac-build.yml#qualification-template': {
     actions: 'read',

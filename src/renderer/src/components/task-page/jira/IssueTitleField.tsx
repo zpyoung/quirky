@@ -9,7 +9,30 @@ import { LoadingSpinner } from '@/components/LoadingSpinner'
 export function TaskPageJiraIssueTitleField({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: Pick<
+    TaskPageComposerActionsModel,
+    | 'newJiraIssueTitle'
+    | 'handleNewJiraIssueTitleChange'
+    | 'newJiraIssueTargetProject'
+    | 'newJiraIssueBody'
+    | 'newJiraIssueSubmitting'
+    | 'newJiraIssueSummaryGenerating'
+    | 'newJiraIssueSummaryError'
+    | 'handleCreateNewJiraIssue'
+  > &
+    (
+      | {
+          newJiraIssueSummaryAvailable: false
+          handleGenerateNewJiraIssueSummary?: never
+          handleCancelNewJiraIssueSummaryGeneration?: never
+        }
+      | Pick<
+          TaskPageComposerActionsModel,
+          | 'newJiraIssueSummaryAvailable'
+          | 'handleGenerateNewJiraIssueSummary'
+          | 'handleCancelNewJiraIssueSummaryGeneration'
+        >
+    )
 }): React.JSX.Element {
   const {
     newJiraIssueTitle,

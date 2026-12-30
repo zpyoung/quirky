@@ -27,8 +27,6 @@ export default function NotificationsScreen({
   description?: string
   children?: (enabled: boolean) => ReactNode
 }) {
-  useMobileColorScheme()
-  const insets = useSafeAreaInsets()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pushEnabled, setPushEnabled] = useState(false)
@@ -78,8 +76,49 @@ export default function NotificationsScreen({
     }
   }
 
-  const switchEnabled = pushEnabled && permissionState.granted
-  const notificationsBlocked = permissionState.status === 'denied'
+  return (
+    <NotificationsSettingsView
+      enabled={pushEnabled && permissionState.granted}
+      notificationsBlocked={permissionState.status === 'denied'}
+      saving={saving}
+      error={error}
+      description={description}
+      onBack={onBack}
+      onToggle={(value) => void togglePush(value)}
+      onOpenSettings={() =>
+        void operations
+          .openSettings()
+          .catch(() => setError('Could not open system settings. Try again.'))
+      }
+    >
+      {children}
+    </NotificationsSettingsView>
+  )
+}
+
+export function NotificationsSettingsView({
+  enabled,
+  notificationsBlocked = false,
+  saving = false,
+  error,
+  description,
+  onBack,
+  onToggle,
+  onOpenSettings,
+  children
+}: {
+  enabled: boolean
+  notificationsBlocked?: boolean
+  saving?: boolean
+  error?: string | null
+  description?: string
+  onBack: () => void
+  onToggle: (enabled: boolean) => void
+  onOpenSettings: () => void
+  children?: (enabled: boolean) => ReactNode
+}) {
+  useMobileColorScheme()
+  const insets = useSafeAreaInsets()
   const hint = notificationsBlocked
     ? 'Notifications are disabled in system settings.'
     : (description ??
@@ -104,11 +143,11 @@ export default function NotificationsScreen({
         <View style={styles.row}>
           <Text style={styles.rowLabel}>Enable notifications</Text>
           <Switch
-            value={switchEnabled}
+            value={enabled}
             testID="notification-enabled"
             accessibilityLabel="Enable notifications"
             disabled={notificationsBlocked || saving}
-            onValueChange={(v) => void togglePush(v)}
+            onValueChange={onToggle}
             trackColor={{ false: colors.bgRaised, true: colors.textSecondary }}
             thumbColor={colors.textPrimary}
           />
@@ -121,17 +160,13 @@ export default function NotificationsScreen({
               pressed && styles.settingsButtonPressed
             ]}
             testID="notification-system-settings"
-            onPress={() =>
-              void operations
-                .openSettings()
-                .catch(() => setError('Could not open system settings. Try again.'))
-            }
+            onPress={onOpenSettings}
           >
             <Text style={styles.settingsButtonText}>Open Settings</Text>
           </Pressable>
         )}
       </View>
-      {children?.(switchEnabled && !saving)}
+      {children?.(enabled && !saving)}
     </ScrollView>
   )
 }

@@ -1,4 +1,8 @@
 import { BaseWindow, WebContentsView } from 'electron'
+import {
+  createPopupOriginBarDocument,
+  POPUP_ORIGIN_BAR_HEIGHT
+} from '../../shared/browser-popup-origin-bar'
 import { isBackgroundLaunch } from '../window/foreground-activation-policy'
 import {
   discardBrowserPopupContents,
@@ -27,36 +31,14 @@ export type PopupOriginBarWindow = {
   onClosed: (listener: () => void) => void
 }
 
-export const POPUP_ORIGIN_BAR_HEIGHT = 34
+export { POPUP_ORIGIN_BAR_HEIGHT }
 
 const DEFAULT_POPUP_CONTENT_WIDTH = 800
 const DEFAULT_POPUP_CONTENT_HEIGHT = 600
 
-// Colors mirror the canonical tokens in src/renderer/src/assets/main.css
-// (--background/--foreground/--border/--destructive); a data: URL page cannot
-// import that stylesheet, so the values are inlined per theme here.
-const ORIGIN_BAR_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
-  :root { color-scheme: light dark; }
-  body {
-    margin: 0; height: 100vh; box-sizing: border-box; padding: 0 10px;
-    display: flex; align-items: center; gap: 8px;
-    overflow: hidden; white-space: nowrap;
-    -webkit-user-select: none; user-select: none; cursor: default;
-    font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    background: #fff; color: #0a0a0a; border-bottom: 1px solid #e5e5e5;
-  }
-  #insecure { display: none; color: #e40014; font-weight: 600; }
-  body.insecure #insecure { display: inline; }
-  /* Elide the START of long origins so the registrable domain stays visible
-     (Chrome elides the same side): rtl container puts clip+ellipsis on the
-     left; the bdi keeps the ASCII origin itself rendering LTR. */
-  #origin-clip { overflow: hidden; text-overflow: ellipsis; direction: rtl; }
-  #origin { unicode-bidi: isolate; direction: ltr; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #0a0a0a; color: #fafafa; border-bottom-color: rgb(255 255 255 / 0.07); }
-    #insecure { color: #ff6568; }
-  }
-</style></head><body><span id="insecure">Not secure</span><span id="origin-clip"><bdi id="origin"></bdi></span></body></html>`
+const ORIGIN_BAR_URL = `data:text/html;charset=utf-8,${encodeURIComponent(
+  createPopupOriginBarDocument()
+)}`
 
 function clampPopupContentSize(options: PopupChildWindowOptions): {
   width: number
@@ -206,9 +188,7 @@ export function openPopupWithOriginBar(
       .catch(() => {})
   }
   originBarWebContents.once('did-finish-load', renderOrigin)
-  void originBarWebContents.loadURL(
-    `data:text/html;charset=utf-8,${encodeURIComponent(ORIGIN_BAR_HTML)}`
-  )
+  void originBarWebContents.loadURL(ORIGIN_BAR_URL)
 
   contentWebContents.on('did-navigate', renderOrigin)
   const handleInPageNavigate = (

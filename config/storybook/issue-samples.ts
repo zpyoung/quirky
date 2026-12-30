@@ -3,6 +3,16 @@ import type { StoryEnvironment } from './environment'
 
 export const agent: IssueActor = { kind: 'agent', tool: 'Codex', model: null, session: {} }
 
+export const previewIssueTitle = 'Keep the selected issue visible after refresh'
+
+export const previewDecision = {
+  title: 'Keep tracker selection during refresh',
+  context: 'Refreshing an open issue used to send reviewers back to the list.',
+  decision: 'Preserve the selected issue and restore list focus when the detail closes.',
+  consequences: 'Keyboard navigation and narrow layouts need coverage.',
+  relatedIssueIds: ['QRK-1']
+}
+
 export type Sample = {
   issue: Pick<IssueRecord, 'title' | 'kind' | 'priority' | 'status'> &
     Partial<Pick<IssueRecord, 'description' | 'location' | 'filedBy' | 'cancelReason'>>
@@ -13,7 +23,7 @@ export type Sample = {
 const samples: Sample[] = [
   {
     issue: {
-      title: 'Keep the selected issue visible after refresh',
+      title: previewIssueTitle,
       kind: 'bug',
       priority: 'high',
       status: 'in_progress',

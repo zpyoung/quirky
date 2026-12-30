@@ -1,27 +1,26 @@
 import { z } from 'zod'
+import type { PluginsApi } from '../../src/preload/api/plugin-host-api'
+import { commandsInvokeParams } from '../../src/shared/plugins/plugin-host-api'
 import type { StoryEnvironment } from './environment'
-import { agent, issueSamples, type Sample } from './issue-samples'
+import { createSeededIssueLedger, dayOffset, human, ok } from './Plugins/issue-samples'
+import { planIssueUndo } from './Plugins/issue-undo'
+import { createIssueWorkflows } from './Plugins/issue-workflows'
+import { formatDecisionId, formatIssueId } from '../../plugins/issues/src/issue-ids'
 import { folderWorkspaceKey } from '../../src/shared/workspace-scope'
-import { issuesLookDuplicate } from '../../plugins/issues/src/issue-similarity'
-import {
-  ISSUE_DEFAULT_STALE_DAYS,
-  ISSUE_DUPLICATE_CLOSED_WINDOW_DAYS,
-  isIssueClosed,
-  issueLabelColorForName,
-  type IssueActivity,
-  type IssueActor,
-  type IssueDetail,
-  type IssueLabel,
-  type IssueLocation,
-  type IssueProjectSettings,
-  type IssueRecord,
-  type IssueSummary,
-  type IssueSavedView,
-  type IssueTriageItem,
-  type IssuesErrorCode
+import type {
+  IssueDetail,
+  IssueLocation,
+  IssueRecord,
+  IssueSavedView,
+  IssuesErrorCode
 } from '../../plugins/issues/src/issue-types'
 import {
+  DecisionCreateInputSchema,
+  DecisionUpdateInputSchema,
+  type DecisionCreateInput,
   IssueCommentInputSchema,
+  IssueLabelSetInputSchema,
+  IssueSettingsInputSchema,
   IssueCreateInputSchema,
   IssueListQuerySchema,
   IssueRefSchema,
@@ -40,18 +39,11 @@ export type IssuesData = {
   detail: (id: string) => IssueDetail | null
 }
 
-const day = 86_400_000
-const human: IssueActor = { kind: 'human' }
 const listQuery = IssueListQuerySchema.omit({ target: true }).extend({
   before: z.number().int().positive().optional()
 })
 const similarQuery = IssueCreateInputSchema.pick({ title: true, location: true })
-const statusState = z.object({
-  status: IssueUpdateInputSchema.shape.status.unwrap(),
-  cancelReason: IssueUpdateInputSchema.shape.cancelReason.nullish()
-})
 const noArgs = z.strictObject({})
-const ok = <T>(value: T) => ({ ok: true, value })
 const fail = (code: IssuesErrorCode, message: string) => ({ ok: false, code, message })
 const unsupported = (name: string) =>
   fail('unavailable', `“${name}” is not available in the Storybook preview.`)
@@ -66,7 +58,52 @@ function parseLocation(value: string | null | undefined): IssueLocation | null {
     : { path: value.slice(0, colon), line: Number(value.slice(colon + 1)) }
 }
 
-export function createIssuesData(environment: StoryEnvironment): IssuesData {
+export const issueGroupId = 'product'
+
+/** One ledger for the lifetime of the host story, not one per dialog opening. */
+export function createQuickIssuePanelSession(
+  environment: StoryEnvironment,
+  onIssueCreated?: (issue: IssueRecord) => void
+) {
+  const ledger = createIssuesData(environment, { onIssueCreated })
+  const sessionToken = crypto.randomUUID()
+  const panelAction: PluginsApi['panelAction'] = async ({
+    sessionToken: token,
+    action,
+    params
+  }) => {
+    if (token !== sessionToken || action !== 'commands.invoke') {
+      return {
+        ok: false,
+        code: 'unavailable',
+        error: 'This action is not available in the Issues preview.'
+      }
+    }
+    const { id, args } = commandsInvokeParams.parse(params)
+    if (id === 'panel.projects' && ledger.problem) {
+      return { ok: false, code: 'unavailable', error: ledger.problem }
+    }
+    return { ok: true, value: { result: ledger.invoke(id, args) } }
+  }
+  return { sessionToken, panelAction, viewScope: ledger.projectKey }
+}
+
+export function createIssuesData(
+  environment: StoryEnvironment,
+  {
+    group = false,
+    readOnly = false,
+    exportedDecision,
+    workflowProposal = false,
+    onIssueCreated
+  }: {
+    group?: boolean
+    readOnly?: boolean
+    exportedDecision?: Omit<DecisionCreateInput, 'target'>
+    workflowProposal?: boolean
+    onIssueCreated?: (issue: IssueRecord) => void
+  } = {}
+): IssuesData {
   const { workspace, connection, data } = environment
   const folder = workspace === 'folder'
   const remote = connection === 'remote'
@@ -87,8 +124,12 @@ export function createIssuesData(environment: StoryEnvironment): IssuesData {
     name: z.string().min(1),
     input: z.record(z.string(), z.json())
   })
+  const secondary = group
+    ? createIssuesData({ ...environment, workspace: folder ? 'worktree' : 'folder', data: 'empty' })
+    : null
+  const groupName = 'Product delivery'
   const session = {
-    owner: !remote,
+    owner: !remote && !readOnly,
     reviewer: true,
     ready: true,
     importFailure: null,
@@ -99,171 +140,91 @@ export function createIssuesData(environment: StoryEnvironment): IssuesData {
         detached: false,
         workspaces: remote ? [] : [workspaceKey],
         workspaceLabels: remote ? {} : { [workspaceKey]: folder ? projectName : 'quirky' },
-        groups: []
-      }
+        groups: secondary ? [groupName] : []
+      },
+      ...(secondary
+        ? [
+            {
+              key: secondary.projectKey,
+              name: 'Design notes',
+              detached: false,
+              workspaces: [secondary.projectKey],
+              workspaceLabels: { [secondary.projectKey]: 'Design notes' },
+              groups: [groupName]
+            }
+          ]
+        : [])
     ],
-    groups: []
+    groups: secondary
+      ? [{ id: issueGroupId, name: groupName, members: [projectKey, secondary.projectKey] }]
+      : []
   }
-  const settings: IssueProjectSettings = {
+  const workflows = createIssueWorkflows(
     projectKey,
-    prefix: 'QRK',
-    staleDays: ISSUE_DEFAULT_STALE_DAYS,
-    triageSeenAt: null
-  }
-  const issues = new Map<string, IssueDetail>()
-  const labels = new Map<string, IssueLabel>()
+    !problem && data !== 'empty',
+    dayOffset,
+    workflowProposal
+  )
+  const {
+    settings,
+    issues,
+    decisions,
+    labels,
+    revision,
+    bumpRevision,
+    recordDecision,
+    issueLabels,
+    activity,
+    insert,
+    records,
+    triage,
+    summary,
+    matches,
+    touch,
+    comment
+  } = createSeededIssueLedger({
+    environment,
+    projectKey,
+    problem,
+    exportedDecision,
+    pendingWorkflows: workflows.pendingCount
+  })
   const views = new Map<string, IssueSavedView>()
-  let revision = 0
-  let nextIssue = 1
-  let nextActivity = 1
   let nextView = 1
-
-  function issueLabels(names: string[]): IssueLabel[] {
-    const result = new Set<IssueLabel>()
-    for (const raw of names) {
-      const name = raw.trim()
-      if (!name) {
-        continue
-      }
-      const key = name.toLowerCase()
-      const label = labels.get(key) ?? { name, color: issueLabelColorForName(name) }
-      labels.set(key, label)
-      result.add(label)
-    }
-    return [...result].sort((a, b) => a.name.localeCompare(b.name))
-  }
-
-  function activity(
-    detail: IssueDetail,
-    event: Omit<IssueActivity, 'id' | 'subjectId' | 'subjectUid'>
-  ) {
-    detail.activity.push({
-      id: `activity-${nextActivity++}`,
-      subjectId: detail.issue.id,
-      subjectUid: detail.issue.uid,
-      ...event
-    })
-  }
-
-  function insert(fields: Sample['issue'], names: string[], at: number): IssueDetail {
-    const number = nextIssue++
-    const issue: IssueRecord = {
-      uid: `issue-${number}`,
-      id: `${settings.prefix}-${number}`,
-      projectKey,
-      number,
-      cancelReason: null,
-      description: '',
-      location: null,
-      filedBy: human,
-      ...fields,
-      labels: issueLabels(names),
-      relations: [],
-      linkedWork: [],
-      workedBy: null,
-      aliases: [],
-      revision: 1,
-      createdAt: at,
-      updatedAt: at,
-      lastTouchedAt: at
-    }
-    const detail: IssueDetail = { issue, activity: [] }
-    activity(detail, { type: 'created', actor: issue.filedBy, at })
-    issues.set(issue.id, detail)
-    revision++
-    return detail
-  }
-
-  if (!problem) {
-    const now = Date.now()
-    for (const sample of issueSamples(environment)) {
-      const detail = insert(sample.issue, sample.labels, now - sample.age * day)
-      if (detail.issue.number === 1) {
-        comment(
-          detail,
-          human,
-          'I can reproduce this in the split view after switching to the board and back.',
-          now - 5 * day
-        )
-        comment(
-          detail,
-          agent,
-          'The narrow layout needs the same check. Refresh should leave the details open without moving focus.',
-          now - day
-        )
-      }
-    }
-  }
-
-  const records = () => [...issues.values()].map(({ issue }) => issue)
-  function needsTriage(issue: IssueRecord, cutoff: number): boolean {
-    return issue.status === 'triage' || (issue.status === 'backlog' && issue.lastTouchedAt < cutoff)
-  }
-
-  function triage(): IssueTriageItem[] {
-    const cutoff = Date.now() - settings.staleDays * day
-    return records()
-      .filter((issue) => needsTriage(issue, cutoff))
-      .map((issue) => {
-        const duplicateHint = matches(issue)
-          .filter((match) => match.issue.uid !== issue.uid)
-          .slice(0, 3)
-          .map(({ issue: { id, title, status } }) => ({ id, title, status }))
-        return { issue, stale: issue.status === 'backlog', duplicateHint }
-      })
-  }
-  function summary(): IssueSummary {
-    const cutoff = Date.now() - settings.staleDays * day
-    let triageCount = 0
-    let openCount = 0
-    for (const { issue } of issues.values()) {
-      if (needsTriage(issue, cutoff)) {
-        triageCount++
-      }
-      if (!isIssueClosed(issue.status)) {
-        openCount++
-      }
-    }
-    return {
-      revision,
-      perProject: [
-        { projectKey, prefix: settings.prefix, triageCount, openCount, workflowPendingCount: 0 }
-      ]
-    }
-  }
-  function matches(candidate: { title: string; location: IssueLocation | null }) {
-    const recent = Date.now() - ISSUE_DUPLICATE_CLOSED_WINDOW_DAYS * day
-    return records().flatMap((issue) => {
-      const possibleRegression = isIssueClosed(issue.status)
-      return (!possibleRegression || issue.lastTouchedAt >= recent) &&
-        issuesLookDuplicate(candidate, issue)
-        ? [{ issue, possibleRegression }]
-        : []
-    })
-  }
-  function touch(detail: IssueDetail, at: number) {
-    detail.issue = {
-      ...detail.issue,
-      revision: detail.issue.revision + 1,
-      updatedAt: at,
-      lastTouchedAt: at
-    }
-    revision++
-  }
-  function comment(detail: IssueDetail, actor: IssueActor, body: string, at: number) {
-    activity(detail, { type: 'comment', actor, body, at })
-    touch(detail, at)
-    return ok({ issue: detail.issue, revision })
-  }
 
   function invoke(id: string, args: unknown): unknown {
     if (id === 'panel.projects') {
       return session
     }
-    if (id === 'workflow.settings' && noArgs.safeParse(args).success) {
-      return problem
-        ? fail('unavailable', problem)
-        : ok({ paused: false, hostMaxActive: 1, activeOnHost: 0, heldByPause: 0, version: 0 })
+    if (
+      id === 'panel.badge' &&
+      z.strictObject({ projectKey: z.literal(projectKey) }).safeParse(args).success
+    ) {
+      return summary().perProject[0]?.triageCount ?? 0
+    }
+    if (id === 'workflow.settings') {
+      if (problem) {
+        return fail('unavailable', problem)
+      }
+      if (noArgs.safeParse(args).success) {
+        return ok(workflows.settings())
+      }
+      return ok(
+        workflows.configure(
+          z
+            .object({
+              paused: z.boolean().optional(),
+              hostMaxActive: z.number().optional()
+            })
+            .parse(args)
+        )
+      )
+    }
+    if (
+      secondary &&
+      z.object({ projectKey: z.literal(secondary.projectKey) }).safeParse(args).success
+    ) {
+      return secondary.invoke(id, args)
     }
     if (id !== 'panel.action') {
       return unsupported(id)
@@ -320,17 +281,56 @@ export function createIssuesData(environment: StoryEnvironment): IssuesData {
       case 'triage':
         return ok({ items: triage(), changedByAgents: [] })
       case 'seen':
-        settings.triageSeenAt = Date.now()
+        settings.triageSeenAt = dayOffset
         return ok({ ...settings })
       case 'settings':
         return ok({ ...settings })
+      case 'configure': {
+        const { prefix, staleDays } = IssueSettingsInputSchema.parse({ ...input, projectKey })
+        if (!session.owner) {
+          return fail('unavailable', 'Change settings on the owning desktop.')
+        }
+        if (prefix && prefix !== settings.prefix) {
+          settings.prefix = prefix
+          for (const [id, detail] of issues) {
+            const newId = formatIssueId(prefix, detail.issue.number)
+            if (id !== newId) {
+              issues.delete(id)
+              detail.issue = { ...detail.issue, id: newId, aliases: [...detail.issue.aliases, id] }
+              issues.set(newId, detail)
+            }
+          }
+          for (const [id, detail] of decisions) {
+            const newId = formatDecisionId(prefix, detail.decision.number)
+            if (id !== newId) {
+              decisions.delete(id)
+              detail.decision = {
+                ...detail.decision,
+                id: newId,
+                aliases: [...detail.decision.aliases, id]
+              }
+              decisions.set(newId, detail)
+            }
+          }
+        }
+        settings.staleDays = staleDays ?? settings.staleDays
+        return ok({ ...settings })
+      }
+      case 'label.set': {
+        const { name, color } = IssueLabelSetInputSchema.parse({ ...input, target })
+        const key = name.trim().toLowerCase()
+        const label = labels.get(key) ?? { name: name.trim(), color }
+        label.color = color
+        labels.set(key, label)
+        return ok(label)
+      }
       case 'labels':
         return ok([...labels.values()].sort((a, b) => a.name.localeCompare(b.name)))
       case 'views':
         return ok([...views.values()])
       case 'view.save': {
         const { name, filter } = IssueViewSaveInputSchema.parse({ ...input, target })
-        const view = { id: `view-${nextView++}`, name, filter, projectKey, createdAt: Date.now() }
+        const view = { id: `view-${nextView++}`, name, filter, projectKey, createdAt: dayOffset }
         views.set(view.id, view)
         return ok(view)
       }
@@ -364,8 +364,9 @@ export function createIssuesData(environment: StoryEnvironment): IssuesData {
             status: fields.status ?? 'backlog'
           },
           fields.labels ?? [],
-          Date.now()
+          dayOffset
         )
+        onIssueCreated?.(issue)
         return ok({ kind: 'created', issue, similar: similar.map(({ issue }) => issue) })
       }
       case 'update': {
@@ -398,7 +399,7 @@ export function createIssuesData(environment: StoryEnvironment): IssuesData {
           status,
           cancelReason
         }
-        const at = Date.now()
+        const at = dayOffset
         detail.issue = { ...before, ...fields }
         touch(detail, at)
         const moved = status !== before.status || cancelReason !== before.cancelReason
@@ -413,80 +414,67 @@ export function createIssuesData(environment: StoryEnvironment): IssuesData {
               }
             : {})
         })
-        return ok({ issue: detail.issue, revision })
+        return ok({ issue: detail.issue, revision: revision() })
       }
       case 'undo': {
         const { activityId } = IssueUndoInputSchema.parse(input)
-        for (const detail of issues.values()) {
-          const index = detail.activity.findIndex((item) => item.id === activityId)
-          if (index === -1) {
-            continue
-          }
-          const event = detail.activity[index]
-          if (event.type !== 'status') {
-            return fail('invalid_argument', 'Only issue status changes can be undone')
-          }
-          const { issue } = detail
-          const from = { status: issue.status, cancelReason: issue.cancelReason }
-          const latest = detail.activity.findLastIndex(
-            ({ type }) => type === 'status' || type === 'claim' || type === 'undo'
-          )
-          if (
-            latest !== index ||
-            from.status !== event.to?.status ||
-            from.cancelReason !== (event.to?.cancelReason ?? null)
-          ) {
-            return fail('conflict', 'The issue status changed after this activity')
-          }
-          const previous = statusState.parse(event.from)
-          const status = previous.status
-          const cancelReason = status === 'canceled' ? (previous.cancelReason ?? null) : null
-          if (status === 'canceled' && cancelReason === null) {
-            return fail('invalid_argument', 'cancelReason is required when canceling an issue')
-          }
-          const at = Date.now()
-          detail.issue = {
-            ...issue,
-            status,
-            cancelReason,
-            ...(isIssueClosed(status) ? { workedBy: null } : {})
-          }
-          touch(detail, at)
-          activity(detail, {
-            type: 'undo',
-            actor: human,
-            at,
-            from,
-            to: { status, cancelReason, undoes: activityId }
-          })
-          return ok({ issue: detail.issue, revision })
+        const plan = planIssueUndo(issues.values(), activityId)
+        if (!plan.ok) {
+          return fail(plan.code, plan.message)
         }
-        return fail('not_found', 'Activity not available')
+        const { detail, issue, from, to } = plan
+        const at = Date.now()
+        detail.issue = issue
+        touch(detail, at)
+        activity(detail, { type: 'undo', actor: human, at, from, to })
+        return ok({ issue: detail.issue, revision: revision() })
       }
       case 'comment': {
         const { id, body } = IssueCommentInputSchema.parse(input)
         const detail = issues.get(id.toUpperCase())
         return detail
-          ? comment(detail, human, body, Date.now())
+          ? comment(detail, human, body, dayOffset)
           : fail('not_found', `Issue ${id} was not found.`)
       }
-      case 'approval.list':
-      case 'workflow.starters':
-        return ok([])
       case 'decisions':
-        return ok({ items: [], cursor: null })
+        return ok({
+          items: [...decisions.values()].toReversed().map(({ decision }) => decision),
+          cursor: null
+        })
+      case 'decision.show': {
+        const { id } = IssueRefSchema.parse(input)
+        const detail = decisions.get(id.toUpperCase())
+        return detail ? ok(detail) : fail('not_found', `Decision ${id} was not found.`)
+      }
+      case 'decision.create':
+        return recordDecision(DecisionCreateInputSchema.parse({ ...input, target }))
+      case 'decision.update': {
+        const { id, ifRevision, ...changes } = DecisionUpdateInputSchema.parse(input)
+        const detail = decisions.get(id.toUpperCase())
+        if (!detail) {
+          return fail('not_found', `Decision ${id} was not found.`)
+        }
+        if (ifRevision !== undefined && ifRevision !== detail.decision.revision) {
+          return fail('conflict', 'Decision was changed by someone else.')
+        }
+        detail.decision = {
+          ...detail.decision,
+          ...changes,
+          revision: detail.decision.revision + 1,
+          updatedAt: dayOffset
+        }
+        return ok({ decision: detail.decision, revision: bumpRevision() })
+      }
       case 'notices':
         return ok({ items: [], before: null })
       case 'start.pending':
         return ok({ records: [], more: false })
       case 'recovery.list':
         return ok({ records: [], more: false, receipt: null })
-      case 'workflow.list':
-        return ok({ workflows: [] })
-      case 'workflow.runs.list':
-        return ok({ runs: [], recent: [], beforeRunId: null, beforeEventId: null })
-      default:
-        return unsupported(name)
+      default: {
+        const response = workflows.invoke(name, input)
+        return response === undefined ? unsupported(name) : ok(response)
+      }
     }
   }
 

@@ -6,7 +6,7 @@ import { SettingsScreenHeader } from './SettingsScreenHeader'
 import { settingsScreenStyles } from './settings-screen-styles'
 import { BUILT_IN_APP_THEMES } from '../../../src/shared/built-in-app-themes'
 import { GRAPHITE_APP_THEME } from '../../../src/shared/app-theme-settings'
-import { colors, spacing } from '../theme/mobile-theme'
+import { colors, spacing, type MobileColorScheme } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { BuiltInUiLanguage } from '../../../src/shared/ui-language'
@@ -70,11 +70,45 @@ function RadioRow({
 export default function AppearanceSettingsScreen() {
   const scheme = useMobileColorScheme()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const preference = useMobileAppearancePreference()
   const language = useMobileLanguagePreference()
-  const t = useMobileTranslation()
   const appTheme = useMobileAppTheme(scheme)
+  return (
+    <AppearanceSettingsView
+      scheme={scheme}
+      preference={preference}
+      language={language}
+      appTheme={appTheme}
+      onBack={() => router.back()}
+      onAppearanceChange={(value) => void setMobileAppearancePreference(value).catch(() => {})}
+      onAppThemeChange={(id) => void setMobileAppTheme(scheme, id).catch(() => {})}
+      onLanguageChange={(value) => void setMobileLanguagePreference(value).catch(() => {})}
+    />
+  )
+}
+
+export function AppearanceSettingsView({
+  scheme,
+  preference,
+  language,
+  appTheme,
+  onBack,
+  onAppearanceChange,
+  onAppThemeChange,
+  onLanguageChange
+}: {
+  scheme: MobileColorScheme
+  preference: MobileAppearancePreference
+  language: BuiltInUiLanguage
+  appTheme: string
+  onBack: () => void
+  onAppearanceChange: (value: MobileAppearancePreference) => void
+  onAppThemeChange: (id: string) => void
+  onLanguageChange: (value: BuiltInUiLanguage) => void
+}) {
+  useMobileColorScheme()
+  const insets = useSafeAreaInsets()
+  const t = useMobileTranslation()
   const palettes = [
     { id: GRAPHITE_APP_THEME, label: 'Graphite' },
     ...BUILT_IN_APP_THEMES.filter((theme) => theme.mode === scheme)
@@ -86,7 +120,7 @@ export default function AppearanceSettingsScreen() {
       <SettingsScreenHeader
         title={t('settings.appearance.title', 'Appearance')}
         backLabel={t('common.back', 'Back')}
-        onBack={() => router.back()}
+        onBack={onBack}
       />
 
       <ScrollView
@@ -107,7 +141,7 @@ export default function AppearanceSettingsScreen() {
               separated={index > 0}
               label={t(`settings.appearance.theme.${value}`, label)}
               selected={preference === value}
-              onPress={() => void setMobileAppearancePreference(value).catch(() => {})}
+              onPress={() => onAppearanceChange(value)}
             />
           ))}
         </View>
@@ -121,7 +155,7 @@ export default function AppearanceSettingsScreen() {
               separated={index > 0}
               label={label}
               selected={selectedPalette === id}
-              onPress={() => void setMobileAppTheme(scheme, id).catch(() => {})}
+              onPress={() => onAppThemeChange(id)}
             />
           ))}
         </View>
@@ -135,7 +169,7 @@ export default function AppearanceSettingsScreen() {
               separated={index > 0}
               label={value === 'system' ? t('settings.appearance.theme.system', label) : label}
               selected={language === value}
-              onPress={() => void setMobileLanguagePreference(value).catch(() => {})}
+              onPress={() => onLanguageChange(value)}
             />
           ))}
         </View>

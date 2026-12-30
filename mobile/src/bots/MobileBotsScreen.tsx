@@ -7,6 +7,7 @@ import { BOT_INSTRUCTIONS_MAX, BOT_NAME_MAX } from '../../../src/shared/bots/bot
 import { avatarFloorPaneKey } from '../../../src/shared/avatar/avatar-floor-pane-key'
 import { structuredAgentSessionPaneKey } from '../../../src/shared/structured-agent-session-projection'
 import type { BotChat, BotDraft, BotItemStatus } from '../../../src/shared/bots/bot-types'
+import type { BotSummary, BotsListResult } from '../../../src/shared/rpc-contract/bots-params'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import { NeedsYouSections } from '../needs-you/NeedsYouSections'
 import { useNeedsYou } from '../needs-you/use-needs-you'
@@ -54,6 +55,10 @@ type BotPage =
   | { kind: 'item'; botId: string; name: string; itemId: string; chatSessionId: string | null }
 
 type Host = { hostId: string; client: RpcClient | null; connected: boolean }
+
+export type BotListViewValue = Pick<BotsListResult, 'allPaused' | 'drafts'> & {
+  bots: Pick<BotSummary, 'bot' | 'openItems' | 'needsYou' | 'newestLine'>[]
+}
 
 function useBotRead<T>(enabled: boolean, read: () => Promise<T>) {
   const [value, setValue] = useState<T | null>(null)
@@ -121,13 +126,25 @@ function BotRow({
 }
 
 function BotList({ client, connected, select }: Host & { select: (page: BotPage) => void }) {
-  const read = useCallback(async () => {
-    if (client === null) {
-      return null
-    }
-    return mobileBotsList.interpret(await mobileBotsList.request(client, {}))
-  }, [client])
+  const read = useCallback(
+    async () => client && mobileBotsList.interpret(await mobileBotsList.request(client, {})),
+    [client]
+  )
   const { value, error } = useBotRead(connected && client !== null, read)
+  return <MobileBotListView value={value} error={error} connected={connected} select={select} />
+}
+
+export function MobileBotListView({
+  value,
+  error,
+  connected,
+  select
+}: {
+  value: BotListViewValue | null
+  error: string | null
+  connected: boolean
+  select: (page: Extract<BotPage, { kind: 'bot' | 'create' }>) => void
+}) {
   return (
     <>
       {error ? (
@@ -449,72 +466,102 @@ function BotItemDetail({
 }
 
 export function MobileBotsScreen({ footer, ...host }: Host & { footer: ReactNode }) {
-  useMobileColorScheme()
-  const insets = useSafeAreaInsets()
-  const keyboard = useSoftKeyboard()
   const [page, select] = useState<BotPage>({ kind: 'list' })
   const goBack = () =>
     select(
       page.kind === 'item' ? { kind: 'bot', botId: page.botId, name: page.name } : { kind: 'list' }
     )
   return (
+    <MobileBotsScreenView
+      heading={
+        page.kind === 'list'
+          ? undefined
+          : page.kind === 'create'
+            ? 'New bot'
+            : page.kind === 'item'
+              ? 'Item'
+              : page.name
+      }
+      connected={host.connected}
+      onBack={page.kind === 'list' ? undefined : goBack}
+      onAdd={page.kind === 'list' && host.connected ? () => select({ kind: 'create' }) : undefined}
+      footer={footer}
+    >
+      {page.kind === 'list' ? <MobileMercuryMigration {...host} /> : null}
+      {page.kind === 'list' ? <BotList {...host} select={select} /> : null}
+      {page.kind === 'list' ? <MobileMercuryChanges {...host} /> : null}
+      {page.kind === 'create' ? (
+        <CreateBot
+          {...host}
+          {...(page.draft ? { draft: page.draft } : {})}
+          onCreate={(botId, name) => select({ kind: 'bot', botId, name })}
+        />
+      ) : null}
+      {page.kind === 'bot' ? (
+        <BotDetail key={page.botId} {...host} botId={page.botId} select={select} />
+      ) : null}
+      {page.kind === 'item' ? (
+        <BotItemDetail
+          key={page.itemId}
+          {...host}
+          itemId={page.itemId}
+          chatSessionId={page.chatSessionId}
+        />
+      ) : null}
+    </MobileBotsScreenView>
+  )
+}
+
+export function MobileBotsScreenView({
+  heading = 'Bots',
+  connected,
+  onBack,
+  onAdd,
+  footer,
+  children
+}: {
+  heading?: string | undefined
+  connected: boolean
+  onBack?: (() => void) | undefined
+  onAdd?: (() => void) | undefined
+  footer?: ReactNode
+  children: ReactNode
+}) {
+  useMobileColorScheme()
+  const insets = useSafeAreaInsets()
+  const keyboard = useSoftKeyboard()
+  return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.header}>
-        {page.kind !== 'list' ? (
+        {onBack ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back"
             style={styles.icon}
-            onPress={goBack}
+            onPress={onBack}
           >
             <ArrowLeft size={20} color={colors.textPrimary} />
           </Pressable>
         ) : null}
         <Text style={styles.heading} numberOfLines={1}>
-          {page.kind === 'list'
-            ? 'Bots'
-            : page.kind === 'create'
-              ? 'New bot'
-              : page.kind === 'item'
-                ? 'Item'
-                : page.name}
+          {heading}
         </Text>
-        {page.kind === 'list' && host.connected ? (
+        {onAdd ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add bot"
             style={styles.icon}
-            onPress={() => select({ kind: 'create' })}
+            onPress={onAdd}
           >
             <Plus size={20} color={colors.textPrimary} />
           </Pressable>
         ) : null}
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {!host.connected ? (
+        {!connected ? (
           <Text style={styles.secondary}>Connect to the bot’s Mac to refresh.</Text>
         ) : null}
-        {page.kind === 'list' ? <MobileMercuryMigration {...host} /> : null}
-        {page.kind === 'list' ? <BotList {...host} select={select} /> : null}
-        {page.kind === 'list' ? <MobileMercuryChanges {...host} /> : null}
-        {page.kind === 'create' ? (
-          <CreateBot
-            {...host}
-            {...(page.draft ? { draft: page.draft } : {})}
-            onCreate={(botId, name) => select({ kind: 'bot', botId, name })}
-          />
-        ) : null}
-        {page.kind === 'bot' ? (
-          <BotDetail key={page.botId} {...host} botId={page.botId} select={select} />
-        ) : null}
-        {page.kind === 'item' ? (
-          <BotItemDetail
-            key={page.itemId}
-            {...host}
-            itemId={page.itemId}
-            chatSessionId={page.chatSessionId}
-          />
-        ) : null}
+        {children}
       </ScrollView>
       {keyboard.visible ? null : footer}
     </View>

@@ -2,6 +2,19 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "storybook-catalog",
+      "sourceSha": "211b536a0814f846af3968970214766d7ff4dae3",
+      "runId": 52630501375,
+      "specs": [
+        "tests/e2e/storybook-issues.spec.ts",
+        "tests/e2e/storybook-catalog.spec.ts",
+        "tests/e2e/storybook-inventory.spec.ts",
+        "tests/e2e/storybook-mobile.spec.ts",
+        "tests/e2e/storybook-mobile-shell.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "storybook-controls",
       "sourceSha": "a25571c9615bca173705d3b62e4b44fb5695e84a",
       "runId": 52736038879,
