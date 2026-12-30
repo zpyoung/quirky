@@ -168,7 +168,6 @@ export function browserOpenResultForPage(
   workspaceId: string,
   pageId: string
 ): BrowserOpenResult | null {
-  const { worktreeId, executionHostId } = destination
   const matchesHost = createDestinationHostMatcher(state, destination)
   const wrapper = (state.unifiedTabsByWorktree[destination.worktreeId] ?? []).find(
     (tab) =>

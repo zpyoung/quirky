@@ -99,7 +99,7 @@ function ownsBrowserRoute(
     )(route.executionHostId) &&
     (!destination.browserRuntimeEnvironmentId ||
       route.runtimeEnvironmentId === destination.browserRuntimeEnvironmentId) &&
-    (request.projectRepositoryHostId ||
+    (request.projectRepositoryHostId !== undefined ||
       getWorkspaceClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
         .state === 'enabled')
   )

@@ -195,7 +195,9 @@ describe('enrichMissingRepoGitRemoteIdentities', () => {
     expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(4)
     await sweep(store)
     expect(probeGitRemoteIdentity).toHaveBeenCalledTimes(6)
-    expect(repos.map((repo) => repo.repositoryHomepages)).toEqual(Array(6).fill(homepages))
+    for (const repo of repos) {
+      expect(repo.repositoryHomepages).toEqual(homepages)
+    }
   })
 
   it('schedules remote identity enrichment without blocking the caller', async () => {

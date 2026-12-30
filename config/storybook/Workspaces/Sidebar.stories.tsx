@@ -4,11 +4,8 @@ import { expect, waitFor, within } from 'storybook/test'
 import Sidebar from '@/components/Sidebar'
 import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
 import { storyEnvironment } from '../environment'
-import {
-  WorkspaceScenarioScope,
-  type WorkspaceScenario,
-  type RepositoryPreview
-} from './sidebar-data'
+import { WorkspaceScenarioScope, type WorkspaceScenario } from './sidebar-data'
+import type { RepositoryPreview } from './repository-link-data'
 import { RepositoryLinkPreview } from './RepositoryLinkPreview'
 
 function WorkspaceSidebar({ preview }: { preview?: RepositoryPreview }) {

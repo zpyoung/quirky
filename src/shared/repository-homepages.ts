@@ -208,7 +208,7 @@ function selectHomepages(entries: RepositoryHomepage[]): RepositoryHomepage[] {
   return entries.filter(({ url }) => {
     const key = url.replace(/%[\da-f]{2}/gi, (escape) => {
       const char = String.fromCharCode(Number.parseInt(escape.slice(1), 16))
-      return /[\w.~\-]/.test(char) ? char : escape.toUpperCase()
+      return /[\w.~-]/.test(char) ? char : escape.toUpperCase()
     })
     if (seen.has(key)) {
       return false

@@ -6,7 +6,7 @@ import { LOCAL_TAG_HOST_KEY } from '@/components/sidebar/worktree-tags/merge-tag
 import { useWorkspaceViewWindowStore } from '@/components/sidebar/workspace-views/workspace-view-window-store'
 import { getDefaultSettings } from '../../../src/shared/constants'
 import type { Repo } from '../../../src/shared/repo-types'
-import type { RepositoryHomepage } from '../../../src/shared/repository-homepages'
+import { repositoryHomepages, type RepositoryPreview } from './repository-link-data'
 import type { Worktree } from '../../../src/shared/worktree/types'
 import type { ProjectGroup } from '../../../src/shared/project-group-types'
 import type { WorktreeTag } from '../../../src/shared/worktree-tags/worktree-tag-types'
@@ -23,56 +23,6 @@ const buildHost = 'story-build-host'
 const sshHostId: `ssh:${string}` = `ssh:${buildHost}`
 const savedId = 'story-release'
 const tags: WorktreeTag[] = [{ name: 'Release', color: 'purple', createdAt: 1 }]
-
-export type RepositoryPreview =
-  | 'projects'
-  | 'chooser'
-  | 'providers'
-  | 'other'
-  | 'offline'
-  | 'error'
-  | 'narrow'
-
-const githubOrigin = {
-  remoteName: 'origin',
-  provider: 'github',
-  url: 'https://github.com/zach/beacon'
-} satisfies RepositoryHomepage
-const gitlabOrigin = {
-  remoteName: 'origin',
-  provider: 'gitlab',
-  url: 'https://gitlab.com/team/atlas'
-} satisfies RepositoryHomepage
-
-const repositoryHomepages = {
-  projects: { atlas: [gitlabOrigin], beacon: [githubOrigin] },
-  chooser: {
-    atlas: [],
-    beacon: [
-      { remoteName: 'mirror', provider: 'github', url: 'https://github.com/ops/beacon' },
-      { remoteName: 'release', provider: 'gitlab', url: 'https://gitlab.com/team/beacon' }
-    ]
-  },
-  providers: {
-    atlas: [
-      { remoteName: 'origin', provider: 'azure', url: 'https://dev.azure.com/team/Apps/_git/atlas' }
-    ],
-    beacon: [
-      { remoteName: 'origin', provider: 'bitbucket', url: 'https://bitbucket.org/team/beacon' }
-    ]
-  },
-  other: {
-    atlas: [
-      { remoteName: 'origin', provider: 'other', url: 'https://code.example.org/team/atlas' }
-    ],
-    beacon: [
-      { remoteName: 'origin', provider: 'codeberg', url: 'https://codeberg.org/team/beacon' }
-    ]
-  },
-  offline: { atlas: [gitlabOrigin], beacon: [githubOrigin] },
-  error: { atlas: [gitlabOrigin], beacon: [githubOrigin] },
-  narrow: { atlas: [gitlabOrigin], beacon: [githubOrigin] }
-} satisfies Record<RepositoryPreview, { atlas: RepositoryHomepage[]; beacon: RepositoryHomepage[] }>
 
 export type WorkspaceScenario =
   | 'Projects'
@@ -158,10 +108,7 @@ function mountWorkspaceScenario(
     scenario === 'Discovering' ||
     (!cardOnly && environment.data === 'empty')
   const ssh =
-    scenario === 'Remote' ||
-    scenario === 'RemoteRetry' ||
-    preview === 'offline' ||
-    environment.connection !== 'local'
+    scenario === 'Remote' || scenario === 'RemoteRetry' || environment.connection !== 'local'
   const homepages = preview && repositoryHomepages[preview]
   const group: ProjectGroup = {
     id: 'story-platform',
@@ -180,16 +127,11 @@ function mountWorkspaceScenario(
     ...(ssh && { connectionId: buildHost, executionHostId: sshHostId }),
     ...(homepages && { repositoryHomepages: homepages.atlas })
   })
-  const other = makeRepo(
-    'story-beacon',
-    scenario === 'Projects' && environment.content === 'longNames'
-      ? 'Beacon rendering service for desktop'
-      : 'Beacon',
-    {
-      ...(homepages && { repositoryHomepages: homepages.beacon }),
-      ...(preview === 'narrow' && { tags: ['Release'] })
-    }
-  )
+  const beaconName = preview === 'narrow' ? 'Beacon rendering service for desktop' : 'Beacon'
+  const other = makeRepo('story-beacon', beaconName, {
+    ...(homepages && { repositoryHomepages: homepages.beacon }),
+    ...(preview === 'narrow' && { tags: ['Release'] })
+  })
   const hidden = makeRepo('story-observatory', 'Observatory', { hiddenAt: 1 })
   const displayName =
     environment.content === 'longNames'
@@ -317,13 +259,11 @@ function mountWorkspaceScenario(
             status:
               scenario === 'RemoteRetry'
                 ? 'error'
-                : preview === 'offline'
-                  ? 'disconnected'
-                  : environment.connection === 'remote'
-                    ? 'connected'
-                    : environment.connection === 'reconnecting'
-                      ? 'reconnecting'
-                      : 'disconnected',
+                : environment.connection === 'remote'
+                  ? 'connected'
+                  : environment.connection === 'reconnecting'
+                    ? 'reconnecting'
+                    : 'disconnected',
             error: null,
             reconnectAttempt: 0
           }

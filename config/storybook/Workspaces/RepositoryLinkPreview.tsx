@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ProjectRepositoryOpener } from '@/components/sidebar/worktree-list/rows/ProjectRepositoryButton'
@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../src/shared/repo-types'
 import type { RepositoryHomepage } from '../../../src/shared/repository-homepages'
-import type { RepositoryPreview } from './sidebar-data'
+import type { RepositoryPreview } from './repository-link-data'
 
 const providerNames = {
   github: 'GitHub',
@@ -41,35 +41,38 @@ export function RepositoryLinkPreview({
     }
     return () => {
       for (const notification of toast.getToasts()) {
-        if (notification.message === unavailableMessage) {
+        if ('title' in notification && notification.title === unavailableMessage) {
           toast.dismiss(notification.id)
         }
       }
     }
   }, [unavailable])
 
-  async function open(repo: Repo, url: string): Promise<void> {
-    const [worktree] = useAppStore.getState().worktreesByRepo[repo.id] ?? []
-    if (unavailable || !worktree) {
-      throw new Error(unavailableMessage)
-    }
-    const provider = repo.repositoryHomepages?.find((homepage) => homepage.url === url)?.provider
-    const title = providerNames[provider ?? 'other']
-    setPagesByWorktree((current) => {
-      const pages =
-        current[worktree.id] ??
-        (preview === 'projects' && repo.id === 'story-beacon' ? [beaconIssue] : [])
-      return pages.some((page) => page.url === url)
-        ? current
-        : { ...current, [worktree.id]: [...pages, { url, title }] }
-    })
-    useAppStore.setState({ activeWorktreeId: worktree.id })
-    setActive({
-      worktreeId: worktree.id,
-      label: `${repo.displayName} · ${worktree.displayName}`,
-      url
-    })
-  }
+  const open = useCallback(
+    async (repo: Repo, url: string): Promise<void> => {
+      const [worktree] = useAppStore.getState().worktreesByRepo[repo.id] ?? []
+      if (unavailable || !worktree) {
+        throw new Error(unavailableMessage)
+      }
+      const provider = repo.repositoryHomepages?.find((homepage) => homepage.url === url)?.provider
+      const title = providerNames[provider ?? 'other']
+      setPagesByWorktree((current) => {
+        const pages =
+          current[worktree.id] ??
+          (preview === 'projects' && repo.id === 'story-beacon' ? [beaconIssue] : [])
+        return pages.some((page) => page.url === url)
+          ? current
+          : { ...current, [worktree.id]: [...pages, { url, title }] }
+      })
+      useAppStore.setState({ activeWorktreeId: worktree.id })
+      setActive({
+        worktreeId: worktree.id,
+        label: `${repo.displayName} · ${worktree.displayName}`,
+        url
+      })
+    },
+    [preview, unavailable]
+  )
 
   const visible = active ? (pagesByWorktree[active.worktreeId] ?? []) : []
   return (
