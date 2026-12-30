@@ -2,6 +2,34 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "storybook-controls",
+      "sourceSha": "a25571c9615bca173705d3b62e4b44fb5695e84a",
+      "runId": 52736038879,
+      "specs": ["tests/e2e/storybook-issues.spec.ts"],
+      "artifacts": ["e2e-ui-screenshots-1-attempt-1", "appearance-screenshots"],
+      "surfaces": [
+        "config/storybook/Controls/Actions.stories.tsx",
+        "config/storybook/Controls/Fields.stories.tsx",
+        "config/storybook/Controls/Icons.stories.tsx",
+        "config/storybook/Controls/Indicators.stories.tsx",
+        "config/storybook/Controls/Layout.stories.tsx",
+        "config/storybook/Controls/Menus.stories.tsx",
+        "config/storybook/Controls/Overlays.stories.tsx",
+        "config/storybook/Controls/Selections.stories.tsx",
+        "config/storybook/Controls/Shortcuts.stories.tsx",
+        "config/storybook/Controls/Status.stories.tsx",
+        "config/storybook/button.stories.tsx",
+        "config/storybook/input.stories.tsx",
+        "config/storybook/main.ts",
+        "config/storybook/preview-host.ts",
+        "config/storybook/preview.css",
+        "config/storybook/preview.ts",
+        "config/storybook/renderer-preview.tsx",
+        "config/storybook/vitest.config.ts",
+        "tests/e2e/helpers/storybook-server.ts"
+      ]
+    },
+    {
       "id": "storybook-foundation",
       "sourceSha": "2adfb7134e7665683bf758261c0191dc1b8026fa",
       "runId": 52621142410,

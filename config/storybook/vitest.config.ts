@@ -9,6 +9,12 @@ export default defineProject({
   plugins: [storybookTest({ configDir: import.meta.dirname })],
   test: {
     name: 'storybook',
+    // Use the same IPv4 loopback origin for HTTP and the browser RPC socket.
+    api: { host: '127.0.0.1' },
+    // Each CI shard already runs in a fresh Chromium process. Don't keep two
+    // copies of the renderer graph and its live story iframes active in it.
+    ...(process.env.CI ? { fileParallelism: false } : {}),
+    isolate: true,
     browser: {
       enabled: true,
       headless: true,
