@@ -1,3 +1,5 @@
+import { isMobileBuildInput, isStorybookUiPath } from './scope.mjs'
+
 const category = { new: 0, modified: 1, related: 2, removed: 3 }
 
 const nativeStatus = {
@@ -33,18 +35,51 @@ function getStories(index) {
 function isGlobalConfig(path) {
   return (
     path === 'src/renderer/src/assets/main.css' ||
-    /^config\/storybook\/(?:main|preview|preview-head|environment|theme)(?:\.[^/]+)$/.test(path)
+    /^config\/storybook\/(?:main|preview|preview-head|preview-host|renderer-preview|environment|theme)\.[^./]+$/.test(
+      path
+    )
   )
 }
 
-export function selectStories({ changes, headIndex, baseIndex, files }) {
+function isMobileShellInput(path) {
+  return (
+    isMobileBuildInput(path) ||
+    (/^(?:mobile\/(?:web-entry|assets)\/|config\/storybook\/Mobile\/(?:mobile-bundle|shell-bridge)\.[^./]+$)/.test(
+      path
+    ) &&
+      isStorybookUiPath(path))
+  )
+}
+
+function pluginKey(name) {
+  return name.toLowerCase().replaceAll('-', '')
+}
+
+export function selectStories({ changes, headIndex, baseIndex, files, affectedFiles = [] }) {
   const head = getStories(headIndex)
   const base = getStories(baseIndex)
   const paths = new Set(files.map(normalizePath))
-  const globalChange = files.some((file) => isGlobalConfig(normalizePath(file)))
+  const affectedPaths = new Set(affectedFiles.map(normalizePath))
+  const plugins = new Set()
+  let globalChange = false
+  let mobileBundleChange = false
+  let testOnlyChange = paths.size > 0
+  for (const path of paths) {
+    if (/\.(?:test|spec)\.[^/]+$|(?:^|\/)__tests__\//.test(path)) {
+      continue
+    }
+    testOnlyChange = false
+    globalChange ||= isGlobalConfig(path)
+    mobileBundleChange ||= isMobileShellInput(path)
+    const plugin = /^plugins\/([^/]+)\//.exec(path)
+    if (plugin && isStorybookUiPath(path)) {
+      plugins.add(pluginKey(plugin[1]))
+    }
+  }
   // Resolve native rows through the live index: it owns the display metadata and story type.
   const native = new Map()
-  for (const { storyId, statusValue, importPath } of changes?.stories ?? []) {
+  const nativeRows = testOnlyChange ? [] : (changes?.stories ?? [])
+  for (const { storyId, statusValue, importPath } of nativeRows) {
     const story = head.get(storyId)
     if (!story || story.path !== normalizePath(importPath)) {
       continue
@@ -71,8 +106,19 @@ export function selectStories({ changes, headIndex, baseIndex, files }) {
       status = 'new'
     } else if (paths.has(path) || changedEntry || detected === 'new' || detected === 'modified') {
       status = 'modified'
-    } else if (globalChange || detected === 'related') {
-      status = 'related'
+    } else {
+      const pluginStory = plugins.size
+        ? /^config\/storybook\/Plugins\/([^./-]+)(?:-host)?\.stories\./.exec(path)
+        : null
+      if (
+        detected === 'related' ||
+        globalChange ||
+        affectedPaths.has(path) ||
+        (mobileBundleChange && path.startsWith('config/storybook/Mobile/')) ||
+        (pluginStory && plugins.has(pluginKey(pluginStory[1])))
+      ) {
+        status = 'related'
+      }
     }
     if (status) {
       result.push({ id, title, name, status })

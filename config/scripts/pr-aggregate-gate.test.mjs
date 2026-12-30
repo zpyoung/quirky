@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { planChecks } from './pr-check-plan.mjs'
 import {
   aggregateJob,
   aggregateNeeds,
@@ -31,6 +32,58 @@ describe('explicit PR aggregate result', () => {
     expect(aggregateShell['continue-on-error']).toBeUndefined()
     expect(aggregateShell.env.NEEDS).toBe('${{ toJSON(needs) }}')
   })
+
+  it.each([
+    ['config/storybook/vitest.config.ts', false, '0'],
+    ['tests/e2e/helpers/storybook-live-entries.ts', false, '0'],
+    ['tests/e2e/storybook-parity.spec.ts', false, '0'],
+    ['config/storybook/preview.ts', true, '1'],
+    ['src/main/ipc/pty.ts', false, '1']
+  ])(
+    'assigns Storybook typechecking for %s without unrelated browser work',
+    (file, alignment, skip) => {
+      const files = [file]
+      const { checks } = planChecks(
+        {
+          files,
+          edited: files,
+          lines: new Map(),
+          base: 'HEAD',
+          source: 'HEAD',
+          links: [],
+          imports: () => new Set(),
+          visualChange: false
+        },
+        { PR_NUMBER: '41' }
+      )
+      const { code_paths, preflight, 'storybook-alignment': alignmentJob } = aggregateWorkflow.jobs
+      const filter = {
+        outputs: Object.fromEntries(
+          Object.entries(checks).map(([key, value]) => [key, String(value)])
+        )
+      }
+      const needs = aggregateNeeds(
+        'false',
+        Object.fromEntries(
+          ['typecheck', 'storybook-alignment', 'storybook_typecheck'].map((name) => [
+            name,
+            compileAggregateExpression(code_paths.outputs[name], ['steps'])({
+              steps: { filter }
+            }).coerceString()
+          ])
+        )
+      )
+      expect(needs['storybook-alignment'].result).toBe(alignment ? 'success' : 'skipped')
+      expect(alignmentJob.uses).toBe('./.github/workflows/storybook-review.yml')
+      const step = preflight.steps.find(({ id }) => id === 'typecheck')
+      expect(compileAggregateExpression(step.env.SELECTED)({ needs }).coerceString()).toBe('true')
+      expect(
+        compileAggregateExpression(step.env.QUIRKY_SKIP_STORYBOOK_TYPECHECK)({
+          needs
+        }).coerceString()
+      ).toBe(skip)
+    }
+  )
 
   it('gates only on jobs that report through the classifier', () => {
     const forkJobs = Object.keys(aggregateWorkflow.jobs).filter((job) => /fork/i.test(job))

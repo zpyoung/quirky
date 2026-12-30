@@ -7,12 +7,12 @@ const directory = '.github/workflows'
 const number = 123
 const sha = 'a'.repeat(40)
 
-function evaluate(expression, pullNumber = number) {
+function evaluate(expression, pullNumber = number, changes = {}, action = 'edited') {
   return expression.replace(/\$\{\{(.*?)\}\}/g, (_, source) =>
     runInNewContext(source, {
       github: {
         event_name: 'pull_request',
-        event: { pull_request: { number: pullNumber, head: { sha } } },
+        event: { pull_request: { number: pullNumber, head: { sha } }, changes, action },
         ref: `refs/pull/${pullNumber}/merge`,
         sha: 'b'.repeat(40),
         run_id: 456
@@ -33,7 +33,16 @@ it('cleanup looks up the actual unique concurrency key of every automatic PR wor
     }
     expect(workflow.concurrency, file).toBeDefined()
     for (const pullNumber of [number, number + 1]) {
-      const key = evaluate(workflow.concurrency.group, pullNumber)
+      const retarget = file === 'storybook-retarget.yml'
+      const key = evaluate(
+        workflow.concurrency.group,
+        pullNumber,
+        retarget ? { base: { ref: { from: 'old-base' } } } : {}
+      )
+      if (retarget) {
+        expect(evaluate(workflow.concurrency.group, pullNumber, { body: {} })).not.toBe(key)
+        expect(evaluate(workflow.concurrency.group, pullNumber, {}, 'converted_to_draft')).toBe(key)
+      }
       expect(allKeys.has(key), `${file}: duplicate PR concurrency key ${key}`).toBe(false)
       allKeys.add(key)
       expect(

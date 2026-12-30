@@ -24,6 +24,8 @@ const reasons = {
   rust_native: 'Rust/native build input',
   'cross-version-wire': 'protocol, persistence, migration or remote execution boundary',
   'mobile-web-shell-native': 'native web shell or build input',
+  'storybook-alignment': 'production UI or Storybook catalog input',
+  storybook_typecheck: 'Storybook compiler input without alignment, or an empty diff',
   mobile: 'mobile app, build, recording or consumed API',
   extraction: 'plugin or import boundary input',
   pack: 'SDK distribution, packed contract or published dependency',
@@ -124,6 +126,8 @@ export function planChecks(diff, env = process.env) {
     rust_native: platform.rust_native,
     'cross-version-wire': platform.wire,
     'mobile-web-shell-native': previous['mobile-web-shell-native'],
+    'storybook-alignment': previous['storybook-alignment'],
+    storybook_typecheck: previous.storybook_typecheck,
     server: distribution.server || remote,
     visual: ui.visual,
     rendered: specs.length > 0

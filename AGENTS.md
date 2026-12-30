@@ -161,8 +161,16 @@ commands still write markdown; do not use them.
 
 # Storybook
 
-- Use `component-docs` to find reusable components and `write-stories` to author stories.
-  The Storybook skills live in `.agents/skills/`; `.claude/skills/` links to them.
+- Before editing UI, use `component-docs` to find reusable components and existing stories.
+  Use `write-stories` to add or update coverage. Both skills live in `.agents/skills/`;
+  `.claude/skills/` links to them.
+- Render production components with typed host fixtures rather than recreating the UI.
+  Maintain named stories and required route inventories for applicable user-visible states:
+  loading, empty, error, permission restrictions, offline, responsive layouts, and folder workspaces.
+- Tag design-only stories `prototype`; they don't count toward coverage. Document any justified
+  coverage gap with the exact repo-relative path and the reason.
+- Include affected stories in the PR review. If existing stories already cover the change, leave
+  their files unchanged.
 - Run Storybook commands from the repo root with `pnpm exec storybook` and
   `--config-dir config/storybook` where supported.
 - Repository rules override skill instructions. Run tests, builds and rendered UI checks in

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  alignmentOutcome,
   commentBody,
   matchesPullRequest,
   reviewArtifactKind,
@@ -109,11 +110,14 @@ describe('review data boundary', () => {
 })
 
 describe('pull request targeting', () => {
+  const title = `PR 42 | source ${base} | base main`
   const run = {
+    name: 'PR Checks',
+    path: '.github/workflows/pr.yml',
     head_repository: { id: 20 },
     head_branch: 'topic',
     head_sha: head,
-    display_title: 'Storybook review into main',
+    display_title: title,
     pull_requests: [{ number: 42, base: { ref: 'main' } }]
   }
   const pr = {
@@ -135,49 +139,205 @@ describe('pull request targeting', () => {
     expect(matchesPullRequest(pr, { ...run, head_sha: base }, 10)).toBe(false)
   })
 
-  it('rejects a retargeted PR even when the head is unchanged or the fork run has no linked PR', () => {
-    const retargeted = { ...pr, base: { ...pr.base, ref: 'release' } }
-    const fork = { ...run, pull_requests: [] }
-    expect(matchesPullRequest(retargeted, run, 10)).toBe(false)
+  it.each([true, false])('accepts a dynamic workflow name (linked: %s)', (linked) => {
+    const fork = { ...run, name: title, pull_requests: linked ? run.pull_requests : [] }
     expect(matchesPullRequest(pr, fork, 10)).toBe(true)
-    expect(matchesPullRequest(retargeted, fork, 10)).toBe(false)
+    expect(matchesPullRequest({ ...pr, number: 43 }, fork, 10)).toBe(false)
+    expect(matchesPullRequest(pr, { ...fork, path: '.github/workflows/other.yml' }, 10)).toBe(false)
+  })
+
+  it.each(['Storybook retarget', title])('accepts the retarget workflow as %s', (name) => {
+    const retarget = { ...run, name, path: '.github/workflows/storybook-retarget.yml' }
+    expect(matchesPullRequest(pr, retarget, 10)).toBe(true)
+    expect(matchesPullRequest(pr, { ...retarget, name: 'PR Checks' }, 10)).toBe(false)
+  })
+
+  it('rejects a retarget even without a linked PR or when the title disagrees with the link', () => {
+    const retargeted = { ...pr, base: { ...pr.base, ref: 'release' } }
+    expect(matchesPullRequest(retargeted, run, 10)).toBe(false)
+    expect(matchesPullRequest(retargeted, { ...run, pull_requests: [] }, 10)).toBe(false)
     expect(
-      matchesPullRequest(retargeted, { ...run, display_title: 'Storybook review into release' }, 10)
+      matchesPullRequest(
+        retargeted,
+        { ...run, display_title: title.replace('main', 'release') },
+        10
+      )
     ).toBe(false)
   })
 
   it('does not publish or supersede a comparison on a title or body edit', () => {
-    const edit = { ...run, id: 2, run_number: 16, display_title: 'Storybook metadata edit' }
+    const edit = {
+      ...run,
+      id: 2,
+      run_number: 16,
+      name: 'PR metadata edit',
+      display_title: 'PR metadata edit'
+    }
     expect(matchesPullRequest(pr, edit, 10)).toBe(false)
-    expect(supersedes(edit, { ...run, id: 1, run_number: 15 }, 42)).toBe(false)
+    expect(supersedes(edit, { ...run, id: 1, run_number: 15 }, pr)).toBe(false)
+  })
+
+  it('rejects an old run title that does not record the target branch', () => {
+    const legacyTitle = `PR 42 | source ${base}`
+    expect(
+      matchesPullRequest(pr, { ...run, name: legacyTitle, display_title: legacyTitle }, 10)
+    ).toBe(false)
   })
 
   it('blocks an older result when a rerun or newer run for the same PR is queued', () => {
     const original = { ...run, id: 1, run_attempt: 1, run_number: 15 }
     const newer = { ...original, id: 2, run_number: 16, status: 'queued' }
-    expect(supersedes({ ...original, run_attempt: 2 }, original, 42)).toBe(true)
-    expect(supersedes(newer, original, 42)).toBe(true)
-    expect(supersedes({ ...newer, pull_requests: [{ number: 43 }] }, original, 42)).toBe(false)
-    expect(supersedes({ ...newer, head_repository: { id: 21 } }, original, 42)).toBe(false)
-    expect(supersedes({ ...newer, head_sha: base }, original, 42)).toBe(false)
-    expect(supersedes(original, newer, 42)).toBe(false)
+    expect(supersedes({ ...original, run_attempt: 2 }, original, pr)).toBe(true)
+    expect(supersedes(newer, original, pr)).toBe(true)
+    const newerTarget = `PR 42 | source ${head} | base release`
+    expect(
+      supersedes(
+        { ...newer, name: newerTarget, display_title: newerTarget, pull_requests: [] },
+        original,
+        pr
+      )
+    ).toBe(true)
+    expect(
+      supersedes(
+        { ...newer, display_title: title.replace('42', '43'), pull_requests: [] },
+        original,
+        pr
+      )
+    ).toBe(false)
+    expect(supersedes({ ...newer, pull_requests: [{ number: 43 }] }, original, pr)).toBe(false)
+    expect(supersedes({ ...newer, head_repository: { id: 21 } }, original, pr)).toBe(false)
+    expect(supersedes({ ...newer, head_sha: base }, original, pr)).toBe(false)
+    expect(supersedes(original, newer, pr)).toBe(false)
+  })
+
+  it('supersedes runs across the PR and retarget workflows regardless of their run numbers', () => {
+    const original = { ...run, id: 1, run_number: 15, created_at: '2026-12-01T10:00:00Z' }
+    const retarget = {
+      ...original,
+      id: 2,
+      path: '.github/workflows/storybook-retarget.yml',
+      name: 'Storybook retarget',
+      run_number: 1,
+      created_at: '2026-12-01T10:01:00Z',
+      display_title: title.replace('main', 'release'),
+      pull_requests: []
+    }
+    const retargetedAgain = {
+      ...original,
+      id: 3,
+      run_number: 16,
+      created_at: '2026-12-01T10:02:00Z'
+    }
+    expect(supersedes(retarget, original, pr)).toBe(true)
+    expect(supersedes(original, retarget, pr)).toBe(false)
+    expect(supersedes(retargetedAgain, retarget, pr)).toBe(true)
+  })
+
+  it('prefers the live target when PR and retarget runs were created in the same second', () => {
+    const original = { ...run, id: 1, created_at: '2026-12-01T10:00:00Z' }
+    const retarget = {
+      ...original,
+      id: 2,
+      path: '.github/workflows/storybook-retarget.yml',
+      name: 'Storybook retarget',
+      display_title: title.replace('main', 'release'),
+      pull_requests: []
+    }
+    expect(supersedes(retarget, original, pr)).toBe(false)
+    expect(supersedes(original, retarget, pr)).toBe(true)
+    const liveRetarget = { ...pr, base: { ...pr.base, ref: 'release' } }
+    expect(supersedes(retarget, original, liveRetarget)).toBe(true)
+    expect(supersedes(original, retarget, liveRetarget)).toBe(false)
+  })
+
+  it('orders same-second runs targeting the same base strictly by run ID', () => {
+    const original = { ...run, id: 1, created_at: '2026-12-01T10:00:00Z' }
+    const retarget = {
+      ...original,
+      id: 2,
+      path: '.github/workflows/storybook-retarget.yml',
+      name: 'Storybook retarget'
+    }
+    expect(supersedes(retarget, original, pr)).toBe(true)
+    expect(supersedes(original, retarget, pr)).toBe(false)
   })
 })
 
-describe('review artifacts', () => {
-  it('pairs the data and preview from this attempt without reusing retained uploads', () => {
-    const run = { run_attempt: 2, run_started_at: '2026-12-01T10:00:00Z' }
-    const data = {
-      id: 15,
-      name: 'storybook-review-data-attempt-2',
-      created_at: '2026-12-01T10:01:00Z'
-    }
-    const preview = { ...data, id: 16, name: 'storybook-preview-attempt-2' }
+describe('review evidence for this attempt', () => {
+  const startedAt = '2026-01-02T12:00:00Z'
+  const run = { run_attempt: 2, run_started_at: startedAt, conclusion: 'success' }
+  const data = { id: 4, name: 'storybook-review-data-attempt-2', created_at: startedAt }
+  const preview = { ...data, id: 5, name: 'storybook-preview-attempt-2' }
+
+  it('pairs data and preview from this attempt without reusing retained uploads', () => {
     expect(reviewArtifactKind(data, run)).toBe('storybook-review-data')
     expect(reviewArtifactKind(preview, run)).toBe('storybook-preview')
     expect(reviewArtifactKind({ ...preview, name: 'storybook-preview-attempt-1' }, run)).toBeNull()
-    expect(reviewArtifactKind({ ...data, created_at: '2026-12-01T09:59:00Z' }, run)).toBeNull()
+    expect(reviewArtifactKind({ ...data, created_at: '2026-01-02T11:59:59Z' }, run)).toBeNull()
     expect(reviewArtifactKind({ ...preview, expired: true }, run)).toBeNull()
+    expect(reviewArtifactKind({ ...data, name: 'storybook-review-data' }, run)).toBeNull()
+    expect(reviewArtifactKind({ ...data, name: 'typecheck-logs' }, run)).toBeNull()
+  })
+
+  const prPath = '.github/workflows/pr.yml'
+  const retargetPath = '.github/workflows/storybook-retarget.yml'
+  const classification = {
+    name: 'detect changes and check repository guards',
+    conclusion: 'success'
+  }
+  const skipped = { name: 'storybook-alignment', conclusion: 'skipped' }
+
+  it('does not authorize deleting a sticky review after rerunning only a failed sibling', async () => {
+    const sibling = { id: 3, name: 'Typecheck', conclusion: 'success' }
+    const priorBundle = { ...preview, name: 'storybook-preview-attempt-1' }
+    expect(reviewArtifactKind(priorBundle, run)).toBeNull()
+    await expect(alignmentOutcome({ ...run, path: prPath }, [[sibling]])).resolves.toEqual({})
+  })
+
+  it.each([
+    [
+      [classification, { name: 'storybook-alignment / storybook-alignment', conclusion: 'skipped' }]
+    ],
+    [[skipped]],
+    [[{ ...classification, conclusion: 'cancelled' }, skipped]],
+    [[{ ...classification, conclusion: 'failure' }, skipped]],
+    [[classification]]
+  ])(
+    'does not authorize deletion without a successful classifier and an explicit caller skip (%j)',
+    async (jobs) => {
+      await expect(alignmentOutcome({ ...run, path: prPath }, [jobs])).resolves.toEqual({})
+    }
+  )
+
+  it('does not treat an alignment skip in a cancelled run as a scope decision', async () => {
+    await expect(
+      alignmentOutcome({ ...run, path: prPath, conclusion: 'cancelled' }, [
+        [classification, skipped]
+      ])
+    ).resolves.toEqual({})
+  })
+
+  it.each([
+    [prPath, classification],
+    [retargetPath, { ...classification, name: 'Detect retargeted UI changes' }]
+  ])('authorizes deletion for an explicit scope skip in %s', async (path, classifier) => {
+    await expect(
+      alignmentOutcome({ ...run, path, conclusion: 'failure' }, [[classifier], [skipped]])
+    ).resolves.toEqual({ skipped: true })
+  })
+
+  it('attributes a failure only to the exact reusable alignment job', async () => {
+    const name = 'storybook-alignment / storybook-alignment'
+    const other = { id: 4, name: `another / ${name}`, conclusion: 'failure' }
+    const alignment = { id: 5, name, conclusion: 'success' }
+    const prRun = { ...run, path: prPath }
+    await expect(alignmentOutcome(prRun, [[other, alignment]])).resolves.toEqual({})
+    await expect(
+      alignmentOutcome(prRun, [[other, { ...alignment, conclusion: 'skipped' }]])
+    ).resolves.toEqual({})
+    await expect(
+      alignmentOutcome(prRun, [[other, { ...alignment, conclusion: 'failure' }]])
+    ).resolves.toEqual({ failure: 5 })
   })
 })
 
@@ -250,6 +410,15 @@ describe('sticky review comment', () => {
     const body = commentBody({ head, baseRef, runUrl, review, changesUrl, affectedUrl })
     expect(body).toContain(`[Review changed stories](${changesUrl})`)
     expect(body).toContain(`[All affected](${affectedUrl})`)
+  })
+
+  it('links the Actions summary and reports alignment failure alongside available review evidence', () => {
+    const alignmentUrl = `${runUrl}/attempts/2#summary`
+    const failureUrl = `${runUrl}/job/5`
+    const body = commentBody({ head, baseRef, runUrl, review, bundleUrl, alignmentUrl, failureUrl })
+    expect(body).toContain(`[Alignment summary](${alignmentUrl})`)
+    expect(body).toContain(`[Storybook alignment failed](${failureUrl})`)
+    expect(body).toContain(`[Full Storybook (ZIP)](${bundleUrl})`)
   })
 
   it('replaces an old report with a current status without reusing stale preview links', () => {

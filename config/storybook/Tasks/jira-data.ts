@@ -8,6 +8,7 @@ import type { TaskPageComposerActionsModel } from '@/components/use-task-page-co
 import { jiraCreateIssue, jiraGetIssueForTarget } from '@/runtime/runtime-jira-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host'
 import type { TaskSourceContext } from '../../../src/shared/task-source-context'
+import type { RuntimeClientTarget } from '../../../src/shared/runtime-client-target'
 import type {
   JiraComment,
   JiraConnectionStatus,
@@ -27,14 +28,14 @@ const siteUrl = 'https://atlas.example.invalid'
 const harborUrl = 'https://harbor.example.invalid'
 const at = '2026-12-20T10:00:00.000Z'
 const viewer = { accountId: 'mira', displayName: 'Mira Chen', email: 'mira@example.invalid' }
-export const jiraLocalTarget: { kind: 'local' } = { kind: 'local' }
+export const jiraLocalTarget = { kind: 'local' } satisfies RuntimeClientTarget
 export const jiraSource: TaskSourceContext = {
   kind: 'task-source',
   provider: 'jira',
   projectId: 'storybook-jira',
   hostId: LOCAL_EXECUTION_HOST_ID
 }
-export const jiraStatus: JiraConnectionStatus = {
+export const jiraStatus = {
   connected: true,
   viewer,
   sites: [
@@ -44,11 +45,11 @@ export const jiraStatus: JiraConnectionStatus = {
   activeSiteId: siteId,
   selectedSiteId: 'all',
   supportsScopedTokens: true
-}
+} satisfies JiraConnectionStatus
 export const jiraProjects = [
   { id: '100', key: 'ATLAS', name: 'Atlas Desktop', siteId, siteName: 'Atlas' },
   { id: '200', key: 'HBR', name: 'Harbor Mobile', siteId: harborId, siteName: 'Harbor' }
-]
+] satisfies JiraIssue['project'][]
 export const jiraIssueType = { id: 'bug', name: 'Bug' }
 export const jiraPriority = { id: 'high', name: 'High' }
 export const jiraColumns = visibleJiraListColumns(defaultJiraListColumnIds())

@@ -6,6 +6,13 @@ const TIMEOUT = 30_000
 const PARALLELISM = 3
 const DESKTOP = { width: 960, height: 760 }
 const MOBILE = { width: 375, height: 760 }
+const STORY_ROOT = '#storybook-root'
+const OVERLAYS =
+  'dialog[open], :popover-open, [role="dialog"], [role="alertdialog"], [role="tooltip"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]'
+const PREVIEW_CHROME =
+  '#storybook-docs, .sb-nopreview, .sb-errordisplay, .sb-preparing-story, .sb-preparing-docs'
+// Portals can be outside the canvas, but preview scaffolding is never story content.
+const STORY_PORTALS = `body :is(${OVERLAYS}):not(${STORY_ROOT} *, :is(${PREVIEW_CHROME}), :is(${PREVIEW_CHROME}) *)`
 
 async function serve(directory, servers) {
   const server = await preview({
@@ -63,18 +70,47 @@ function observeStory(id) {
   })
 }
 
-async function waitForPaint(frame, selector) {
+async function waitForPaint(frame, selector, portals) {
   await frame.waitForFunction(
-    (rootSelector) => {
-      const root = document.querySelector(rootSelector)
-      return (
-        root?.getClientRects().length &&
-        (root.firstElementChild || root.textContent.trim()) &&
-        document.readyState === 'complete' &&
-        document.fonts.status === 'loaded'
+    ({ selector, portals }) => {
+      const root = document.querySelector(selector)
+      if (!root || document.readyState !== 'complete' || document.fonts.status !== 'loaded') {
+        return false
+      }
+      const visible = (element) =>
+        element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      const inViewport = ({ width, height, top, right, bottom, left }) =>
+        width > 0 && height > 0 && right > 0 && bottom > 0 && left < innerWidth && top < innerHeight
+      const painted = (element) => visible(element) && inViewport(element.getBoundingClientRect())
+
+      const content = document.createTreeWalker(
+        root,
+        NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT
       )
+      for (let node = content.nextNode(); node; node = content.nextNode()) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          if (painted(node)) {
+            return true
+          }
+        } else if (node.textContent.trim() && visible(node.parentElement)) {
+          const text = document.createRange()
+          text.selectNode(node)
+          if (inViewport(text.getBoundingClientRect())) {
+            return true
+          }
+        }
+      }
+
+      if (portals) {
+        for (const overlay of document.querySelectorAll(portals)) {
+          if (painted(overlay)) {
+            return true
+          }
+        }
+      }
+      return false
     },
-    selector,
+    { selector, portals },
     { timeout: TIMEOUT }
   )
   await frame.waitForFunction(
@@ -89,9 +125,19 @@ async function waitForPaint(frame, selector) {
   )
 }
 
-async function waitForFrames(frame, selector) {
-  for (const iframe of await frame.locator(`${selector} iframe`).all()) {
-    if (!(await iframe.isVisible())) {
+async function waitForFrames(frame, selector, portals) {
+  const iframes = portals ? `${selector} iframe, ${portals} iframe` : `${selector} iframe`
+  for (const iframe of await frame.locator(iframes).all()) {
+    if (
+      !(await iframe.evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect()
+        return (
+          width > 0 &&
+          height > 0 &&
+          element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+        )
+      }))
+    ) {
       continue
     }
     const handle = await iframe.elementHandle()
@@ -125,7 +171,7 @@ async function waitForFrames(frame, selector) {
   }
 }
 
-function compactPreviewClip() {
+function compactPreviewClip(overlaySelector) {
   const { innerWidth: width, innerHeight, scrollX, scrollY } = window
   const { scrollWidth, scrollHeight } = document.scrollingElement
   if (scrollX || scrollY || scrollWidth > width || scrollHeight > innerHeight) {
@@ -140,9 +186,7 @@ function compactPreviewClip() {
     return undefined
   }
 
-  const overlays = document.querySelectorAll(
-    'iframe, dialog[open], :popover-open, [role="dialog"], [role="alertdialog"], [role="tooltip"], [role="menu"], [role="listbox"]'
-  )
+  const overlays = document.querySelectorAll(`iframe, ${overlaySelector}`)
   for (const overlay of overlays) {
     if (overlay.checkVisibility({ visibilityProperty: true })) {
       return undefined
@@ -192,23 +236,24 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
         if (error) {
           throw new Error(error)
         }
-        await waitForPaint(page.mainFrame(), '#storybook-root')
-        const mobileFrameSize = await page.evaluate(() => {
-          const frame = document.querySelector('#storybook-root iframe[src^="/storybook-mobile/"]')
-          if (!(frame instanceof HTMLIFrameElement)) {
+        const mobileFrameSize = await page.evaluate((selector) => {
+          const iframe = document.querySelector(`${selector} iframe[src^="/storybook-mobile/"]`)
+          if (!(iframe instanceof HTMLIFrameElement)) {
             return null
           }
           // Read authored sizes: max-width can already have shrunk the rendered iframe.
           return {
-            width: Number.parseFloat(frame.style.width),
-            height: Number.parseFloat(frame.style.height)
+            width: Number.parseFloat(iframe.style.width),
+            height: Number.parseFloat(iframe.style.height)
           }
-        })
+        }, STORY_ROOT)
         if (mobileFrameSize) {
           await page.setViewportSize(mobileFrameSize)
         }
-        await waitForFrames(page.mainFrame(), '#storybook-root')
-        const clip = await page.evaluate(compactPreviewClip)
+        const frame = page.mainFrame()
+        await waitForPaint(frame, STORY_ROOT, STORY_PORTALS)
+        await waitForFrames(frame, STORY_ROOT, STORY_PORTALS)
+        const clip = await page.evaluate(compactPreviewClip, OVERLAYS)
         const screenshot = await page.screenshot({
           clip,
           type: 'jpeg',

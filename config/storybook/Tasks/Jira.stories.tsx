@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, screen, userEvent, waitFor } from 'storybook/test'
 import { JiraConnectDialog } from '@/components/jira-connect-dialog'
+import type { JiraAuthType } from '../../../src/shared/jira-types'
 import { storyEnvironment } from '../environment'
 import { JiraBrowse, savedFilter, type BrowseState } from './JiraBrowse'
 import {
@@ -12,8 +13,31 @@ import {
   useJiraStoryBridge
 } from './jira-data'
 
-type ConnectState = 'cloud' | 'server' | 'basic' | 'busy' | 'rejected'
+type ConnectState = JiraAuthType | 'basic' | 'busy' | 'rejected'
 type Args = { state: BrowseState | ConnectState }
+
+const storyArgs = {
+  cloud: { state: 'cloud' },
+  server: { state: 'server' },
+  basic: { state: 'basic' },
+  busy: { state: 'busy' },
+  rejected: { state: 'rejected' },
+  disconnected: { state: 'disconnected' },
+  list: { state: 'list' },
+  scope: { state: 'scope' },
+  search: { state: 'search' },
+  fallback: { state: 'fallback' },
+  linked: { state: 'linked' },
+  status: { state: 'status' },
+  saved: { state: 'saved' },
+  'saved-empty': { state: 'saved-empty' },
+  'saved-failure': { state: 'saved-failure' },
+  favourites: { state: 'favourites' },
+  empty: { state: 'empty' },
+  failure: { state: 'failure' },
+  permission: { state: 'permission' },
+  loading: { state: 'loading' }
+} satisfies { [State in Args['state']]: { state: State } }
 
 function JiraConnectPreview({ state }: { state: ConnectState }) {
   const [open, setOpen] = useState(true)
@@ -68,7 +92,7 @@ async function enterCredentials() {
 }
 
 export const ConnectCloud: Story = {
-  args: { state: 'cloud' },
+  args: storyArgs.cloud,
   play: async () => {
     await jiraDialog()
     await waitFor(() =>
@@ -78,7 +102,7 @@ export const ConnectCloud: Story = {
   }
 }
 export const ConnectServerToken: Story = {
-  args: { state: 'server' },
+  args: storyArgs.server,
   play: async () => {
     await jiraDialog()
     await userEvent.type(screen.getByLabelText('API token'), 'preview-token')
@@ -87,7 +111,7 @@ export const ConnectServerToken: Story = {
   }
 }
 export const ConnectServerPassword: Story = {
-  args: { state: 'basic' },
+  args: storyArgs.basic,
   play: async () => {
     await jiraDialog()
     await userEvent.click(screen.getByRole('radio', { name: 'Self-hosted' }))
@@ -99,7 +123,7 @@ export const ConnectServerPassword: Story = {
   }
 }
 export const Connecting: Story = {
-  args: { state: 'busy' },
+  args: storyArgs.busy,
   play: async () => {
     await enterCredentials()
     await expect(await screen.findByRole('button', { name: 'Verifying…' })).toBeDisabled()
@@ -107,7 +131,7 @@ export const Connecting: Story = {
   }
 }
 export const ConnectionRejected: Story = {
-  args: { state: 'rejected' },
+  args: storyArgs.rejected,
   play: async () => {
     await enterCredentials()
     await expect(await screen.findByRole('alert')).toHaveTextContent(jiraConnectFailure)
@@ -115,7 +139,7 @@ export const ConnectionRejected: Story = {
   }
 }
 export const Disconnected: Story = {
-  args: { state: 'disconnected' },
+  args: storyArgs.disconnected,
   play: async () => {
     await expect(await screen.findByText('Connect your Jira site')).toBeVisible()
     const connect = screen.getByRole('button', { name: 'Connect Jira' })
@@ -132,14 +156,14 @@ export const Disconnected: Story = {
   }
 }
 export const List: Story = {
-  args: { state: 'list' },
+  args: storyArgs.list,
   play: async () => {
     await expect(await screen.findByRole('heading', { name: jiraIssueTitle })).toBeVisible()
     await expect(screen.getByText('3 shown')).toBeVisible()
   }
 }
 export const Scope: Story = {
-  args: { state: 'scope' },
+  args: storyArgs.scope,
   play: async () => {
     await userEvent.click(await screen.findByRole('combobox', { name: 'Jira project' }))
     await userEvent.click(await screen.findByText('HBR · Harbor Mobile'))
@@ -150,7 +174,7 @@ export const Scope: Story = {
   }
 }
 export const Search: Story = {
-  args: { state: 'search' },
+  args: storyArgs.search,
   play: async () => {
     await expect(await searchBox()).toHaveValue('importer')
     await expect(screen.getByRole('heading', { name: 'Show importer progress' })).toBeVisible()
@@ -163,7 +187,7 @@ export const Search: Story = {
   }
 }
 export const JqlTextFallback: Story = {
-  args: { state: 'fallback' },
+  args: storyArgs.fallback,
   play: async () => {
     await expect(await screen.findByText(/Showing text matches/)).toBeVisible()
     await expect(screen.getByText('Status “importer” does not exist.')).toBeVisible()
@@ -171,7 +195,7 @@ export const JqlTextFallback: Story = {
   }
 }
 export const NoLinkedIssues: Story = {
-  args: { state: 'linked' },
+  args: storyArgs.linked,
   play: async () => {
     await expect(
       await screen.findByText('Link a Jira issue to a workspace, or choose another view.')
@@ -183,7 +207,7 @@ export const NoLinkedIssues: Story = {
   }
 }
 export const StatusFilters: Story = {
-  args: { state: 'status' },
+  args: storyArgs.status,
   play: async () => {
     await expect(
       await screen.findByRole('textbox', { name: 'Status filter JQL' })
@@ -193,7 +217,7 @@ export const StatusFilters: Story = {
   }
 }
 export const SavedFilter: Story = {
-  args: { state: 'saved' },
+  args: storyArgs.saved,
   play: async () => {
     await expect(await searchBox()).toHaveValue(savedFilter.jql)
     await userEvent.click(screen.getByRole('button', { name: 'Saved filters' }))
@@ -203,7 +227,7 @@ export const SavedFilter: Story = {
   }
 }
 export const SaveFilter: Story = {
-  args: { state: 'saved' },
+  args: storyArgs.saved,
   play: async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Saved filters' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Save current filter' }))
@@ -221,14 +245,14 @@ export const SaveFilter: Story = {
   }
 }
 export const NoSavedFilters: Story = {
-  args: { state: 'saved-empty' },
+  args: storyArgs['saved-empty'],
   play: async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Saved filters' }))
     await waitFor(() => expect(screen.getByText('No saved filters yet.')).toBeVisible())
   }
 }
 export const SavedFiltersUnavailable: Story = {
-  args: { state: 'saved-failure' },
+  args: storyArgs['saved-failure'],
   play: async () => {
     await expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load saved Jira filters.'
@@ -242,7 +266,7 @@ export const SavedFiltersUnavailable: Story = {
   }
 }
 export const SiteScope: Story = {
-  args: { state: 'scope' },
+  args: storyArgs.scope,
   play: async () => {
     const value = await screen.findByText('All Jira sites')
     const trigger = value.closest('button[role="combobox"]')
@@ -258,7 +282,7 @@ export const SiteScope: Story = {
   }
 }
 export const JiraFavourites: Story = {
-  args: { state: 'favourites' },
+  args: storyArgs.favourites,
   play: async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Jira favourites' }))
     await userEvent.click(await screen.findByRole('option', { name: 'Atlas importer' }))
@@ -269,14 +293,14 @@ export const JiraFavourites: Story = {
   }
 }
 export const NoMatches: Story = {
-  args: { state: 'empty' },
+  args: storyArgs.empty,
   play: async () => {
     await expect(await screen.findByText('No Jira issues found')).toBeVisible()
     await expect(screen.getByText('Try different search terms or JQL.')).toBeVisible()
   }
 }
 export const LoadFailed: Story = {
-  args: { state: 'failure' },
+  args: storyArgs.failure,
   play: async () => {
     await expect(await screen.findByText(/Jira had a server error/)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Details' }))
@@ -286,13 +310,13 @@ export const LoadFailed: Story = {
   }
 }
 export const PermissionDenied: Story = {
-  args: { state: 'permission' },
+  args: storyArgs.permission,
   play: async () => {
     await expect(await screen.findByText(/Jira denied access to this issue search/)).toBeVisible()
   }
 }
 export const Loading: Story = {
-  args: { state: 'loading' },
+  args: storyArgs.loading,
   play: async () => {
     await expect(await screen.findByRole('button', { name: 'Refresh Jira issues' })).toBeDisabled()
     await expect(screen.queryByText('No Jira issues found')).not.toBeInTheDocument()

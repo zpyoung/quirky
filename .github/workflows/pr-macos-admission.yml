@@ -32,7 +32,8 @@ jobs:
                   const { data } = await github.rest.actions.listWorkflowRuns({
                     ...context.repo, workflow_id: 'pr.yml', event: 'pull_request', head_sha: pr.head.sha
                   })
-                  runId = data.workflow_runs.find(run => run.display_title === `PR ${pr.number} | source ${context.sha}`)?.id
+                  const title = `PR ${pr.number} | source ${context.sha} | base ${pr.base.ref}`
+                  runId = data.workflow_runs.find(run => run.display_title === title)?.id
                 }
                 if (runId) {
                   const { data } = await github.rest.actions.listJobsForWorkflowRun({

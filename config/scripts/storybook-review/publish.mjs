@@ -9,8 +9,21 @@ import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 
 const MARKER = '<!-- storybook-pr-review -->'
-const WORKFLOW = 'Storybook review'
-const WORKFLOW_PATH = '.github/workflows/storybook-review.yml'
+const WORKFLOWS = new Map([
+  [
+    '.github/workflows/pr.yml',
+    { name: 'PR Checks', classifier: 'detect changes and check repository guards' }
+  ],
+  [
+    '.github/workflows/storybook-retarget.yml',
+    { name: 'Storybook retarget', classifier: 'Detect retargeted UI changes' }
+  ]
+])
+const RUN_TITLE = /^PR ([1-9][0-9]*) \| source [0-9a-f]{40} \| base (\S+)$/u
+const ALIGNMENT_CALL = 'storybook-alignment'
+const ALIGNMENT_JOB = `${ALIGNMENT_CALL} / storybook-alignment`
+const REVIEW_DATA = 'storybook-review-data'
+const PREVIEW_BUNDLE = 'storybook-preview'
 const SHA = /^[0-9a-f]{40}$/
 const STATUS = ['new', 'modified', 'related', 'removed']
 const MAX_DATA_BYTES = 64 * 1024 * 1024
@@ -114,13 +127,29 @@ export function validateReview(review, head) {
   return review
 }
 
+function workflowPath(run) {
+  return run.path?.split('@')[0]
+}
+
+function reviewRunTarget(run) {
+  // GitHub can return the dynamic run title as the workflow name.
+  const declaration = WORKFLOWS.get(workflowPath(run))
+  if (!declaration || (run.name !== declaration.name && run.name !== run.display_title)) {
+    return null
+  }
+  return RUN_TITLE.exec(run.display_title)
+}
+
 export function matchesPullRequest(pr, run, repoId) {
+  const target = reviewRunTarget(run)
   return (
     pr?.state === 'open' &&
     !pr.draft &&
     pr.base?.repo?.id === repoId &&
-    // Fork runs can lack a linked PR. The run title records the original target in either case.
-    run.display_title === `${WORKFLOW} into ${pr.base.ref}` &&
+    target !== null &&
+    target[1] === String(pr.number) &&
+    target[2] === pr.base.ref &&
+    // When the run has a linked PR, require its recorded base to agree too.
     (!run.pull_requests?.length ||
       run.pull_requests.some(
         ({ number, base }) => number === pr.number && base?.ref === pr.base.ref
@@ -133,33 +162,80 @@ export function matchesPullRequest(pr, run, repoId) {
 }
 
 export function supersedes(candidate, run, pull) {
-  return (
-    candidate.head_repository?.id === run.head_repository.id &&
-    candidate.head_branch === run.head_branch &&
-    candidate.head_sha === run.head_sha &&
-    candidate.display_title === run.display_title &&
-    (candidate.id === run.id
-      ? candidate.run_attempt > run.run_attempt
-      : candidate.run_number > run.run_number &&
-        (!candidate.pull_requests?.length ||
-          candidate.pull_requests.some((pr) => pr.number === pull)))
-  )
+  if (
+    candidate.head_repository?.id !== run.head_repository.id ||
+    candidate.head_branch !== run.head_branch ||
+    candidate.head_sha !== run.head_sha
+  ) {
+    return false
+  }
+  if (candidate.id === run.id) {
+    return candidate.run_attempt > run.run_attempt
+  }
+  if (
+    reviewRunTarget(candidate)?.[1] !== String(pull.number) ||
+    (candidate.pull_requests?.length &&
+      !candidate.pull_requests.some((pr) => pr.number === pull.number))
+  ) {
+    return false
+  }
+  if (workflowPath(candidate) === workflowPath(run)) {
+    return candidate.run_number > run.run_number
+  }
+  const candidateTime = Date.parse(candidate.created_at)
+  const runTime = Date.parse(run.created_at)
+  if (candidateTime !== runTime) {
+    return candidateTime > runTime
+  }
+  // Two workflows can start in the same second. Prefer the live target and
+  // otherwise choose a single winner without comparing workflow-local numbers.
+  const repoId = pull.base.repo.id
+  const candidateMatches = matchesPullRequest(pull, candidate, repoId)
+  const runMatches = matchesPullRequest(pull, run, repoId)
+  return candidateMatches !== runMatches ? candidateMatches : candidate.id > run.id
 }
 
 export function reviewArtifactKind(artifact, run) {
+  // Reruns share a run ID; retained evidence from an earlier attempt is stale.
   if (
     artifact.expired ||
     !positiveId(artifact.id) ||
+    !positiveId(run.run_attempt) ||
     !(Date.parse(artifact.created_at) >= Date.parse(run.run_started_at))
   ) {
     return null
   }
-  for (const kind of ['storybook-review-data', 'storybook-preview']) {
+  for (const kind of [REVIEW_DATA, PREVIEW_BUNDLE]) {
     if (artifact.name === `${kind}-attempt-${run.run_attempt}`) {
       return kind
     }
   }
   return null
+}
+
+export async function alignmentOutcome(run, jobPages) {
+  const classifier = WORKFLOWS.get(workflowPath(run))?.classifier
+  let classified = false
+  let skipped = false
+  for await (const jobs of jobPages) {
+    for (const { name, conclusion, id } of jobs) {
+      if (name === ALIGNMENT_JOB && conclusion === 'failure' && positiveId(id)) {
+        return { failure: id }
+      }
+      if (classifier && name === classifier && conclusion === 'success') {
+        classified = true
+      }
+      // GitHub reports the caller job (not the nested job) when the entire
+      // reusable workflow is skipped. Missing jobs on a partial rerun prove nothing.
+      if (name === ALIGNMENT_CALL && conclusion === 'skipped') {
+        skipped = true
+      }
+    }
+  }
+  // A cancelled run can skip work even after its classifier succeeds.
+  return classified && skipped && (run.conclusion === 'success' || run.conclusion === 'failure')
+    ? { skipped: true }
+    : {}
 }
 
 export function stickyComment(comments) {
@@ -200,6 +276,8 @@ export function commentBody({
   head,
   baseRef,
   runUrl,
+  alignmentUrl,
+  failureUrl,
   review,
   changesUrl,
   affectedUrl,
@@ -210,8 +288,14 @@ export function commentBody({
     MARKER,
     '### Storybook review',
     '',
-    `Commit \`${head.slice(0, 12)}\` into ${markdownText(baseRef, false)} · [Actions run](${runUrl})`
+    `Commit \`${head.slice(0, 12)}\` into ${markdownText(baseRef, false)} · [Actions run](${runUrl})${alignmentUrl ? ` · [Alignment summary](${alignmentUrl})` : ''}`
   ]
+  if (failureUrl) {
+    lines.push(
+      '',
+      `[Storybook alignment failed](${failureUrl}). Review artifacts may be incomplete.`
+    )
+  }
   if (review?.stories.length) {
     const counts = { new: 0, modified: 0, related: 0, removed: 0 }
     const examples = []
@@ -262,6 +346,8 @@ export function commentBody({
         'Unzip the bundle and serve its root with a local static server (for example, `python3 -m http.server --bind 127.0.0.1`). Open `review.html` for changed stories, `affected.html` for all affected stories, or `index.html` for full Storybook.'
       )
     }
+  } else if (bundleUrl) {
+    lines.push('', `[Full Storybook (ZIP)](${bundleUrl})`)
   }
   if (notice) {
     lines.push('', notice)
@@ -311,35 +397,16 @@ function githubApi({ token, apiUrl, repository }) {
 }
 
 async function resolvePull(api, run, repoId) {
-  const numbers = [...new Set(run.pull_requests?.map(({ number }) => number).filter(positiveId))]
-  if (numbers.length) {
-    const prs = await Promise.all(numbers.map((number) => api.json(`/pulls/${number}`)))
-    const matches = prs.filter((pr) => matchesPullRequest(pr, run, repoId))
-    return matches.length === 1 ? matches[0] : null
-  }
-
-  // Fork runs may have no linked PRs in the payload. Never guess between multiple matches.
-  const source = run.head_repository?.owner?.login
-  if (!source || !run.head_branch) {
+  // Fork runs can lack linked PRs; the title identifies the one PR to look up.
+  const number = Number(reviewRunTarget(run)?.[1])
+  if (!positiveId(number)) {
     return null
   }
-  const query = new URLSearchParams({ state: 'open', head: `${source}:${run.head_branch}` })
-  let match = null
-  for await (const prs of api.pages(`/pulls?${query}`)) {
-    for (const pr of prs) {
-      if (
-        !matchesPullRequest(pr, run, repoId) ||
-        Date.parse(pr.created_at) > Date.parse(run.created_at)
-      ) {
-        continue
-      }
-      if (match !== null) {
-        return null
-      }
-      match = pr
-    }
-  }
-  return match
+  const pr = await api.json(`/pulls/${number}`)
+  return matchesPullRequest(pr, run, repoId) &&
+    Date.parse(pr.created_at) <= Date.parse(run.created_at)
+    ? pr
+    : null
 }
 
 async function isCurrent(api, run, pull, repoId) {
@@ -348,16 +415,19 @@ async function isCurrent(api, run, pull, repoId) {
     head_sha: run.head_sha,
     branch: run.head_branch
   })
-  for await (const runs of api.pages(
-    `/actions/workflows/${run.workflow_id}/runs?${query}`,
-    'workflow_runs'
-  )) {
-    if (runs.some((candidate) => supersedes(candidate, run, pull))) {
-      return false
+  for (const path of WORKFLOWS.keys()) {
+    const workflow = path === workflowPath(run) ? run.workflow_id : path.split('/').pop()
+    for await (const runs of api.pages(
+      `/actions/workflows/${workflow}/runs?${query}`,
+      'workflow_runs'
+    )) {
+      if (runs.some((candidate) => supersedes(candidate, run, pull))) {
+        return false
+      }
     }
   }
   // Read the PR last: a new head can land during the workflow runs request.
-  return matchesPullRequest(await api.json(`/pulls/${pull}`), run, repoId)
+  return matchesPullRequest(await api.json(`/pulls/${pull.number}`), run, repoId)
 }
 
 async function artifactReview(api, artifact, head) {
@@ -482,8 +552,7 @@ async function publish() {
     event.action !== 'completed' ||
     run?.status !== 'completed' ||
     run?.event !== 'pull_request' ||
-    (run.name !== WORKFLOW && run.name !== run.display_title) ||
-    run.path?.split('@')[0] !== WORKFLOW_PATH ||
+    reviewRunTarget(run) === null ||
     !positiveId(repository?.id) ||
     run.repository?.id !== repository.id ||
     !positiveId(run.id) ||
@@ -497,48 +566,39 @@ async function publish() {
   const api = githubApi({ token: GH_TOKEN, apiUrl: GITHUB_API_URL, repository: GITHUB_REPOSITORY })
   const pr = await resolvePull(api, run, repository.id)
   const pull = pr?.number
-  if (!positiveId(pull) || !(await isCurrent(api, run, pull, repository.id))) {
+  if (!positiveId(pull) || !(await isCurrent(api, run, pr, repository.id))) {
     return
   }
   const repoUrl = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}`
   const runUrl = `${repoUrl}/actions/runs/${run.id}`
   const pullUrl = `${repoUrl}/pull/${pull}`
-  const message = { head: run.head_sha, baseRef: pr.base.ref, runUrl }
-  if (run.conclusion === 'success') {
-    const artifacts = new Map()
-    for await (const page of api.pages(`/actions/runs/${run.id}/artifacts`, 'artifacts')) {
-      for (const artifact of page) {
-        const kind = reviewArtifactKind(artifact, run)
-        if (kind) {
-          artifacts.set(kind, artifact)
+  const attemptPath = `/actions/runs/${run.id}/attempts/${run.run_attempt}`
+  const message = {
+    head: run.head_sha,
+    baseRef: pr.base.ref,
+    runUrl,
+    alignmentUrl: `${repoUrl}${attemptPath}#summary`
+  }
+  const { failure, skipped } = await alignmentOutcome(run, api.pages(`${attemptPath}/jobs`, 'jobs'))
+  if (failure) {
+    message.failureUrl = `${runUrl}/job/${failure}`
+  }
+  const artifacts = new Map()
+  for await (const page of api.pages(`/actions/runs/${run.id}/artifacts`, 'artifacts')) {
+    for (const artifact of page) {
+      const kind = reviewArtifactKind(artifact, run)
+      if (kind) {
+        if (artifacts.has(kind)) {
+          return
         }
+        artifacts.set(kind, artifact)
       }
     }
-    const data = artifacts.get('storybook-review-data')
-    if (data) {
-      try {
-        message.review = await artifactReview(api, data, run.head_sha)
-      } catch (error) {
-        console.warn(error.message)
-        message.notice = 'The completed review did not provide usable review data.'
-      }
-    }
-    if (message.review?.stories.length) {
-      const bundle = artifacts.get('storybook-preview')
-      if (bundle) {
-        message.bundleUrl = `${runUrl}/artifacts/${bundle.id}`
-      }
-    } else if (message.review) {
-      message.notice = 'No stories were affected.'
-    } else if (!message.notice) {
-      message.notice = 'The completed review did not publish review data.'
-    }
-  } else {
-    message.notice = ['cancelled', 'skipped', 'neutral'].includes(run.conclusion)
-      ? 'No Storybook preview was produced for this commit.'
-      : 'Storybook review failed. See the Actions run for details.'
   }
 
+  if (!artifacts.size && !failure && !skipped) {
+    return
+  }
   let sticky
   for await (const page of api.pages(`/issues/${pull}/comments`)) {
     sticky = stickyComment(page)
@@ -546,10 +606,35 @@ async function publish() {
       break
     }
   }
-  if (!sticky && !message.review?.stories.length) {
+  if (!artifacts.size && !failure) {
+    if (sticky && (await isCurrent(api, run, pr, repository.id))) {
+      await api.json(`/issues/comments/${sticky.id}`, { method: 'DELETE' })
+    }
     return
   }
-  if (!(await isCurrent(api, run, pull, repository.id))) {
+
+  const data = artifacts.get(REVIEW_DATA)
+  if (data) {
+    try {
+      message.review = await artifactReview(api, data, run.head_sha)
+    } catch (error) {
+      console.warn(error.message)
+      message.notice = 'The run did not provide usable Storybook review data.'
+    }
+  }
+  if (message.review?.stories.length === 0) {
+    message.notice = 'No stories were affected.'
+  } else if (!data) {
+    message.notice = 'This attempt did not publish Storybook review data.'
+  }
+  const bundle = artifacts.get(PREVIEW_BUNDLE)
+  if (bundle && message.review?.stories.length !== 0) {
+    message.bundleUrl = `${runUrl}/artifacts/${bundle.id}`
+  }
+  if (!sticky && !failure && !message.bundleUrl && !message.review?.stories.length) {
+    return
+  }
+  if (!(await isCurrent(api, run, pr, repository.id))) {
     return
   }
 
@@ -565,7 +650,7 @@ async function publish() {
       'Storybook changes',
       false
     )
-    if (!(await isCurrent(api, run, pull, repository.id))) {
+    if (!(await isCurrent(api, run, pr, repository.id))) {
       return
     }
     message.affectedUrl = await inlineArtifact(
@@ -578,11 +663,11 @@ async function publish() {
       'Storybook affected',
       true
     )
-    if (!(await isCurrent(api, run, pull, repository.id))) {
+    if (!(await isCurrent(api, run, pr, repository.id))) {
       return
     }
   }
-  if (!sticky && !message.changesUrl && !message.affectedUrl && !message.bundleUrl) {
+  if (!sticky && !failure && !message.changesUrl && !message.affectedUrl && !message.bundleUrl) {
     return
   }
   const body = commentBody(message)

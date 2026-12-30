@@ -2,7 +2,7 @@ name: Publish Storybook review
 
 on:
   workflow_run:
-    workflows: [Storybook review]
+    workflows: [PR Checks, Storybook retarget]
     types: [completed]
 
 permissions:
@@ -12,12 +12,12 @@ permissions:
 
 jobs:
   publish:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.display_title != 'Storybook metadata edit'
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.display_title != 'PR metadata edit'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
       group: storybook-review-comment-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
-      cancel-in-progress: false
+      queue: max
     steps:
       # workflow_run has a write-scoped token. Only reviewed code may render or publish;
       # the triggering run's artifact is read as data and its checkout is never used.

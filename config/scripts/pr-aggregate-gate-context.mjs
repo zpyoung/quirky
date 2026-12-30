@@ -16,6 +16,8 @@ export const aggregateSelectors = [
   'rust_native',
   'cross-version-wire',
   'mobile-web-shell-native',
+  'storybook-alignment',
+  'storybook_typecheck',
   'server',
   'mobile',
   'pack',
@@ -60,6 +62,7 @@ export function aggregateNeeds(selected = 'true', overrides = {}) {
     plan_id: '31',
     ...Object.fromEntries(aggregateSelectors.map((job) => [job, selected])),
     mobile_ci_tools: 'false',
+    storybook_typecheck: 'false',
     ...overrides
   }
   const needs = { code_paths: { result: 'success', outputs } }

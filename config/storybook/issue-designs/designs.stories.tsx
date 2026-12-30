@@ -5,7 +5,7 @@ import { Queue as QueueLayout } from './queue'
 import { Workbench as WorkbenchLayout } from './workbench'
 import { Flow as FlowLayout } from './flow'
 
-const meta: Meta = { title: 'Plugins/Issues designs' }
+const meta: Meta = { title: 'Plugins/Issues designs', tags: ['prototype'] }
 export default meta
 
 export const Queue: StoryObj = {

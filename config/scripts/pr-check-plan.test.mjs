@@ -40,6 +40,39 @@ it('keeps a workflow reader mandatory through the mobile tool shortcut without a
   }
 })
 
+it('routes a deleted catalog story to alignment without a duplicate Storybook typecheck', () => {
+  const story = 'config/storybook/Controls/Actions.stories.tsx'
+  expect(plan([story], { edited: [] })).toMatchObject({
+    checks: {
+      'storybook-alignment': true,
+      storybook_typecheck: false,
+      rendered: true
+    },
+    stories: []
+  })
+})
+
+it.each([
+  'config/storybook/vitest.config.ts',
+  'tests/e2e/helpers/storybook-shell-scenes.ts',
+  'src/renderer/src/env.d.ts'
+])('typechecks nonvisual Storybook project input %s without alignment', (file) => {
+  expect(plan([file]).checks).toMatchObject({
+    'storybook-alignment': false,
+    storybook_typecheck: true,
+    typecheck: true
+  })
+})
+
+it('keeps standard desktop checks for a nonvisual change outside the Storybook project', () => {
+  expect(plan(['src/shared/protocol-version.ts']).checks).toMatchObject({
+    'storybook-alignment': false,
+    storybook_typecheck: false,
+    typecheck: true,
+    test: true
+  })
+})
+
 it('does not ask for desktop units or distribution builds for a validated skill link', () => {
   const links = ['.claude/skills/test-stories']
   expect(plan(links, { links, edited: [] }).checks).toMatchObject({

@@ -2,13 +2,20 @@
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowJs": true,
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
+    "types": ["node"],
     "paths": {
       "@renderer/*": ["../../src/renderer/src/*"],
       "@quirky/plugin-sdk/chat-view": ["../../src/packages/plugin-sdk/chat-view.d.ts"],
       "@/*": ["../../src/renderer/src/*"]
     }
   },
-  "include": ["./**/*", "../../src/renderer/src/**/*.d.ts"]
+  "include": [
+    "./**/*",
+    "../../src/renderer/src/**/*.d.ts",
+    "../../tests/e2e/storybook-*.spec.ts",
+    "../../tests/e2e/helpers/storybook-*.ts"
+  ]
 }

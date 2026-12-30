@@ -9,6 +9,22 @@ import { useInterfaceFixture, useInterfaceSettings } from './interface-data'
 
 type ImportState = 'ready' | 'missing' | 'busy' | 'failed'
 
+const importArgs = {
+  ready: { importState: 'ready' },
+  missing: { importState: 'missing' },
+  busy: { importState: 'busy' },
+  failed: { importState: 'failed' }
+} satisfies { [State in ImportState]: { importState: State } }
+
+type AppearanceFixtureApi = {
+  ui: Pick<Window['api']['ui'], 'getZoomLevel' | 'onTerminalZoom' | 'set'>
+  appThemeBackground: Pick<
+    NonNullable<Window['api']['appThemeBackground']>,
+    'hasImage' | 'onChanged' | 'choose' | 'remove'
+  >
+  settings: Pick<Window['api']['settings'], 'previewGhosttyImport' | 'previewWarpThemeImport'>
+}
+
 function AppearanceFixture({ dark, importState }: { dark: boolean; importState: ImportState }) {
   const { settings, updateSettings } = useInterfaceSettings()
   const ghostty = useGhosttyImport(updateSettings, settings)
@@ -76,7 +92,7 @@ function AppearanceFixture({ dark, importState }: { dark: boolean; importState: 
             skippedFiles: []
           })
         }
-      }
+      } satisfies AppearanceFixtureApi
     }
   })
   return ready ? (
@@ -98,11 +114,18 @@ function AppearanceFixture({ dark, importState }: { dark: boolean; importState: 
 const meta = {
   title: 'Settings/Appearance',
   component: AppearancePane,
+  decorators: [
+    (Story) => (
+      <div className="settings-view-shell bg-background">
+        <Story />
+      </div>
+    )
+  ],
   render: (_args, { globals, id }) => (
     <AppearanceFixture
       key={id}
       dark={storyEnvironment(globals).theme === 'dark'}
-      importState="ready"
+      {...importArgs.ready}
     />
   )
 } satisfies Meta<typeof AppearancePane>
@@ -115,7 +138,9 @@ export const InterfaceTheme: Story = {
     const light = group.getByRole('radio', { name: 'Light' })
     await userEvent.click(light)
     await expect(light).toBeChecked()
-    await expect(canvas.getByRole('button', { name: /Window & Sidebar/ })).toBeVisible()
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: /Window & Sidebar/ })).toBeVisible()
+    )
   }
 }
 
@@ -153,7 +178,7 @@ export const GhosttyImport: Story = {
 }
 
 export const GhosttyConfigMissing: Story = {
-  render: () => <AppearanceFixture dark importState="missing" />,
+  render: () => <AppearanceFixture dark {...importArgs.missing} />,
   play: async ({ canvas, userEvent, canvasElement }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Import from Ghostty' }))
     const body = within(canvasElement.ownerDocument.body)
@@ -164,7 +189,7 @@ export const GhosttyConfigMissing: Story = {
 }
 
 export const GhosttyImportBusy: Story = {
-  render: () => <AppearanceFixture dark importState="busy" />,
+  render: () => <AppearanceFixture dark {...importArgs.busy} />,
   play: async ({ canvas, userEvent, canvasElement }) => {
     await userEvent.click(await canvas.findByRole('button', { name: 'Import from Ghostty' }))
     const body = within(canvasElement.ownerDocument.body)
@@ -175,7 +200,7 @@ export const GhosttyImportBusy: Story = {
 }
 
 export const GhosttyImportFailed: Story = {
-  render: () => <AppearanceFixture dark importState="failed" />,
+  render: () => <AppearanceFixture dark {...importArgs.failed} />,
   play: async ({ canvas, userEvent, canvasElement }) => {
     const open = await canvas.findByRole('button', { name: 'Import from Ghostty' })
     const body = within(canvasElement.ownerDocument.body)

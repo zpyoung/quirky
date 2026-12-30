@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { checkAlignment } from './alignment.mjs'
 import { captureStories } from './capture.mjs'
 import { serializeReviewData } from './publish.mjs'
 import { renderReview } from './render.mjs'
@@ -103,16 +104,31 @@ export async function buildReview({ base, headDir, baseDir, outputDir }) {
     detectChanges(base)
   ])
   const files = changedPaths ? changedPaths.slice(0, -1).split('\0') : []
-  const selected = selectStories({ changes, headIndex, baseIndex, files })
-  const stories = selected.length
-    ? await captureStories({ stories: selected, headDir, baseDir })
-    : []
-  const review = { base, head: head.trim(), stories }
+  const selection = { changes, headIndex, baseIndex, files }
+  const selected = selectStories(selection)
+  const alignment = await checkAlignment({
+    root,
+    baseRoot: baseDir ? resolve(baseDir, '../..') : null,
+    headIndex,
+    baseIndex,
+    files,
+    selected
+  })
+  await mkdir(outputDir, { recursive: true })
+  await Promise.all([
+    writeFile(join(outputDir, 'affected.json'), `${JSON.stringify(alignment.storyFiles)}\n`),
+    writeFile(join(outputDir, 'alignment.md'), alignment.summary)
+  ])
+  const capture = alignment.storyFiles.length
+    ? selectStories({ ...selection, affectedFiles: alignment.storyFiles })
+    : selected
+  const stories = capture.length ? await captureStories({ stories: capture, headDir, baseDir }) : []
+  // The publisher binds artifacts to workflow_run.head_sha, the verified PR parent.
+  const review = { base, head: process.env.STORYBOOK_PR_HEAD || head.trim(), stories }
 
   const reviewPage = renderReview(review, { all: false, embedded: false })
   const affectedPage = renderReview(review, { all: true, embedded: false })
   const metadata = join(outputDir, 'review.json')
-  await mkdir(outputDir, { recursive: true })
   await Promise.all([
     writeFile(join(headDir, 'review.html'), reviewPage),
     writeFile(join(headDir, 'affected.html'), affectedPage),
@@ -130,8 +146,13 @@ export async function buildReview({ base, headDir, baseDir, outputDir }) {
     console.log('No baseline Storybook supplied; before screenshots are unavailable.')
   }
   console.log(
-    `Wrote review.html and affected.html in ${relative(root, headDir)}, and ${relative(root, metadata)}.`
+    `Wrote review.html and affected.html in ${relative(root, headDir)}, and review.json, affected.json and alignment.md in ${relative(root, outputDir)}.`
   )
+  if (alignment.failures.length) {
+    throw new Error(
+      `Storybook alignment failed (${alignment.failures.length}): see ${relative(root, join(outputDir, 'alignment.md'))}.`
+    )
+  }
   return review
 }
 

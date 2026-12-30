@@ -1,0 +1,55 @@
+name: Storybook retarget
+run-name: >-
+  ${{ github.event.changes.base != null
+      && format('PR {0} | source {1} | base {2}', github.event.pull_request.number, github.sha, github.event.pull_request.base.ref)
+      || 'PR metadata edit' }}
+
+on:
+  pull_request:
+    types: [edited, converted_to_draft]
+
+permissions:
+  contents: read
+
+# A title or body edit must not cancel an active retarget comparison.
+concurrency:
+  group: storybook-retarget-${{ (github.event.action == 'converted_to_draft' || github.event.changes.base != null) && github.event.pull_request.number || format('metadata-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  code_paths:
+    if: github.event.changes.base != null && github.event.pull_request.draft != true
+    name: Detect retargeted UI changes
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      storybook: ${{ steps.scope.outputs.storybook }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: |
+            /config/scripts/storybook-review/scope.mjs
+            /config/storybook/
+            /plugins/*/src/ui/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Classify changed paths
+        id: scope
+        shell: bash
+        run: |
+          # The PR merge commit's first parent is the base used for this comparison.
+          git diff --name-only --no-renames -z HEAD^1 HEAD | node --input-type=module -e '
+            import { readFileSync } from "node:fs"
+            import { hasStorybookUiChanges } from "./config/scripts/storybook-review/scope.mjs"
+            const paths = readFileSync(0, "utf8").split("\0").filter(Boolean)
+            console.log(`storybook=${hasStorybookUiChanges(paths)}`)
+          ' >> "$GITHUB_OUTPUT"
+
+  storybook-alignment:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.storybook == 'true'
+    uses: ./.github/workflows/storybook-review.yml
