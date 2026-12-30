@@ -14,6 +14,14 @@
     {
       "name": "shadcn",
       "specifier": "@shadcn/lint"
+    },
+    {
+      "name": "design-system-quality",
+      "specifier": "../config/oxlint-plugins/design-system-quality.mjs"
+    },
+    {
+      "name": "mobile-design-tokens",
+      "specifier": "../config/oxlint-plugins/mobile-design-tokens.mjs"
     }
   ],
   "settings": {
@@ -42,13 +50,69 @@
       }
     },
     {
+      "files": ["**/src/renderer/**/*.{ts,tsx}"],
+      "rules": {
+        "design-system-quality/no-arbitrary-typography": "error",
+        "design-system-quality/no-undocumented-shadow": "error",
+        "design-system-quality/no-unreplaced-focus-removal": "error",
+        "design-system-quality/require-accessible-name": "error",
+        "design-system-quality/require-reduced-motion": "error"
+      }
+    },
+    {
+      "files": ["**/src/renderer/src/components/ui/**/*.{ts,tsx}"],
+      "rules": {
+        "design-system-quality/no-arbitrary-typography": "off",
+        "design-system-quality/no-undocumented-shadow": "off",
+        "design-system-quality/no-unreplaced-focus-removal": "off",
+        "design-system-quality/require-accessible-name": "off",
+        "design-system-quality/require-reduced-motion": "off"
+      }
+    },
+    {
+      "files": ["mobile/**/*.{ts,tsx}", "**/mobile/**/*.{ts,tsx}"],
+      "rules": {
+        "mobile-design-tokens/no-hardcoded-mobile-color": "error"
+      }
+    },
+    {
+      "files": [
+        "mobile/src/theme/**/*.{ts,tsx}",
+        "**/mobile/src/theme/**/*.{ts,tsx}",
+        "mobile/src/terminal/document/terminal-theme.ts",
+        "**/mobile/src/terminal/document/terminal-theme.ts",
+        "mobile/src/terminal/terminal-webview-html/theme.ts",
+        "**/mobile/src/terminal/terminal-webview-html/theme.ts",
+        "mobile/src/session/mobile-native-chat-visual-theme.ts",
+        "**/mobile/src/session/mobile-native-chat-visual-theme.ts",
+        "mobile/src/components/MobileAgentIcon.tsx",
+        "**/mobile/src/components/MobileAgentIcon.tsx",
+        "mobile/src/components/AgentIcons.tsx",
+        "**/mobile/src/components/AgentIcons.tsx"
+      ],
+      "rules": {
+        "mobile-design-tokens/no-hardcoded-mobile-color": "off"
+      }
+    },
+    {
       "files": ["**/*.test.tsx"],
       "rules": {
         "shadcn/no-restyle": "off",
         "shadcn/no-raw-colors": "off",
         "shadcn/require-static-classes": "off"
       }
+    },
+    {
+      "files": ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}"],
+      "rules": {
+        "design-system-quality/no-arbitrary-typography": "off",
+        "design-system-quality/no-undocumented-shadow": "off",
+        "design-system-quality/no-unreplaced-focus-removal": "off",
+        "design-system-quality/require-accessible-name": "off",
+        "design-system-quality/require-reduced-motion": "off",
+        "mobile-design-tokens/no-hardcoded-mobile-color": "off"
+      }
     }
   ],
-  "ignorePatterns": ["**/node_modules", "**/dist", "**/out", "mobile/**"]
+  "ignorePatterns": ["**/node_modules", "**/dist", "**/out"]
 }

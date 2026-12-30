@@ -538,7 +538,8 @@ function runOxlintScan(root, { command, prefixArgs, env }, scan, files) {
 
 export function main(
   root = process.cwd(),
-  requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
+  requestedBase = process.argv.slice(2).find((argument) => !argument.startsWith('--')),
+  designOnly = process.argv.includes('--design-only')
 ) {
   const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
@@ -555,6 +556,9 @@ export function main(
 
   let failures = 0
   for (const scan of OXLINT_SCANS) {
+    if (designOnly && scan.label !== 'design system') {
+      continue
+    }
     const scanFiles = filesForScan(files, scan)
     if (scanFiles.length === 0) {
       console.log(`${scan.label}: 0 new finding(s) across 0 changed file(s).`)
@@ -576,6 +580,9 @@ export function main(
     )
   }
 
+  if (designOnly) {
+    return failures > 0 ? 1 : 0
+  }
   const missingSafety = findCastingDirectivesMissingSafety(root, rangesByFile)
   for (const diagnostic of missingSafety) {
     printDiagnostic(diagnostic, root)
