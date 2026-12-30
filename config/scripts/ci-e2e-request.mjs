@@ -11,8 +11,15 @@ import {
   isDedicatedE2eSpec,
   managedSshShards,
   parseE2eSpecs,
-  selectGeneralE2eSpecs
+  selectGeneralE2eSpecs,
+  selectManagedSshE2eSpecs
 } from './ci-e2e-job-selection.mjs'
+import {
+  E2E_RECORD_VERSION,
+  FIRST_PAINT_E2E_SPEC,
+  MARKDOWN_E2E_SPEC,
+  STORYBOOK_GROUPS
+} from './ci-e2e-rerun.mjs'
 import { balanceFiles, readTimingBaseline } from './ci-shard-assignment.mjs'
 import { PR_RESERVE_SLOTS, measureLinuxRunnerShare } from './ci-linux-runner-share.mjs'
 
@@ -84,32 +91,48 @@ function repeatCount(value) {
 }
 
 /** Turn workflow inputs into lanes and the identities that builds and duplicate requests share. */
-export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
-  if (!/^[a-f0-9]{40}$/.test(sourceSha)) {
-    throw new Error('Unresolved E2E source commit')
+export function planE2eRequest(env, { sourceSha, workflowBytes, timings, rerun = null }) {
+  if (!/^[a-f0-9]{40}$/.test(sourceSha) || (rerun && rerun.source_sha !== sourceSha)) {
+    throw new Error('Unresolved E2E source commit or rerun checkout differs from its plan')
   }
-  const testFiles = env.TEST_FILES_JSON ?? ''
+  const hosts = rerun?.hosts
+  const testFiles = rerun ? rerun.test_files : (env.TEST_FILES_JSON ?? '')
   const specs = testFiles === '' ? [] : [...new Set(parseE2eSpecs(testFiles))].sort()
-  if (testFiles !== '' && !specs.length) {
+  if (!rerun && testFiles !== '' && !specs.length) {
     throw new Error('test_files is an empty list; omit it to run the full suite')
   }
-  const repeat = repeatCount(env.REPEAT_EACH)
-  const general = selectGeneralE2eSpecs(specs)
-  if (repeat > 1 && !general.length) {
+  const requestedRepeat = repeatCount(env.REPEAT_EACH)
+  const repeat = !env.REPEAT_EACH && rerun ? repeatCount(rerun.repeat) : requestedRepeat
+  const general = hosts ? hosts.general : selectGeneralE2eSpecs(specs)
+  if (requestedRepeat > 1 && !general.length) {
     throw new Error('repeat_each applies only to specs in the changed-spec lane')
   }
+  const full = testFiles === ''
+  const routes = {
+    network: hosts?.network ?? (full || specs.includes(NODE_NETWORK_E2E_SPEC)),
+    managed:
+      hosts?.managed ??
+      (full || specs.some((spec) => spec.startsWith(MANAGED_SSH_E2E_SPEC_PREFIX))),
+    mode: hosts?.mode ?? (full || specs.includes(QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC)),
+    oracle: hosts?.oracle ?? (full || specs.includes(LAYOUT_ORACLE_HEADLESS_E2E_SPEC)),
+    markdown: hosts?.markdown ?? (full || specs.includes(MARKDOWN_E2E_SPEC))
+  }
+  const managedSpecs = full
+    ? ''
+    : JSON.stringify(
+        routes.managed
+          ? selectManagedSshE2eSpecs(JSON.stringify(hosts?.managed_specs ?? specs))
+          : []
+      )
   const sshShards =
     env.MANAGED_SSH_SHARDS && env.MANAGED_SSH_SHARDS !== 'auto'
       ? JSON.parse(env.MANAGED_SSH_SHARDS)
-      : managedSshShards(testFiles)
-  const full = testFiles === ''
-  const routes = {
-    network: full || specs.includes(NODE_NETWORK_E2E_SPEC),
-    managed: full || specs.some((spec) => spec.startsWith(MANAGED_SSH_E2E_SPEC_PREFIX)),
-    mode: full || specs.includes(QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC),
-    oracle: full || specs.includes(LAYOUT_ORACLE_HEADLESS_E2E_SPEC),
-    markdown: full || specs.includes('tests/e2e/headless-serve-mobile-markdown.spec.ts')
-  }
+      : (rerun?.managed_ssh_shards ?? managedSshShards(managedSpecs))
+  const storybookGroups =
+    hosts?.storybook_groups ??
+    (full || general.some((spec) => spec.startsWith('tests/e2e/storybook-'))
+      ? STORYBOOK_GROUPS
+      : [])
   const serve = routes.mode || routes.oracle || routes.markdown
   if (
     specs.some(
@@ -128,17 +151,47 @@ export function planE2eRequest(env, { sourceSha, workflowBytes, timings }) {
   const shared =
     manual &&
     !env.REQUESTED_REF?.startsWith('refs/tags/') &&
-    env.GITHUB_ACTOR !== 'github-actions[bot]'
+    env.GITHUB_ACTOR !== 'github-actions[bot]' &&
+    rerun?.allow_sharing !== false
   const recipe = {
     workflow: createHash('sha256').update(workflowBytes).digest('hex'),
-    profileMobileWeb: env.PROFILE_MOBILE_WEB === 'true'
+    profileMobileWeb: env.PROFILE_MOBILE_WEB === 'true' || rerun?.profile_mobile_web === true
   }
-  const suite = { ...recipe, specs, repeat, sshShards }
+  const projectSpecs = rerun?.project_specs ?? general
+  const headless = rerun?.headless === true
+  const benchmark = hosts?.benchmark === true
+  const lanes = planChangedLanes(general, timings, repeat)
+  if (benchmark) {
+    lanes.push({ specs: [FIRST_PAINT_E2E_SPEC], repeat: 1, benchmark: true })
+    for (const [index, lane] of lanes.entries()) {
+      lane.index = index + 1
+      lane.count = lanes.length
+    }
+    if (lanes.length > 256) {
+      throw new Error('Too many E2E lanes for one matrix; split this request')
+    }
+  }
+  const suite = {
+    ...recipe,
+    specs,
+    repeat,
+    sshShards,
+    ...(rerun && { rerun: { of: rerun.rerun_of, hosts, projectSpecs, headless } })
+  }
   return {
     source_sha: sourceSha,
+    full_suite: full && !rerun,
+    run_full_matrix: full,
+    managed_specs: managedSpecs,
+    repeat,
+    project_specs: projectSpecs,
+    headless,
+    profile_mobile_web: recipe.profileMobileWeb,
+    storybook_groups: storybookGroups,
+    storybook_group_count: STORYBOOK_GROUPS.length,
     routes: { ...routes, serve, glibc: serve || routes.managed },
-    needs_build: general.length > 0 || serve || routes.managed,
-    lanes: planChangedLanes(general, timings, repeat),
+    needs_build: lanes.length > 0 || storybookGroups.length > 0 || serve || routes.managed,
+    lanes,
     managed_ssh_shards: sshShards,
     build_key: shared ? digest({ sourceSha, recipe }) : '',
     request_key: shared ? digest({ sourceSha, suite }) : ''
@@ -238,14 +291,16 @@ function publish(outputs, env) {
 async function main([command, ...args], env = process.env) {
   const request = (path) => readActionsApi(path, env)
   if (command === 'plan') {
-    const [sourceSha, record] = args
+    const [sourceSha, record, rerunPath] = args
+    const rerun = rerunPath ? JSON.parse(readFileSync(rerunPath, 'utf8')) : null
     const plan = planE2eRequest(env, {
       sourceSha,
+      rerun,
       workflowBytes: readFileSync(WORKFLOW_PATH),
       timings: readTimingBaseline('e2e').timings
     })
     let parallel = FULL_SUITE_SHARDS
-    if (env.TEST_FILES_JSON === '' && plan.build_key) {
+    if (plan.run_full_matrix && plan.build_key) {
       try {
         const share = await measureLinuxRunnerShare({ env })
         parallel = fullSuiteParallelism(share.slots)
@@ -260,7 +315,14 @@ async function main([command, ...args], env = process.env) {
     }
     publish({ ...plan, max_parallel: parallel }, env)
     mkdirSync(dirname(record), { recursive: true })
-    writeFileSync(record, `${JSON.stringify({ ...plan, max_parallel: parallel }, null, 2)}\n`)
+    const recorded = {
+      version: E2E_RECORD_VERSION,
+      ...plan,
+      max_parallel: parallel,
+      rerun_of: rerun?.rerun_of ?? null,
+      rerun_evidence: rerun?.evidence
+    }
+    writeFileSync(record, `${JSON.stringify(recorded, null, 2)}\n`)
     appendFileSync(
       env.GITHUB_STEP_SUMMARY,
       `Source \`${sourceSha}\`; ${plan.lanes.length} changed-spec lanes; up to ${parallel} full-suite shards at once.\n`

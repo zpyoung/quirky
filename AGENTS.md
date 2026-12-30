@@ -24,6 +24,12 @@ build. To sample a flaky spec, set `-f repeat_each=5` instead of dispatching aga
 identical to one that is running or passed stops with a link to it. A full suite takes about 400
 runner minutes, so after one fails, send only its failed specs until they pass, then one full suite.
 
+Use `-f rerun_of=<run id>` without `test_files` to repeat specs and hosts that lack a pass in a
+finished manual run. It keeps the tested commit by default. A different `ref`, or missing full-suite
+shard assignments, repeats the original request instead. A rerun never counts as a full-suite pass.
+Use `--ref <workflow-branch>` with `gh workflow run` to use that branch's workflow definition;
+`-f ref=<test-ref>` selects the source to test.
+
 Tests and app code must never steal focus or reveal windows: no `show()`, `showInactive()`,
 `bringToFront()`, `app.focus()`, or OS activation. Check hidden renderers through CDP screenshots
 (the `$electron` skill and Playwright CDP), never computer-use.
