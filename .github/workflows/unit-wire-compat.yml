@@ -70,12 +70,18 @@ jobs:
       # Snapshot fetches are shallow; the PR ratchet above uses the complete commit history.
       - name: Prepare historical compatibility fixtures
         env:
-          QUIRKY_CROSS_VERSION_BASELINE_REF: ${{ steps.baseline.outputs.sha }}
-        run: node tests/e2e/cross-version-wire/prepare-release-fixtures.ts
+          QUIRKY_CROSS_VERSION_BASELINE_REF: ${{ steps.baseline.outputs.tag }}
+          BASELINE_SHA: ${{ steps.baseline.outputs.sha }}
+        run: |
+          if [[ "${{ inputs.candidate_sha != '' }}" == true ]]; then
+            resolved=$(git rev-parse --verify "${QUIRKY_CROSS_VERSION_BASELINE_REF:?}^{commit}")
+            test "$resolved" = "${BASELINE_SHA:?}"
+          fi
+          node tests/e2e/cross-version-wire/prepare-release-fixtures.ts
 
       - name: Old/new client and server compatibility journeys
         env:
-          QUIRKY_CROSS_VERSION_BASELINE_REF: ${{ steps.baseline.outputs.sha }}
+          QUIRKY_CROSS_VERSION_BASELINE_REF: ${{ steps.baseline.outputs.tag }}
           QUIRKY_CROSS_VERSION_REQUIRE_PREPARED: '1'
           GIT_NO_LAZY_FETCH: '1'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
