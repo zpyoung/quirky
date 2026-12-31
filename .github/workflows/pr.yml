@@ -151,6 +151,9 @@ jobs:
         run: node config/scripts/generate-bundled-skill-guides.mjs --check
       - name: Verify skill freshness manifest
         run: node config/scripts/generate-skill-bundle-manifest.mjs
+      - name: Check design rules on changed lines
+        if: needs.code_paths.outputs.static_analysis == 'true'
+        run: node config/scripts/check-changed-code-quality.mjs "$BASE" --design-only
       - name: Verify localization catalogs
         if: needs.code_paths.outputs.localization == 'true'
         run: bun config/scripts/fork-localization-catalog-check.mjs && bun config/scripts/generate-runtime-required-english-catalog.mjs

@@ -316,7 +316,14 @@ The pattern in `src/renderer/src/components/settings/SettingsFormControls.tsx` i
 - **Outer stack:** `space-y-3` for full-section forms (`ThemePicker`); `space-y-2` for compact single-control fields (`ColorField`, `NumberField`). Pick by density, not preference.
 - **Label group:** `space-y-1` containing `<Label>` and a description in `text-xs text-muted-foreground`.
 - **Control:** the shadcn primitive (`<Input>`, `<Select>`, etc.). Errors surface via `aria-invalid`; the input primitive already maps that to a destructive ring — don't paint your own.
-- **Trailing metadata:** `text-[11px] text-muted-foreground` below the control (e.g., "Current: 14px · Default: 13px"), not next to the label.
+- **Trailing metadata:** `text-2xs text-muted-foreground` below the control (e.g., "Current: 14px · Default: 13px"), not next to the label.
+
+### Design lint
+
+CI checks design rules on changed lines, including desktop typography, focus, accessible names
+and reduced motion, plus hardcoded mobile colors. To run the same rules locally against a base
+branch, use `pnpm check:code-quality:changed origin/main --design-only`. Run
+`pnpm lint:design-system` to scan the desktop renderer and mobile app without the changed-line filter.
 
 ### Scrollbars
 
