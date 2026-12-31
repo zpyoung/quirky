@@ -751,6 +751,35 @@ describe('AvatarRuntime', () => {
       expect(rig.host.sent).toHaveLength(0)
     })
 
+    it('starts on Mercury once connected when its last chat ran on Claude', async () => {
+      let connected = false
+      const rig = setup({
+        mercury: {
+          ...mercuryPort({ unattendedReady: false }),
+          blocked: () => (connected ? null : 'connection-required')
+        },
+        saved: savedState({
+          status: 'down',
+          downReason: 'no-eligible-engine',
+          sessionId: 'claude-old',
+          engineSessions: { claude: { sessionId: 'claude-old', providerSessionId: 'provider-old' } }
+        })
+      })
+
+      await rig.runtime.switchMercuryConnection(false, async () => {
+        connected = true
+      })
+
+      expect(rig.launcher.launch).toHaveBeenCalledTimes(1)
+      expect(rig.runtime.state()).toMatchObject({
+        status: 'running',
+        downReason: null,
+        sessionId: 'avatar-1',
+        engine: 'mercury-supervisor',
+        engineSessions: { claude: { sessionId: 'claude-old' } }
+      })
+    })
+
     it('accounts for an idle disabled Avatar across fresh and explicit-history switches', async () => {
       const freshDisabled = setup({
         settings: { enabled: false },
