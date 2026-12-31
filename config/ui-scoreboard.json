@@ -3,9 +3,9 @@
   "entries": [
     {
       "id": "project-repository-shortcut",
-      "sourceSha": "e0057215e4d51186aa0cafeec167f2bd51f0e9c5",
-      "runId": 52854782933,
-      "specs": ["tests/e2e/storybook-catalog.spec.ts"],
+      "sourceSha": "de82a8e920c5019b15d947ffad920469f4071898",
+      "runId": 52876164048,
+      "specs": ["tests/e2e/storybook-catalog.spec.ts", "tests/e2e/storybook-pr-review.spec.ts"],
       "artifacts": ["appearance-screenshots", "e2e-ui-screenshots-1-attempt-1"],
       "surfaces": [
         "config/storybook/Workspaces/RepositoryLinkPreview.tsx",
