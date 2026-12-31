@@ -137,17 +137,21 @@ it('allows third-party trackers and checks untracked packaged outputs for local 
   expect(leak.stderr).toContain('out/main/preview.js')
 })
 
-it('allows the retired plugin name only in the Storybook catalog harness', async () => {
+it('allows the retired plugin name only in the Storybook harness and its screenshot evidence', async () => {
   const allowedPaths = [
     `config/storybook/Plugins/${retiredPluginName}.stories.tsx`,
     'config/storybook/tsconfig.json',
+    'config/ui-scoreboard.json',
     'tests/e2e/storybook-catalog.spec.ts',
+    'tests/e2e/storybook-pr-review.spec.ts',
     'tests/e2e/helpers/storybook-plugin-inventory.ts'
   ]
   const rejectedPaths = [
     'src/main/preview.ts',
     'config/storybook-extra/preview.ts',
+    'config/ui-scoreboard-extra.json',
     'tests/e2e/storybook-catalog-extra.spec.ts',
+    'tests/e2e/storybook-pr-review-extra.spec.ts',
     'tests/e2e/helpers/storybook-plugin-inventory-extra.ts'
   ]
   const rejectedName = `src/main/${retiredPluginName.toLowerCase()}.ts`
