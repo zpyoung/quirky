@@ -198,14 +198,16 @@ async function waitForFrames(frame, selector, portals) {
       continue
     }
     if (
-      frame.parentFrame() &&
-      (await iframe.evaluate(
-        (element) =>
-          element.srcdoc &&
-          element.hasAttribute('sandbox') &&
-          !element.sandbox.contains('allow-same-origin')
-      ))
+      await iframe.evaluate((element) =>
+        element.matches('[data-view-node="html"][sandbox][srcdoc]')
+      )
     ) {
+      // The wrapper has no content of its own. Its offscreen document may never receive a frame tick.
+      await iframe.scrollIntoViewIfNeeded()
+      await iframe
+        .contentFrame()
+        .locator('iframe#agent[sandbox][srcdoc]')
+        .waitFor({ state: 'attached' })
       const deadline = Date.now() + TIMEOUT
       while (!(await sandboxPainted(iframe))) {
         if (Date.now() >= deadline) {
