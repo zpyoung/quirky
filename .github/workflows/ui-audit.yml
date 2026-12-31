@@ -1,0 +1,84 @@
+name: UI consistency audit
+on:
+  schedule:
+    - cron: '17 10 * * 1'
+  workflow_dispatch:
+    inputs:
+      hosted_review:
+        description: Send the audit screenshots to OpenAI for advisory review (main only)
+        type: boolean
+        default: false
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: ui-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  capture:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      ui_receipts: true
+      artifact_suffix: -audit-attempt-${{ github.run_attempt }}
+      storybook_files: '["config/storybook/Controls/Gallery.stories.tsx"]'
+      test_files: &audit_specs '["tests/e2e/storybook-gallery.spec.ts","tests/e2e/app-theme-appearance.spec.ts","tests/e2e/bot-assignments-settings.spec.ts","tests/e2e/bot-deliveries-settings.spec.ts"]'
+  compare:
+    needs: capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      packet: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Pair related screens and compare the last successful audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UI_AUDIT_SPECS: *audit_specs
+        run: node config/scripts/ui-audit-packet.mjs
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: ui-audit-${{ github.run_attempt }}
+          path: ui-review-packet/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Provide manual visual review instructions
+        run: |
+          echo 'For independent visual inspection, open review.md from the audit artifact and use the screen rubric in docs/STYLEGUIDE.md. File recurring problems against the shared component.' >> "$GITHUB_STEP_SUMMARY"
+  review:
+    if: >-
+      vars.QUIRKY_UI_VISION == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || inputs.hosted_review)
+    needs: compare
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    # The reviewer gives requests a combined 12-minute budget, leaving time to publish partial results.
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: config/scripts/ui-visual-review.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.compare.outputs.packet }}
+          path: packet
+          digest-mismatch: error
+      - name: Find patterns shared by multiple screens
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          UI_REVIEW_MODEL: ${{ vars.UI_REVIEW_MODEL }}
+        run: node config/scripts/ui-visual-review.mjs packet/manifest.json "$RUNNER_TEMP/ui-visual-review.md"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: visual-review-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ui-visual-review.md
+          if-no-files-found: warn
+          retention-days: 14
