@@ -2460,6 +2460,21 @@
         "tests/e2e/onboarding.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "tasks-approval-before",
+      "sourceSha": "b26010c46074d1fae03af7d8b1ee60f12d9351c8",
+      "runId": 53007121784,
+      "specs": ["tests/e2e/storybook-gallery.spec.ts", "tests/e2e/tasks-approval.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "tasks-approval",
+      "sourceSha": "9ac3d044b9f152f70b8d3199ce733298cd9388fa",
+      "runId": 53007121774,
+      "specs": ["tests/e2e/storybook-gallery.spec.ts", "tests/e2e/tasks-approval.spec.ts"],
+      "artifacts": ["appearance-screenshots"],
+      "surfaces": ["mobile/src/tasks/mobile-tasks-workspace-trust-drawers.tsx"]
     }
   ]
 }
