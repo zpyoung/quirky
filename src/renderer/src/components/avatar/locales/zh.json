@@ -161,7 +161,10 @@
       "down": {
         "crashed": "化身未在运行，因此工作流、循环和代理会直接联系你。",
         "disabled": "化身已关闭，因此工作流、循环和代理会直接联系你。",
-        "noEngine": "化身的引擎无法运行它。请在设置中选择 Claude。",
+        "mercuryBlocked": "Mercury 无法运行化身。{{reason}}",
+        "mercuryReady": "Mercury 已就绪，但化身未在运行，因此循环和代理会直接联系你。",
+        "mercuryRejected": "Mercury 无法运行化身。提供商拒绝了此连接。请在化身设置中重新连接。",
+        "noEngine": "化身的引擎目前无法运行。请在设置中检查。",
         "openSettings": "打开设置",
         "restart": "重新启动",
         "restartBudget": "化身重启次数过多已停止，因此工作流、循环和代理会直接联系你。",

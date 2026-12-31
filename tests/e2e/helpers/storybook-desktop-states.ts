@@ -189,6 +189,7 @@ export const desktopSurfaces = {
     'GroupedByStatus GroupedByProject UnreadOnly ThreadDetails ClearCompleted NoActivity',
   'Agents/Avatar':
     'EmptyConversation Starting TurnedOff UnsupportedHost ConnectionLost UsageLimit ' +
+    'MercuryBlocked MercuryReadyToRestart ' +
     'StoppedWithHistory ChatDisabled WorkflowPrompts VoiceDictation VoiceModelMissing ' +
     'VoicePermissionPending VoicePermissionDenied',
   'Agents/Avatar Rules':

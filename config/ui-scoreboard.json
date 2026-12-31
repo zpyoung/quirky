@@ -2475,6 +2475,31 @@
       "specs": ["tests/e2e/storybook-gallery.spec.ts", "tests/e2e/tasks-approval.spec.ts"],
       "artifacts": ["appearance-screenshots"],
       "surfaces": ["mobile/src/tasks/mobile-tasks-workspace-trust-drawers.tsx"]
+    },
+    {
+      "id": "avatar-mercury-down-before",
+      "sourceSha": "8aa4b3d303a053cac43cad0633daa3b09ed5265b",
+      "runId": 53030130367,
+      "specs": ["tests/e2e/avatar-mercury-down.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-mercury-down",
+      "sourceSha": "0373b85145186f9d395a45aa90cf2ad79e021b5b",
+      "runId": 53036564608,
+      "specs": ["tests/e2e/avatar-mercury-down.spec.ts"],
+      "artifacts": ["appearance-screenshots"],
+      "surfaces": [
+        "config/storybook/Agents/Avatar.stories.tsx",
+        "src/renderer/src/components/avatar/AvatarDownBanner.tsx",
+        "src/renderer/src/components/avatar/locales/en.json",
+        "src/renderer/src/components/avatar/locales/es.json",
+        "src/renderer/src/components/avatar/locales/fr.json",
+        "src/renderer/src/components/avatar/locales/ja.json",
+        "src/renderer/src/components/avatar/locales/ko.json",
+        "src/renderer/src/components/avatar/locales/zh.json",
+        "tests/e2e/helpers/storybook-desktop-states.ts"
+      ]
     }
   ]
 }

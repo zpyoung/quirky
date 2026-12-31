@@ -161,7 +161,10 @@
       "down": {
         "crashed": "L’avatar n’est pas en marche, donc les flux de travail, les boucles et les agents vous parviennent directement.",
         "disabled": "L’avatar est désactivé, donc les flux de travail, les boucles et les agents vous parviennent directement.",
-        "noEngine": "Le moteur de l’avatar ne peut pas le faire tourner. Choisissez Claude dans les Réglages.",
+        "mercuryBlocked": "Mercury ne peut pas faire tourner l’avatar. {{reason}}",
+        "mercuryReady": "Mercury est prêt, mais l’avatar n’est pas en marche, donc les boucles et les agents vous parviennent directement.",
+        "mercuryRejected": "Mercury ne peut pas faire tourner l’avatar. Le fournisseur a refusé cette connexion. Reconnectez-la dans les réglages de l’avatar.",
+        "noEngine": "Le moteur de l’avatar ne peut pas fonctionner pour le moment. Vérifiez-le dans les Réglages.",
         "openSettings": "Ouvrir les réglages",
         "restart": "Redémarrer",
         "restartBudget": "L’avatar s’est arrêté après trop de redémarrages, donc les flux de travail, les boucles et les agents vous parviennent directement.",

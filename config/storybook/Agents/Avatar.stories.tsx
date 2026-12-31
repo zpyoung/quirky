@@ -17,6 +17,10 @@ import type {
 } from '../../../src/shared/agent-session-wire'
 import { AVATAR_RUNTIME_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 import { DEFAULT_AVATAR_SETTINGS } from '../../../src/shared/avatar/avatar-types'
+import {
+  MERCURY_PROFILES_CAPABILITY,
+  type MercuryProfilesListResult
+} from '../../../src/shared/mercury-profiles'
 import { getDefaultSettings, getDefaultVoiceSettings } from '../../../src/shared/constants'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../src/shared/plugins/chat-workflow'
 import {
@@ -76,7 +80,34 @@ type AvatarScenario =
   | 'unreachable'
   | 'usage'
   | 'stopped'
+  | 'mercury-blocked'
+  | 'mercury-ready'
   | 'chat-disabled'
+
+const avatarProfiles = (scenario: AvatarScenario): MercuryProfilesListResult => ({
+  runtime: { available: true },
+  consentRevision: 1,
+  profiles: [
+    {
+      profileKey: 'storybook-avatar',
+      role: 'avatar',
+      botId: null,
+      engine: 'mercury',
+      model: 'claude-sonnet-5-5',
+      storeGeneration: 0,
+      paused: false,
+      archivedAt: null,
+      consent: null,
+      credential: { present: false, fingerprint: null, updatedAt: null },
+      readiness:
+        scenario === 'mercury-ready'
+          ? { state: 'ready' }
+          : { state: 'blocked', reason: 'connection-required' },
+      providerFault: null,
+      soul: null
+    }
+  ]
+})
 
 function enableStoryAvatar(): void {
   const settings = useAppStore.getState().settings
@@ -100,7 +131,9 @@ function installAvatar(scenario: AvatarScenario) {
       ? 'usage'
       : scenario === 'stopped'
         ? 'crashed'
-        : null
+        : scenario === 'mercury-blocked' || scenario === 'mercury-ready'
+          ? 'no-eligible-engine'
+          : null
   let state: AvatarStateResult = {
     session: {
       status: downReason ? 'down' : scenario === 'starting' ? 'starting' : 'running',
@@ -136,45 +169,53 @@ function installAvatar(scenario: AvatarScenario) {
       chatPluginEnabled: scenario !== 'chat-disabled'
     }
   })
-  const restoreRuntime = installRuntimeStory(available ? [AVATAR_RUNTIME_CAPABILITY] : [], {
-    call: async ({ method }) => {
-      switch (method) {
-        case 'avatar.state':
-          if (connectionRefused) {
-            connectionRefused = false
-            return runtimeFailure('unavailable', 'The Avatar host did not answer.')
-          }
-          return runtimeResult(
-            scenario === 'unreachable'
-              ? { ...state, session: { ...state.session, status: 'starting' } }
-              : state
-          )
-        case 'avatar.setEnabled':
-          state = { ...state, session: { ...state.session, status: 'starting', downReason: null } }
-          enableStoryAvatar()
-          return runtimeResult(undefined)
-        case 'avatar.rules':
-          return runtimeResult(seed.rules)
-        case 'avatar.log':
-          return runtimeResult({ entries: [] })
-        case 'avatar.thread':
-          return runtimeResult(seed.thread)
-        case 'agentSession.history':
-          return runtimeResult({ ok: true, page: history })
-        case 'agentSession.hold':
-        case 'agentSession.release':
-          return runtimeResult(undefined)
-        default:
-          return runtimeFailure('method_not_found', method)
+  const restoreRuntime = installRuntimeStory(
+    available ? [AVATAR_RUNTIME_CAPABILITY, MERCURY_PROFILES_CAPABILITY] : [],
+    {
+      call: async ({ method }) => {
+        switch (method) {
+          case 'avatar.state':
+            if (connectionRefused) {
+              connectionRefused = false
+              return runtimeFailure('unavailable', 'The Avatar host did not answer.')
+            }
+            return runtimeResult(
+              scenario === 'unreachable'
+                ? { ...state, session: { ...state.session, status: 'starting' } }
+                : state
+            )
+          case 'avatar.setEnabled':
+            state = {
+              ...state,
+              session: { ...state.session, status: 'starting', downReason: null }
+            }
+            enableStoryAvatar()
+            return runtimeResult(undefined)
+          case 'mercuryProfiles.list':
+            return runtimeResult(avatarProfiles(scenario))
+          case 'avatar.rules':
+            return runtimeResult(seed.rules)
+          case 'avatar.log':
+            return runtimeResult({ entries: [] })
+          case 'avatar.thread':
+            return runtimeResult(seed.thread)
+          case 'agentSession.history':
+            return runtimeResult({ ok: true, page: history })
+          case 'agentSession.hold':
+          case 'agentSession.release':
+            return runtimeResult(undefined)
+          default:
+            return runtimeFailure('method_not_found', method)
+        }
+      },
+      subscribe: async ({ method }, receive) => {
+        if (method === 'agentSession.subscribe') {
+          receive(runtimeResult(snapshot))
+        }
+        return { unsubscribe: () => {}, sendBinary: () => {} }
       }
-    },
-    subscribe: async ({ method }, receive) => {
-      if (method === 'agentSession.subscribe') {
-        receive(runtimeResult(snapshot))
-      }
-      return { unsubscribe: () => {}, sendBinary: () => {} }
     }
-  })
+  )
   return () => {
     restoreRuntime()
     restoreApp()
@@ -361,6 +402,24 @@ export const UsageLimit: Story = {
   async play({ canvas }) {
     await expect(await canvas.findByText(/ran out of usage/)).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Send' })).toBeDisabled()
+  }
+}
+
+export const MercuryBlocked: Story = {
+  render: () => <AvatarSurface scenario="mercury-blocked" />,
+  async play({ canvas }) {
+    await expect(await canvas.findByText(/Reconnect the selected provider/)).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Open settings' })).toBeEnabled()
+  }
+}
+
+export const MercuryReadyToRestart: Story = {
+  render: () => <AvatarSurface scenario="mercury-ready" />,
+  tags: ['snapshot-initial'],
+  async play({ canvas, userEvent }) {
+    await expect(await canvas.findByText(/Mercury is ready/)).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Restart' }))
+    await expect(await canvas.findByText('The avatar is starting…')).toBeVisible()
   }
 }
 

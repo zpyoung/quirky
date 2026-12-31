@@ -125,7 +125,7 @@ export class AvatarSessionLifecycle {
             this.switching = false
             if (
               plan.currentIsMercury ||
-              (!next.sessionId && avatarChatAgent(this.deps.mercury) === MERCURY_SUPERVISOR_AGENT)
+              avatarChatAgent(this.deps.mercury) === MERCURY_SUPERVISOR_AGENT
             ) {
               await this.startNow(true)
             }
