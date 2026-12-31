@@ -144,7 +144,7 @@ jobs:
             out/mobile-web/
             out/storybook-review/
           if-no-files-found: error
-          retention-days: 2
+          retention-days: 30
 
   capture:
     needs: prepare
@@ -187,7 +187,7 @@ jobs:
             out/storybook-review/capture-*.log
           overwrite: true
           if-no-files-found: error
-          retention-days: 2
+          retention-days: 30
 
   affected:
     needs: prepare
@@ -293,7 +293,7 @@ jobs:
           retention-days: 14
 
       - name: Upload static Storybook
-        if: ${{ !cancelled() && hashFiles('out/storybook/review.html') != '' && hashFiles('out/storybook/affected.html') != '' }}
+        if: ${{ !cancelled() && hashFiles('out/storybook/index.json') != '' }}
         id: preview
         uses: actions/upload-artifact@v7
         with:
@@ -311,6 +311,9 @@ jobs:
           {
             printf '### [Download Storybook preview](%s)\n\n' "$PREVIEW_URL"
             echo 'Extract the ZIP and serve the extracted directory on localhost (for example, run `python3 -m http.server --bind 127.0.0.1` from that directory).'
-            echo 'Open `/review.html` for changed stories, `/affected.html` for all affected stories, or `/index.html` for the full Storybook.'
+            if [[ -s out/storybook/review.html && -s out/storybook/affected.html ]]; then
+              echo 'Open `/review.html` for changed stories or `/affected.html` for all affected stories.'
+            fi
+            echo 'Open `/index.html` for the full Storybook.'
             echo 'Only open previews from code you trust. Artifacts expire after 14 days.'
           } >> "$GITHUB_STEP_SUMMARY"

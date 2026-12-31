@@ -27,7 +27,7 @@ async function serve(directory, servers) {
 }
 
 // Listen before Storybook initializes: the story can finish before navigation returns.
-function observeStory(id) {
+function observeStory({ id, portals }) {
   if (window !== window.top) {
     return
   }
@@ -46,6 +46,36 @@ function observeStory(id) {
     set(value) {
       currentPreview = value
       const channel = value.channel
+      channel.on('storyPrepared', (prepared) => {
+        const render = value.currentRender
+        if (prepared.id !== id || !render?.story?.playFunction || render.story.usesMount) {
+          return
+        }
+        // Production React resolves mount at the first commit. A fixture can still be
+        // installing its host in an effect, with no controls for play to query yet.
+        const renderToScreen = render.renderToScreen
+        render.renderToScreen = async function (context, canvas) {
+          render.renderToScreen = renderToScreen
+          const teardown = await renderToScreen.call(this, context, canvas)
+          const mounted = () => canvas.hasChildNodes() || document.querySelector(portals)
+          if (!mounted()) {
+            await new Promise((resolve) => {
+              const observer = new MutationObserver(() => {
+                if (mounted()) {
+                  observer.disconnect()
+                  resolve()
+                }
+              })
+              observer.observe(document.body, { childList: true, subtree: true })
+            })
+          }
+          // Event subscriptions installed by passive effects must precede the first simulated input.
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+          return teardown
+        }
+      })
       channel.on('storyRenderPhaseChanged', ({ storyId, newPhase }) => {
         if (storyId === id && newPhase === 'played') {
           result.played = true
@@ -245,7 +275,7 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
     return await Promise.race([
       pageError,
       (async () => {
-        await page.addInitScript(observeStory, story.id)
+        await page.addInitScript(observeStory, { id: story.id, portals: STORY_PORTALS })
         const url = new URL('/iframe.html', origin)
         url.search = new URLSearchParams({
           id: story.id,

@@ -16,6 +16,8 @@ const mobileId = 'mobile-hosts--root-navigation'
 const dismissedDialogId = 'automation-editor--changed-setup-approval'
 const groupSlotId = 'plugins-issues-host--group-slot'
 const retrySlotId = 'plugins-evaluations-host--settings-slot-retry'
+const workspaceSlotId = 'plugins-workstreams-host--workspace-slot'
+const splitRightId = 'tools-terminal--split-right'
 
 async function decodedSize(element: Element) {
   if (!(element instanceof HTMLImageElement)) {
@@ -122,8 +124,8 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   const dialog = stories.filter(({ id }: { id: string }) => id === dialogId)
   const mobile = stories.filter(({ id }: { id: string }) => id === mobileId)
   // The same static build serves as a deterministic Git-HEAD baseline for this fixture.
-  // Approval dismisses the only dialog; the two slot stories open opaque plugin documents.
-  const interactions = [dismissedDialogId, groupSlotId, retrySlotId].map((id) => {
+  // Approval dismisses its only dialog. Slot stories mount controls in effects and open opaque frames.
+  const interactions = [dismissedDialogId, groupSlotId, retrySlotId, workspaceSlotId].map((id) => {
     const { title, name } = headIndex.entries[id]
     return { id, title, name, status: 'modified' }
   })
@@ -132,8 +134,14 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     headDir,
     baseDir: headDir
   })
-  const [withoutBaseline, dialogOnly, rootNavigation] = await captureStories({
-    stories: [...related, ...dialog, ...mobile],
+  const split = headIndex.entries[splitRightId]
+  const [withoutBaseline, dialogOnly, rootNavigation, terminalSplit] = await captureStories({
+    stories: [
+      ...related,
+      ...dialog,
+      ...mobile,
+      { id: split.id, title: split.title, name: split.name, status: 'modified' }
+    ],
     headDir,
     baseDir: null
   })
@@ -179,7 +187,8 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     comparison.before,
     comparison.after,
     withoutBaseline.after,
-    rootNavigation.after
+    rootNavigation.after,
+    terminalSplit.after
   ]) {
     expect(shots?.dark).toMatch(/^data:image\/jpeg;base64,/)
     expect(shots?.light).toMatch(/^data:image\/jpeg;base64,/)
