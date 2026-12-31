@@ -7,7 +7,7 @@ export type MercuryProtocol = z.infer<typeof MercuryProtocolSchema>
 
 const providers = {
   anthropic: { label: 'Anthropic', kind: 'key', billing: 'token', protocol: 'messages' },
-  openai: { label: 'OpenAI', kind: 'key', billing: 'token', protocol: 'chat' },
+  openai: { label: 'OpenAI', kind: 'key', billing: 'token', protocol: 'responses' },
   openrouter: { label: 'OpenRouter', kind: 'key', billing: 'token', protocol: 'chat' },
   opencode_go: { label: 'OpenCode Go', kind: 'key', billing: 'flat', protocol: 'chat' },
   commandcode: { label: 'Command Code', kind: 'key', billing: 'token', protocol: 'chat' },
@@ -118,6 +118,12 @@ export const MercuryConnectionSchema = z
     billing: Billing
   })
   .refine(matchesDestination)
+  // saved connections and older clients still name Chat, where OpenAI reasoning models refuse tools
+  .transform((connection) =>
+    connection.provider === 'openai' && connection.protocol === 'chat'
+      ? { ...connection, protocol: providers.openai.protocol }
+      : connection
+  )
   .refine((connection) => {
     const config = providers[connection.provider]
     if (config.billing !== 'choose' && config.billing !== connection.billing.kind) {

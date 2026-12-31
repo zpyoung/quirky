@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { MercuryConnectParams, MercuryModelsParams } from './mercury-connections'
+import {
+  MercuryConnectionSchema,
+  MercuryConnectParams,
+  MercuryModelsParams
+} from './mercury-connections'
 
 const custom = {
   provider: 'custom',
@@ -51,5 +55,17 @@ describe('Mercury connection boundaries', () => {
         connection: { ...base, provider: 'openai-codex', accountId: 'host' }
       }).success
     ).toBe(false)
+  })
+
+  it('moves a saved OpenAI Chat connection to Responses and still refuses a foreign protocol', () => {
+    const openai = { provider: 'openai', model: 'gpt-5', billing: { kind: 'token' } }
+    expect(MercuryConnectionSchema.parse({ ...openai, protocol: 'chat' })).toEqual({
+      ...openai,
+      protocol: 'responses'
+    })
+    expect(MercuryConnectionSchema.safeParse({ ...openai, protocol: 'messages' }).success).toBe(
+      false
+    )
+    expect(MercuryConnectionSchema.parse(custom).protocol).toBe('chat')
   })
 })
