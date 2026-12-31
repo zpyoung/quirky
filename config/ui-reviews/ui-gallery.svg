@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 410" role="img" aria-labelledby="name">
+  <title id="name">UI gallery wireframe with synchronized desktop and mobile previews</title>
+  <g font-family="Geist, sans-serif" font-size="14" fill="currentColor">
+    <text x="24" y="33" font-weight="600">UI gallery</text>
+    <text x="320" y="33">Theme: Graphite dark ⌄</text>
+    <text x="528" y="33">Width: Regular ⌄</text>
+    <text x="704" y="33">Content: Populated ⌄</text>
+    <path stroke="currentColor" opacity=".35" d="M0 54H920M24 162H560M24 227H560M24 316H560M624 162H896M624 227H896M624 316H896"/>
+    <text x="24" y="85" font-weight="600">Desktop</text><text x="624" y="85" font-weight="600">Mobile</text>
+    <g fill="none" stroke="currentColor" opacity=".6">
+      <rect x="16" y="100" width="552" height="282" rx="10"/><rect x="616" y="100" width="288" height="282" rx="10"/>
+      <rect x="484" y="184" width="44" height="22" rx="11"/><rect x="824" y="184" width="44" height="22" rx="11"/>
+    </g>
+    <circle cx="517" cy="195" r="8"/><circle cx="857" cy="195" r="8"/>
+    <g id="workspace"><text x="40" y="136">Choose workspace ⌄</text><text x="40" y="198">Show notifications</text><text x="40" y="254">Agent activity</text><text x="40" y="286">Review build logs · Working</text><text x="40" y="354">Review approval</text></g>
+    <use href="#workspace" x="600"/>
+  </g>
+</svg>

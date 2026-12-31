@@ -341,6 +341,80 @@ These are the rules a contributor will most often get wrong if they're working i
 
 **UI copy must not overclaim.** Never imply the app has taken an action, made a decision, or observed a fact unless the code has real state or result data to support it. Use neutral process language while work is pending, and reserve result verbs like "skipped", "protected", "found", "verified", or "deleted" for actual results.
 
+### UI review
+
+**Start with a sibling.** Find the closest screen a user will see in the same task. Compare its
+controls in Storybook's [Controls → Gallery](../config/storybook/Controls/Gallery.stories.tsx).
+Each story shows the desktop and React Native Web examples together. Choose **Long** for long
+labels, set the toolbar theme and change `width` in Controls. Copy the story URL to share the
+case. The phone preview doesn't verify native prompts or OS permissions.
+
+On a host that permits UI launches, install root and `mobile/` dependencies and run
+`pnpm storybook` from the root. Mac agents use the PR's Storybook preview artifact instead.
+Open `review.html` for changed stories or `affected.html` for all affected stories, including
+those that use a changed shared control.
+
+By default, Storybook captures the state after `play`. Use the `snapshot-initial` tag
+when the play would leave the state reviewers should see.
+
+**Write down the intended result.** Add one `config/ui-reviews/<id>.json` per UI PR.
+[The gallery plan](../config/ui-reviews/ui-gallery.json) is a working example. Use `routine`
+for a small adjustment to an existing pattern, `change` for a workflow change, `new` for a
+screen without a predecessor, or `redesign`. Commit the plan before changing the UI except
+for routine edits. Include a tracked wireframe or interactive mockup with `new` and `redesign`.
+
+Name the user task, sibling source and screenshot, controls to reuse, default focus, Enter and
+Escape behavior, and any recovery paths. List the relevant extra states such as `empty`,
+`loading`, `error` and `disconnected`. Set `remote` for work that can wait on another host.
+For each surface, list exact source files or directories ending in `/`, the platform (`desktop`
+or `mobile`), one capture spec and a distinct lowercase, hyphenated capture prefix. Include a
+plan for visible changes driven by data or logic even when the path detector can't infer them.
+
+**Capture the actual workflow.** Extend the nearest spec. Save each PNG with
+`testInfo.outputPath('appearance-screenshots', name + '.png')` and attach it with
+`await testInfo.attach(name, { path, contentType: 'image/png' })`. Use the name
+`<prefix>-<light|dark>-<regular|narrow>-<state>`. Capture all four combinations for `populated`,
+plus `long` and each extra state at a representative width and theme. Use realistic paths, names
+and counts. Give the sibling capture its own name. Add a `keyboard` test that uses the actual
+shortcut or Tab, checks visible focus, submits and dismisses. For remote work add a `latency`
+test with a delayed response and check disabled controls, stable focus and recovery. Include
+those words in the passing test titles so the reviewer can find the results.
+
+1. For an existing screen, capture the **before** cases at the branch point or in a commit
+   that adds only the plan, docs and capture specs. Push that commit and dispatch the same cases
+   before editing the product. A new screen uses its sibling instead.
+2. Push the change. Use the [E2E dispatch instructions](../AGENTS.md#electron-ui-validation)
+   once per SHA. `pnpm --silent ui:specs` selects the plan's specs and adds the gallery for shared
+   primitives and themes. Keep the source and workflow ref on the same branch.
+   If you checked **Visual change** in the PR, pass `--visual-change` to both `ui:specs`
+   commands so local selection includes the same copy and logic changes as CI.
+3. Add the passing run to [the scoreboard](../config/ui-scoreboard.json) with the plan ID,
+   exact tested SHA, specs and `appearance-screenshots` artifact names, including any `-lane-N`
+   suffixes. Use `pnpm --silent ui:specs --surfaces` for the `surfaces` paths. A changed
+   Storybook browser spec must itself pass. Record the before run as `<id>-before`.
+   Only the scoreboard may change after the final capture.
+   The check looks up the run and matches PNG bytes to passing tests. Artifacts expire after 14 days.
+4. Set `stable: true` on deterministic surfaces. The gallery uses pixel comparison for shared
+   control changes and declared gallery surfaces. Naming one gallery image as a sibling alone
+   doesn't add the whole matrix. Inspect differences before listing intentional
+   changed screenshot names in the plan's `expectedChanges`. Remove stale expectations. Changing
+   the plan requires another capture. Don't use a pixel baseline for live clocks or terminal output.
+
+**Get a fresh AI review.** Implementing agents must give a vision-capable AI reviewer that
+didn't work on the change the `ui-review-packet-<attempt>` artifact from PR Checks and the
+rubric below. Start a separate session or subagent. Don't send the diff or explain implementation
+choices first. The reviewer should open `review.md`, inspect the PNGs, then read `manifest.json`
+for the intended task and passing interaction cases. A still image can't prove keyboard behavior.
+
+Report the findings in the PR. For each one, name the screenshot and control, the problem,
+its severity (`blocking` or `needs-work`) and the proposed fix. If the reviewer found nothing,
+say which screens and states it compared. Fix problems, recapture changed screens and ask the
+reviewer to check the result. Report anything unresolved, including unavailable visual review.
+
+CI verifies the render evidence. The implementing agent arranges the independent review.
+It doesn't require another GitHub account, human sign-off or a paid model key.
+The repository owner decides when to merge.
+
 ### Screen UX review rubric
 
 Use this rubric when reviewing any Quirky IDE screen, screenshot, or prototype. A good review should name the highest-impact friction first, then give concrete changes the implementer can make.

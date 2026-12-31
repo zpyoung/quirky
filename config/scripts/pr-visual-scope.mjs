@@ -1,4 +1,4 @@
-const uiRoot = /^(?:src\/renderer\/src|mobile\/(?:app|src)|plugins)\//
+const uiRoot = /^(?:src\/renderer\/src|mobile\/(?:app|src|web-entry)|plugins)\//
 const productRoot = /^(?:src|mobile\/(?:app|src|modules)|plugins)\//
 const code = /\.[cm]?[jt]sx?$/
 const translations = /\/(?:i18n|locales?)\/.*\.json$/
@@ -10,6 +10,23 @@ const markup =
   /<\/?\s*>|<\/[A-Za-z][\w.:-]*\s*>|<[A-Za-z][\w.:-]*(?:\s|\/>)|<[a-z][\w-]*>|\b(?:className|style|aria-[\w-]+)\s*=|^\s*<[A-Za-z][\w.:-]*$|\b(?:render|createElement)\s*\(|\b(?:textContent|innerHTML)\b/m
 const storybookInputs =
   /^(?:config\/storybook\/|tests\/e2e\/(?:storybook-[^/]+\.spec\.ts$|helpers\/storybook-[^/]+\.ts$))/
+export const GALLERY_SPEC = 'tests/e2e/storybook-gallery.spec.ts'
+
+export function usesGallery(file) {
+  return (
+    !testPath.test(file) &&
+    (file.endsWith('/') || code.test(file) || styleOrAsset.test(file)) &&
+    /^(?:config\/storybook\/Controls\/(?:Gallery\.stories|DesktopPreview|gallery(?:-mobile-preview)?)\.|src\/renderer\/src\/(?:assets\/|components\/ui\/|components\/settings\/SettingsFormControls\.)|mobile\/src\/(?:theme\/|components\/(?:AgentStateDot|ConfirmContent|LoadingSpinner|MobileLoadErrorState|MobilePreview|MobileRichMarkdownToolbar|MobileSearchField|MobileSegmentedControl|MobileSwitch|PickerListContent|SetupHookTrustContent|StatusDot)\.|needs-you\/NeedsYouButton\.|notifications\/NotificationDeliverySection\.|settings\/SettingsNavRow\.))/.test(
+      file
+    )
+  )
+}
+
+// Assertion helpers need the rendered check, not product-change evidence.
+export function needsGallery(file) {
+  return file === 'tests/e2e/helpers/ui-gallery-checks.ts' || usesGallery(file)
+}
+
 const evidenceSpec = 'tests/e2e/ui-evidence.spec.ts'
 const storybookSpec = 'tests/e2e/storybook-issues.spec.ts'
 const harnessInputs = new Set([
@@ -30,10 +47,14 @@ export function visualSurfaces({
   const surfaces = files.filter(
     (file) =>
       isStorybookInput(file) ||
+      usesGallery(file) ||
       (uiRoot.test(file) &&
         !testPath.test(file) &&
         ((visualChange && (code.test(file) || translations.test(file))) ||
           styleOrAsset.test(file) ||
+          /\/(?:theme|themes|styles|appearance)\/.*\.[jt]s$|(?:-styles?|-theme|-tokens?|\.styles)\.[jt]s$/.test(
+            file
+          ) ||
           (code.test(file) && markup.test(lines.get(file) ?? ''))))
   )
   if (visualChange && surfaces.length === 0) {
@@ -56,7 +77,11 @@ export function visualScope(context) {
   return {
     visual: visualChange || visualSurfaces(context).length > 0,
     storybook,
-    e2e_specs: [...(harness ? [evidenceSpec] : []), ...(storybook ? [storybookSpec] : [])]
+    e2e_specs: [
+      ...(harness ? [evidenceSpec] : []),
+      ...(storybook ? [storybookSpec] : []),
+      ...(context.files.some(needsGallery) ? [GALLERY_SPEC] : [])
+    ]
   }
 }
 

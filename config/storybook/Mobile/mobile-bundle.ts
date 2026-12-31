@@ -64,6 +64,9 @@ async function loadBundle(): Promise<Map<string, BundleFile>> {
     bundle: true,
     write: false,
     define: {
+      QUIRKY_REVIEW_HTML_MARKER: JSON.stringify(
+        process.env.STORYBOOK_REVIEW_TEST_HTML_MARKER === '1'
+      ),
       QUIRKY_STORY_MOBILE_MANIFEST: JSON.stringify({
         buildId: manifest.buildId,
         routes: manifest.routes

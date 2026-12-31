@@ -1,0 +1,40 @@
+{
+  "kind": "new",
+  "intent": "Compare the same workspace controls on desktop and mobile before changing a shared pattern.",
+  "reference": "src/renderer/src/components/settings/SettingsFormControls.tsx",
+  "referenceImage": "github-dark-dimmed",
+  "mockup": "config/ui-reviews/ui-gallery.svg",
+  "reuse": ["Settings row", "Switch", "Command", "Popover", "Dialog", "Mobile theme"],
+  "interactions": "Choose a Storybook state, theme and width. Tab to the workspace picker, search, choose with Enter, dismiss with Escape and restore focus to the trigger. Compare the phone's current-version and repository-wide trust choices at the narrowest width. Capture play-opened overlays after interaction and approvals before dismissal.",
+  "states": ["empty", "loading", "error", "disconnected"],
+  "remote": false,
+  "surfaces": [
+    {
+      "prefix": "gallery-desktop",
+      "platform": "desktop",
+      "spec": "tests/e2e/storybook-gallery.spec.ts",
+      "sources": [
+        "config/storybook/Automation/",
+        "config/storybook/Controls/",
+        "config/storybook/Plugins/",
+        "config/storybook/Settings/",
+        "config/storybook/Shell/",
+        "config/storybook/Tasks/",
+        "config/storybook/Web/",
+        "config/storybook/main.ts",
+        "config/storybook/tsconfig.json",
+        "tests/e2e/helpers/storybook-desktop-states.ts",
+        "tests/e2e/helpers/storybook-inventory.ts",
+        "src/renderer/src/components/",
+        "src/renderer/src/fork-loops/LoopSetupSettingsSidebar.tsx"
+      ]
+    },
+    {
+      "prefix": "gallery-mobile",
+      "platform": "mobile",
+      "spec": "tests/e2e/storybook-gallery.spec.ts",
+      "sources": ["config/storybook/Controls/", "config/storybook/Mobile/", "mobile/src/"]
+    }
+  ],
+  "referenceSpec": "tests/e2e/app-theme-appearance.spec.ts"
+}

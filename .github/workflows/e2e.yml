@@ -598,6 +598,10 @@ jobs:
             export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/ui-playwright.json"
             REPORTER_ARGS+=(--reporter=list,json)
           fi
+          if [[ "$RECORD_RERUN_EVIDENCE" == true && -f tests/ui-evidence-reporter.mjs ]]; then
+            export QUIRKY_UI_SOURCE_SHA="$(git rev-parse HEAD)"
+            REPORTER_ARGS=("--reporter=list${PLAYWRIGHT_JSON_OUTPUT_FILE:+,json},./tests/ui-evidence-reporter.mjs")
+          fi
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env "${E2E_ENV[@]}" \
             "${E2E_COMMAND[@]}" "${TEST_FILES[@]}" --workers=1 --repeat-each="$REPEAT_EACH" "${E2E_PROJECT_ARGS[@]}" "${REPORTER_ARGS[@]}"
 
@@ -662,6 +666,7 @@ jobs:
           path: |
             test-results/**/appearance-screenshots/*.png
             test-results/**/floating-workspace-screenshots/*.png
+            test-results/ui-receipt.json
           retention-days: 14
           if-no-files-found: ignore
           overwrite: true

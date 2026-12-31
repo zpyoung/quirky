@@ -65,6 +65,7 @@ if (mode !== undefined) {
     isUiEvidenceDiff,
     isUiEvidenceRun,
     latestUiJobs,
+    listUiActions,
     passesUiEvidence,
     uiArtifactMatches
   } = await import('../../config/scripts/ci-ui-evidence.mjs')
@@ -90,9 +91,9 @@ if (mode !== undefined) {
     )
   }
 
-  function actions(path, args = []) {
+  function actions(path) {
     return JSON.parse(
-      execFileSync('gh', ['api', ...args, `repos/${repo}/actions/${path}`], {
+      execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], {
         encoding: 'utf8',
         maxBuffer: 8 * 1024 * 1024
       })
@@ -173,21 +174,9 @@ if (mode !== undefined) {
     const evidence = []
     const run = actions(`runs/${runId}`)
     if (run.id === runId && isUiEvidenceRun(run)) {
-      const pages = actions(`runs/${runId}/artifacts?per_page=100`, ['--paginate', '--slurp'])
-      const artifacts = pages.flatMap((page) => page.artifacts)
+      const artifacts = listUiActions(`runs/${runId}/artifacts?per_page=100`, 'artifacts')
       const byId = new Map(artifacts.map((artifact) => [artifact.id, artifact]))
-      const jobPages = actions(`runs/${runId}/jobs?filter=all&per_page=100`, [
-        '--paginate',
-        '--slurp'
-      ])
-      const jobs = jobPages.flatMap((page) => page.jobs)
-      if (
-        !jobPages.length ||
-        jobPages.some((page) => page.total_count !== jobs.length) ||
-        new Set(jobs.map((job) => job.id)).size !== jobs.length
-      ) {
-        throw new Error(`Incomplete E2E job history for run ${runId}`)
-      }
+      const jobs = listUiActions(`runs/${runId}/jobs?filter=all&per_page=100`, 'jobs')
       const lanes = latestUiJobs(run, jobs)
       for (const artifact of artifacts) {
         const proof = /^e2e-ui-proof-([1-9]\d*)-attempt-[1-9]\d*$/.exec(artifact.name)

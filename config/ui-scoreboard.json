@@ -51,6 +51,45 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "ui-gallery",
+      "sourceSha": "eb7bc6a17346d258ffbd23f56f005981c7cc2d9d",
+      "runId": 53006902062,
+      "specs": [
+        "tests/e2e/app-theme-appearance.spec.ts",
+        "tests/e2e/storybook-gallery.spec.ts",
+        "tests/e2e/storybook-pr-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"],
+      "surfaces": [
+        "config/storybook/Controls/DesktopPreview.tsx",
+        "config/storybook/Controls/Gallery.stories.tsx",
+        "config/storybook/Controls/gallery-mobile-preview.d.ts",
+        "config/storybook/Controls/gallery-mobile-preview.js",
+        "config/storybook/Controls/gallery.css",
+        "config/storybook/Mobile/mobile-bundle.ts",
+        "config/storybook/Mobile/route-data.ts",
+        "config/storybook/Plugins/Workstreams-host.stories.tsx",
+        "config/storybook/main.ts",
+        "config/storybook/tsconfig.json",
+        "mobile/src/components/AgentStateDot.tsx",
+        "mobile/src/components/ConfirmContent.tsx",
+        "mobile/src/components/ConfirmModal.tsx",
+        "mobile/src/components/MobilePreview.tsx",
+        "mobile/src/components/MobileRichMarkdownToolbar.tsx",
+        "mobile/src/components/NewWorktreeModalDrawers.tsx",
+        "mobile/src/components/PickerListContent.tsx",
+        "mobile/src/components/PickerListDrawer.tsx",
+        "mobile/src/components/SetupHookTrustContent.tsx",
+        "mobile/src/components/SetupHookTrustDrawer.tsx",
+        "src/renderer/src/components/automations/WorkspaceCombobox.tsx",
+        "src/renderer/src/components/ui/button.tsx",
+        "src/renderer/src/components/ui/searchable-picker.tsx",
+        "tests/e2e/helpers/storybook-desktop-states.ts",
+        "tests/e2e/storybook-gallery.spec.ts",
+        "tests/e2e/storybook-pr-review.spec.ts"
+      ]
+    },
+    {
       "id": "storybook-controls",
       "sourceSha": "a25571c9615bca173705d3b62e4b44fb5695e84a",
       "runId": 52736038879,

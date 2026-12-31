@@ -157,7 +157,7 @@ type Story = StoryObj<Args>
 export const WorkspaceSlot: Story = {
   args: { location: 'workspace' },
   play: async ({ canvas, canvasElement, userEvent, globals }) => {
-    const menuTrigger = canvas.getByRole('button', { name: 'Workspace actions' })
+    const menuTrigger = await canvas.findByRole('button', { name: 'Workspace actions' })
     menuTrigger.focus()
     await userEvent.keyboard('{ArrowDown}')
     const body = within(canvasElement.ownerDocument.body)
@@ -187,7 +187,7 @@ export const WorkspaceSlot: Story = {
 export const WorkspaceSlotDisabled: Story = {
   args: { location: 'workspace', disabled: true },
   play: async ({ canvas, canvasElement, userEvent, globals }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Workspace actions' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Workspace actions' }))
     const menu = await within(canvasElement.ownerDocument.body).findByRole('menu')
     if (storyEnvironment(globals).connection !== 'remote') {
       await expect(within(menu).getByRole('menuitem', { name: workstreamsTitle })).toHaveAttribute(
@@ -203,7 +203,7 @@ export const WorkspaceSlotDisabled: Story = {
 export const WorkspaceWithoutGrant: Story = {
   args: { location: 'workspace', granted: false },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Workspace actions' }))
+    await userEvent.click(await canvas.findByRole('button', { name: 'Workspace actions' }))
     const menu = await within(canvasElement.ownerDocument.body).findByRole('menu')
     await expect(
       within(menu).queryByRole('menuitem', { name: workstreamsTitle })
@@ -216,7 +216,7 @@ export const WorkspaceWithoutGrant: Story = {
 export const SettingsSlot: Story = {
   args: { location: 'settings' },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: workstreamsTitle }))
+    await userEvent.click(await canvas.findByRole('button', { name: workstreamsTitle }))
     await expect(await canvas.findByTitle(workstreamsTitle)).toBeVisible()
   }
 }

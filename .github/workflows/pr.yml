@@ -108,20 +108,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 50
+          fetch-depth: ${{ needs.code_paths.outputs.visual == 'true' && '0' || '50' }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.code_paths.outputs.plan_id }}
           path: ${{ runner.temp }}/routing
           digest-mismatch: error
-      - name: Require rendered evidence for this change
-        if: needs.code_paths.outputs.visual == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          QUIRKY_VISUAL_CHANGE: ${{ contains(github.event.pull_request.body, '[x] Visual change') }}
-        run: node .github/scripts/check-ui-scoreboard.mjs --pr "$BASE" "$PR_HEAD"
       - uses: ./.github/actions/install-node-dependencies
         if: needs.code_paths.outputs.mobile_dependencies != 'true'
         with:
@@ -147,6 +140,27 @@ jobs:
         run: if [ "$SELECTED" = true ]; then pnpm run typecheck:ci; fi
       - name: Lint and format changed files
         run: node config/scripts/pr-static-checks.mjs "$RUNNER_TEMP/routing/pr-plan.json"
+      - name: Require rendered evidence for this change
+        if: needs.code_paths.outputs.visual == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          QUIRKY_VISUAL_CHANGE: ${{ contains(github.event.pull_request.body, '[x] Visual change') }}
+        run: node .github/scripts/check-ui-scoreboard.mjs --pr "$BASE" "$PR_HEAD"
+      - name: Match the design plan to passing tests and screenshots
+        id: packet
+        if: needs.code_paths.outputs.visual == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUIRKY_VISUAL_CHANGE: ${{ contains(github.event.pull_request.body, '[x] Visual change') }}
+        run: node config/scripts/ui-review-packet.mjs
+      - uses: actions/upload-artifact@v7
+        if: always() && (steps.packet.outcome == 'success' || steps.packet.outcome == 'failure')
+        with:
+          name: ui-review-packet-${{ github.run_attempt }}
+          path: ui-review-packet/
+          retention-days: 14
+          if-no-files-found: error
       - name: Verify bundled skill guides
         run: node config/scripts/generate-bundled-skill-guides.mjs --check
       - name: Verify skill freshness manifest

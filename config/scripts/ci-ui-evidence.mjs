@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
@@ -17,6 +18,26 @@ export function isUiEvidenceRun(run) {
     Number.isSafeInteger(run.run_attempt) &&
     run.run_attempt > 0
   )
+}
+
+// Slurp all pages before trusting job attempts or treating an artifact as absent.
+export function listUiActions(path, key, env = process.env) {
+  const pages = JSON.parse(
+    execFileSync(
+      'gh',
+      ['api', '--paginate', '--slurp', `repos/${env.GITHUB_REPOSITORY}/actions/${path}`],
+      { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+    )
+  )
+  const items = pages.flatMap((page) => page[key])
+  if (
+    !pages.length ||
+    pages.some((page) => page.total_count !== items.length) ||
+    new Set(items.map((item) => item.id)).size !== items.length
+  ) {
+    throw new Error(`Incomplete E2E ${key} listing for ${path}`)
+  }
+  return items
 }
 
 export function latestUiJobs(run, jobs) {

@@ -10,6 +10,7 @@
   },
   "main": "./out/main/index.js",
   "scripts": {
+    "ui:specs": "node config/scripts/ui-review-plan.mjs",
     "audit:perf": "node config/scripts/run-oxlint.mjs --config config/oxlint-performance-audit.json --format json src",
     "test:perf:contracts": "vitest run --config config/vitest.performance.config.ts",
     "format": "oxfmt --write .",

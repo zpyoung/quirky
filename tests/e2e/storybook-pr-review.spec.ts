@@ -23,6 +23,15 @@ const initialIds = [
   'tools-markdown--front-matter-toolbar'
 ]
 const mockReviewId = 'plugins-brainstorm--mock-review'
+const approachesId = 'plugins-brainstorm--approaches'
+const htmlId = 'mobile-preview--html'
+const popoverId = 'controls-overlays--anchored-popover'
+const toastId = 'controls-status--saved-toast'
+const playIds = [
+  'controls-icons--copy-code',
+  'mobile-source-control--folder-workspace',
+  'mobile-workspaces--folder-workspace'
+]
 
 async function decodedSize(element: Element) {
   if (!(element instanceof HTMLImageElement)) {
@@ -32,12 +41,18 @@ async function decodedSize(element: Element) {
   return { width: element.naturalWidth, height: element.naturalHeight }
 }
 
-async function run(program: string, args: string[], timeoutMs: number, output?: 'tail') {
+async function run(
+  program: string,
+  args: string[],
+  timeoutMs: number,
+  output?: 'tail',
+  env?: Record<string, string>
+) {
   const result = await runProcess(
     {
       program,
       args,
-      env: { ...process.env, STORYBOOK_DISABLE_TELEMETRY: '1' },
+      env: { ...process.env, STORYBOOK_DISABLE_TELEMETRY: '1', ...env },
       timeoutMs,
       terminationBarrier: true
     },
@@ -73,7 +88,9 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   )
   // A fresh CI checkout can exercise the real analyzer without depending on PR history.
   expect(changes.stories).toEqual([])
-  await run('pnpm', ['run', 'build:storybook'], 180_000, 'tail')
+  await run('pnpm', ['run', 'build:storybook'], 180_000, 'tail', {
+    STORYBOOK_REVIEW_TEST_HTML_MARKER: '1'
+  })
   const headDir = path.resolve('out/storybook')
   const headIndex = JSON.parse(await readFile(path.join(headDir, 'index.json'), 'utf8'))
   const dialogId = Object.keys(headIndex.entries).find(
@@ -134,15 +151,21 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     const { title, name } = headIndex.entries[id]
     return { id, title, name, status: 'modified' }
   })
-  const [comparison, ...interactive] = await captureStories({
-    stories: [...changed, ...interactions],
+  const overlays = [popoverId, toastId].map((id) => {
+    const { title, name } = headIndex.entries[id]
+    return { id, title, name, status: 'modified' }
+  })
+  const [comparison, popover, toast, ...interactive] = await captureStories({
+    stories: [...changed, ...overlays, ...interactions],
     headDir,
     baseDir: headDir
   })
   const dynamic = selectStories({
     ...selection,
     changes,
-    files: [...initialIds, mockReviewId].map((id) => headIndex.entries[id].importPath)
+    files: [...initialIds, ...playIds, mockReviewId, approachesId, htmlId].map(
+      (id) => headIndex.entries[id].importPath
+    )
   })
   const initial = dynamic.filter(({ id }: { id: string }) => initialIds.includes(id))
   expect(initial).toEqual(
@@ -150,13 +173,14 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
       initialIds.map((id) => expect.objectContaining({ id, snapshotInitial: true }))
     )
   )
-  const mock = dynamic.filter(({ id }: { id: string }) => id === mockReviewId)
-  const [withoutBaseline, dialogOnly, rootNavigation, mockReview, ...authored] =
-    await captureStories({
-      stories: [...related, ...dialog, ...mobile, ...mock, ...initial],
-      headDir,
-      baseDir: null
-    })
+  const previews = dynamic.filter(({ id }: { id: string }) =>
+    [mockReviewId, approachesId, htmlId, ...playIds].includes(id)
+  )
+  const [withoutBaseline, dialogOnly, rootNavigation, ...authored] = await captureStories({
+    stories: [...related, ...dialog, ...mobile, ...previews, ...initial],
+    headDir,
+    baseDir: null
+  })
   // A portal or a sandboxed panel must paint more than an empty canvas or a top-left launcher.
   const inspectContent = (src: string) =>
     page.evaluate(async (src) => {
@@ -194,13 +218,52 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
       })
     }
   }
+  for (const story of [popover, toast]) {
+    for (const shots of [story.before, story.after]) {
+      for (const theme of ['dark', 'light'] as const) {
+        // Only an open overlay prevents cropping the compact trigger to its own height.
+        expect(await inspectContent(shots?.[theme] ?? '')).toMatchObject({
+          width: 960,
+          height: 760
+        })
+      }
+    }
+  }
+  expect(authored.map(({ id }) => id)).toEqual(
+    expect.arrayContaining([mockReviewId, approachesId, htmlId, ...playIds])
+  )
+  const html = authored.find(({ id }) => id === htmlId)
+  for (const theme of ['dark', 'light'] as const) {
+    const markerPixels = await page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) {
+        throw new Error('Could not inspect the HTML preview screenshot')
+      }
+      context.drawImage(image, 0, 0)
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let count = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] > 200) {
+          count++
+        }
+      }
+      return count
+    }, html?.after?.[theme] ?? '')
+    // Only the scriptless body in the test build contains this color. Allow for JPEG loss.
+    expect(markerPixels, `${theme} HTML iframe body`).toBeGreaterThan(1_000)
+  }
   expect(withoutBaseline.before).toBeNull()
   for (const shots of [
     comparison.before,
     comparison.after,
     withoutBaseline.after,
     rootNavigation.after,
-    mockReview.after,
     ...authored.map(({ after }) => after)
   ]) {
     expect(shots?.dark).toMatch(/^data:image\/jpeg;base64,/)

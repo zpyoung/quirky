@@ -92,7 +92,11 @@ async function testBatch(files) {
     await vitest.standalone()
     const { testModules, unhandledErrors } = await vitest.runTestSpecifications(specs)
     process.send(reportAccessibility(testModules))
-    if (testModules.some((module) => !module.ok()) || unhandledErrors.length > 0) {
+    if (
+      testModules.length !== specs.length ||
+      testModules.some((module) => !module.ok()) ||
+      unhandledErrors.length > 0
+    ) {
       process.exitCode = 1
     }
   } finally {
