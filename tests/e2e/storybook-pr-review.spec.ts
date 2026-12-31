@@ -18,6 +18,7 @@ const groupSlotId = 'plugins-issues-host--group-slot'
 const retrySlotId = 'plugins-evaluations-host--settings-slot-retry'
 const workspaceSlotId = 'plugins-workstreams-host--workspace-slot'
 const splitRightId = 'tools-terminal--split-right'
+const mockReviewId = 'plugins-brainstorm--mock-review'
 
 async function decodedSize(element: Element) {
   if (!(element instanceof HTMLImageElement)) {
@@ -134,17 +135,16 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     headDir,
     baseDir: headDir
   })
-  const split = headIndex.entries[splitRightId]
-  const [withoutBaseline, dialogOnly, rootNavigation, terminalSplit] = await captureStories({
-    stories: [
-      ...related,
-      ...dialog,
-      ...mobile,
-      { id: split.id, title: split.title, name: split.name, status: 'modified' }
-    ],
-    headDir,
-    baseDir: null
+  const dynamic = [splitRightId, mockReviewId].map((id) => {
+    const { title, name } = headIndex.entries[id]
+    return { id, title, name, status: 'modified' }
   })
+  const [withoutBaseline, dialogOnly, rootNavigation, terminalSplit, mockReview] =
+    await captureStories({
+      stories: [...related, ...dialog, ...mobile, ...dynamic],
+      headDir,
+      baseDir: null
+    })
   // A portal or a sandboxed panel must paint more than an empty canvas or a top-left launcher.
   const inspectContent = (src: string) =>
     page.evaluate(async (src) => {
@@ -188,7 +188,8 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     comparison.after,
     withoutBaseline.after,
     rootNavigation.after,
-    terminalSplit.after
+    terminalSplit.after,
+    mockReview.after
   ]) {
     expect(shots?.dark).toMatch(/^data:image\/jpeg;base64,/)
     expect(shots?.light).toMatch(/^data:image\/jpeg;base64,/)

@@ -51,8 +51,18 @@ function observeStory({ id, portals }) {
         if (prepared.id !== id || !render?.story?.playFunction || render.story.usesMount) {
           return
         }
-        // Production React resolves mount at the first commit. A fixture can still be
-        // installing its host in an effect, with no controls for play to query yet.
+        // Static React builds lack act(). Let each interaction commit before play makes its next assertion.
+        const afterPaint = () =>
+          new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        window.__STORYBOOK_MODULE_TEST__.configure(({ asyncWrapper }) => ({
+          asyncWrapper: async (action) => {
+            const result = await asyncWrapper(action)
+            await afterPaint()
+            return result
+          }
+        }))
+
+        // A fixture can still be installing its host in an effect when the first commit finishes.
         const renderToScreen = render.renderToScreen
         render.renderToScreen = async function (context, canvas) {
           render.renderToScreen = renderToScreen
@@ -69,10 +79,7 @@ function observeStory({ id, portals }) {
               observer.observe(document.body, { childList: true, subtree: true })
             })
           }
-          // Event subscriptions installed by passive effects must precede the first simulated input.
-          await new Promise((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(resolve))
-          )
+          await afterPaint()
           return teardown
         }
       })
@@ -179,21 +186,19 @@ async function waitForFrames(frame, selector, portals) {
     ) {
       continue
     }
-    const handle = await iframe.elementHandle()
-    const child = await handle.contentFrame()
-    await handle.dispose()
+    // Resolve through the live locator: an iframe can be replaced during mount, and
+    // an inline sandbox can paint without a Playwright URL transition.
+    const documentBody = await iframe.contentFrame().locator('body:not(:empty)').elementHandle()
+    const child = await documentBody.ownerFrame()
+    await documentBody.dispose()
     if (!child) {
       throw new Error('A visible story iframe has no document')
     }
-    // Inline sandbox documents can paint without a Playwright URL transition.
-    const { inline, title } = await iframe.evaluate((element) => ({
-      inline: element.hasAttribute('srcdoc'),
-      title: element.title
-    }))
-    if (!inline) {
-      await child.waitForURL((url) => url.href !== 'about:blank', { timeout: TIMEOUT })
-    }
-    if (inline && title === 'Issues') {
+    if (
+      await iframe.evaluate(
+        (element) => element.title === 'Issues' && element.hasAttribute('srcdoc')
+      )
+    ) {
       // The opaque-origin sandbox loads its fixture via the async host message bridge.
       await child.waitForFunction(
         () => {
