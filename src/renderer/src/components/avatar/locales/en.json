@@ -194,7 +194,9 @@
       "down": {
         "crashed": "The avatar isn't running, so loops and agents are reaching you directly.",
         "disabled": "The avatar is off, so loops and agents reach you directly.",
-        "mercuryReady": "Mercury is ready, but the avatar isn't running.",
+        "mercuryBlocked": "Mercury can't run the avatar. {{reason}}",
+        "mercuryReady": "Mercury is ready, but the avatar isn't running, so loops and agents are reaching you directly.",
+        "mercuryRejected": "Mercury can't run the avatar. The provider rejected this connection. Reconnect it in Avatar settings.",
         "noEngine": "The avatar's engine can't run right now. Check it in Settings.",
         "openSettings": "Open settings",
         "restart": "Restart",

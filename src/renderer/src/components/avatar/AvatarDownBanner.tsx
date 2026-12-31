@@ -14,12 +14,21 @@ const LOCAL_HOST = { kind: 'local' } as const
 
 function engineText(mercury: MercuryProfileReadiness | null): string {
   if (mercury?.state === 'blocked') {
-    return mercuryBlockText(mercury.reason)
+    return mercury.reason === 'credential-rejected'
+      ? translate(
+          'components.avatar.down.mercuryRejected',
+          "Mercury can't run the avatar. The provider rejected this connection. Reconnect it in Avatar settings."
+        )
+      : translate(
+          'components.avatar.down.mercuryBlocked',
+          "Mercury can't run the avatar. {{reason}}",
+          { reason: mercuryBlockText(mercury.reason) }
+        )
   }
   return mercury
     ? translate(
         'components.avatar.down.mercuryReady',
-        "Mercury is ready, but the avatar isn't running."
+        "Mercury is ready, but the avatar isn't running, so loops and agents are reaching you directly."
       )
     : translate(
         'components.avatar.down.noEngine',

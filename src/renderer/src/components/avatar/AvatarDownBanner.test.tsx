@@ -55,16 +55,32 @@ it("gives Mercury's own reason when it blocks the avatar", async () => {
     readiness: { state: 'blocked', reason: 'connection-required' }
   })
   await withBanner((container) => {
-    expect(container.textContent).toContain('Reconnect the selected provider in Avatar settings.')
+    expect(container.textContent).toContain(
+      "Mercury can't run the avatar. Reconnect the selected provider in Avatar settings."
+    )
     expect(container.textContent).not.toContain('Claude')
     expect(container.querySelector('button')?.textContent).toBe('Open settings')
+  })
+})
+
+it('asks for a reconnect, not a message retry, when the provider rejects the connection', async () => {
+  hostProfile({
+    engine: 'mercury',
+    readiness: { state: 'blocked', reason: 'credential-rejected' }
+  })
+  await withBanner((container) => {
+    expect(container.textContent).toContain(
+      "Mercury can't run the avatar. The provider rejected this connection. Reconnect it in Avatar settings."
+    )
   })
 })
 
 it('offers a restart once Mercury is ready', async () => {
   hostProfile({ engine: 'mercury', readiness: { state: 'ready' } })
   await withBanner(async (container) => {
-    expect(container.textContent).toContain("Mercury is ready, but the avatar isn't running.")
+    expect(container.textContent).toContain(
+      "Mercury is ready, but the avatar isn't running, so loops and agents are reaching you directly."
+    )
     const button = container.querySelector('button')
     expect(button?.textContent).toBe('Restart')
     await act(async () => button?.click())

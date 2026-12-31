@@ -89,7 +89,9 @@ for (const theme of ['light', 'dark'] as const) {
     await stopAvatar(electronApp, onMercury({ state: 'blocked', reason: 'connection-required' }))
     await openAvatarWorkspace(page)
     await expect(banner(page).getByRole('button', { name: 'Open settings' })).toBeVisible()
-    await expect(banner(page)).toContainText('Reconnect the selected provider in Avatar settings.')
+    await expect(banner(page)).toContainText(
+      "Mercury can't run the avatar. Reconnect the selected provider in Avatar settings."
+    )
     await captureAvatarWorkspace(page, testInfo, `avatar-mercury-down-${theme}-regular-populated`)
     await page.setViewportSize(NARROW)
     await expect(banner(page)).toBeVisible()
@@ -109,7 +111,9 @@ test('keeps a long Mercury reason readable, and the keyboard opens Avatar settin
   await page.setViewportSize(NARROW)
   const settings = banner(page).getByRole('button', { name: 'Open settings' })
   await expect(settings).toBeVisible()
-  await expect(banner(page)).toContainText('The provider rejected this connection.')
+  await expect(banner(page)).toContainText(
+    'The provider rejected this connection. Reconnect it in Avatar settings.'
+  )
   await captureAvatarWorkspace(page, testInfo, 'avatar-mercury-down-dark-narrow-long')
   await avatarPane(page)
     .getByRole('button', { name: /^Rules/ })
@@ -133,7 +137,9 @@ test('restarts by keyboard once the Mercury profile is ready', async ({
   await openAvatarWorkspace(page)
   const restart = banner(page).getByRole('button', { name: 'Restart' })
   await expect(restart).toBeVisible()
-  await expect(banner(page)).toContainText("Mercury is ready, but the avatar isn't running.")
+  await expect(banner(page)).toContainText(
+    "Mercury is ready, but the avatar isn't running, so loops and agents are reaching you directly."
+  )
   await captureAvatarWorkspace(page, testInfo, 'avatar-mercury-down-dark-regular-ready')
   await restart.focus()
   await page.keyboard.press('Enter')

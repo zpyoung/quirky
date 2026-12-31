@@ -161,7 +161,9 @@
       "down": {
         "crashed": "El avatar no está en marcha, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
         "disabled": "El avatar está apagado, así que los flujos de trabajo, los bucles y los agentes te llegan directamente.",
-        "mercuryReady": "Mercury está listo, pero el avatar no está en marcha.",
+        "mercuryBlocked": "Mercury no puede ejecutar el avatar. {{reason}}",
+        "mercuryReady": "Mercury está listo, pero el avatar no está en marcha, así que los bucles y los agentes te llegan directamente.",
+        "mercuryRejected": "Mercury no puede ejecutar el avatar. El proveedor rechazó esta conexión. Vuelve a conectarla en los ajustes del avatar.",
         "noEngine": "El motor del avatar no puede ejecutarse ahora. Revísalo en Ajustes.",
         "openSettings": "Abrir ajustes",
         "restart": "Reiniciar",

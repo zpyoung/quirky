@@ -161,7 +161,9 @@
       "down": {
         "crashed": "アバターが実行されていないため、ワークストリーム、ループ、Agent からの連絡は直接届きます。",
         "disabled": "アバターがオフのため、ワークストリーム、ループ、Agent からの連絡は直接届きます。",
-        "mercuryReady": "Mercury の準備はできていますが、アバターは実行されていません。",
+        "mercuryBlocked": "Mercury はアバターを実行できません。{{reason}}",
+        "mercuryReady": "Mercury の準備はできていますが、アバターが実行されていないため、ループ、Agent からの連絡は直接届きます。",
+        "mercuryRejected": "Mercury はアバターを実行できません。プロバイダーがこの接続を拒否しました。アバターの設定で再接続してください。",
         "noEngine": "アバターのエンジンは現在実行できません。設定で確認してください。",
         "openSettings": "設定を開く",
         "restart": "再起動",
