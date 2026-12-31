@@ -69,6 +69,11 @@ function observeStory({ id, portals }) {
               observer.observe(document.body, { childList: true, subtree: true })
             })
           }
+          const hover = prepared.parameters?.pseudo?.hover
+          const mobile = canvas.querySelector('iframe[src^="/storybook-mobile/index.html"]')
+          if (mobile || typeof hover === 'string') {
+            await window.__quirkyPrepareInteraction(Boolean(mobile), hover)
+          }
           await new Promise((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(resolve))
           )
@@ -324,6 +329,27 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
     return await Promise.race([
       pageError,
       (async () => {
+        await page.exposeBinding(
+          '__quirkyPrepareInteraction',
+          async ({ frame }, hasMobile, hover) => {
+            if (frame !== page.mainFrame()) {
+              throw new Error('Only the story canvas can prepare an interaction')
+            }
+            const canvas = frame.locator(STORY_ROOT)
+            if (hasMobile) {
+              // The iframe mounts before Expo's deferred route has replaced its empty shell.
+              await canvas
+                .frameLocator('iframe[src^="/storybook-mobile/index.html"]')
+                .locator('#root')
+                .filter({ hasText: /\S/ })
+                .waitFor({ state: 'visible' })
+            }
+            if (typeof hover === 'string') {
+              // Exercise the native hover rule before the play checks the revealed control.
+              await canvas.locator(`css=${hover}`).first().hover()
+            }
+          }
+        )
         await page.addInitScript(observeStory, { id: story.id, portals: STORY_PORTALS })
         const url = new URL('/iframe.html', origin)
         url.search = new URLSearchParams({

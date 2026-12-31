@@ -27,6 +27,11 @@ const approachesId = 'plugins-brainstorm--approaches'
 const htmlId = 'mobile-preview--html'
 const popoverId = 'controls-overlays--anchored-popover'
 const toastId = 'controls-status--saved-toast'
+const playIds = [
+  'controls-icons--copy-code',
+  'mobile-source-control--folder-workspace',
+  'mobile-workspaces--folder-workspace'
+]
 
 async function decodedSize(element: Element) {
   if (!(element instanceof HTMLImageElement)) {
@@ -158,7 +163,7 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   const dynamic = selectStories({
     ...selection,
     changes,
-    files: [...initialIds, mockReviewId, approachesId, htmlId].map(
+    files: [...initialIds, ...playIds, mockReviewId, approachesId, htmlId].map(
       (id) => headIndex.entries[id].importPath
     )
   })
@@ -169,7 +174,7 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     )
   )
   const previews = dynamic.filter(({ id }: { id: string }) =>
-    [mockReviewId, approachesId, htmlId].includes(id)
+    [mockReviewId, approachesId, htmlId, ...playIds].includes(id)
   )
   const [withoutBaseline, dialogOnly, rootNavigation, ...authored] = await captureStories({
     stories: [...related, ...dialog, ...mobile, ...previews, ...initial],
@@ -225,7 +230,7 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     }
   }
   expect(authored.map(({ id }) => id)).toEqual(
-    expect.arrayContaining([mockReviewId, approachesId, htmlId])
+    expect.arrayContaining([mockReviewId, approachesId, htmlId, ...playIds])
   )
   const html = authored.find(({ id }) => id === htmlId)
   for (const theme of ['dark', 'light'] as const) {
