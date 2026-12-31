@@ -161,7 +161,8 @@
       "down": {
         "crashed": "L’avatar n’est pas en marche, donc les flux de travail, les boucles et les agents vous parviennent directement.",
         "disabled": "L’avatar est désactivé, donc les flux de travail, les boucles et les agents vous parviennent directement.",
-        "noEngine": "Le moteur de l’avatar ne peut pas le faire tourner. Choisissez Claude dans les Réglages.",
+        "mercuryReady": "Mercury est prêt, mais l’avatar n’est pas en cours d’exécution.",
+        "noEngine": "Le moteur de l’avatar ne peut pas fonctionner pour le moment. Vérifiez-le dans les Réglages.",
         "openSettings": "Ouvrir les réglages",
         "restart": "Redémarrer",
         "restartBudget": "L’avatar s’est arrêté après trop de redémarrages, donc les flux de travail, les boucles et les agents vous parviennent directement.",

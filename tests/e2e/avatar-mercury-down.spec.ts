@@ -5,6 +5,7 @@ import {
   avatarPane,
   captureAvatarWorkspace,
   configureAvatarWorkspace,
+  expectAvatarReady,
   installAvatarProvider,
   openAvatarWorkspace,
   test
@@ -88,6 +89,7 @@ for (const theme of ['light', 'dark'] as const) {
     await stopAvatar(electronApp, onMercury({ state: 'blocked', reason: 'connection-required' }))
     await openAvatarWorkspace(page)
     await expect(banner(page).getByRole('button', { name: 'Open settings' })).toBeVisible()
+    await expect(banner(page)).toContainText('Reconnect the selected provider in Avatar settings.')
     await captureAvatarWorkspace(page, testInfo, `avatar-mercury-down-${theme}-regular-populated`)
     await page.setViewportSize(NARROW)
     await expect(banner(page)).toBeVisible()
@@ -107,6 +109,7 @@ test('keeps a long Mercury reason readable, and the keyboard opens Avatar settin
   await page.setViewportSize(NARROW)
   const settings = banner(page).getByRole('button', { name: 'Open settings' })
   await expect(settings).toBeVisible()
+  await expect(banner(page)).toContainText('The provider rejected this connection.')
   await captureAvatarWorkspace(page, testInfo, 'avatar-mercury-down-dark-narrow-long')
   await avatarPane(page)
     .getByRole('button', { name: /^Rules/ })
@@ -119,7 +122,7 @@ test('keeps a long Mercury reason readable, and the keyboard opens Avatar settin
   await expect(page.getByTestId('avatar-settings')).toBeVisible()
 })
 
-test('shows a stopped avatar whose Mercury profile is ready', async ({
+test('restarts by keyboard once the Mercury profile is ready', async ({
   quirkyPage: page,
   electronApp,
   claudeStub
@@ -128,8 +131,14 @@ test('shows a stopped avatar whose Mercury profile is ready', async ({
   await configureAvatarWorkspace(page, claudeStub)
   await stopAvatar(electronApp, onMercury({ state: 'ready' }))
   await openAvatarWorkspace(page)
-  await expect(banner(page).getByRole('button')).toBeVisible()
+  const restart = banner(page).getByRole('button', { name: 'Restart' })
+  await expect(restart).toBeVisible()
+  await expect(banner(page)).toContainText("Mercury is ready, but the avatar isn't running.")
   await captureAvatarWorkspace(page, testInfo, 'avatar-mercury-down-dark-regular-ready')
+  await restart.focus()
+  await page.keyboard.press('Enter')
+  await expect(banner(page)).toHaveCount(0)
+  await expectAvatarReady(page)
 })
 
 test('shows the stopped banner this one matches', async ({

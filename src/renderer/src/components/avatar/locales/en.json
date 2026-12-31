@@ -194,7 +194,8 @@
       "down": {
         "crashed": "The avatar isn't running, so loops and agents are reaching you directly.",
         "disabled": "The avatar is off, so loops and agents reach you directly.",
-        "noEngine": "The avatar's engine can't run it. Choose Claude in Settings.",
+        "mercuryReady": "Mercury is ready, but the avatar isn't running.",
+        "noEngine": "The avatar's engine can't run right now. Check it in Settings.",
         "openSettings": "Open settings",
         "restart": "Restart",
         "retry": "Retry",

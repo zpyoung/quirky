@@ -3,12 +3,34 @@ import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import { mercuryProfileFor, useMercuryProfiles } from '@/runtime/use-mercury-profiles'
 import { useAppStore } from '@/store'
 import type { AvatarDownReason } from '../../../../shared/avatar/avatar-types'
+import { mercuryBlockText, type MercuryProfileReadiness } from '../../../../shared/mercury-profiles'
 import { NeedsYouList } from '../needs-you/NeedsYouList'
 import { refreshAvatarState, setAvatarEnabled } from './use-avatar-state'
 
-function bannerText(reason: AvatarDownReason | null): string {
+const LOCAL_HOST = { kind: 'local' } as const
+
+function engineText(mercury: MercuryProfileReadiness | null): string {
+  if (mercury?.state === 'blocked') {
+    return mercuryBlockText(mercury.reason)
+  }
+  return mercury
+    ? translate(
+        'components.avatar.down.mercuryReady',
+        "Mercury is ready, but the avatar isn't running."
+      )
+    : translate(
+        'components.avatar.down.noEngine',
+        "The avatar's engine can't run right now. Check it in Settings."
+      )
+}
+
+function bannerText(
+  reason: AvatarDownReason | null,
+  mercury: MercuryProfileReadiness | null
+): string {
   switch (reason) {
     case 'disabled':
       return translate(
@@ -21,10 +43,7 @@ function bannerText(reason: AvatarDownReason | null): string {
         'The avatar ran out of usage, so loops and agents reach you directly until it resets.'
       )
     case 'no-eligible-engine':
-      return translate(
-        'components.avatar.down.noEngine',
-        "The avatar's engine can't run it. Choose Claude in Settings."
-      )
+      return engineText(mercury)
     case 'restart-budget':
       return translate(
         'components.avatar.down.restartBudget',
@@ -72,6 +91,10 @@ export function AvatarDownBanner({
   showDirectItems?: boolean
 }): React.JSX.Element {
   const restart = useItemAction()
+  const engineDown = !readError && reason === 'no-eligible-engine'
+  const profiles = useMercuryProfiles(LOCAL_HOST, engineDown)
+  const profile = mercuryProfileFor(profiles.result, { role: 'avatar' })
+  const mercury = profile?.engine === 'mercury' ? profile.readiness : null
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
   const openSettings = (): void => {
@@ -96,10 +119,10 @@ export function AvatarDownBanner({
                   'Could not reach Avatar. Sending is paused. {{reason}}',
                   { reason: readError }
                 )
-              : bannerText(reason)}
+              : bannerText(reason, mercury)}
           </span>
           <div className="flex items-center gap-2">
-            {!readError && reason === 'no-eligible-engine' ? (
+            {engineDown && mercury?.state !== 'ready' ? (
               <Button size="xs" variant="outline" onClick={openSettings}>
                 {translate('components.avatar.down.openSettings', 'Open settings')}
               </Button>
