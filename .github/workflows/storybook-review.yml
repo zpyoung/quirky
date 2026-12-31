@@ -18,15 +18,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  storybook-alignment:
-    name: storybook-alignment
+  prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
+    timeout-minutes: 20
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      inputs_id: ${{ steps.inputs.outputs.artifact-id }}
+    env: &storybook-env
       STORYBOOK_DISABLE_TELEMETRY: '1'
       STORYBOOK_CHROMATIC: '0'
     steps:
-      - name: Check out the same source as the PR gate
+      - &checkout
+        name: Check out the same source as the PR gate
         uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
@@ -54,7 +57,8 @@ jobs:
           fi
           printf 'base=%s\n' "$base" >> "$GITHUB_OUTPUT"
 
-      - name: Install head dependencies and build internal packages
+      - &install
+        name: Install head dependencies and build internal packages
         uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -107,26 +111,13 @@ jobs:
           fi
           printf 'directory=%s\n' "$worktree/out/storybook" >> "$GITHUB_OUTPUT"
 
-      - name: Resolve Chrome for Storybook
-        id: chrome
-        shell: bash
-        run: |
-          if ! chrome="$(command -v google-chrome || command -v google-chrome-stable)"; then
-            echo '::error::No Google Chrome executable on the runner.'
-            exit 1
-          fi
-          "$chrome" --version
-          printf 'executable=%s\n' "$chrome" >> "$GITHUB_OUTPUT"
-
-      - name: Check alignment and capture story changes with Chrome
-        id: alignment
-        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+      - name: Select stories and check coverage once
+        id: plan
         shell: bash
         env:
           BASE: ${{ steps.changes.outputs.base }}
           BASELINE_DIR: ${{ steps.baseline.outputs.directory }}
           STORYBOOK_PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          QUIRKY_BROWSER_EXECUTABLE: ${{ steps.chrome.outputs.executable }}
         run: |
           # Storybook can regenerate this tracked metadata. Restore the tested revision.
           if git ls-files --error-unmatch config/storybook/storybook.lock >/dev/null 2>&1; then
@@ -136,45 +127,148 @@ jobs:
           if [[ -n "$BASELINE_DIR" ]]; then
             args+=("$BASELINE_DIR")
           fi
-          mkdir -p out/storybook-review
-          node config/scripts/storybook-review/build.mjs "${args[@]}" 2>&1 | tee out/storybook-review/capture.log
+          node config/scripts/storybook-review/build.mjs --plan "${args[@]}"
+          echo "shards=$(jq -ce '.shards' out/storybook-review/plan.json)" >> "$GITHUB_OUTPUT"
+          if [[ -n "$BASELINE_DIR" ]]; then
+            mv "$BASELINE_DIR" out/storybook-base
+          fi
+
+      - name: Share the tested builds and selection
+        id: inputs
+        uses: actions/upload-artifact@v7
+        with:
+          name: storybook-inputs-${{ github.run_attempt }}
+          path: |
+            out/storybook/
+            out/storybook-base/
+            out/mobile-web/
+            out/storybook-review/
+          if-no-files-found: error
+          retention-days: 2
+
+  capture:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env: *storybook-env
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prepare.outputs.shards) }}
+    steps:
+      - *checkout
+      - *install
+      - &inputs
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.inputs_id }}
+          digest-mismatch: error
+          path: out/
+      - &chrome
+        name: Resolve Chrome for Storybook
+        id: chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$chrome" --version
+          printf 'executable=%s\n' "$chrome" >> "$GITHUB_OUTPUT"
+      - name: Capture both revisions and themes
+        env:
+          SHARD: ${{ matrix.shard }}
+          QUIRKY_BROWSER_EXECUTABLE: ${{ steps.chrome.outputs.executable }}
+        run: |
+          set -eo pipefail
+          node config/scripts/storybook-review/build.mjs --capture "$SHARD" 2>&1 | tee "out/storybook-review/capture-$SHARD.log"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: storybook-comparison-${{ matrix.shard }}
+          path: |
+            out/storybook-review/part-*.json
+            out/storybook-review/capture-*.log
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 2
+
+  affected:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env: *storybook-env
+    steps:
+      - *checkout
+      - *install
+      - *inputs
+      - *chrome
+      - uses: ./.github/actions/install-mobile-dependencies
 
       - name: Test affected stories with Chrome
         id: affected
-        if: ${{ !cancelled() && steps.chrome.outcome == 'success' && hashFiles('out/storybook-review/affected.json') != '' }}
         shell: bash
         env:
           QUIRKY_BROWSER_EXECUTABLE: ${{ steps.chrome.outputs.executable }}
-          QUIRKY_STORYBOOK_MOBILE_SHELL_DIR: ${{ steps.mobile-shell.outputs.directory }}
+          QUIRKY_STORYBOOK_MOBILE_SHELL_DIR: ${{ github.workspace }}/out/storybook/storybook-mobile/shell
         run: |
           node config/scripts/storybook-review/test-affected.mjs out/storybook-review/affected.json 2>&1 | tee out/storybook-review/affected.log
 
       - name: Check Storybook inventory
         id: inventory
-        if: ${{ !cancelled() && steps.head-build.outcome == 'success' }}
+        if: ${{ !cancelled() && hashFiles('out/storybook/index.json') != '' }}
         run: node config/scripts/storybook-review/check-inventory.mjs out/storybook/index.json
 
       - name: Typecheck Storybook
         id: typecheck
-        if: ${{ !cancelled() && steps.mobile-shell.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.chrome.outcome == 'success' }}
         run: node config/scripts/run-typecheck-projects-in-parallel.mjs --project=config/storybook/tsconfig.json
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: storybook-audits-${{ github.run_attempt }}
+          path: out/storybook-review/affected.log
+          if-no-files-found: error
+          retention-days: 14
+
+  # The PR publisher resolves this exact job name, including on partial reruns.
+  storybook-alignment:
+    needs: [prepare, capture, affected]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env: *storybook-env
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - *install
+      - *inputs
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: storybook-comparison-*
+          merge-multiple: true
+          digest-mismatch: error
+          path: out/storybook-review/
+      - name: Assemble all selected screenshots in review order
+        id: alignment
+        run: node config/scripts/storybook-review/build.mjs --assemble
+      - name: Require every capture and browser check
+        if: ${{ !cancelled() }}
+        run: test '${{ needs.prepare.result }}' = success && test '${{ needs.capture.result }}' = success && test '${{ needs.affected.result }}' = success
 
       - name: Summarize Storybook alignment
         if: ${{ !cancelled() }}
         shell: bash
         env:
           ALIGNMENT_OUTCOME: ${{ steps.alignment.outcome }}
-          AFFECTED_OUTCOME: ${{ steps.affected.outcome }}
-          INVENTORY_OUTCOME: ${{ steps.inventory.outcome }}
-          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          CAPTURE_OUTCOME: ${{ needs.capture.result }}
+          AFFECTED_OUTCOME: ${{ needs.affected.result }}
         run: |
           mkdir -p out/storybook-review
           report=out/storybook-review/alignment.md
           if [[ ! -f "$report" ]]; then
             printf '## Storybook alignment\n\nNo alignment report was produced. See the failed step in the job log.\n' > "$report"
           fi
-          printf '\n### Check results\n\n- Alignment and captures: %s\n- Affected browser tests: %s\n- Inventory: %s\n- Typecheck: %s\n' \
-            "$ALIGNMENT_OUTCOME" "$AFFECTED_OUTCOME" "$INVENTORY_OUTCOME" "$TYPECHECK_OUTCOME" >> "$report"
+          printf '\n### Check results\n\n- Captures: %s\n- Alignment and assembly: %s\n- Affected stories, inventory and types: %s\n' \
+            "$CAPTURE_OUTCOME" "$ALIGNMENT_OUTCOME" "$AFFECTED_OUTCOME" >> "$report"
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload alignment diagnostics
@@ -185,8 +279,7 @@ jobs:
           path: |
             out/storybook-review/alignment.md
             out/storybook-review/affected.json
-            out/storybook-review/capture.log
-            out/storybook-review/affected.log
+            out/storybook-review/capture-*.log
           if-no-files-found: error
           retention-days: 14
 
@@ -200,7 +293,7 @@ jobs:
           retention-days: 14
 
       - name: Upload static Storybook
-        if: ${{ !cancelled() && steps.head-build.outcome == 'success' }}
+        if: ${{ !cancelled() && hashFiles('out/storybook/review.html') != '' && hashFiles('out/storybook/affected.html') != '' }}
         id: preview
         uses: actions/upload-artifact@v7
         with:

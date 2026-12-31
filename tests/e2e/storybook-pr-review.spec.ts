@@ -14,6 +14,8 @@ const changedId = 'primitives-button--playground'
 const relatedId = 'primitives-button--disabled'
 const mobileId = 'mobile-hosts--root-navigation'
 const dismissedDialogId = 'automation-editor--changed-setup-approval'
+const groupSlotId = 'plugins-issues-host--group-slot'
+const retrySlotId = 'plugins-evaluations-host--settings-slot-retry'
 
 async function decodedSize(element: Element) {
   if (!(element instanceof HTMLImageElement)) {
@@ -120,18 +122,13 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   const dialog = stories.filter(({ id }: { id: string }) => id === dialogId)
   const mobile = stories.filter(({ id }: { id: string }) => id === mobileId)
   // The same static build serves as a deterministic Git-HEAD baseline for this fixture.
-  // This story presses Escape and verifies that its only visible content has gone away.
-  const dismissedDialog = headIndex.entries[dismissedDialogId]
-  const [comparison, approval] = await captureStories({
-    stories: [
-      ...changed,
-      {
-        id: dismissedDialogId,
-        title: dismissedDialog.title,
-        name: dismissedDialog.name,
-        status: 'modified'
-      }
-    ],
+  // Approval dismisses the only dialog; the two slot stories open opaque plugin documents.
+  const interactions = [dismissedDialogId, groupSlotId, retrySlotId].map((id) => {
+    const { title, name } = headIndex.entries[id]
+    return { id, title, name, status: 'modified' }
+  })
+  const [comparison, ...interactive] = await captureStories({
+    stories: [...changed, ...interactions],
     headDir,
     baseDir: headDir
   })
@@ -140,8 +137,8 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     headDir,
     baseDir: null
   })
-  // The portal-only preview must yield a full-size screenshot with visible dialog content.
-  const inspectDialog = (src: string) =>
+  // A portal or a sandboxed panel must paint more than an empty canvas or a top-left launcher.
+  const inspectContent = (src: string) =>
     page.evaluate(async (src) => {
       const image = new Image()
       image.src = src
@@ -152,7 +149,7 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
       canvas.height = height
       const context = canvas.getContext('2d')
       if (!context) {
-        throw new Error('Could not inspect the Jira screenshot')
+        throw new Error('Could not inspect the Storybook screenshot')
       }
       context.drawImage(image, 0, 0)
       const { data } = context.getImageData(width / 4, height / 4, width / 2, height / 2)
@@ -164,9 +161,13 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
       }
       return { width, height, hasContrast: max - min > 64 }
     }, src)
-  for (const shots of [dialogOnly.after, approval.before, approval.after]) {
+  expect(interactive).toHaveLength(interactions.length)
+  for (const shots of [
+    dialogOnly.after,
+    ...interactive.flatMap(({ before, after }) => [before, after])
+  ]) {
     for (const theme of ['dark', 'light'] as const) {
-      expect(await inspectDialog(shots?.[theme] ?? '')).toEqual({
+      expect(await inspectContent(shots?.[theme] ?? '')).toEqual({
         width: 960,
         height: 760,
         hasContrast: true

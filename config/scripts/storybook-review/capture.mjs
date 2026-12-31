@@ -155,11 +155,15 @@ async function waitForFrames(frame, selector, portals) {
     if (!child) {
       throw new Error('A visible story iframe has no document')
     }
-    await child.waitForURL((url) => url.href !== 'about:blank', { timeout: TIMEOUT })
-    if (
-      (await iframe.getAttribute('title')) === 'Issues' &&
-      (await iframe.getAttribute('srcdoc'))
-    ) {
+    // Inline sandbox documents can paint without a Playwright URL transition.
+    const { inline, title } = await iframe.evaluate((element) => ({
+      inline: element.hasAttribute('srcdoc'),
+      title: element.title
+    }))
+    if (!inline) {
+      await child.waitForURL((url) => url.href !== 'about:blank', { timeout: TIMEOUT })
+    }
+    if (inline && title === 'Issues') {
       // The opaque-origin sandbox loads its fixture via the async host message bridge.
       await child.waitForFunction(
         () => {
