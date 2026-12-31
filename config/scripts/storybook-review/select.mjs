@@ -121,7 +121,8 @@ export function selectStories({ changes, headIndex, baseIndex, files, affectedFi
       }
     }
     if (status) {
-      result.push({ id, title, name, status })
+      const snapshotInitial = headIndex.entries[id]?.tags?.includes('snapshot-initial')
+      result.push({ id, title, name, status, ...(snapshotInitial && { snapshotInitial }) })
     }
   }
   for (const { id, title, name } of base.values()) {

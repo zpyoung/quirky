@@ -35,6 +35,20 @@ describe('selectStories', () => {
     ).toEqual([])
   })
 
+  it('uses the authored snapshot for both revisions when a play leaves the named state', () => {
+    const tagged = { ...primary, tags: ['play-fn', 'snapshot-initial'] }
+    const results = selectStories({
+      changes: null,
+      headIndex: index(tagged, secondary),
+      baseIndex: index(primary, secondary),
+      files: [buttonPath]
+    })
+    expect(results).toEqual([
+      { ...selected(primary, 'modified'), snapshotInitial: true },
+      selected(secondary, 'modified')
+    ])
+  })
+
   it('uses native Storybook JSON statuses and live index metadata without duplicates', () => {
     const docs = story('button--docs', buttonPath, { type: 'docs' })
     const test = { ...story('button--unit', buttonPath), subtype: 'test' }

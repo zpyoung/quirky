@@ -135,13 +135,17 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     headDir,
     baseDir: headDir
   })
-  const dynamic = [splitRightId, mockReviewId].map((id) => {
-    const { title, name } = headIndex.entries[id]
-    return { id, title, name, status: 'modified' }
+  const dynamic = selectStories({
+    ...selection,
+    changes,
+    files: [headIndex.entries[splitRightId].importPath, headIndex.entries[mockReviewId].importPath]
   })
+  const split = dynamic.filter(({ id }: { id: string }) => id === splitRightId)
+  const mock = dynamic.filter(({ id }: { id: string }) => id === mockReviewId)
+  expect(split).toEqual([expect.objectContaining({ snapshotInitial: true })])
   const [withoutBaseline, dialogOnly, rootNavigation, terminalSplit, mockReview] =
     await captureStories({
-      stories: [...related, ...dialog, ...mobile, ...dynamic],
+      stories: [...related, ...dialog, ...mobile, ...split, ...mock],
       headDir,
       baseDir: null
     })

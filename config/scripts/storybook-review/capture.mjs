@@ -51,17 +51,6 @@ function observeStory({ id, portals }) {
         if (prepared.id !== id || !render?.story?.playFunction || render.story.usesMount) {
           return
         }
-        // Static React builds lack act(). Let each interaction commit before play makes its next assertion.
-        const afterPaint = () =>
-          new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-        window.__STORYBOOK_MODULE_TEST__.configure(({ asyncWrapper }) => ({
-          asyncWrapper: async (action) => {
-            const result = await asyncWrapper(action)
-            await afterPaint()
-            return result
-          }
-        }))
-
         // A fixture can still be installing its host in an effect when the first commit finishes.
         const renderToScreen = render.renderToScreen
         render.renderToScreen = async function (context, canvas) {
@@ -79,7 +68,9 @@ function observeStory({ id, portals }) {
               observer.observe(document.body, { childList: true, subtree: true })
             })
           }
-          await afterPaint()
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
           return teardown
         }
       })
@@ -171,6 +162,29 @@ async function waitForPaint(frame, selector, portals, played = false) {
   return true
 }
 
+// Chromium can paint an opaque srcdoc within another sandbox without exposing its frame to Playwright.
+async function sandboxPainted(iframe) {
+  const png = await iframe.screenshot({ animations: 'disabled' })
+  return iframe.page().evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+    const { width, height } = bitmap
+    const context = new OffscreenCanvas(width, height).getContext('2d')
+    context.drawImage(bitmap, 0, 0)
+    bitmap.close()
+    const { data } = context.getImageData(2, 2, width - 4, height - 4)
+    let low = 255
+    let high = 0
+    for (let i = 0; i < data.length; i += 4) {
+      low = Math.min(low, data[i])
+      high = Math.max(high, data[i])
+      if (high - low > 64) {
+        return true
+      }
+    }
+    return false
+  }, png)
+}
+
 async function waitForFrames(frame, selector, portals) {
   const iframes = portals ? `${selector} iframe, ${portals} iframe` : `${selector} iframe`
   for (const iframe of await frame.locator(iframes).all()) {
@@ -184,6 +198,23 @@ async function waitForFrames(frame, selector, portals) {
         )
       }))
     ) {
+      continue
+    }
+    if (
+      frame.parentFrame() &&
+      (await iframe.evaluate(
+        (element) =>
+          element.srcdoc &&
+          element.hasAttribute('sandbox') &&
+          !element.sandbox.contains('allow-same-origin')
+      ))
+    ) {
+      const deadline = Date.now() + TIMEOUT
+      while (!(await sandboxPainted(iframe))) {
+        if (Date.now() >= deadline) {
+          throw new Error('Nested sandbox preview did not paint visible content')
+        }
+      }
       continue
     }
     // Resolve through the live locator: an iframe can be replaced during mount, and
@@ -285,6 +316,7 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
         url.search = new URLSearchParams({
           id: story.id,
           viewMode: 'story',
+          ...(story.snapshotInitial && { embed: 'true', freeze: 'false' }),
           globals: `theme:${theme}`
         })
         const played = await renderStory(page, url)
@@ -376,7 +408,8 @@ export async function captureStories({ stories, headDir, baseDir }) {
             head && story.status !== 'removed'
               ? await captureSide(browser, head, story, 'head', mobile)
               : null
-          results[index] = { ...story, before, after }
+          const { id, title, name, status } = story
+          results[index] = { id, title, name, status, before, after }
           completed++
           if (completed % 100 === 0) {
             console.log(`Captured ${completed} of ${stories.length} stories.`)
