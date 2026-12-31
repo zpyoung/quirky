@@ -364,7 +364,7 @@ export function buildUpstreamHeadersAndUrl(params: {
     case 'openai': {
       const key = assertCleanSecret(secret, 'Enter your OpenAI API key.')
       return {
-        url: new URL(`${OPENAI_BASE_URL}/chat/completions`),
+        url: new URL(`${OPENAI_BASE_URL}/responses`),
         headers: { authorization: `Bearer ${key}` }
       }
     }

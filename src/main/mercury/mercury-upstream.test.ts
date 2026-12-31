@@ -132,11 +132,11 @@ describe('mercury-upstream endpoint and header construction', () => {
         connection: {
           provider: 'openai',
           model: 'gpt-5',
-          protocol: 'chat',
+          protocol: 'responses',
           billing: { kind: 'token' }
         },
         secret: 'sk-openai',
-        expectedUrl: 'https://api.openai.com/v1/chat/completions',
+        expectedUrl: 'https://api.openai.com/v1/responses',
         expectedHeaders: { authorization: 'Bearer sk-openai' }
       },
       {

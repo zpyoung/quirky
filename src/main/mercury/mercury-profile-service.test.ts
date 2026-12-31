@@ -161,6 +161,33 @@ describe('Avatar connections', () => {
   }
   const apply = async (write: () => Promise<void>) => write()
 
+  it('reopens an OpenAI connection saved on Chat Completions over Responses with its key', async () => {
+    const h = await harness({ native: true })
+    await h.service.connections.connect(
+      avatar,
+      {
+        connection: {
+          provider: 'openai',
+          model: 'gpt-5',
+          protocol: 'responses',
+          billing: { kind: 'token' }
+        },
+        apiKey: 'sk-openai-test',
+        revision: 0,
+        consent: true,
+        shareHistory: false
+      },
+      apply
+    )
+    const file = join(h.root, 'quirky-profiles.json')
+    const saved = await readFile(file, 'utf8')
+    await writeFile(file, saved.replaceAll('"responses"', '"chat"'))
+
+    const reopened = await harness({ root: h.root, native: true })
+    expect(reopened.registry.get(avatar).active?.protocol).toBe('responses')
+    expect(reopened.service.readiness(avatar).state).toBe('ready')
+  })
+
   it('never carries a stored key to a new endpoint or accepts a stale confirmation', async () => {
     const h = await harness({ native: true })
     await makeReady(h, avatar)
@@ -386,7 +413,7 @@ describe('Avatar connections', () => {
     const claude = h.service.connections.settings(avatar, true).active
     const openai: MercuryConnection = {
       provider: 'openai',
-      protocol: 'chat',
+      protocol: 'responses',
       billing: { kind: 'token' },
       model: 'gpt-test'
     }
@@ -415,7 +442,7 @@ describe('Avatar connections', () => {
     const claude = h.service.connections.settings(avatar, true).active
     const openai: MercuryConnection = {
       provider: 'openai',
-      protocol: 'chat',
+      protocol: 'responses',
       billing: { kind: 'token' },
       model: 'gpt-test'
     }
