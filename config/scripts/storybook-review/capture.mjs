@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { PNG } from 'pngjs'
 import { preview } from 'vite'
 
 const LOOPBACK = '127.0.0.1'
@@ -27,12 +28,12 @@ async function serve(directory, servers) {
 }
 
 // Listen before Storybook initializes: the story can finish before navigation returns.
-function observeStory(id) {
+function observeStory({ id, portals }) {
   if (window !== window.top) {
     return
   }
   let currentPreview
-  const result = (window.__quirkyStorybookReview = { finished: false, error: null })
+  const result = (window.__quirkyStorybookReview = { finished: false, played: false, error: null })
   const failure = (error) => {
     result.error ??= Array.isArray(error)
       ? error.map((item) => item?.message ?? String(item)).join('; ')
@@ -46,6 +47,39 @@ function observeStory(id) {
     set(value) {
       currentPreview = value
       const channel = value.channel
+      channel.on('storyPrepared', (prepared) => {
+        const render = value.currentRender
+        if (prepared.id !== id || !render?.story?.playFunction || render.story.usesMount) {
+          return
+        }
+        // A fixture can still be installing its host in an effect when the first commit finishes.
+        const renderToScreen = render.renderToScreen
+        render.renderToScreen = async function (context, canvas) {
+          render.renderToScreen = renderToScreen
+          const teardown = await renderToScreen.call(this, context, canvas)
+          const mounted = () => canvas.hasChildNodes() || document.querySelector(portals)
+          if (!mounted()) {
+            await new Promise((resolve) => {
+              const observer = new MutationObserver(() => {
+                if (mounted()) {
+                  observer.disconnect()
+                  resolve()
+                }
+              })
+              observer.observe(document.body, { childList: true, subtree: true })
+            })
+          }
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+          return teardown
+        }
+      })
+      channel.on('storyRenderPhaseChanged', ({ storyId, newPhase }) => {
+        if (storyId === id && newPhase === 'played') {
+          result.played = true
+        }
+      })
       channel.on('storyFinished', ({ storyId, status }) => {
         if (storyId !== id) {
           return
@@ -70,9 +104,9 @@ function observeStory(id) {
   })
 }
 
-async function waitForPaint(frame, selector, portals) {
-  await frame.waitForFunction(
-    ({ selector, portals }) => {
+async function waitForPaint(frame, selector, portals, played = false) {
+  const content = await frame.waitForFunction(
+    ({ selector, portals, played }) => {
       const root = document.querySelector(selector)
       if (!root || document.readyState !== 'complete' || document.fonts.status !== 'loaded') {
         return false
@@ -108,21 +142,43 @@ async function waitForPaint(frame, selector, portals) {
           }
         }
       }
-      return false
+      return played ? 'empty-after-play' : false
     },
-    { selector, portals },
-    { timeout: TIMEOUT }
+    { selector, portals, played },
+    { timeout: TIMEOUT, polling: 50 }
   )
-  await frame.waitForFunction(
+  if (played && (await content.jsonValue()) === 'empty-after-play') {
+    return false
+  }
+  // Chromium suspends animation frames in offscreen plugin documents. Use the visible page's clock.
+  await frame.page().waitForFunction(
     async () => {
-      await document.fonts.ready
-      // Commit the font layout and pending DOM changes before taking the screenshot.
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       return true
     },
     null,
     { timeout: TIMEOUT }
   )
+  return true
+}
+
+// Chromium can paint an opaque srcdoc within another sandbox without exposing its frame to Playwright.
+async function sandboxPainted(iframe) {
+  const { data, width, height } = PNG.sync.read(await iframe.screenshot({ animations: 'disabled' }))
+  let low = 255
+  let high = 0
+  // Ignore the frame border; require contrast in the document itself.
+  for (let y = 2; y < height - 2; y++) {
+    for (let x = 2; x < width - 2; x++) {
+      const red = data[4 * (y * width + x)]
+      low = Math.min(low, red)
+      high = Math.max(high, red)
+      if (high - low > 64) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 async function waitForFrames(frame, selector, portals) {
@@ -140,16 +196,37 @@ async function waitForFrames(frame, selector, portals) {
     ) {
       continue
     }
-    const handle = await iframe.elementHandle()
-    const child = await handle.contentFrame()
-    await handle.dispose()
+    if (
+      await iframe.evaluate((element) =>
+        element.matches('[data-view-node="html"][sandbox][srcdoc]')
+      )
+    ) {
+      // The wrapper has no content of its own. Its offscreen document may never receive a frame tick.
+      await iframe.scrollIntoViewIfNeeded()
+      await iframe
+        .contentFrame()
+        .locator('iframe#agent[sandbox][srcdoc]')
+        .waitFor({ state: 'attached' })
+      const deadline = Date.now() + TIMEOUT
+      while (!(await sandboxPainted(iframe))) {
+        if (Date.now() >= deadline) {
+          throw new Error('Nested sandbox preview did not paint visible content')
+        }
+      }
+      continue
+    }
+    // Resolve through the live locator: an iframe can be replaced during mount, and
+    // an inline sandbox can paint without a Playwright URL transition.
+    const documentBody = await iframe.contentFrame().locator('body:not(:empty)').elementHandle()
+    const child = await documentBody.ownerFrame()
+    await documentBody.dispose()
     if (!child) {
       throw new Error('A visible story iframe has no document')
     }
-    await child.waitForURL((url) => url.href !== 'about:blank', { timeout: TIMEOUT })
     if (
-      (await iframe.getAttribute('title')) === 'Issues' &&
-      (await iframe.getAttribute('srcdoc'))
+      await iframe.evaluate(
+        (element) => element.title === 'Issues' && element.hasAttribute('srcdoc')
+      )
     ) {
       // The opaque-origin sandbox loads its fixture via the async host message bridge.
       await child.waitForFunction(
@@ -199,6 +276,22 @@ function compactPreviewClip(overlaySelector) {
   return { x: 0, y, width, height: edge - y }
 }
 
+async function renderStory(page, url) {
+  const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' })
+  if (!response?.ok()) {
+    throw new Error(`iframe.html returned HTTP ${response?.status() ?? 'no response'}`)
+  }
+  const completion = await page.waitForFunction(() => {
+    const result = window.__quirkyStorybookReview
+    return result?.error || result?.finished ? result : false
+  })
+  const { error, played } = await completion.jsonValue()
+  if (error) {
+    throw new Error(error)
+  }
+  return played
+}
+
 async function captureTheme(browser, origin, story, theme, side, mobile) {
   const page = await browser.newPage({
     viewport: mobile ? MOBILE : DESKTOP,
@@ -216,26 +309,15 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
     return await Promise.race([
       pageError,
       (async () => {
-        await page.addInitScript(observeStory, story.id)
+        await page.addInitScript(observeStory, { id: story.id, portals: STORY_PORTALS })
         const url = new URL('/iframe.html', origin)
         url.search = new URLSearchParams({
           id: story.id,
           viewMode: 'story',
+          ...(story.snapshotInitial && { embed: 'true', freeze: 'false' }),
           globals: `theme:${theme}`
         })
-        const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' })
-        if (!response?.ok()) {
-          throw new Error(`iframe.html returned HTTP ${response?.status() ?? 'no response'}`)
-        }
-
-        const completion = await page.waitForFunction(() => {
-          const result = window.__quirkyStorybookReview
-          return result?.error || result?.finished ? result : false
-        })
-        const { error } = await completion.jsonValue()
-        if (error) {
-          throw new Error(error)
-        }
+        const played = await renderStory(page, url)
         const mobileFrameSize = await page.evaluate((selector) => {
           const iframe = document.querySelector(`${selector} iframe[src^="/storybook-mobile/"]`)
           if (!(iframe instanceof HTMLIFrameElement)) {
@@ -251,7 +333,13 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
           await page.setViewportSize(mobileFrameSize)
         }
         const frame = page.mainFrame()
-        await waitForPaint(frame, STORY_ROOT, STORY_PORTALS)
+        if (!(await waitForPaint(frame, STORY_ROOT, STORY_PORTALS, played))) {
+          // A successful play can dismiss the only dialog. Embed renders the authored state without replaying it.
+          url.searchParams.set('embed', 'true')
+          url.searchParams.set('freeze', 'false')
+          await renderStory(page, url)
+          await waitForPaint(frame, STORY_ROOT, STORY_PORTALS)
+        }
         await waitForFrames(frame, STORY_ROOT, STORY_PORTALS)
         const clip = await page.evaluate(compactPreviewClip, OVERLAYS)
         const screenshot = await page.screenshot({
@@ -301,6 +389,7 @@ export async function captureStories({ stories, headDir, baseDir }) {
     }
 
     const results = []
+    let completed = 0
     let next = 0
     let failed = false
     const workers = Array.from({ length: Math.min(PARALLELISM, stories.length) }, async () => {
@@ -317,7 +406,12 @@ export async function captureStories({ stories, headDir, baseDir }) {
             head && story.status !== 'removed'
               ? await captureSide(browser, head, story, 'head', mobile)
               : null
-          results[index] = { ...story, before, after }
+          const { id, title, name, status } = story
+          results[index] = { id, title, name, status, before, after }
+          completed++
+          if (completed % 100 === 0) {
+            console.log(`Captured ${completed} of ${stories.length} stories.`)
+          }
         }
       } catch (error) {
         failed = true

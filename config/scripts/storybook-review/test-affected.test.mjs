@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,6 +40,88 @@ describe('affected Storybook runner', () => {
       timeout: 3000
     })
     expect(stdout).toContain('No affected Storybook files; skipping browser tests.')
+  })
+
+  it('audits only the selected files in fresh batches and continues after a failure', async () => {
+    const files = Array.from({ length: 25 }, (_, i) => `config/storybook/Story-${i}.stories.tsx`)
+    await Promise.all([...files, button].map(createStory))
+    await writeFile(manifest, JSON.stringify([...files, files[0]]))
+    const script = join(root, 'config/scripts/storybook-review/test-affected.mjs')
+    const vitest = join(root, 'node_modules/vitest')
+    await Promise.all([
+      mkdir(dirname(script), { recursive: true }),
+      mkdir(vitest, { recursive: true })
+    ])
+    await copyFile(fileURLToPath(new URL('./test-affected.mjs', import.meta.url)), script)
+    await writeFile(
+      join(vitest, 'package.json'),
+      JSON.stringify({ type: 'module', exports: { './node': './node.mjs' } })
+    )
+    await writeFile(
+      join(vitest, 'node.mjs'),
+      `
+        import { resolve } from 'node:path'
+        export async function createVitest() {
+          return {
+            globTestSpecifications: async () => ${JSON.stringify([...files, button])}.map(file => ({
+              moduleId: resolve(file)
+            })),
+            standalone: async () => {},
+            close: async () => {},
+            async runTestSpecifications(specs) {
+              const files = specs.map(({ moduleId }) => moduleId.slice(process.cwd().length + 1))
+              console.log('BATCH ' + JSON.stringify({ pid: process.pid, files }))
+              return {
+                testModules: files.map(file => ({
+                  ok: () => file !== ${JSON.stringify(files[0])},
+                  children: { allTests: () => [{
+                    meta: () => ({
+                      storyId: file,
+                      reports: [{
+                        type: 'a11y',
+                        status: file === ${JSON.stringify(files[24])} ? 'warning' : 'passed',
+                        result: { violations: [{ id: 'contrast', help: 'Increase contrast',
+                          nodes: [{ target: ['.label'] }] }] }
+                      }]
+                    })
+                  }] }
+                })),
+                unhandledErrors: []
+              }
+            }
+          }
+        }
+      `
+    )
+
+    const run = () => promisify(execFile)(process.execPath, [script, manifest], { timeout: 3000 })
+    const result = await run().catch((error) => error)
+    expect(result.code).toBe(1)
+    const batches = result.stdout
+      .split('\n')
+      .filter((line) => line.startsWith('BATCH '))
+      .map((line) => JSON.parse(line.slice(6)))
+    expect(batches.map((batch) => batch.files)).toEqual([
+      files.slice(0, 12),
+      files.slice(12, 24),
+      files.slice(24)
+    ])
+    expect(new Set(batches.map((batch) => batch.pid)).size).toBe(3)
+    expect(result.stdout).toContain(
+      'Storybook accessibility: 25 audits recorded, 1 warning violations.'
+    )
+    expect(result.stderr).toContain(
+      `Accessibility warning: ${files[24]}: contrast — Increase contrast (.label)`
+    )
+
+    const undiscovered = 'config/storybook/Undiscovered.stories.tsx'
+    await createStory(undiscovered)
+    await writeFile(manifest, JSON.stringify([undiscovered]))
+    await expect(run()).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining(`Vitest did not discover affected stories: ${undiscovered}`),
+      stdout: expect.not.stringContaining('BATCH ')
+    })
   })
 })
 

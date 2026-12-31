@@ -5,33 +5,95 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
+import { getRepoExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
+import { sanitizeRepositoryHomepages } from '../../../shared/repository-homepages'
 import type { OpenWorkspaceBrowserTabRequest } from './workspace-browser-tab-open'
 import { openLocalBrowserLink, browserLinkCommitIsValid } from './browser-link-open'
 import {
   selectBrowserLinkDestination,
+  browserLinkUrlIdentity,
   browserOpenResultForPage,
   currentBrowserLinkMatch,
   type BrowserLinkDestination,
-  type BrowserOpenOutcome
+  type BrowserOpenOutcome,
+  type BrowserOpenResult
 } from './browser-link-destination'
 import { activateBrowserWorkspaceTab } from './browser-workspace-tab-activation'
 import {
   getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
+  resolveWorktreeOperationRoute,
+  resolveWorktreeOperationRouteForHost
 } from './worktree-operation-route'
 import { getWorkspaceClientCreationActionPolicy } from './client-creation-action-policy'
 import { selectWorkspaceSurface } from './workspace-surface-reveal'
 import { showWorkspaceTabs } from './http-link-browser-placement'
+import { markVisited, readPreviousActive } from './worktree-activation-visit'
+
+export function resolveWorkspaceBrowserOperationRoute(
+  state: AppState,
+  request: OpenWorkspaceBrowserTabRequest
+) {
+  const hostId = request.projectRepositoryHostId
+  if (hostId) {
+    const worktree = state.getKnownWorktreeById(request.workspaceId, hostId)
+    if (!worktree || worktree.isArchived || worktree.isBare) {
+      return null
+    }
+    const project = state.repos.find(
+      (repo) => repo.id === worktree.repoId && getRepoExecutionHostId(repo) === hostId
+    )
+    const identity = browserLinkUrlIdentity(request.url)
+    if (
+      !project ||
+      project.kind === 'folder' ||
+      !identity ||
+      !sanitizeRepositoryHomepages(project.repositoryHomepages)?.some(
+        (homepage) => homepage.url === identity
+      )
+    ) {
+      return null
+    }
+    const route = resolveWorktreeOperationRouteForHost(state, request.workspaceId, hostId)
+    return route?.executionHostId === hostId ? route : null
+  }
+  return (
+    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
+    resolveWorktreeOperationRoute(state, request.workspaceId)
+  )
+}
+
+export function revealProjectRepositoryBrowser(
+  state: AppState,
+  result: BrowserOpenResult
+): boolean {
+  if (
+    !activateBrowserWorkspaceTab(
+      {
+        worktreeId: result.worktreeId,
+        workspaceId: result.browserWorkspaceId,
+        pageId: result.browserPageId,
+        executionHostId: result.executionHostId
+      },
+      result.executionHostId
+    )
+  ) {
+    return false
+  }
+  markVisited(state, result.worktreeId, readPreviousActive(state), result.executionHostId)
+  if (!state.isNavigatingHistory) {
+    state.recordWorktreeVisit(result.worktreeId)
+  }
+  showWorkspaceTabs(state, result.worktreeId)
+  focusOpenedBrowserLink(result)
+  return true
+}
 
 function ownsBrowserRoute(
   state: AppState,
   request: OpenWorkspaceBrowserTabRequest,
   destination: BrowserLinkDestination
 ): boolean {
-  const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
-    resolveWorktreeOperationRoute(state, request.workspaceId)
+  const route = resolveWorkspaceBrowserOperationRoute(state, request)
   if (!route?.executionHostId) {
     return false
   }
@@ -43,8 +105,9 @@ function ownsBrowserRoute(
     )(route.executionHostId) &&
     (!destination.browserRuntimeEnvironmentId ||
       route.runtimeEnvironmentId === destination.browserRuntimeEnvironmentId) &&
-    getWorkspaceClientCreationActionPolicy(state, request.workspaceId)['managed-browser'].state ===
-      'enabled'
+    (request.projectRepositoryHostId !== undefined ||
+      getWorkspaceClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
+        .state === 'enabled')
   )
 }
 
@@ -62,6 +125,7 @@ export function workspaceBrowserLinkDestination(
     browserRuntimeEnvironmentId: runtimeId,
     profileHostId: sessionHostId,
     ...resolveBrowserLinkSession(state, request.workspaceId, sessionHostId),
+    ...(request.projectRepositoryHostId ? { reuseProjectHomepage: true } : {}),
     resource: { kind: 'website', url: request.url }
   }
 }
@@ -69,7 +133,8 @@ export function workspaceBrowserLinkDestination(
 export async function openClientWorkspaceBrowserLink(
   request: OpenWorkspaceBrowserTabRequest,
   destination: BrowserLinkDestination,
-  title: string
+  title: string,
+  validateProjectRoute?: (state: AppState) => boolean
 ): Promise<BrowserOpenOutcome> {
   if (!request.linkContext) {
     return { status: 'failed' }
@@ -79,7 +144,7 @@ export async function openClientWorkspaceBrowserLink(
     context: request.linkContext,
     url: request.url,
     options: { title, activate: request.focusOnCreate !== false },
-    ownsRoute: (state) => ownsBrowserRoute(state, request, destination),
+    ownsRoute: validateProjectRoute ?? ((state) => ownsBrowserRoute(state, request, destination)),
     reveal: () => {
       const state = useAppStore.getState()
       selectWorkspaceSurface(state, request.workspaceId)

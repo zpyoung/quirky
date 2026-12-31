@@ -86,9 +86,11 @@ const scope = [
   ':(exclude)CHANGELOG.md',
   ':(exclude)config/plugin-projects.json',
   ':(exclude)config/scripts/check-workflow-extraction.mjs',
-  // The preview and its catalog assertions exercise the plugin, not a native feature.
+  // The preview, its assertions and screenshot evidence reference the plugin, not a native feature.
   ':(exclude,glob)config/storybook/**',
+  ':(exclude,literal)config/ui-scoreboard.json',
   ':(exclude,literal)tests/e2e/storybook-catalog.spec.ts',
+  ':(exclude,literal)tests/e2e/storybook-pr-review.spec.ts',
   ':(exclude,literal)tests/e2e/helpers/storybook-plugin-inventory.ts'
 ]
 async function trackedFiles(args) {

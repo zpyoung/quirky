@@ -260,6 +260,8 @@ export const TableOfContents: Story = {
 }
 
 export const FrontMatterToolbar: Story = {
+  // The interaction hides the front matter the preview is meant to show.
+  tags: ['snapshot-initial'],
   args: { scenario: 'frontMatter' },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(await canvas.findByText(/release: northstar/)).toBeVisible()

@@ -4,6 +4,7 @@ import { editorFormatterSchema } from '../../../shared/editor-formatter'
 import type { GitRemoteIdentity } from '../../../shared/git-remote-identity'
 import { normalizeRepoBadgeColor } from '../../../shared/repo-badge-color'
 import { sanitizeRepoIcon } from '../../../shared/repo-icon'
+import { sanitizeRepositoryHomepages } from '../../../shared/repository-homepages'
 import { normalizeGhAccountBinding } from '../../../shared/github/account-binding'
 import { normalizeJiraProjectReference } from '../../../shared/jira-project-reference'
 import type { GhAccountBinding } from '../../../shared/github/account-binding'
@@ -78,6 +79,7 @@ export function sanitizeRepoUpdatesForPersistence<
       | 'repoIcon'
       | 'upstream'
       | 'gitRemoteIdentity'
+      | 'repositoryHomepages'
       | 'worktreeBasePath'
       | 'projectHostSetupMethod'
       | 'forkSyncMode'
@@ -132,6 +134,14 @@ export function sanitizeRepoUpdatesForPersistence<
       delete sanitized.gitRemoteIdentity
     } else {
       sanitized.gitRemoteIdentity = gitRemoteIdentity
+    }
+  }
+  if ('repositoryHomepages' in sanitized) {
+    const homepages = sanitizeRepositoryHomepages(sanitized.repositoryHomepages)
+    if (homepages === undefined) {
+      delete sanitized.repositoryHomepages
+    } else {
+      sanitized.repositoryHomepages = homepages
     }
   }
   if ('worktreeBasePath' in sanitized && sanitized.worktreeBasePath !== undefined) {

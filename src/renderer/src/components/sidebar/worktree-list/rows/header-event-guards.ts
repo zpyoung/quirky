@@ -1,5 +1,5 @@
 import type React from 'react'
-import { isRepoHeaderActionTarget } from '../../project-header-drag'
+import { isRepoHeaderActionTarget } from '../../project-header-drag-contract'
 
 export function stopRepoHeaderKeyboardToggle(event: React.KeyboardEvent<HTMLElement>): void {
   if (event.key === 'Enter' || event.key === ' ') {
@@ -26,6 +26,16 @@ export function stopRepoHeaderMenuEvent(event: React.SyntheticEvent<HTMLElement>
   event.stopPropagation()
 }
 
+export function preventRepoHeaderActionDrag(event: React.DragEvent<HTMLElement>): void {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 export function shouldIgnoreRepoHeaderToggle(event: React.SyntheticEvent<HTMLElement>): boolean {
-  return isRepoHeaderActionTarget(event.target, event.currentTarget)
+  // Portalled controls still bubble through the React row but are not row clicks.
+  return (
+    !(event.target instanceof Node) ||
+    !event.currentTarget.contains(event.target) ||
+    isRepoHeaderActionTarget(event.target, event.currentTarget)
+  )
 }

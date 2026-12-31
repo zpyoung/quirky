@@ -1,8 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { gitExecFileAsync } from './git/runner'
-import { probeGitRemoteIdentity } from './repo-git-remote-identity'
+import { detectGitRemoteIdentity, probeGitRemoteIdentity } from './repo-git-remote-identity'
 
 vi.mock('./git/runner', () => ({ gitExecFileAsync: vi.fn() }))
+
+const { execCommand, getConnection, getState, getTarget } = vi.hoisted(() => ({
+  execCommand: vi.fn(),
+  getConnection: vi.fn(),
+  getState: vi.fn(),
+  getTarget: vi.fn()
+}))
+vi.mock('./ssh/remote-exec/remote-exec-command', () => ({ execCommand }))
+vi.mock('./ssh/targets/ssh-target-registry', () => ({
+  getSshConnectionManager: () => ({ getConnection }),
+  getSshTargetRegistryStore: () => ({ getTarget })
+}))
 
 const gitlabRemote = 'origin\tgit@gitlab.example.com:team/quirky.git (fetch)\n'
 const gitlabIdentity = {
@@ -12,16 +24,17 @@ const gitlabIdentity = {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 
 describe('probeGitRemoteIdentity', () => {
-  it('resolves the canonical identity for a non-GitHub remote', async () => {
+  it('keeps the SSH identity without guessing a web address for a private host', async () => {
     vi.mocked(gitExecFileAsync).mockResolvedValue({ stdout: gitlabRemote, stderr: '' })
 
     await expect(probeGitRemoteIdentity('/repos/quirky', 'local')).resolves.toEqual({
       status: 'resolved',
-      identity: gitlabIdentity
+      identity: gitlabIdentity,
+      repositoryHomepages: []
     })
   })
 
@@ -29,15 +42,90 @@ describe('probeGitRemoteIdentity', () => {
     vi.mocked(gitExecFileAsync).mockResolvedValue({ stdout: '', stderr: '' })
 
     await expect(probeGitRemoteIdentity('/repos/quirky', 'local')).resolves.toEqual({
-      status: 'no-remote'
+      status: 'no-remote',
+      repositoryHomepages: []
     })
   })
 
-  it('reports unavailable for an SSH host', async () => {
+  it('reports unavailable for an SSH host without a live connection', async () => {
     await expect(probeGitRemoteIdentity('/repos/quirky', 'ssh:builder')).resolves.toEqual({
       status: 'unavailable'
     })
     expect(gitExecFileAsync).not.toHaveBeenCalled()
+  })
+
+  it('reads an SSH repository on the live registered connection, never in the local cwd', async () => {
+    const target = { id: 'builder', generation: 1 }
+    const connection = { getState, getTarget: () => target }
+    getTarget.mockReturnValue(target)
+    getConnection.mockReturnValue(connection)
+    getState.mockReturnValue({ status: 'connected' })
+    execCommand.mockResolvedValue(
+      'origin\thttps://user:clone-secret@gitlab.example.com/team/quirky.git (fetch)\n'
+    )
+    const controller = new AbortController()
+
+    await expect(
+      probeGitRemoteIdentity("/repos/team's quirky", 'ssh:builder', {
+        signal: controller.signal,
+        timeoutMs: 500
+      })
+    ).resolves.toEqual({
+      status: 'homepages-only',
+      repositoryHomepages: [
+        { remoteName: 'origin', provider: 'gitlab', url: 'https://gitlab.example.com/team/quirky' }
+      ]
+    })
+    expect(getConnection).toHaveBeenCalledWith('builder')
+    expect(execCommand).toHaveBeenCalledWith(
+      connection,
+      `git -C '/repos/team'\\''s quirky' remote -v`,
+      expect.objectContaining({ timeoutMs: 500, signal: controller.signal })
+    )
+    expect(gitExecFileAsync).not.toHaveBeenCalled()
+  })
+
+  it('keeps SSH out of identity detection during repo registration', async () => {
+    const target = { id: 'builder', generation: 1 }
+    getTarget.mockReturnValue(target)
+    getConnection.mockReturnValue({ getState, getTarget: () => target })
+    getState.mockReturnValue({ status: 'connected' })
+    execCommand.mockResolvedValue(gitlabRemote)
+
+    await expect(detectGitRemoteIdentity('/repos/quirky', 'ssh:builder')).resolves.toBeNull()
+    expect(execCommand).not.toHaveBeenCalled()
+  })
+
+  it('does not probe a fenced SSH source; the managed server refreshes its own catalog', async () => {
+    const target = {
+      id: 'builder',
+      generation: 1,
+      quirkydFence: { environmentId: 'managed-builder' }
+    }
+    getTarget.mockReturnValue(target)
+    getConnection.mockReturnValue({ getState, getTarget: () => target })
+    getState.mockReturnValue({ status: 'connected' })
+
+    await expect(probeGitRemoteIdentity('/repos/quirky', 'ssh:builder')).resolves.toEqual({
+      status: 'unavailable'
+    })
+    expect(execCommand).not.toHaveBeenCalled()
+    expect(gitExecFileAsync).not.toHaveBeenCalled()
+  })
+
+  it('discards a remote result when the SSH registration was replaced during the read', async () => {
+    const target = { id: 'builder', generation: 1 }
+    getTarget.mockReturnValue(target)
+    getConnection.mockReturnValue({ getState, getTarget: () => target })
+    getState.mockReturnValue({ status: 'connected' })
+    execCommand.mockImplementation(async () => {
+      getTarget.mockReturnValue({ ...target, generation: 2 })
+      return gitlabRemote
+    })
+
+    await expect(probeGitRemoteIdentity('/repos/quirky', 'ssh:builder')).resolves.toEqual({
+      status: 'unavailable'
+    })
   })
 
   // A runtime host's Git is executed by that environment's own server, and the SSH target on its

@@ -6,6 +6,7 @@ import { LOCAL_TAG_HOST_KEY } from '@/components/sidebar/worktree-tags/merge-tag
 import { useWorkspaceViewWindowStore } from '@/components/sidebar/workspace-views/workspace-view-window-store'
 import { getDefaultSettings } from '../../../src/shared/constants'
 import type { Repo } from '../../../src/shared/repo-types'
+import { repositoryHomepages, type RepositoryPreview } from './repository-link-data'
 import type { Worktree } from '../../../src/shared/worktree/types'
 import type { ProjectGroup } from '../../../src/shared/project-group-types'
 import type { WorktreeTag } from '../../../src/shared/worktree-tags/worktree-tag-types'
@@ -97,7 +98,8 @@ function restorePatch<T extends object>(state: T, patch: Partial<T>): Partial<T>
 function mountWorkspaceScenario(
   scenario: WorkspaceScenario,
   environment: StoryEnvironment,
-  storyId: string
+  storyId: string,
+  preview?: RepositoryPreview
 ): () => void {
   const initial = useAppStore.getState()
   const cardOnly = cardStories.includes(scenario)
@@ -107,6 +109,7 @@ function mountWorkspaceScenario(
     (!cardOnly && environment.data === 'empty')
   const ssh =
     scenario === 'Remote' || scenario === 'RemoteRetry' || environment.connection !== 'local'
+  const homepages = preview && repositoryHomepages[preview]
   const group: ProjectGroup = {
     id: 'story-platform',
     name: 'Platform',
@@ -121,9 +124,14 @@ function mountWorkspaceScenario(
   }
   const repo = makeRepo(`atlas-${storyId}`, 'Atlas', {
     projectGroupId: scenario === 'Projects' || scenario === 'Stale' ? group.id : undefined,
-    ...(ssh && { connectionId: buildHost, executionHostId: sshHostId })
+    ...(ssh && { connectionId: buildHost, executionHostId: sshHostId }),
+    ...(homepages && { repositoryHomepages: homepages.atlas })
   })
-  const other = makeRepo('story-beacon', 'Beacon')
+  const beaconName = preview === 'narrow' ? 'Beacon rendering service for desktop' : 'Beacon'
+  const other = makeRepo('story-beacon', beaconName, {
+    ...(homepages && { repositoryHomepages: homepages.beacon }),
+    ...(preview === 'narrow' && { tags: ['Release'] })
+  })
   const hidden = makeRepo('story-observatory', 'Observatory', { hiddenAt: 1 })
   const displayName =
     environment.content === 'longNames'
@@ -186,7 +194,7 @@ function mountWorkspaceScenario(
     projectGroups: scenario === 'Projects' || scenario === 'Stale' ? [group] : [],
     startupWorktreeRefreshCompleted: scenario !== 'Discovering',
     sidebarOpen: true,
-    sidebarWidth: 330,
+    sidebarWidth: preview === 'narrow' ? 240 : 330,
     sidebarBody: 'workspaces',
     persistedUIReady: false,
     groupBy: scenario === 'StatusGroups' ? 'workspace-status' : 'repo',
@@ -203,7 +211,7 @@ function mountWorkspaceScenario(
     worktreeCardProperties: scenario === 'Agents' ? ['tags', 'inline-agents'] : ['tags'],
     agentActivityDisplayMode: 'full',
     settings: { ...getDefaultSettings('/story'), experimentalNewWorktreeCardStyle: true },
-    activeWorktreeId: null,
+    activeWorktreeId: preview ? main.id : null,
     workspaceStatuses: [
       { id: 'story-progress', label: 'In progress', color: 'blue' },
       { id: 'story-review', label: 'Review', color: 'purple' },
@@ -452,19 +460,21 @@ type WorkspaceScenarioProps = {
   scenario: WorkspaceScenario
   environment: StoryEnvironment
   storyId: string
+  preview?: RepositoryPreview
 }
 
 function WorkspaceFixture({
   scenario,
   environment,
   storyId,
+  preview,
   onReady
 }: WorkspaceScenarioProps & { onReady: (ready: boolean) => void }): null {
   useLayoutEffect(() => {
-    const restore = mountWorkspaceScenario(scenario, environment, storyId)
+    const restore = mountWorkspaceScenario(scenario, environment, storyId, preview)
     onReady(true)
     return restore
-  }, [scenario, environment, storyId, onReady])
+  }, [scenario, environment, storyId, preview, onReady])
   return null
 }
 

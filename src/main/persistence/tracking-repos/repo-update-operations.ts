@@ -105,6 +105,7 @@ export class RepoUpdatePersistenceOperations {
         | 'repoIcon'
         | 'upstream'
         | 'gitRemoteIdentity'
+        | 'repositoryHomepages'
         | 'hookSettings'
         | 'editorFormatter'
         | 'worktreeBaseRef'
@@ -148,12 +149,19 @@ export class RepoUpdatePersistenceOperations {
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
     const previousGhAccount = repo.ghAccount
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
-    if (
+    const moved =
       'executionHostId' in updates &&
       getRepoExecutionHostId({ ...repo, ...updates }) !== getRepoExecutionHostId(repo)
-    ) {
+    if (moved) {
       delete repo.folderUpgradeGitRootPath
       delete sanitizedUpdates.folderUpgradeGitRootPath
+    }
+    if (
+      moved ||
+      (updates.kind !== undefined && isFolderRepo(repo) !== isFolderRepo({ kind: updates.kind }))
+    ) {
+      delete repo.repositoryHomepages
+      delete sanitizedUpdates.repositoryHomepages
     }
     if (
       'agentWorktreeVisibility' in sanitizedUpdates &&

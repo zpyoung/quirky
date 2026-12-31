@@ -7,6 +7,7 @@ import { normalizeGhAccountBinding } from '../../../shared/github/account-bindin
 import { normalizeJiraProjectReference } from '../../../shared/jira-project-reference'
 import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control-ai'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup-policy'
+import { sanitizeRepositoryHomepages } from '../../../shared/repository-homepages'
 import {
   sanitizeForkSyncMode,
   sanitizeGitRemoteIdentity,
@@ -35,6 +36,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
     repoIcon: rawRepoIcon,
     upstream: rawUpstream,
     gitRemoteIdentity: rawGitRemoteIdentity,
+    repositoryHomepages: rawRepositoryHomepages,
     sourceControlAi: rawSourceControlAi,
     workspaceCleanupPolicy: rawWorkspaceCleanupPolicy,
     projectHostSetupMethod: rawProjectHostSetupMethod,
@@ -48,6 +50,10 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
   const repoIcon = sanitizeRepoIcon(rawRepoIcon)
   const upstream = sanitizeRepoUpstream(rawUpstream)
   const gitRemoteIdentity = sanitizeGitRemoteIdentity(rawGitRemoteIdentity)
+  const isFolder = isFolderRepo(repo)
+  const repositoryHomepages = isFolder
+    ? undefined
+    : sanitizeRepositoryHomepages(rawRepositoryHomepages)
   const sourceControlAi = normalizeRepoSourceControlAiOverrides(rawSourceControlAi)
   const workspaceCleanupPolicy = normalizeRepoWorkspaceCleanupPolicy(rawWorkspaceCleanupPolicy)
   const projectHostSetupMethod = sanitizeRepoProjectHostSetupMethod(rawProjectHostSetupMethod)
@@ -61,7 +67,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
     rawWorktreeVisibilitySourcePreferences
   )
   // Why: never spawn git/gh username resolution in hydration — a stuck probe froze startup for minutes (issue #7225); read only cache/persisted value.
-  const gitUsername = isFolderRepo(repo)
+  const gitUsername = isFolder
     ? ''
     : (gitUsernameCache.get(repoGitUsernameCacheKey(repo)) ?? repo.gitUsername ?? '')
 
@@ -73,6 +79,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
     ...(repoIcon !== undefined ? { repoIcon } : {}),
     ...(upstream !== undefined ? { upstream } : {}),
     ...(gitRemoteIdentity !== undefined ? { gitRemoteIdentity } : {}),
+    ...(repositoryHomepages !== undefined ? { repositoryHomepages } : {}),
     ...(sourceControlAi !== undefined ? { sourceControlAi } : {}),
     ...(workspaceCleanupPolicy !== undefined ? { workspaceCleanupPolicy } : {}),
     ...(projectHostSetupMethod !== undefined ? { projectHostSetupMethod } : {}),
@@ -83,7 +90,7 @@ export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, st
     ...(worktreeVisibilitySourcePreferences !== undefined
       ? { worktreeVisibilitySourcePreferences }
       : {}),
-    kind: isFolderRepo(repo) ? 'folder' : 'git',
+    kind: isFolder ? 'folder' : 'git',
     gitUsername,
     hookSettings: {
       ...getDefaultRepoHookSettings(),

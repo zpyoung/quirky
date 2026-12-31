@@ -33,6 +33,7 @@ function repo(overrides: Partial<Repo> = {}): Repo {
     addedAt: 1,
     upstream: null,
     gitRemoteIdentity: identity(),
+    repositoryHomepages: [],
     repoIcon: githubAvatarIcon({ owner: 'owner-a', repo: 'app' }),
     ...overrides
   }
@@ -91,7 +92,8 @@ it.each(['already-current', 'changed'])(
     const onChanged = vi.fn()
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
       status: 'resolved',
-      identity: identity()
+      identity: identity(),
+      repositoryHomepages: []
     })
 
     expect(projectHostSetupProjectionFromRepos(store.getRepos()).projects).toHaveLength(2)
@@ -120,7 +122,8 @@ it.each([
   const store = storeFor([row])
   vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
     status: 'resolved',
-    identity: identity(remote)
+    identity: identity(remote),
+    repositoryHomepages: []
   })
   await refresh(store)
   expect(projectHostSetupProjectionFromRepos([row]).projects[0]?.id).toBe(
@@ -141,7 +144,8 @@ it.each([
   const store = storeFor([row])
   vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
     status: 'resolved',
-    identity: identity(remote)
+    identity: identity(remote),
+    repositoryHomepages: []
   })
   await refresh(store)
   expect(row.repoIcon).toBe(original)
@@ -161,7 +165,11 @@ const customIcons: (RepoIcon | null | undefined)[] = [
 it.each(customIcons)('preserves custom or cleared icon %j', async (repoIcon) => {
   const row = repo({ repoIcon })
   const store = storeFor([row])
-  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'resolved', identity: identity() })
+  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
+    status: 'resolved',
+    identity: identity(),
+    repositoryHomepages: []
+  })
   await refresh(store)
   expect(row.repoIcon).toBe(repoIcon)
   expect(store.updateRepo).not.toHaveBeenCalled()
@@ -171,7 +179,11 @@ it('preserves explicit upstream even when the remote disagrees', async () => {
   const row = repo({ upstream: { owner: 'parent', repo: 'app', host: 'github.parent.test' } })
   const original = row.repoIcon
   const store = storeFor([row])
-  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'resolved', identity: identity() })
+  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
+    status: 'resolved',
+    identity: identity(),
+    repositoryHomepages: []
+  })
   await refresh(store)
   expect(row.repoIcon).toBe(original)
   expect(projectHostSetupProjectionFromRepos([row]).projects[0]?.id).toBe(
@@ -186,7 +198,9 @@ it.each(['unavailable', 'no-remote'] as const)(
     const row = repo()
     const original = row.repoIcon
     const store = storeFor([row])
-    vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status })
+    vi.mocked(probeGitRemoteIdentity).mockResolvedValue(
+      status === 'no-remote' ? { status, repositoryHomepages: [] } : { status }
+    )
     await refresh(store)
     expect(row.repoIcon).toBe(original)
     expect(store.updateRepo).not.toHaveBeenCalled()
@@ -209,7 +223,8 @@ it.each(['same', 'different', 'missing'] as const)(
     const store = storeFor([row])
     vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
       status: 'resolved',
-      identity: identity()
+      identity: identity(),
+      repositoryHomepages: []
     })
     await (kind === 'missing' ? sweep(store) : refresh(store))
     expect(probeGitRemoteIdentity).not.toHaveBeenCalled()
@@ -223,7 +238,11 @@ it('repairs only the matching owner when repo IDs and paths collide across hosts
   const local = repo({ repoIcon: githubAvatarIcon({ owner: 'org-b', repo: 'app' }) })
   const ssh = repo({ executionHostId: 'ssh:build' })
   const store = storeFor([local, ssh])
-  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'resolved', identity: identity() })
+  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
+    status: 'resolved',
+    identity: identity(),
+    repositoryHomepages: []
+  })
   await refresh(store)
   expect(store.updateRepo).toHaveBeenCalledWith(repoTarget('app', 'ssh:build'), {
     repoIcon: githubAvatarIcon({ owner: 'org-b', repo: 'app' })
@@ -243,7 +262,8 @@ it('keeps local metadata writes scoped when a same-id ssh:build row comes first'
   const store = storeFor([foreign, local])
   vi.mocked(probeGitRemoteIdentity).mockImplementation(async (_path, probeHostId) => ({
     status: 'resolved',
-    identity: probeHostId === 'local' ? identity() : foreignIdentity
+    identity: probeHostId === 'local' ? identity() : foreignIdentity,
+    repositoryHomepages: []
   }))
   await refresh(store)
   expect(foreign.gitRemoteIdentity).toBe(foreignIdentity)
@@ -268,7 +288,11 @@ it('repairs a same-id runtime-addressed row under its own stamp', async () => {
   })
   const local = repo({ gitRemoteIdentity: identity('https://github.com/old-local/app.git') })
   const store = storeFor([runtimeRow, local])
-  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({ status: 'resolved', identity: identity() })
+  vi.mocked(probeGitRemoteIdentity).mockResolvedValue({
+    status: 'resolved',
+    identity: identity(),
+    repositoryHomepages: []
+  })
   await refresh(store)
   expect(probeGitRemoteIdentity).toHaveBeenCalledWith(
     '/workspace/app',
@@ -301,7 +325,7 @@ it('does not write after a pending local probe becomes peer-owned', async () => 
   if (!answer) {
     throw new Error('Expected pending probe')
   }
-  answer({ status: 'resolved', identity: identity() })
+  answer({ status: 'resolved', identity: identity(), repositoryHomepages: [] })
   await flushRepoGitRemoteIdentityEnrichmentForTests()
   expect(row.gitRemoteIdentity).toBeUndefined()
   expect(row.repoIcon).toBe(originalIcon)
@@ -324,7 +348,7 @@ it('does not overwrite a custom icon selected while the probe is pending', async
   if (!answer) {
     throw new Error('Expected pending probe')
   }
-  answer({ status: 'resolved', identity: identity() })
+  answer({ status: 'resolved', identity: identity(), repositoryHomepages: [] })
   await flushRepoGitRemoteIdentityEnrichmentForTests()
   expect(row.repoIcon).toBe(selected)
   expect(store.updateRepo).toHaveBeenCalledWith(repoTarget('app', 'local'), {

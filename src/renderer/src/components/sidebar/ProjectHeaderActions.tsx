@@ -17,12 +17,18 @@ export const PROJECT_HEADER_ACTIONS_CLASS_NAME =
 
 export function ProjectHeaderActions({
   className,
+  reserveSpace,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>): React.JSX.Element {
+}: React.HTMLAttributes<HTMLDivElement> & { reserveSpace?: boolean }): React.JSX.Element {
   return (
     <div
       data-repo-header-actions=""
-      className={cn(PROJECT_HEADER_ACTIONS_CLASS_NAME, className)}
+      className={cn(
+        PROJECT_HEADER_ACTIONS_CLASS_NAME,
+        // Keep the repository shortcut clear of the hover controls before they reveal.
+        reserveSpace && 'can-hover:static can-hover:translate-y-0 can-hover:min-w-16 justify-end',
+        className
+      )}
       {...props}
     />
   )

@@ -161,7 +161,7 @@ test('the sidebar lists main’s inputs and keeps drag, create, open and collaps
     await quirkyPage.evaluate(() => window.__store!.getState().setGroupBy('repo'))
     await expect.poll(async () => (await ours()).length).toBe(3)
     const header = quirkyPage.locator(
-      '[data-worktree-sidebar] [data-repo-header-id][aria-expanded]'
+      '[data-worktree-sidebar] :is([data-repo-header-id], [data-repo-header-disclosure])[aria-expanded]'
     )
     const collapseLog = await startFrameLog(quirkyPage)
     await header.first().click()

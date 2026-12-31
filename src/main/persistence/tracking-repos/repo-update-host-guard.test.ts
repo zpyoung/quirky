@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repo-types'
 import { RepoUpdatePersistenceOperations } from './repo-update-operations'
+import { hydrateRepo } from './repo-hydration'
 
 function makeRepo(overrides: Partial<Repo> & Pick<Repo, 'id'>): Repo {
   return {
@@ -108,6 +109,80 @@ describe('updateRepo host guard', () => {
     operations.updateRepo({ id: 'repo-1' }, { displayName: 'Renamed' })
 
     expect(state.repos.map((repo) => repo.displayName)).toEqual(['Peer', 'Renamed'])
+  })
+
+  it('persists homepages on the owning row and treats an invalid patch as unknown, not removal', () => {
+    const hostId = 'ssh:peer'
+    const local = makeRepo({ id: 'repo-1', executionHostId: 'local' })
+    const peer = makeRepo({ id: 'repo-1', executionHostId: hostId })
+    const { operations } = makeOperations([local, peer])
+    const homepage = {
+      remoteName: 'origin',
+      url: 'https://github.com/org/project',
+      provider: 'github'
+    } as const
+    const repositoryHomepages = [homepage]
+
+    operations.updateRepo(peer, { repositoryHomepages })
+    operations.updateRepo(peer, {
+      repositoryHomepages: [{ ...homepage, url: 'https://user:secret@github.com/org/project' }]
+    })
+
+    expect(hydrateRepo(local, new Map()).repositoryHomepages).toBeUndefined()
+    expect(hydrateRepo(peer, new Map()).repositoryHomepages).toEqual(repositoryHomepages)
+
+    operations.updateRepo(peer, { repositoryHomepages: [] })
+    expect(hydrateRepo(peer, new Map()).repositoryHomepages).toEqual([])
+  })
+
+  it('does not carry a saved homepage across a change of execution host', () => {
+    const repo = makeRepo({
+      id: 'repo-1',
+      repositoryHomepages: [
+        { remoteName: 'origin', url: 'https://github.com/org/project', provider: 'github' }
+      ]
+    })
+    const { operations } = makeOperations([repo])
+
+    const moved = operations.updateRepo(repo, { executionHostId: 'ssh:another' })
+
+    expect(moved?.executionHostId).toBe('ssh:another')
+    expect(moved).not.toHaveProperty('repositoryHomepages')
+  })
+
+  it.each(['git', 'folder'] as const)(
+    'clears the persisted projection when switching to %s',
+    (kind) => {
+      const repo = makeRepo({
+        id: 'repo-1',
+        kind: kind === 'git' ? 'folder' : 'git',
+        repositoryHomepages: [
+          { remoteName: 'origin', url: 'https://github.com/org/project', provider: 'github' }
+        ]
+      })
+      const { operations } = makeOperations([repo])
+
+      const changed = operations.updateRepo(repo, { kind })
+
+      expect(changed?.kind).toBe(kind)
+      expect(repo).not.toHaveProperty('repositoryHomepages')
+      expect(hydrateRepo(repo, new Map())).not.toHaveProperty('repositoryHomepages')
+    }
+  )
+
+  it('omits a malformed saved projection without turning it into a confirmed empty list', () => {
+    const repo = makeRepo({
+      id: 'repo-1',
+      repositoryHomepages: [
+        {
+          remoteName: 'origin',
+          url: 'https://user:secret@github.com/org/project',
+          provider: 'github'
+        }
+      ]
+    })
+
+    expect(hydrateRepo(repo, new Map())).not.toHaveProperty('repositoryHomepages')
   })
 
   it('addresses an SSH row through its connectionId alone', () => {

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, useState } from 'react'
-import { expect } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
 import { FloatingTerminalEmptyState } from '@/components/floating-terminal/FloatingTerminalEmptyState'
 import { FloatingTerminalResizeHandles } from '@/components/floating-terminal/FloatingTerminalResizeHandles'
 import {
@@ -155,11 +155,11 @@ export const PlainSshOpening: Story = {
 export const PlainSsh: Story = {
   args: { state: 'open' },
   async play({ canvas, userEvent }) {
-    await expect(await canvas.findByText('working tree clean')).toBeVisible()
+    await waitFor(() => expect(canvas.getByText('working tree clean')).toBeVisible())
     await userEvent.click(canvas.getByRole('button', { name: 'Minimize' }))
     await expect(canvas.queryByRole('region', { name: sshTitle })).not.toBeInTheDocument()
     await userEvent.click(canvas.getByRole('button', { name: sshTitle }))
-    await expect(canvas.getByText('working tree clean')).toBeVisible()
+    await waitFor(() => expect(canvas.getByText('working tree clean')).toBeVisible())
     await userEvent.click(canvas.getByRole('button', { name: 'Close and end session' }))
     await expect(canvas.queryByRole('region', { name: sshTitle })).not.toBeInTheDocument()
   }
@@ -178,6 +178,6 @@ export const PlainSshEnded: Story = {
   args: { state: 'ended' },
   async play({ canvas }) {
     await expect(await canvas.findByText(/ssh exited with code 255/)).toBeVisible()
-    await expect(await canvas.findByText('working tree clean')).toBeVisible()
+    await waitFor(() => expect(canvas.getByText('working tree clean')).toBeVisible())
   }
 }

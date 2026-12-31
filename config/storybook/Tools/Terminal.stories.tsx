@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useEffect, useRef, useState } from 'react'
 import { SearchAddon } from '@xterm/addon-search'
 import { Terminal } from '@xterm/xterm'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, waitFor, within } from 'storybook/test'
 import TerminalSearch from '@/components/TerminalSearch'
 import { TerminalSettingsPreview } from '@/components/settings/TerminalSettingsPreview'
 import { MobileDriverOverlay } from '@/components/terminal-pane/MobileDriverOverlay'
@@ -334,6 +334,8 @@ export const Regular: Story = {
 }
 
 export const SplitRight: Story = {
+  // The interaction ends in Split Down. The visual comparison should show Split Right.
+  tags: ['snapshot-initial'],
   args: { state: 'split-right' },
   async play({ canvas, canvasElement, userEvent }) {
     await expect(canvas.getByText('Terminal 1')).toBeVisible()
@@ -344,7 +346,7 @@ export const SplitRight: Story = {
     const portal = within(canvasElement.ownerDocument.body)
     await userEvent.hover(await portal.findByRole('menuitem', { name: 'Split terminal' }))
     await userEvent.click(await portal.findByRole('menuitem', { name: 'Split terminal down' }))
-    await expect(panes).toHaveAttribute('data-split-direction', 'horizontal')
+    await waitFor(() => expect(panes).toHaveAttribute('data-split-direction', 'horizontal'))
   }
 }
 

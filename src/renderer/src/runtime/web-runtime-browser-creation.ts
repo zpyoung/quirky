@@ -77,6 +77,9 @@ export async function createWebRuntimeSessionBrowserTab(
         )
       }
     }
+    if (args.validateRoute && (!args.validateRoute() || args.isCurrentRequest?.() === false)) {
+      throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
     const navigateAfterCreate =
@@ -204,8 +207,6 @@ export async function createWebRuntimeSessionBrowserTab(
     if (context.staged && !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId)) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
-    // Why: materialization means the snapshot has taken ownership of these rows, so nothing
-    // downstream may still unwind them as an optimistic stage.
     completeWebRuntimeBrowserCreation(context)
     materializedPageId = created.browserPageId
   } catch (error) {
@@ -257,6 +258,11 @@ export async function createWebRuntimeSessionBrowserTab(
       }
     }
     return finishWebRuntimeBrowserCreationFailure(context, failure, error)
+  }
+  // The snapshot now owns the page. Reject stale delivery without rolling back the page or group.
+  if (args.validateRoute?.() === false) {
+    args.onFailure?.({ stage: 'materialize', code: 'browser_unavailable' })
+    return false
   }
   if (materializedPageId) {
     args.onMaterialized?.(materializedPageId)

@@ -24,6 +24,8 @@ export type BrowserLinkDestination = {
   profileHostId: ExecutionHostId
   sessionProfileId: string | null
   sessionPartition: string | null
+  reuseProjectHomepage?: boolean
+  verifiedProjectSshDefaultPartition?: string
   resource:
     | { kind: 'website'; url: string }
     | { kind: 'local-file'; url: string }
@@ -85,7 +87,8 @@ export function createBrowserLinkPageMatcher(
     state,
     destination.profileHostId,
     destination.sessionProfileId,
-    destination.sessionPartition
+    destination.sessionPartition,
+    destination.verifiedProjectSshDefaultPartition
   )
   const worktreeRuntimeId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
     state,
@@ -94,7 +97,11 @@ export function createBrowserLinkPageMatcher(
   const resource = destination.resource
   const urlIdentity = resource.kind === 'website' ? browserLinkUrlIdentity(resource.url) : null
   return (workspace, page) => {
-    if (page.workspaceId !== workspace.id || page.worktreeId !== destination.worktreeId) {
+    if (
+      page.workspaceId !== workspace.id ||
+      page.worktreeId !== destination.worktreeId ||
+      (destination.reuseProjectHomepage && workspace.worktreeId !== destination.worktreeId)
+    ) {
       return false
     }
     const handle = state.remoteBrowserPageHandlesByPageId[page.id]
@@ -134,14 +141,36 @@ export function browserLinkPageMatches(
   return createBrowserLinkPageMatcher(state, destination)(workspace, page)
 }
 
+function createDestinationHostMatcher(
+  state: AppState,
+  destination: Pick<
+    BrowserLinkDestination,
+    'worktreeId' | 'executionHostId' | 'reuseProjectHomepage'
+  >
+): (hostId: ExecutionHostId | null | undefined) => boolean {
+  const { worktreeId, executionHostId } = destination
+  const matchesHost = createBrowserLinkHostMatcher(state, worktreeId, executionHostId)
+  if (!destination.reuseProjectHomepage) {
+    return matchesHost
+  }
+  const owner = state.getKnownWorktreeById(worktreeId, executionHostId)
+  return (hostId) =>
+    hostId === executionHostId ||
+    (matchesHost(hostId) &&
+      (!hostId ||
+        (owner !== undefined && state.getKnownWorktreeById(worktreeId, hostId) === owner)))
+}
+
 export function browserOpenResultForPage(
   state: AppState,
-  destination: Pick<BrowserLinkDestination, 'worktreeId' | 'executionHostId'>,
+  destination: Pick<
+    BrowserLinkDestination,
+    'worktreeId' | 'executionHostId' | 'reuseProjectHomepage'
+  >,
   workspaceId: string,
   pageId: string
 ): BrowserOpenResult | null {
-  const { worktreeId, executionHostId } = destination
-  const matchesHost = createBrowserLinkHostMatcher(state, worktreeId, executionHostId)
+  const matchesHost = createDestinationHostMatcher(state, destination)
   const wrapper = (state.unifiedTabsByWorktree[destination.worktreeId] ?? []).find(
     (tab) =>
       tab.contentType === 'browser' &&
@@ -207,7 +236,7 @@ export function selectBrowserLinkDestination(
   | { status: 'refused' } {
   const { worktreeId, executionHostId } = destination
   const groups = state.groupsByWorktree[worktreeId] ?? []
-  const matchesHost = createBrowserLinkHostMatcher(state, worktreeId, executionHostId)
+  const matchesHost = createDestinationHostMatcher(state, destination)
   if (
     intent?.targetGroupId &&
     (intent.workspaceId !== worktreeId ||
@@ -217,6 +246,7 @@ export function selectBrowserLinkDestination(
     return { status: 'refused' }
   }
   const reusePage =
+    destination.reuseProjectHomepage ||
     destination.resource.kind !== 'website' ||
     (destination.browserRuntimeEnvironmentId !== null && !!intent?.targetGroupId)
   if (intent?.targetGroupId && !reusePage) {
@@ -301,7 +331,11 @@ export function selectBrowserLinkDestination(
           ? focusedGroupId
           : [...liveGroups][0]
     groupId = sourceGroupId
-    if (sourceGroupId && groups.find((group) => group.id === sourceGroupId)?.activeTabId) {
+    if (
+      !destination.reuseProjectHomepage &&
+      sourceGroupId &&
+      groups.find((group) => group.id === sourceGroupId)?.activeTabId
+    ) {
       groupId = findExistingLinkSideGroup(
         state.layoutByWorktree[worktreeId],
         liveGroups,

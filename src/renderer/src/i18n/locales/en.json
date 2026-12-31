@@ -5,6 +5,14 @@
       "viewPlugins": "Open Plugins"
     }
   },
+  "projectRepository": {
+    "choose": "Choose repository remote",
+    "open": "Open {{address}} in Quirky",
+    "openProvider": "Open {{provider}} repository: {{address}}",
+    "lastKnown": "Last known: {{action}}",
+    "noWorkspace": "Project workspace unavailable.",
+    "browserUnavailable": "Workspace browser unavailable. Reconnect and try again."
+  },
   "emulatorErrors": {
     "deviceHub": "Xcode's Device Hub is running, so the simulator is ignoring Quirky's touch and keyboard input. Quit Device Hub, which shuts the simulator down, then attach again.",
     "simulatorTools": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `{{command}}`.",

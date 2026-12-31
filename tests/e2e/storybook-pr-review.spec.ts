@@ -13,6 +13,16 @@ test.skip(!process.env.CI, 'Storybook review browser coverage runs in CI')
 const changedId = 'primitives-button--playground'
 const relatedId = 'primitives-button--disabled'
 const mobileId = 'mobile-hosts--root-navigation'
+const dismissedDialogId = 'automation-editor--changed-setup-approval'
+const groupSlotId = 'plugins-issues-host--group-slot'
+const retrySlotId = 'plugins-evaluations-host--settings-slot-retry'
+const workspaceSlotId = 'plugins-workstreams-host--workspace-slot'
+const initialIds = [
+  'tools-terminal--split-right',
+  'shell-tabs--mixed-tabs',
+  'tools-markdown--front-matter-toolbar'
+]
+const mockReviewId = 'plugins-brainstorm--mock-review'
 
 async function decodedSize(element: Element) {
   if (!(element instanceof HTMLImageElement)) {
@@ -119,42 +129,79 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   const dialog = stories.filter(({ id }: { id: string }) => id === dialogId)
   const mobile = stories.filter(({ id }: { id: string }) => id === mobileId)
   // The same static build serves as a deterministic Git-HEAD baseline for this fixture.
-  const [comparison] = await captureStories({ stories: changed, headDir, baseDir: headDir })
-  const [withoutBaseline, dialogOnly, rootNavigation] = await captureStories({
-    stories: [...related, ...dialog, ...mobile],
-    headDir,
-    baseDir: null
+  // Approval dismisses its only dialog. Slot stories mount controls in effects and open opaque frames.
+  const interactions = [dismissedDialogId, groupSlotId, retrySlotId, workspaceSlotId].map((id) => {
+    const { title, name } = headIndex.entries[id]
+    return { id, title, name, status: 'modified' }
   })
-  // The portal-only preview must yield a full-size screenshot with visible dialog content.
-  const paintedDialog = await page.evaluate(async (src) => {
-    const image = new Image()
-    image.src = src
-    await image.decode()
-    const { naturalWidth: width, naturalHeight: height } = image
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext('2d')
-    if (!context) {
-      throw new Error('Could not inspect the Jira screenshot')
+  const [comparison, ...interactive] = await captureStories({
+    stories: [...changed, ...interactions],
+    headDir,
+    baseDir: headDir
+  })
+  const dynamic = selectStories({
+    ...selection,
+    changes,
+    files: [...initialIds, mockReviewId].map((id) => headIndex.entries[id].importPath)
+  })
+  const initial = dynamic.filter(({ id }: { id: string }) => initialIds.includes(id))
+  expect(initial).toEqual(
+    expect.arrayContaining(
+      initialIds.map((id) => expect.objectContaining({ id, snapshotInitial: true }))
+    )
+  )
+  const mock = dynamic.filter(({ id }: { id: string }) => id === mockReviewId)
+  const [withoutBaseline, dialogOnly, rootNavigation, mockReview, ...authored] =
+    await captureStories({
+      stories: [...related, ...dialog, ...mobile, ...mock, ...initial],
+      headDir,
+      baseDir: null
+    })
+  // A portal or a sandboxed panel must paint more than an empty canvas or a top-left launcher.
+  const inspectContent = (src: string) =>
+    page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const { naturalWidth: width, naturalHeight: height } = image
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) {
+        throw new Error('Could not inspect the Storybook screenshot')
+      }
+      context.drawImage(image, 0, 0)
+      const { data } = context.getImageData(width / 4, height / 4, width / 2, height / 2)
+      let min = 255
+      let max = 0
+      for (let i = 0; i < data.length; i += 4) {
+        min = Math.min(min, data[i])
+        max = Math.max(max, data[i])
+      }
+      return { width, height, hasContrast: max - min > 64 }
+    }, src)
+  expect(interactive).toHaveLength(interactions.length)
+  for (const shots of [
+    dialogOnly.after,
+    ...interactive.flatMap(({ before, after }) => [before, after])
+  ]) {
+    for (const theme of ['dark', 'light'] as const) {
+      expect(await inspectContent(shots?.[theme] ?? '')).toEqual({
+        width: 960,
+        height: 760,
+        hasContrast: true
+      })
     }
-    context.drawImage(image, 0, 0)
-    const { data } = context.getImageData(width / 4, height / 4, width / 2, height / 2)
-    let min = 255
-    let max = 0
-    for (let i = 0; i < data.length; i += 4) {
-      min = Math.min(min, data[i])
-      max = Math.max(max, data[i])
-    }
-    return { width, height, hasContrast: max - min > 64 }
-  }, dialogOnly.after?.dark ?? '')
-  expect(paintedDialog).toEqual({ width: 960, height: 760, hasContrast: true })
+  }
   expect(withoutBaseline.before).toBeNull()
   for (const shots of [
     comparison.before,
     comparison.after,
     withoutBaseline.after,
-    rootNavigation.after
+    rootNavigation.after,
+    mockReview.after,
+    ...authored.map(({ after }) => after)
   ]) {
     expect(shots?.dark).toMatch(/^data:image\/jpeg;base64,/)
     expect(shots?.light).toMatch(/^data:image\/jpeg;base64,/)
