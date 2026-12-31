@@ -3,11 +3,16 @@
   "entries": [
     {
       "id": "project-repository-shortcut",
-      "sourceSha": "de82a8e920c5019b15d947ffad920469f4071898",
-      "runId": 52876164048,
+      "sourceSha": "689e7065a07dd22aa18932d79d1513bbab1921b9",
+      "runId": 52901806146,
       "specs": ["tests/e2e/storybook-catalog.spec.ts", "tests/e2e/storybook-pr-review.spec.ts"],
       "artifacts": ["appearance-screenshots", "e2e-ui-screenshots-1-attempt-1"],
       "surfaces": [
+        "config/storybook/Plugins/Brainstorm.stories.tsx",
+        "config/storybook/Shell/Tabs.stories.tsx",
+        "config/storybook/Tools/Floating.stories.tsx",
+        "config/storybook/Tools/Markdown.stories.tsx",
+        "config/storybook/Tools/Terminal.stories.tsx",
         "config/storybook/Workspaces/RepositoryLinkPreview.tsx",
         "config/storybook/Workspaces/Sidebar.stories.tsx",
         "config/storybook/Workspaces/repository-link-data.ts",
