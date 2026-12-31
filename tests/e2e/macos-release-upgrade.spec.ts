@@ -11,6 +11,7 @@ import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
 } from './helpers/electron-home-isolation'
+import { getElectronIsolatedKeychainArgs } from './helpers/electron-launch-args'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './helpers/electron-process-shutdown'
 import { getE2ECompletedOnboardingProfile } from './helpers/e2e-completed-onboarding-profile'
 import { readPersistedProfileState } from './helpers/persisted-profile-state'
@@ -100,7 +101,7 @@ test('a failed native update leaves the old app usable before the candidate repl
   async function launch(expectedVersion: string) {
     app = await _electron.launch({
       executablePath: executable,
-      args: [`--user-data-dir=${directory}`],
+      args: [...getElectronIsolatedKeychainArgs(), `--user-data-dir=${directory}`],
       env: isolation.env
     })
     const info = await app.evaluate(({ app: electron }) => ({
