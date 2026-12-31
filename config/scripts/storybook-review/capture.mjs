@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { PNG } from 'pngjs'
 import { preview } from 'vite'
 
 const LOOPBACK = '127.0.0.1'
@@ -164,25 +165,21 @@ async function waitForPaint(frame, selector, portals, played = false) {
 
 // Chromium can paint an opaque srcdoc within another sandbox without exposing its frame to Playwright.
 async function sandboxPainted(iframe) {
-  const png = await iframe.screenshot({ animations: 'disabled' })
-  return iframe.page().evaluate(async (bytes) => {
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
-    const { width, height } = bitmap
-    const context = new OffscreenCanvas(width, height).getContext('2d')
-    context.drawImage(bitmap, 0, 0)
-    bitmap.close()
-    const { data } = context.getImageData(2, 2, width - 4, height - 4)
-    let low = 255
-    let high = 0
-    for (let i = 0; i < data.length; i += 4) {
-      low = Math.min(low, data[i])
-      high = Math.max(high, data[i])
+  const { data, width, height } = PNG.sync.read(await iframe.screenshot({ animations: 'disabled' }))
+  let low = 255
+  let high = 0
+  // Ignore the frame border; require contrast in the document itself.
+  for (let y = 2; y < height - 2; y++) {
+    for (let x = 2; x < width - 2; x++) {
+      const red = data[4 * (y * width + x)]
+      low = Math.min(low, red)
+      high = Math.max(high, red)
       if (high - low > 64) {
         return true
       }
     }
-    return false
-  }, png)
+  }
+  return false
 }
 
 async function waitForFrames(frame, selector, portals) {
