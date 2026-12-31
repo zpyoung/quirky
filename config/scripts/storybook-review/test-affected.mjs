@@ -1,9 +1,11 @@
+import { fork } from 'node:child_process'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const storyRoot = 'config/storybook/'
+const batchSize = 12
 
 export async function loadAffectedStoryFiles(root, manifest) {
   const paths = JSON.parse(await readFile(manifest, 'utf8'))
@@ -67,17 +69,10 @@ function reportAccessibility(testModules) {
       }
     }
   }
-  console.log(`Storybook accessibility: ${audits} audits recorded, ${warnings} warning violations.`)
+  return { audits, warnings }
 }
 
-async function testAffected(manifest) {
-  const files = await loadAffectedStoryFiles(repoRoot, manifest)
-  if (files.length === 0) {
-    console.log('No affected Storybook files; skipping browser tests.')
-    return
-  }
-
-  process.chdir(repoRoot)
+async function testBatch(files) {
   process.env.TEST = 'true'
   process.env.VITEST = 'true'
   process.env.NODE_ENV ??= 'test'
@@ -96,7 +91,7 @@ async function testAffected(manifest) {
     }
     await vitest.standalone()
     const { testModules, unhandledErrors } = await vitest.runTestSpecifications(specs)
-    reportAccessibility(testModules)
+    process.send(reportAccessibility(testModules))
     if (testModules.some((module) => !module.ok()) || unhandledErrors.length > 0) {
       process.exitCode = 1
     }
@@ -105,14 +100,56 @@ async function testAffected(manifest) {
   }
 }
 
+async function testAffected(manifest) {
+  const files = await loadAffectedStoryFiles(repoRoot, manifest)
+  if (files.length === 0) {
+    console.log('No affected Storybook files; skipping browser tests.')
+    return
+  }
+
+  let audits = 0
+  let warnings = 0
+  for (let offset = 0; offset < files.length; offset += batchSize) {
+    // Match the e2e workflow: recycle both Vitest and Chromium after at most 12 files.
+    const batch = files.slice(offset, offset + batchSize)
+    console.log(`Storybook browser files ${offset + 1}–${offset + batch.length} of ${files.length}`)
+    const child = fork(import.meta.filename, ['--batch', ...batch], { cwd: repoRoot })
+    let summary
+    child.once('message', (result) => {
+      summary = result
+    })
+    const code = await new Promise((done) => {
+      child.on('error', console.error)
+      child.once('close', (status, signal) => {
+        if (signal) {
+          console.error(`Storybook browser batch terminated by ${signal}.`)
+        }
+        done(status)
+      })
+    })
+    if (code !== 0 || !summary) {
+      console.error(`Failed Storybook browser batch: ${batch.join(', ')}`)
+      process.exitCode = 1
+    }
+    if (summary) {
+      audits += summary.audits
+      warnings += summary.warnings
+    }
+  }
+  console.log(`Storybook accessibility: ${audits} audits recorded, ${warnings} warning violations.`)
+}
+
 if (import.meta.main) {
   try {
-    if (process.argv.length !== 3) {
+    if (process.send && process.argv[2] === '--batch') {
+      await testBatch(process.argv.slice(3))
+    } else if (process.argv.length === 3) {
+      await testAffected(resolve(process.argv[2]))
+    } else {
       throw new Error(
         'Usage: node config/scripts/storybook-review/test-affected.mjs <affected.json>'
       )
     }
-    await testAffected(resolve(process.argv[2]))
   } catch (error) {
     console.error(error)
     process.exitCode = 1

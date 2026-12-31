@@ -32,7 +32,7 @@ function observeStory(id) {
     return
   }
   let currentPreview
-  const result = (window.__quirkyStorybookReview = { finished: false, error: null })
+  const result = (window.__quirkyStorybookReview = { finished: false, played: false, error: null })
   const failure = (error) => {
     result.error ??= Array.isArray(error)
       ? error.map((item) => item?.message ?? String(item)).join('; ')
@@ -46,6 +46,11 @@ function observeStory(id) {
     set(value) {
       currentPreview = value
       const channel = value.channel
+      channel.on('storyRenderPhaseChanged', ({ storyId, newPhase }) => {
+        if (storyId === id && newPhase === 'played') {
+          result.played = true
+        }
+      })
       channel.on('storyFinished', ({ storyId, status }) => {
         if (storyId !== id) {
           return
@@ -70,9 +75,9 @@ function observeStory(id) {
   })
 }
 
-async function waitForPaint(frame, selector, portals) {
-  await frame.waitForFunction(
-    ({ selector, portals }) => {
+async function waitForPaint(frame, selector, portals, played = false) {
+  const content = await frame.waitForFunction(
+    ({ selector, portals, played }) => {
       const root = document.querySelector(selector)
       if (!root || document.readyState !== 'complete' || document.fonts.status !== 'loaded') {
         return false
@@ -108,11 +113,14 @@ async function waitForPaint(frame, selector, portals) {
           }
         }
       }
-      return false
+      return played ? 'empty-after-play' : false
     },
-    { selector, portals },
+    { selector, portals, played },
     { timeout: TIMEOUT }
   )
+  if (played && (await content.jsonValue()) === 'empty-after-play') {
+    return false
+  }
   await frame.waitForFunction(
     async () => {
       await document.fonts.ready
@@ -123,6 +131,7 @@ async function waitForPaint(frame, selector, portals) {
     null,
     { timeout: TIMEOUT }
   )
+  return true
 }
 
 async function waitForFrames(frame, selector, portals) {
@@ -199,6 +208,22 @@ function compactPreviewClip(overlaySelector) {
   return { x: 0, y, width, height: edge - y }
 }
 
+async function renderStory(page, url) {
+  const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' })
+  if (!response?.ok()) {
+    throw new Error(`iframe.html returned HTTP ${response?.status() ?? 'no response'}`)
+  }
+  const completion = await page.waitForFunction(() => {
+    const result = window.__quirkyStorybookReview
+    return result?.error || result?.finished ? result : false
+  })
+  const { error, played } = await completion.jsonValue()
+  if (error) {
+    throw new Error(error)
+  }
+  return played
+}
+
 async function captureTheme(browser, origin, story, theme, side, mobile) {
   const page = await browser.newPage({
     viewport: mobile ? MOBILE : DESKTOP,
@@ -223,19 +248,7 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
           viewMode: 'story',
           globals: `theme:${theme}`
         })
-        const response = await page.goto(url.href, { waitUntil: 'domcontentloaded' })
-        if (!response?.ok()) {
-          throw new Error(`iframe.html returned HTTP ${response?.status() ?? 'no response'}`)
-        }
-
-        const completion = await page.waitForFunction(() => {
-          const result = window.__quirkyStorybookReview
-          return result?.error || result?.finished ? result : false
-        })
-        const { error } = await completion.jsonValue()
-        if (error) {
-          throw new Error(error)
-        }
+        const played = await renderStory(page, url)
         const mobileFrameSize = await page.evaluate((selector) => {
           const iframe = document.querySelector(`${selector} iframe[src^="/storybook-mobile/"]`)
           if (!(iframe instanceof HTMLIFrameElement)) {
@@ -251,7 +264,13 @@ async function captureTheme(browser, origin, story, theme, side, mobile) {
           await page.setViewportSize(mobileFrameSize)
         }
         const frame = page.mainFrame()
-        await waitForPaint(frame, STORY_ROOT, STORY_PORTALS)
+        if (!(await waitForPaint(frame, STORY_ROOT, STORY_PORTALS, played))) {
+          // A successful play can dismiss the only dialog. Embed renders the authored state without replaying it.
+          url.searchParams.set('embed', 'true')
+          url.searchParams.set('freeze', 'false')
+          await renderStory(page, url)
+          await waitForPaint(frame, STORY_ROOT, STORY_PORTALS)
+        }
         await waitForFrames(frame, STORY_ROOT, STORY_PORTALS)
         const clip = await page.evaluate(compactPreviewClip, OVERLAYS)
         const screenshot = await page.screenshot({
@@ -301,6 +320,7 @@ export async function captureStories({ stories, headDir, baseDir }) {
     }
 
     const results = []
+    let completed = 0
     let next = 0
     let failed = false
     const workers = Array.from({ length: Math.min(PARALLELISM, stories.length) }, async () => {
@@ -318,6 +338,10 @@ export async function captureStories({ stories, headDir, baseDir }) {
               ? await captureSide(browser, head, story, 'head', mobile)
               : null
           results[index] = { ...story, before, after }
+          completed++
+          if (completed % 100 === 0) {
+            console.log(`Captured ${completed} of ${stories.length} stories.`)
+          }
         }
       } catch (error) {
         failed = true

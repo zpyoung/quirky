@@ -13,6 +13,7 @@ test.skip(!process.env.CI, 'Storybook review browser coverage runs in CI')
 const changedId = 'primitives-button--playground'
 const relatedId = 'primitives-button--disabled'
 const mobileId = 'mobile-hosts--root-navigation'
+const dismissedDialogId = 'automation-editor--changed-setup-approval'
 
 async function decodedSize(element: Element) {
   if (!(element instanceof HTMLImageElement)) {
@@ -119,36 +120,59 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   const dialog = stories.filter(({ id }: { id: string }) => id === dialogId)
   const mobile = stories.filter(({ id }: { id: string }) => id === mobileId)
   // The same static build serves as a deterministic Git-HEAD baseline for this fixture.
-  const [comparison] = await captureStories({ stories: changed, headDir, baseDir: headDir })
+  // This story presses Escape and verifies that its only visible content has gone away.
+  const dismissedDialog = headIndex.entries[dismissedDialogId]
+  const [comparison, approval] = await captureStories({
+    stories: [
+      ...changed,
+      {
+        id: dismissedDialogId,
+        title: dismissedDialog.title,
+        name: dismissedDialog.name,
+        status: 'modified'
+      }
+    ],
+    headDir,
+    baseDir: headDir
+  })
   const [withoutBaseline, dialogOnly, rootNavigation] = await captureStories({
     stories: [...related, ...dialog, ...mobile],
     headDir,
     baseDir: null
   })
   // The portal-only preview must yield a full-size screenshot with visible dialog content.
-  const paintedDialog = await page.evaluate(async (src) => {
-    const image = new Image()
-    image.src = src
-    await image.decode()
-    const { naturalWidth: width, naturalHeight: height } = image
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext('2d')
-    if (!context) {
-      throw new Error('Could not inspect the Jira screenshot')
+  const inspectDialog = (src: string) =>
+    page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const { naturalWidth: width, naturalHeight: height } = image
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) {
+        throw new Error('Could not inspect the Jira screenshot')
+      }
+      context.drawImage(image, 0, 0)
+      const { data } = context.getImageData(width / 4, height / 4, width / 2, height / 2)
+      let min = 255
+      let max = 0
+      for (let i = 0; i < data.length; i += 4) {
+        min = Math.min(min, data[i])
+        max = Math.max(max, data[i])
+      }
+      return { width, height, hasContrast: max - min > 64 }
+    }, src)
+  for (const shots of [dialogOnly.after, approval.before, approval.after]) {
+    for (const theme of ['dark', 'light'] as const) {
+      expect(await inspectDialog(shots?.[theme] ?? '')).toEqual({
+        width: 960,
+        height: 760,
+        hasContrast: true
+      })
     }
-    context.drawImage(image, 0, 0)
-    const { data } = context.getImageData(width / 4, height / 4, width / 2, height / 2)
-    let min = 255
-    let max = 0
-    for (let i = 0; i < data.length; i += 4) {
-      min = Math.min(min, data[i])
-      max = Math.max(max, data[i])
-    }
-    return { width, height, hasContrast: max - min > 64 }
-  }, dialogOnly.after?.dark ?? '')
-  expect(paintedDialog).toEqual({ width: 960, height: 760, hasContrast: true })
+  }
   expect(withoutBaseline.before).toBeNull()
   for (const shots of [
     comparison.before,
