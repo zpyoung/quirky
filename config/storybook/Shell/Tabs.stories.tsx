@@ -201,6 +201,8 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const MixedTabs: Story = {
+  // The play closes the editor, leaving only terminal tabs.
+  tags: ['snapshot-initial'],
   render: (_, { globals }) => (
     <TabStrip scenario="mixed" longNames={storyEnvironment(globals).content === 'longNames'} />
   ),
@@ -217,6 +219,8 @@ export const MixedTabs: Story = {
     )
     const close = canvas.getByRole('button', { name: 'Close tab' })
     await expect(close).toHaveAttribute('data-tab-dirty', 'true')
+    // The dirty close button accepts clicks only while its tab is hovered or focused.
+    close.focus()
     await userEvent.click(close)
     await waitFor(() => expect(canvas.queryByText('notes.md')).not.toBeInTheDocument())
   }

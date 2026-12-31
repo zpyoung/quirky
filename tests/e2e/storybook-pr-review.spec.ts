@@ -18,6 +18,7 @@ const groupSlotId = 'plugins-issues-host--group-slot'
 const retrySlotId = 'plugins-evaluations-host--settings-slot-retry'
 const workspaceSlotId = 'plugins-workstreams-host--workspace-slot'
 const splitRightId = 'tools-terminal--split-right'
+const mixedTabsId = 'shell-tabs--mixed-tabs'
 const mockReviewId = 'plugins-brainstorm--mock-review'
 
 async function decodedSize(element: Element) {
@@ -138,14 +139,16 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   const dynamic = selectStories({
     ...selection,
     changes,
-    files: [headIndex.entries[splitRightId].importPath, headIndex.entries[mockReviewId].importPath]
+    files: [splitRightId, mixedTabsId, mockReviewId].map((id) => headIndex.entries[id].importPath)
   })
   const split = dynamic.filter(({ id }: { id: string }) => id === splitRightId)
+  const mixed = dynamic.filter(({ id }: { id: string }) => id === mixedTabsId)
   const mock = dynamic.filter(({ id }: { id: string }) => id === mockReviewId)
   expect(split).toEqual([expect.objectContaining({ snapshotInitial: true })])
-  const [withoutBaseline, dialogOnly, rootNavigation, terminalSplit, mockReview] =
+  expect(mixed).toEqual([expect.objectContaining({ snapshotInitial: true })])
+  const [withoutBaseline, dialogOnly, rootNavigation, terminalSplit, mixedTabs, mockReview] =
     await captureStories({
-      stories: [...related, ...dialog, ...mobile, ...split, ...mock],
+      stories: [...related, ...dialog, ...mobile, ...split, ...mixed, ...mock],
       headDir,
       baseDir: null
     })
@@ -193,6 +196,7 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     withoutBaseline.after,
     rootNavigation.after,
     terminalSplit.after,
+    mixedTabs.after,
     mockReview.after
   ]) {
     expect(shots?.dark).toMatch(/^data:image\/jpeg;base64,/)
