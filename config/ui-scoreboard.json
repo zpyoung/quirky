@@ -2485,8 +2485,8 @@
     },
     {
       "id": "avatar-mercury-down",
-      "sourceSha": "442c0c9fc196befb9b406f6e38a9718374c2039e",
-      "runId": 53031572998,
+      "sourceSha": "0373b85145186f9d395a45aa90cf2ad79e021b5b",
+      "runId": 53036564608,
       "specs": ["tests/e2e/avatar-mercury-down.spec.ts"],
       "artifacts": ["appearance-screenshots"],
       "surfaces": [
