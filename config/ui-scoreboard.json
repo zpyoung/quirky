@@ -2497,7 +2497,8 @@
         "src/renderer/src/components/avatar/locales/fr.json",
         "src/renderer/src/components/avatar/locales/ja.json",
         "src/renderer/src/components/avatar/locales/ko.json",
-        "src/renderer/src/components/avatar/locales/zh.json"
+        "src/renderer/src/components/avatar/locales/zh.json",
+        "tests/e2e/helpers/storybook-desktop-states.ts"
       ]
     }
   ]
