@@ -17,8 +17,11 @@ const dismissedDialogId = 'automation-editor--changed-setup-approval'
 const groupSlotId = 'plugins-issues-host--group-slot'
 const retrySlotId = 'plugins-evaluations-host--settings-slot-retry'
 const workspaceSlotId = 'plugins-workstreams-host--workspace-slot'
-const splitRightId = 'tools-terminal--split-right'
-const mixedTabsId = 'shell-tabs--mixed-tabs'
+const initialIds = [
+  'tools-terminal--split-right',
+  'shell-tabs--mixed-tabs',
+  'tools-markdown--front-matter-toolbar'
+]
 const mockReviewId = 'plugins-brainstorm--mock-review'
 
 async function decodedSize(element: Element) {
@@ -139,16 +142,18 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
   const dynamic = selectStories({
     ...selection,
     changes,
-    files: [splitRightId, mixedTabsId, mockReviewId].map((id) => headIndex.entries[id].importPath)
+    files: [...initialIds, mockReviewId].map((id) => headIndex.entries[id].importPath)
   })
-  const split = dynamic.filter(({ id }: { id: string }) => id === splitRightId)
-  const mixed = dynamic.filter(({ id }: { id: string }) => id === mixedTabsId)
+  const initial = dynamic.filter(({ id }: { id: string }) => initialIds.includes(id))
+  expect(initial).toEqual(
+    expect.arrayContaining(
+      initialIds.map((id) => expect.objectContaining({ id, snapshotInitial: true }))
+    )
+  )
   const mock = dynamic.filter(({ id }: { id: string }) => id === mockReviewId)
-  expect(split).toEqual([expect.objectContaining({ snapshotInitial: true })])
-  expect(mixed).toEqual([expect.objectContaining({ snapshotInitial: true })])
-  const [withoutBaseline, dialogOnly, rootNavigation, terminalSplit, mixedTabs, mockReview] =
+  const [withoutBaseline, dialogOnly, rootNavigation, mockReview, ...authored] =
     await captureStories({
-      stories: [...related, ...dialog, ...mobile, ...split, ...mixed, ...mock],
+      stories: [...related, ...dialog, ...mobile, ...mock, ...initial],
       headDir,
       baseDir: null
     })
@@ -195,9 +200,8 @@ test('reviews static Button and mobile stories and captures a portal-only Jira d
     comparison.after,
     withoutBaseline.after,
     rootNavigation.after,
-    terminalSplit.after,
-    mixedTabs.after,
-    mockReview.after
+    mockReview.after,
+    ...authored.map(({ after }) => after)
   ]) {
     expect(shots?.dark).toMatch(/^data:image\/jpeg;base64,/)
     expect(shots?.light).toMatch(/^data:image\/jpeg;base64,/)
