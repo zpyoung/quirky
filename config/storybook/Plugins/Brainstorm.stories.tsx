@@ -94,7 +94,9 @@ export const MockReview: Story = {
     const target = canvas.getByRole('button', { name: 'Select a position on this preview' })
     target.focus()
     await userEvent.keyboard('{Enter}')
-    await expect(canvas.getByRole('textbox', { name: 'Position (%)' })).toHaveValue('50,50')
+    await waitFor(() =>
+      expect(canvas.getByRole('textbox', { name: 'Position (%)' })).toHaveValue('50,50')
+    )
   }
 }
 

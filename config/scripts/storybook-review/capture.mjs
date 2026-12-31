@@ -145,15 +145,14 @@ async function waitForPaint(frame, selector, portals, played = false) {
       return played ? 'empty-after-play' : false
     },
     { selector, portals, played },
-    { timeout: TIMEOUT }
+    { timeout: TIMEOUT, polling: 50 }
   )
   if (played && (await content.jsonValue()) === 'empty-after-play') {
     return false
   }
-  await frame.waitForFunction(
+  // Chromium suspends animation frames in offscreen plugin documents. Use the visible page's clock.
+  await frame.page().waitForFunction(
     async () => {
-      await document.fonts.ready
-      // Commit the font layout and pending DOM changes before taking the screenshot.
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       return true
     },
