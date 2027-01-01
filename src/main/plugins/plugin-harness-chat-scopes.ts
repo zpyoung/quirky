@@ -3,7 +3,8 @@
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import type { HarnessChat } from '../pi/harness-bridge/chat-capabilities'
 import type { PluginActionHost } from './plugin-avatar-actions'
-import { approvedCatalog, holdsProjectGrant } from './plugin-project-scopes'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { approvedCatalog, holdsProjectGrant, type ProjectIdentities } from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
 
 /** The parts of the plugin service that answer a chat. */
@@ -11,10 +12,30 @@ export type HarnessPluginHost = Omit<PluginActionHost, 'options'> & {
   options: Pick<PluginServiceOptions, 'projectId' | 'projectCatalog' | 'projectGrants'>
 }
 
+export type ChatWorkspace = Pick<HarnessChat, 'workspace' | 'workspaceKind'>
+
+/** The project or folder this plugin is granted that the chat's workspace belongs to now. */
+export function grantedScopeOf(
+  host: HarnessPluginHost,
+  plugin: ValidDiscoveredPlugin,
+  identities: ProjectIdentities,
+  { workspace, workspaceKind }: ChatWorkspace
+): string | undefined {
+  return plugin.projectScopes?.find((key) => {
+    if (!holdsProjectGrant(plugin, key, host.options.projectGrants)) {
+      return false
+    }
+    const { folders, worktrees } = approvedCatalog(identities, [key])
+    return workspaceKind === 'folder'
+      ? folders.some(({ id }) => folderWorkspaceKey(id) === workspace)
+      : worktrees.some(({ id }) => id === workspace)
+  })
+}
+
 /** The granted project or folder the chat's workspace belongs to now, for each plugin that reads. */
 export async function readableScopes(
   host: HarnessPluginHost,
-  { workspace, workspaceKind }: HarnessChat
+  chat: HarnessChat
 ): Promise<Map<string, string>> {
   await host.whenReady('invocation')
   const scopes = new Map<string, string>()
@@ -30,15 +51,7 @@ export async function readableScopes(
     ) {
       continue
     }
-    const scope = plugin.projectScopes?.find((key) => {
-      if (!holdsProjectGrant(plugin, key, host.options.projectGrants)) {
-        return false
-      }
-      const { folders, worktrees } = approvedCatalog(identities, [key])
-      return workspaceKind === 'folder'
-        ? folders.some(({ id }) => folderWorkspaceKey(id) === workspace)
-        : worktrees.some(({ id }) => id === workspace)
-    })
+    const scope = grantedScopeOf(host, plugin, identities, chat)
     if (scope) {
       scopes.set(plugin.pluginKey, scope)
     }
