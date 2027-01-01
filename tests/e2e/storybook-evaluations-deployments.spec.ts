@@ -139,16 +139,26 @@ test('the keyboard turns to the assignments after the first page', async ({
   await expect(panel.getByText('Showing 21–40 of 45')).toBeVisible()
 })
 
-test('a reviewer comparison, whose page buttons deployments reuse', async ({
+test('the trade-offs, whose page buttons deployments reuse', async ({
   page,
   storybookOrigin
 }, testInfo) => {
+  // The story's trade-off fits one page. This leaves its rows as they are and says that more follow.
+  await page.addInitScript(() => {
+    window.addEventListener('message', (event) => {
+      const result = Object(Object(Object(event.data).value).result)
+      if (result.frontierId && Array.isArray(result.rows)) {
+        result.pageSize = result.rows.length
+        result.rowCount = result.rows.length * 2
+      }
+    })
+  })
   await page.setViewportSize({ width: WIDTHS.regular, height: 900 })
-  await openStoryPage(page, storybookOrigin, 'plugins-evaluations--reviewer-comparison', {
+  await openStoryPage(page, storybookOrigin, 'plugins-evaluations--tradeoff-detail', {
     theme: 'light'
   })
-  await expect(panelOf(page).getByRole('button', { name: 'Back to reviewers' })).toBeVisible({
-    timeout: 30_000
-  })
-  await captureStory(page, page, testInfo, 'reviewer-comparison-reference')
+  const next = panelOf(page).getByRole('button', { name: 'Next', exact: true })
+  await expect(next).toBeVisible({ timeout: 30_000 })
+  await next.evaluate((element) => element.scrollIntoView({ block: 'end' }))
+  await captureStory(page, page, testInfo, 'tradeoff-pages-reference')
 })

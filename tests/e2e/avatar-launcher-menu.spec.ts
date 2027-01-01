@@ -16,6 +16,9 @@ async function openMenu(page: Page, item: string) {
   const entry = page.getByRole('menuitem', { name: item, exact: true })
   await expect(entry).toBeVisible()
   await expect(page.getByRole('menuitemcheckbox', { name: 'Workspace tools' })).toBeVisible()
+  await page.getByRole('menu').evaluate(async (menu) => {
+    await Promise.allSettled(menu.getAnimations().map((animation) => animation.finished))
+  })
   return entry
 }
 
