@@ -4,7 +4,7 @@ import { listRunnableChatEngines } from '@/lib/runnable-chat-engines'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { useAppStore } from '@/store'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
-import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_AGENT_ID, piBoltSwitchedOff } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { DashboardSpawnAgentArgs } from '../../../../shared/dashboard-snapshot'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 
@@ -21,7 +21,7 @@ export function launchDashboardAgent(args: DashboardSpawnAgentArgs): boolean {
     // Pi-Bolt is chat-only: approved and runnable on this workspace's host, or nothing opens.
     if (
       args.engine !== PI_BOLT_AGENT_ID ||
-      state.settings?.chatPluginEnabled === false ||
+      piBoltSwitchedOff(state.settings) ||
       !listRunnableChatEngines(state, worktreeId).includes(PI_BOLT_AGENT_ID)
     ) {
       return false

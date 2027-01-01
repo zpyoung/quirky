@@ -7,7 +7,7 @@ import type { TuiAgent } from './tui-agent'
 import type { StructuredAgentId } from './agent-session-provider-handle'
 import { isTuiAgent } from './tui-agent-config'
 import { buildDefaultAgentSettingsUpdate } from './default-agent-settings'
-import { PI_BOLT_AGENT_ID, piBoltIsDefault } from './plugins/pi-bolt-agent-id'
+import { piBoltIsDefault, piBoltSwitchedOff } from './plugins/pi-bolt-agent-id'
 import {
   buildAgentAvailabilitySettingsUpdate,
   normalizeDisabledTuiAgents
@@ -92,10 +92,7 @@ export function projectAgentLaunchSettings(
   const permissionMode = resolveAgentPermissionModeSummary(settings)
   return {
     defaultTuiAgent: settings.defaultTuiAgent ?? null,
-    ...(settings.chatPluginEnabled === false ||
-    settings.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false
-      ? { piBoltEnabled: false }
-      : {}),
+    ...(piBoltSwitchedOff(settings) ? { piBoltEnabled: false } : {}),
     ...(piBoltIsDefault(settings) ? { piBoltDefault: true } : {}),
     newWorkspaceSetupOnly: false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),

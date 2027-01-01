@@ -32,7 +32,8 @@ import { isPluginAgentId } from '../../../../shared/plugins/plugin-agent-id'
 import {
   PI_BOLT_AGENT_ID,
   piBoltDefaultSettings,
-  piBoltIsDefault
+  piBoltIsDefault,
+  piBoltSwitchedOff
 } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
@@ -177,7 +178,7 @@ export function useAgentLaunchPickerHost(
         (agent === PI_BOLT_AGENT_ID
           ? (allowPiBolt || !builtInEnginesOnly) &&
             target !== undefined &&
-            localSettings?.chatPluginEnabled !== false &&
+            !piBoltSwitchedOff(localSettings) &&
             pairedSettings?.piBoltEnabled !== false
           : !builtInEnginesOnly)
     )

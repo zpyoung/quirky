@@ -13,7 +13,11 @@ import AgentSettingsDialog from '@/components/agent/AgentSettingsDialog'
 import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { parseExecutionHostId } from '../../../shared/execution-host'
-import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../shared/plugins/pi-bolt-agent-id'
+import {
+  PI_BOLT_AGENT_ID,
+  piBoltIsDefault,
+  piBoltSwitchedOff
+} from '../../../shared/plugins/pi-bolt-agent-id'
 import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/use-add-repo-hosted-controller'
 import { useComposerState } from '@/hooks/useComposerState'
@@ -231,8 +235,7 @@ function QuickTabBody({
   )
   const piBoltUnavailable =
     piBoltChosen &&
-    (settings?.chatPluginEnabled === false ||
-      settings?.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false ||
+    (piBoltSwitchedOff(settings) ||
       !harnesses.some((entry) => entry.agent === PI_BOLT_AGENT_ID && entry.state === 'available'))
   const createDisabled = workspaceDisabled || piBoltUnavailable
   const [quickSelectionCleared, setQuickSelectionCleared] = useState(false)

@@ -7,7 +7,11 @@ import {
   structuredAgentSessionLaunchFeasible,
   type AgentSessionLaunchPlan
 } from '@/lib/agent-session-launch-plan'
-import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../shared/plugins/pi-bolt-agent-id'
+import {
+  PI_BOLT_AGENT_ID,
+  piBoltIsDefault,
+  piBoltSwitchedOff
+} from '../../../shared/plugins/pi-bolt-agent-id'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import {
@@ -40,12 +44,11 @@ export function resolveDismissedOnboardingFolderAgentLaunch(args: {
   }
   const settings = args.store.settings
   if (piBoltIsDefault(settings)) {
-    const piBoltSwitchedOff: Partial<Record<string, boolean>> = settings?.nativeChatProviders ?? {}
     // Why: Pi-Bolt is chat-only, so this folder gets its structured chat or no agent at all —
     // never a terminal fallback to the stale TUI default. The chat is planned only when the
     // host this folder runs on can run it: its structured support (listed agent, host
     // capabilities, local or paired host) decides, and the host admits the launch itself.
-    if (settings?.chatPluginEnabled === false || piBoltSwitchedOff[PI_BOLT_AGENT_ID] === false) {
+    if (piBoltSwitchedOff(settings)) {
       return { agent: PI_BOLT_AGENT_ID, plan: null }
     }
     const workspace = {

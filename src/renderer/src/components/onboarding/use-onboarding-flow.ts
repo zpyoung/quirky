@@ -23,7 +23,7 @@ import {
   onboardingAgentSelectionFromSettings,
   type OnboardingAgentSelection
 } from './onboarding-agent-selection'
-import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_AGENT_ID, piBoltSwitchedOff } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 export { STEPS } from './use-onboarding-flow-types'
@@ -53,10 +53,8 @@ export function useOnboardingFlow(
   // and available in the same roster the launch picker reads. It is never part of CLI detection:
   // a plugin agent has no PATH binary to detect.
   const piBoltHarnesses = useSwitchableHarnesses(LOCAL_RUNTIME_TARGET, { hold: true })
-  const piBoltSwitchedOff: Partial<Record<string, boolean>> = settings?.nativeChatProviders ?? {}
   const piBoltAvailable =
-    settings?.chatPluginEnabled !== false &&
-    piBoltSwitchedOff[PI_BOLT_AGENT_ID] !== false &&
+    !piBoltSwitchedOff(settings) &&
     piBoltHarnesses.some(
       (harness) => harness.agent === PI_BOLT_AGENT_ID && harness.state === 'available'
     )

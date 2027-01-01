@@ -12,6 +12,16 @@ export function piBoltIsDefault(settings: LaunchPreference | null | undefined): 
   )
 }
 
+/** Off with either Pi-Bolt's own Chat engines switch or the chat master switch. */
+export function piBoltSwitchedOff(
+  settings: Pick<GlobalSettings, 'chatPluginEnabled' | 'nativeChatProviders'> | null | undefined
+): boolean {
+  return (
+    settings?.chatPluginEnabled === false ||
+    settings?.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false
+  )
+}
+
 export function piBoltDefaultSettings(
   settings: LaunchPreference | null | undefined
 ): LaunchPreference {
