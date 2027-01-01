@@ -818,3 +818,115 @@ describe('boundary candidate consumption', () => {
     expect(logged[0]).not.toContain('private detail')
   })
 })
+
+describe('attempts as the journal adapter names them', () => {
+  const turn = (agent: 'codex' | 'claude', id: string): AgentJournalRenderItem[] => {
+    const part = new FixtureJournal(agent)
+    const item = part.turn(id, { state: 'running', startedAt: BASE })
+    part.prompt(`prompt-${id}`, item)
+    part.command(`call-${id}`, item, 'success')
+    part.turn(id, { state: 'completed', outcome: 'success' })
+    return part.items
+  }
+  const switchRow = (
+    id: string,
+    to: 'codex' | 'claude',
+    toSegmentId: string,
+    fields: { resumed?: boolean; origin?: 'switch' | 'fork' } = {}
+  ): AgentJournalRenderItem[] => {
+    const part = new FixtureJournal(to)
+    part.write(
+      { provider: 'quirky', clientMessageId: id },
+      {
+        kind: 'switch',
+        fromAgent: fields.origin === 'fork' ? to : to === 'codex' ? 'claude' : 'codex',
+        toAgent: to,
+        fromSegmentId:
+          fields.origin === 'fork' ? toSegmentId : to === 'codex' ? 'seg-claude' : 'seg-codex',
+        toSegmentId,
+        resumed: fields.resumed ?? false,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: fields.origin ?? 'switch'
+      }
+    )
+    return part.items
+  }
+  const commit = async (
+    items: readonly AgentJournalRenderItem[],
+    producer = observe
+  ): Promise<void> => {
+    journal.setItems([...journal.items, ...items])
+    producer(SESSION, journal)
+    await producer.settled(SESSION)
+  }
+  const settledIn = async (agent: string): Promise<string[]> =>
+    turnSettlements(await stored(FOLDER_PROJECT, agent)).map((event) => event.scope.attempt)
+
+  it('goes on collecting in the first attempt once the chat resumes the one granted agent', async () => {
+    await enable(FOLDER_PROJECT)
+    await commit([])
+    await commit(turn('codex', 'turn-1'))
+    record = folderRecord('claude')
+    await commit([...switchRow('switch-1', 'claude', 'seg-claude'), ...turn('claude', 'turn-2')])
+    record = folderRecord('codex')
+    await commit(switchRow('switch-2', 'codex', 'seg-codex', { resumed: true }))
+    await commit(turn('codex', 'turn-3'))
+
+    const attempts = await settledIn('codex')
+    expect(attempts).toHaveLength(2)
+    expect(new Set(attempts).size).toBe(1)
+  })
+
+  it('keeps a cleared chat in the attempt its /clear began after a restart', async () => {
+    await enable(FOLDER_PROJECT)
+    await commit([])
+    await commit(turn('codex', 'turn-1'))
+    const cleared = new FixtureJournal('codex')
+    cleared.write(
+      { provider: 'quirky', clientMessageId: 'clear-1' },
+      {
+        kind: 'status',
+        text: 'Cleared',
+        contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: BASE }
+      }
+    )
+    await commit([...cleared.items, ...turn('codex', 'turn-2')])
+
+    const restarted = observedJournalTraces({ service: () => service, record: () => record })
+    await commit([], restarted)
+    await commit(turn('codex', 'turn-3'), restarted)
+
+    const [before, after, later] = await settledIn('codex')
+    expect(after).not.toBe(before)
+    expect(later).toBe(after)
+  })
+
+  it('collects a fork of a fork from its own first turn on', async () => {
+    await enable(FOLDER_PROJECT)
+    await commit([])
+    const opening = new FixtureJournal('codex')
+    opening.write(
+      { provider: 'quirky', clientMessageId: 'fork' },
+      { kind: 'fork', fromSessionId: 'parent-session' }
+    )
+    await commit([
+      ...opening.items,
+      ...turn('codex', 'turn-copied-1'),
+      ...switchRow('switch-1', 'codex', 'seg-parent', { origin: 'fork' }),
+      ...turn('codex', 'turn-copied-2'),
+      ...switchRow('switch-2', 'codex', 'seg-own', { origin: 'fork' })
+    ])
+    await commit(turn('codex', 'turn-own'))
+
+    expect(await settledIn('codex')).toHaveLength(1)
+  })
+
+  it('offers Observe nothing it refuses in an ordinary chat', async () => {
+    await enable(FOLDER_PROJECT)
+    await offer(journalConformanceReads('codex', 'success'))
+
+    const { scopes } = await service.status(FOLDER_PROJECT)
+    expect(scopes.map(({ lost }) => lost?.refused)).toEqual([0])
+  })
+})
