@@ -18,6 +18,7 @@ import { sha256OfBackup } from '../revert/backed-up-changes'
 import { PiCandidateCheckpointRecords } from './pi-candidate-checkpoint-records'
 import {
   createCandidateFolder,
+  interruptCandidateRestore,
   provePiEdit,
   startCandidateHost,
   type CandidateHostOptions
@@ -467,40 +468,9 @@ it('restores unowned work only when its path is named and inclusion is asked for
   expect(await read('b.txt')).toBe('b start\n')
 })
 
-async function interruptedRestore() {
-  const before = start()
-  await before.candidates.record('chat', { objectiveRevision: REV })
-  await piEdit(before.versions, 'a.txt', 'a start\n', 'a by pi\n')
-  const held = Buffer.from('a by pi\n')
-  const wrote = Buffer.from('a start\n')
-  before.records.beginRestore(
-    {
-      sessionId: 'chat',
-      operationId: 'cut-short',
-      previewId: 'preview-x',
-      candidateSeq: 1,
-      workspaceId: 'workspace',
-      objectiveRevision: REV,
-      folder,
-      changes: [
-        {
-          path: 'a.txt',
-          before: { sha256: sha256OfBackup(held), mode: 0o644 },
-          after: { sha256: sha256OfBackup(wrote), mode: 0o644 }
-        }
-      ],
-      files: [{ path: 'a.txt', state: 'restored' }]
-    },
-    new Map([[sha256OfBackup(held), held]])
-  )
-  await write('a.txt', 'a start\n')
-  closeTestJournalHostDatabases()
-  return before
-}
-
 it('does not put back an interrupted restore into a folder that is no longer the workspace', async () => {
   const { rename, mkdir } = await import('node:fs/promises')
-  await interruptedRestore()
+  await interruptCandidateRestore({ folder, state })
   const aside = `${folder}-aside`
   await rename(folder, aside)
   await mkdir(folder)
@@ -525,7 +495,7 @@ it('does not put back an interrupted restore into a folder that is no longer the
 })
 
 it('waits to put back an interrupted restore while an editor holds unsaved text in its files', async () => {
-  await interruptedRestore()
+  await interruptCandidateRestore({ folder, state })
   const held = start({ unsaved: true })
   await held.candidates.settleInterrupted()
   expect(await read('a.txt')).toBe('a start\n')

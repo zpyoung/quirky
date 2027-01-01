@@ -371,7 +371,8 @@ export class PiCandidateCheckpoints {
       workspace: this.deps.workspace,
       sessionId,
       objectiveRevision: args.objectiveRevision,
-      candidateSeq: args.candidate
+      candidateSeq: args.candidate,
+      writing: this.writing
     })
     if (!ready.ok) {
       return ready
@@ -451,7 +452,8 @@ export class PiCandidateCheckpoints {
       workspace: this.deps.workspace,
       sessionId,
       objectiveRevision: args.objectiveRevision,
-      candidateSeq: args.candidate
+      candidateSeq: args.candidate,
+      writing: this.writing
     })
     if (!ready.ok) {
       return ready

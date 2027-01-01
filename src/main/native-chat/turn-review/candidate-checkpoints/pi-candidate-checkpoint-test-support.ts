@@ -5,10 +5,17 @@ import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
-import type { PiCandidateVerification } from '../../../../shared/pi-candidate-checkpoint'
+import {
+  piCandidateObjectiveRevision,
+  type PiCandidateVerification
+} from '../../../../shared/pi-candidate-checkpoint'
 import { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
-import { openTestJournalHostDatabase } from '../../agent-session-journal/journal-host-database-test-support'
+import {
+  closeTestJournalHostDatabases,
+  openTestJournalHostDatabase
+} from '../../agent-session-journal/journal-host-database-test-support'
+import { sha256OfBackup } from '../revert/backed-up-changes'
 import { PiCandidateCheckpointRecords } from './pi-candidate-checkpoint-records'
 import { PiCandidateCheckpoints } from './pi-candidate-checkpoints'
 
@@ -98,4 +105,39 @@ export async function provePiEdit({
       { row, before: before === null ? null : Buffer.from(before), after: Buffer.from(after) }
     ])
   ).toBe(true)
+}
+
+/** Quirky stops right after a restore of `a.txt` to candidate 1 wrote the file. */
+export async function interruptCandidateRestore({
+  folder,
+  state
+}: Pick<CandidateHostOptions, 'folder' | 'state'>): Promise<void> {
+  const { candidates, versions, records } = startCandidateHost({ folder, state })
+  const objectiveRevision = piCandidateObjectiveRevision()
+  await candidates.record('chat', { objectiveRevision })
+  await provePiEdit({ folder, versions, path: 'a.txt', before: 'a start\n', after: 'a by pi\n' })
+  const held = Buffer.from('a by pi\n')
+  const wrote = Buffer.from('a start\n')
+  records.beginRestore(
+    {
+      sessionId: 'chat',
+      operationId: 'cut-short',
+      previewId: 'preview-x',
+      candidateSeq: 1,
+      workspaceId: 'workspace',
+      objectiveRevision,
+      folder,
+      changes: [
+        {
+          path: 'a.txt',
+          before: { sha256: sha256OfBackup(held), mode: 0o644 },
+          after: { sha256: sha256OfBackup(wrote), mode: 0o644 }
+        }
+      ],
+      files: [{ path: 'a.txt', state: 'restored' }]
+    },
+    new Map([[sha256OfBackup(held), held]])
+  )
+  await writeFile(join(folder, 'a.txt'), wrote)
+  closeTestJournalHostDatabases()
 }

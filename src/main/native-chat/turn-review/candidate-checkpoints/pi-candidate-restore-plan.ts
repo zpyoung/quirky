@@ -204,8 +204,8 @@ export function selectPlannedRestoreFiles(
 /**
  * The candidate behind a preview or restore request, or why it cannot be acted on: the chat
  * must be on this host under the host's current objective revision, the candidate must exist
- * under that revision with its files still held, and the workspace folder must still be the
- * folder it was pinned from.
+ * under that revision with its files still held, the workspace folder must still be the folder it
+ * was pinned from, and no earlier restore may have left files there half changed.
  */
 export async function readyCandidateRestore(args: {
   records: PiCandidateCheckpointRecords
@@ -213,6 +213,8 @@ export async function readyCandidateRestore(args: {
   sessionId: string
   objectiveRevision: string
   candidateSeq: number
+  /** Restores this process is writing, which only look interrupted. */
+  writing: ReadonlySet<number>
 }): Promise<
   { ok: true; candidate: StoredCandidate; root: string } | { ok: false; reason: PiCandidateRefusal }
 > {
@@ -244,7 +246,18 @@ export async function readyCandidateRestore(args: {
   if (recovery.state !== 'full') {
     return refused('view-only')
   }
-  return { ok: true, candidate, root }
+  // putting that one back later would take the files this one restored back with it
+  const isUnsettled = records
+    .applying()
+    .some(
+      (restore) =>
+        restore.sessionId === sessionId &&
+        restore.workspaceId === workspace.id &&
+        restore.folder === root &&
+        !args.writing.has(restore.id) &&
+        records.getCandidate(restore, restore.candidateSeq)?.rootIdentity === candidate.rootIdentity
+    )
+  return isUnsettled ? refused('unavailable') : { ok: true, candidate, root }
 }
 
 const PREVIEW_DIFF_LIMIT = 64 * 1024

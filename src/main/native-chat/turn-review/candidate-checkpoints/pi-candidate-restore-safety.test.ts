@@ -12,6 +12,7 @@ import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { closeTestJournalHostDatabases } from '../../agent-session-journal/journal-host-database-test-support'
 import {
   createCandidateFolder,
+  interruptCandidateRestore,
   provePiEdit,
   startCandidateHost,
   type CandidateHostOptions
@@ -76,4 +77,18 @@ it('asks before it takes a file back that somebody else changed too', async () =
   expect(await read('a.txt')).toBe('a by pi, then by the person\n')
   expect(await read('secrets.txt')).toBe('a secret, edited\n')
   expect(await read('b.txt')).toBe('b start\n')
+})
+
+it('restores nothing over an interrupted restore that still has to be put back', async () => {
+  await interruptCandidateRestore({ folder, state })
+  const waiting = start({ unsaved: true })
+  expect(
+    await waiting.candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
+  ).toEqual({ ok: false, reason: 'unavailable' })
+
+  const settled = start()
+  expect(
+    await settled.candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
+  ).toMatchObject({ ok: true })
+  expect(await read('a.txt')).toBe('a by pi\n')
 })
