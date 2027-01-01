@@ -29,6 +29,7 @@ import {
   resetReviews
 } from './reviews/review-commands'
 import { readDriftCounts } from './drift/drift-counts-client'
+import { closeLoopFolders } from './loops/loop-paired-commands'
 import { createPipelineRunClient } from './pipeline-run-client'
 import {
   BACKGROUND_STEPS,
@@ -298,8 +299,13 @@ export default definePlugin({
       if (context.invocation?.kind !== 'desktop') {
         throw new Error('scope_denied')
       }
-      return withProject(context, projectKey, (observations, db) => {
+      return withProject(context, projectKey, async (observations, db) => {
         if (action === 'delete') {
+          // Without the key nobody can read which folders these are, and the runs must still go.
+          await closeLoopFolders(context, db, projectKey).catch((error) => {
+            checkFence()
+            console.error('Could not close the folders of loop runs', error)
+          })
           db.transaction(() => {
             observations.deleteProject(projectKey)
             deleteMadeFromRuns(db, projectKey)

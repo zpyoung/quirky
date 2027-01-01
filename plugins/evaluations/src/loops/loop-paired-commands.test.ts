@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
@@ -10,11 +10,14 @@ import { smallCase } from '../contracts/dataset-fixture'
 import { CaseStore } from '../dataset/case-store'
 import { EvaluatorVault } from '../dataset/evaluator-vault'
 import { FamilyPartitions } from '../dataset/family-partitions'
+import { openAttemptFolders, openFolders } from '../experiments/attempt-folders'
+import type { RecordedStore } from '../experiments/attempt-recording'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { recordTaskFamily } from '../proposals/task-families'
 import evaluations from '../worker'
 import { StoredLoops } from './loop-store'
-import type { LoopPairedRun } from './loop-paired-run'
+import { recordedStoreFor } from './loop-paired-commands'
+import { loopFindWork, type LoopPairedRun } from './loop-paired-run'
 import { FixtureLoopHistory } from './loop-scenario.fixture'
 
 const PROJECT = 'project:shop'
@@ -557,4 +560,36 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     await act({ action: 'abandon-loop-attempt', runId, workspaceId: abandoned.workspaceId })
   ).toEqual({ ok: true })
   expect(await act({ action: 'abandon-loop-paired-run', runId })).toMatchObject({ ok: true })
+
+  // Deleting the stored runs also closes the folders of a run that is still open.
+  // No page lists them afterwards, and one would hold back every hidden test.
+  const withStore = async <T>(
+    work: (store: RecordedStore, loops: StoredLoops) => T | Promise<T>
+  ) => {
+    const db6 = new EvaluationsDb(profile)
+    try {
+      const { store } = await recordedStoreFor(desktop(), db6, PROJECT)
+      return await work(store, new StoredLoops(db6, PROJECT))
+    } finally {
+      db6.close()
+    }
+  }
+  const [folder] = await withStore(async (store, loops) => {
+    const [stored] = loops.pairedRuns()
+    if (!stored) {
+      throw new Error('expected the stored run')
+    }
+    const stillOpen = { ...stored, runId: 'looprun-still-open' }
+    loops.savePairedRun(stillOpen, Date.now())
+    const findWork = loopFindWork(stillOpen, () => false)
+    await openAttemptFolders(store, stillOpen.runId, Date.now(), findWork)
+    return openFolders(store)
+  })
+  expect(existsSync(folder?.path ?? '')).toBe(true)
+  await invoke('panel.action', desktop(), { projectKey: PROJECT, action: 'delete' })
+  expect(await withStore((store, loops) => [openFolders(store), loops.pairedRuns()])).toEqual([
+    [],
+    []
+  ])
+  expect(existsSync(folder?.path ?? '')).toBe(false)
 })

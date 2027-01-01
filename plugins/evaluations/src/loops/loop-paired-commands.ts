@@ -167,6 +167,27 @@ export async function recordedStoreFor(context: Context, db: EvaluationsDb, proj
 }
 
 /**
+ * Ends the folders of a project's runs. Call it before the runs are deleted: afterwards no page lists
+ * those folders, and one that stays open holds back hidden tests in every project.
+ */
+export async function closeLoopFolders(
+  context: Context,
+  db: EvaluationsDb,
+  projectKey: string
+): Promise<void> {
+  const runs = new StoredLoops(db, projectKey).pairedRuns()
+  if (runs.length === 0) {
+    return
+  }
+  const { store } = await recordedStoreFor(context, db, projectKey)
+  for (const { runId } of runs) {
+    for (const { workspaceId } of openFolders(store, runId)) {
+      await closeFolder(store, workspaceId)
+    }
+  }
+}
+
+/**
  * Runs one paired-execution action, or returns null when the input is not one.
  * The grant is re-asked after every async boundary, never remembered from an
  * earlier read: a project withdrawn mid-run stops new work at once.
