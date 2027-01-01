@@ -13,10 +13,14 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { openDatasetFixture, smallCase } from '../contracts/dataset-fixture'
 import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
+import { EXPERIMENT } from '../experiments/experiment-run'
+import { MEASURED_TRIAL } from '../experiments/measured-approval'
 import { readableRecords } from '../records/readable-records.fixture'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
 import { verifyCase } from './case-verification'
 import { EvaluationWorkspaces } from './evaluation-workspaces'
+import { EvaluatorVault } from './evaluator-vault'
+import { deleteUnreadableCases } from './unreadable-case-deletion'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
@@ -174,6 +178,24 @@ it('keeps the folder of an open attempt over a restart and deletes the others', 
   await workspaces.closeEndedAttempts()
   expect(existsSync(attempt.path)).toBe(false)
 })
+
+it.each([ATTEMPT_FOLDER, MEASURED_TRIAL])(
+  'deletes a readable %s of an experiment that nobody can read any more',
+  async (kind) => {
+    const { db, workspaces } = await open()
+    const { id } = await workspaces.openForParticipant(smallCase('sum', 'defect').participant)
+    const records = readableRecords(db)
+    const save = (stateKind: string, stateId: string, state: object) =>
+      records.openState(
+        { projectKey: 'project:shop', kind: stateKind, stateId },
+        { documentDigest: null, state, at: 1 }
+      )
+    save(EXPERIMENT, 'experiment-1', { kind: 'sealed' })
+    save(kind, id, { kind: 'public', text: JSON.stringify({ experimentId: 'experiment-1' }) })
+    expect(deleteUnreadableCases(db, await EvaluatorVault.open(undefined, true))).toEqual([id])
+    expect(db.db.prepare('SELECT * FROM evaluation_states').all()).toEqual([])
+  }
+)
 
 it('finds answers that the base or its history already holds', async () => {
   const { workspaces, repositories } = await open()

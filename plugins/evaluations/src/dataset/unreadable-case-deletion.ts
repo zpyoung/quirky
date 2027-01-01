@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
 import { EXPERIMENT as EXPERIMENT_RUN } from '../experiments/experiment-run'
+import { MEASURED_TRIAL } from '../experiments/measured-approval'
 import { deleteAnalyses } from '../proposals/analysis-deletion'
 import { ANALYSIS_KIND, analysisCatalog } from '../proposals/analysis-record'
 import { relistProposals } from '../proposals/proposal-store'
@@ -44,11 +45,14 @@ const UNREADABLE_RECORDS = `CREATE TEMP TABLE unreadable_records AS
 
 const isUnreadable = (id: string) => `(project_key, ${id}) IN (SELECT * FROM unreadable_records)`
 
-/** Returns the folders that people had for attempts. */
+/** Their state ID is a workspace's, so only their content says which experiment they belong to. */
+const FOLDER_KINDS = `'${ATTEMPT_FOLDER}', '${MEASURED_TRIAL}'`
+
+/** Returns the folders that people and agents had for attempts. */
 const DELETE_STATES = `DELETE FROM evaluation_states WHERE ${isUnreadable('state_id')}
-  OR (kind = '${ATTEMPT_FOLDER}'
+  OR (kind IN (${FOLDER_KINDS})
     AND ${isUnreadable(ownerOf("json_extract(json_extract(state_json, '$.text'), '$.experimentId')"))})
-  RETURNING CASE kind WHEN '${ATTEMPT_FOLDER}' THEN state_id END AS workspace_id`
+  RETURNING CASE WHEN kind IN (${FOLDER_KINDS}) THEN state_id END AS workspace_id`
 
 /** What is left of a project's analyses is of no use without the others or their list. */
 const UNREADABLE_ANALYSES = `SELECT DISTINCT project_key FROM evaluation_states
