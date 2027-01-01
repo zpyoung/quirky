@@ -1,5 +1,7 @@
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { decisionReason, isSameActor, type DecisionReason } from '../evidence/evidence-records'
+import { verdictWithdrawal } from '../experiments/experiment-results'
+import type { EvaluationRecords } from '../records/evaluation-records'
 import type { DeploymentPlan } from './deployment-plan'
 
 /**
@@ -71,4 +73,15 @@ export function qualificationBlockers(
     blockers.push(decisionReason('deployment_critical_constraint', id, verdict.evidenceIds))
   }
   return blockers
+}
+
+/** What was withdrawn counts in no comparison of the project, so it can't carry a deployment. */
+export function withdrawalBlockers(
+  records: EvaluationRecords,
+  projectKey: string,
+  verdict: EvaluationVerdict
+): DecisionReason[] {
+  return verdictWithdrawal(records, projectKey, verdict) === null
+    ? []
+    : [decisionReason('withdrawn', verdict.id, verdict.evidenceIds)]
 }

@@ -176,6 +176,13 @@ export function knownWithdrawal(
   )
 }
 
+/** Setups that somebody withdrew, also those that no stored comparison shows. */
+export function withdrawnConfigurations(records: EvaluationRecords, projectKey: string): string[] {
+  return knownEvents(records, projectKey).flatMap(({ kind, subject }) =>
+    kind === 'candidate-withdrawn' ? [subject] : []
+  )
+}
+
 /**
  * One frontier for each set of rules and baseline. Results that come later make a new record, and
  * a repeat of known ones changes nothing.

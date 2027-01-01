@@ -56,6 +56,13 @@ export function* projectVerdicts(
   }
 }
 
+/** Why a verdict stopped counting in the project after it was decided, or null. */
+export const verdictWithdrawal = (
+  records: EvaluationRecords,
+  projectKey: string,
+  { basis, candidate }: Pick<EvaluationVerdict, 'basis' | 'candidate'>
+) => knownWithdrawal(records, projectKey, { basis, result: candidate })
+
 /** What decided each candidate, and what was left out of that. Null before there is a verdict. */
 export function experimentResults(
   { records, key, frozen }: ExperimentRun,
@@ -79,10 +86,7 @@ export function experimentResults(
       return {
         armId,
         outcome: verdict.outcome,
-        withdrawal: knownWithdrawal(records, key.projectKey, {
-          basis: verdict.basis,
-          result: verdict.candidate
-        }),
+        withdrawal: verdictWithdrawal(records, key.projectKey, verdict),
         reasons: verdict.reasons
           .slice(0, REASONS_SHOWN)
           .map(({ code, subject }) => ({ code, subject })),

@@ -19,6 +19,7 @@ import type { EvaluationRecords } from '../records/evaluation-records'
 import { openedRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
 import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
+import { withdrawalBlockers } from './qualification'
 import {
   approveLiveTrial,
   assignUnit,
@@ -385,13 +386,18 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'approve-live': {
-          const done = approveLiveTrial(
-            records,
-            deploymentKey(project, input.deploymentId),
-            by,
-            now,
-            await currentOptOut(directory, project, input.deploymentId)
-          )
+          const hostOptedOut = await currentOptOut(directory, project, input.deploymentId)
+          const key = deploymentKey(project, input.deploymentId)
+          const state = loadDeployment(records, key)?.state
+          const qualifying =
+            state?.phase === 'shadow' && state.qualified
+              ? findVerdict(records, project, state.qualified.verdictId)
+              : null
+          const withdrawn = qualifying ? withdrawalBlockers(records, project, qualifying) : []
+          if (withdrawn.length > 0) {
+            return refused(withdrawn)
+          }
+          const done = approveLiveTrial(records, key, by, now, hostOptedOut)
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'assign': {

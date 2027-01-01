@@ -17,10 +17,10 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
-import { projectVerdicts } from '../experiments/experiment-results'
+import { projectVerdicts, verdictWithdrawal } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { openedRecords } from '../records/sealed-records'
-import { FRONTIER, loadFrontier } from '../search/frontier-store'
+import { FRONTIER, loadFrontier, withdrawnConfigurations } from '../search/frontier-store'
 import {
   freezeSelectionRule,
   isSelectionRuleIntact,
@@ -127,16 +127,13 @@ function saveSettings(
   })
 }
 
-/** Candidate digests withdrawn in any stored frontier of this project. */
+/** Setups withdrawn in this project. An unreadable comparison stops a recommendation instead. */
 function withdrawnCandidateDigests(records: EvaluationRecords, project: string): string[] {
   const keys = [
     ...records.openStates(project, FRONTIER),
     ...records.closedStates(project, FRONTIER)
   ]
-  const subjects = new Set<string>()
   for (const key of keys) {
-    // A frontier that can't be read is never treated as "no withdrawals": that could
-    // recommend exactly the configuration its withdrawal retired. Fail closed instead.
     let loaded: ReturnType<typeof loadFrontier>
     try {
       loaded = loadFrontier(records, key)
@@ -146,13 +143,8 @@ function withdrawnCandidateDigests(records: EvaluationRecords, project: string):
     if (loaded === null) {
       throw new DatasetProblem('frontier_changed_in_store')
     }
-    for (const event of loaded.record.events) {
-      if (event.kind === 'candidate-withdrawn') {
-        subjects.add(event.subject)
-      }
-    }
   }
-  return [...subjects]
+  return withdrawnConfigurations(records, project)
 }
 
 function loadRecommendations(records: EvaluationRecords, project: string): Recommendation[] {
@@ -298,7 +290,7 @@ export async function changeSelection(
           // historical digest as today's observation, matching itself by construction. Mixed
           // provider evidence is still refused outright below; a single historical pin passes
           // `null` (unknown today), and this recommendation applies nothing either way.
-          // Withdrawals come from frontier events, the approved default from the one matching
+          // Withdrawals come from the project's events, the approved default from the one matching
           // rule or the owner's stored default.
           const providerDigests = [
             ...new Set(
@@ -353,6 +345,9 @@ export async function changeSelection(
             verdicts,
             providersDigest,
             withdrawnDigests: withdrawnCandidateDigests(records, project),
+            withdrawnVerdictIds: verdicts.flatMap((verdict) =>
+              verdictWithdrawal(records, project, verdict) === null ? [] : [verdict.id]
+            ),
             explicitChoiceDigest: input.explicitChoiceDigest,
             approvedDefault,
             isEnabled: settings?.isEnabled ?? false,

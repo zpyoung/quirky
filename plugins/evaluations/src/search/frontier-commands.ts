@@ -12,7 +12,7 @@ import { ownerActor } from '../evidence/owner-actor'
 import { handoffToDeployment } from '../deployments/deployment-handoff'
 import { deploymentPlanFileSchema } from '../deployments/deployment-plan'
 import { openDeployment } from '../deployments/deployment-store'
-import { projectVerdicts } from '../experiments/experiment-results'
+import { projectVerdicts, verdictWithdrawal } from '../experiments/experiment-results'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { openedRecords } from '../records/sealed-records'
 import { configurationNames } from './frontier-names'
@@ -217,7 +217,9 @@ export async function changeFrontiers(
         const handed = handoffToDeployment({
           record: loaded.record,
           intended: loaded.intended,
-          verdicts: [...projectVerdicts(records, project)],
+          verdicts: [...projectVerdicts(records, project)].filter(
+            (verdict) => verdictWithdrawal(records, project, verdict) === null
+          ),
           deploymentId: file.deploymentId,
           name: file.name,
           author: file.author,

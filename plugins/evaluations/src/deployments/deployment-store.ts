@@ -15,7 +15,7 @@ import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/eva
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { deploymentPlanFileSchema, type FrozenDeployment } from './deployment-plan'
 import { trialObservationProblems, type CurrentProviderObservation } from './deployment-observation'
-import { qualificationBlockers } from './qualification'
+import { qualificationBlockers, withdrawalBlockers } from './qualification'
 
 export const DEPLOYMENT = 'deployment'
 
@@ -297,7 +297,10 @@ export function qualifyDeployment(
     if (state.phase !== 'shadow') {
       return rejected(decisionReason('deployment_stopped', state.deploymentId))
     }
-    const blockers = qualificationBlockers(state.plan, verdict, now)
+    const blockers = [
+      ...qualificationBlockers(state.plan, verdict, now),
+      ...withdrawalBlockers(records, key.projectKey, verdict)
+    ]
     if (blockers.length > 0) {
       return { reasons: blockers, persist: false }
     }
