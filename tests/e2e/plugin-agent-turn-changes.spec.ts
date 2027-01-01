@@ -146,7 +146,10 @@ const tabStripEntry = (page: Page, tabId: string): Locator =>
   page.locator(`[data-tab-id="${tabId}"]`).first()
 
 async function closeTab(page: Page, tabId: string): Promise<void> {
-  await tabStripEntry(page, tabId).getByRole('button', { name: 'Close tab' }).click()
+  const tab = tabStripEntry(page, tabId)
+  // a tab that isn't active shows its close button only under the pointer.
+  await tab.hover()
+  await tab.getByRole('button', { name: 'Close tab' }).click()
   await expect(page.locator(`[data-tab-id="${tabId}"]`)).toHaveCount(0)
 }
 
