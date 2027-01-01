@@ -153,20 +153,6 @@ export function freezeSelectionRule(draft: unknown): FreezeResult {
   return { ok: true, frozen: { rule, digest: canonicalDigest('selection-rule', rule) } }
 }
 
-/** A rule that no longer matches its digest is a different rule and recommends nothing. */
-export function reopenSelectionRule(
-  rule: unknown,
-  digest: string
-): Extract<FreezeResult, { ok: true }> | { ok: false; reasons: DecisionReason[] } {
-  const result = freezeSelectionRule(rule)
-  return result.ok && result.frozen.digest !== digest
-    ? {
-        ok: false,
-        reasons: [decisionReason('selection_rule_changed', result.frozen.rule.ruleId)]
-      }
-    : result
-}
-
 /** True when a frozen rule still matches the digest it was frozen with. */
 export function isSelectionRuleIntact(frozen: FrozenSelectionRule): boolean {
   return canonicalDigest('selection-rule', frozen.rule) === frozen.digest

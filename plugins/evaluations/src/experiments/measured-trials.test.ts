@@ -2,12 +2,12 @@ import { expect, it } from 'vitest'
 import type { MeasuredBinding, MeasuredTrial } from './measured-approval'
 import { bindingDigestOf, bindingProblems } from './measured-approval'
 import {
-  GUARANTEE_SCENARIOS,
   TRIAL_CONTRACTS,
   trialEnforcesLimits,
   trialGuaranteeProblems,
   type TrialAccessSupport
 } from './measured-guarantees'
+import { GUARANTEE_SCENARIOS } from './measured-guarantees.fixture'
 import {
   measuredLauncher,
   measuredStopOperationId,

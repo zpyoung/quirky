@@ -113,17 +113,3 @@ export function freezeDeploymentPlan(draft: unknown): FreezeResult {
   }
   return { ok: true, frozen: { plan, digest: canonicalDigest('deployment-plan', plan) } }
 }
-
-/** A plan that no longer matches its digest is a different deployment. */
-export function reopenDeploymentPlan(
-  plan: unknown,
-  digest: string
-): Extract<FreezeResult, { ok: true }> | { ok: false; reasons: DecisionReason[] } {
-  const result = freezeDeploymentPlan(plan)
-  return result.ok && result.frozen.digest !== digest
-    ? {
-        ok: false,
-        reasons: [decisionReason('deployment_changed', result.frozen.plan.deploymentId)]
-      }
-    : result
-}

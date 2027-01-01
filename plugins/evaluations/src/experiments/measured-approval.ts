@@ -176,11 +176,6 @@ export function removeMeasuredBinding(store: RecordedStore, experimentId: string
   })
 }
 
-export function loadMeasuredTrial(store: RecordedStore, workspaceId: string): MeasuredTrial | null {
-  const stored = store.records.state(trialKey(store, workspaceId))
-  return stored ? measuredTrialSchema.parse(stored.state) : null
-}
-
 /** Saves one trial row, opening it on first save and closing it when `isOpen` is false. */
 export function saveMeasuredTrial(
   store: Pick<RecordedStore, 'records' | 'projectKey'>,
