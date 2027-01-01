@@ -28,7 +28,7 @@ gh run watch -R zpyoung/quirky <run id>
 
 Put every spec for one commit in a single dispatch; long lists split across runners and share one
 build. To sample a flaky spec, set `-f repeat_each=5` instead of dispatching again: a request
-identical to one that is running or passed stops with a link to it. A full suite takes about 400
+identical to one that is running or passed stops with a link to it. A full suite takes about 550
 runner minutes, so after one fails, send only its failed specs until they pass, then one full suite.
 
 Use `-f rerun_of=<run id>` without `test_files` to repeat specs and hosts that lack a pass in a

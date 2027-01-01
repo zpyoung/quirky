@@ -362,7 +362,7 @@ jobs:
     needs: [plan, build]
     if: needs.plan.outputs.run_full_matrix == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.shard == '1/16' && 45 || 30 }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       # Manual suites leave room for ready PRs: the planner reserves PR capacity first
@@ -370,8 +370,8 @@ jobs:
       max-parallel: ${{ fromJSON(needs.plan.outputs.max_parallel) }}
       matrix:
         include:
-          # Fourteen even shards run about 25 minutes, too close to the 30-minute
-          # cap once a few tests time out, so 16 leaves more failure headroom.
+          # Sixteen shards take about 35 to 45 minutes; the 60-minute cap leaves
+          # room for failing tests to time out.
           - shard: '1/16'
             shard_name: 1-of-16
           - shard: '2/16'

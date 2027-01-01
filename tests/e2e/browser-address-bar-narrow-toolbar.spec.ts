@@ -107,6 +107,7 @@ async function settleToSqueezedRestingState(
   page: Page,
   electronApp: ElectronApplication
 ): Promise<void> {
+  let requestedWidth: number | null = null
   await expect
     .poll(
       async () => {
@@ -117,14 +118,19 @@ async function settleToSqueezedRestingState(
           page.evaluate(() => window.innerWidth),
           toolbarWidth(page)
         ])
-        // Chrome flanking the pane is everything the toolbar didn't get.
-        await setWindowWidth(electronApp, innerWidth - toolbar + TARGET_TOOLBAR_WIDTH)
+        // Measuring before the last resize lands would shrink the window again.
+        if (requestedWidth !== null && innerWidth !== requestedWidth) {
+          return { toolbar: false, collapsed: false }
+        }
+        const squeezed = toolbar > MIN_USABLE_TOOLBAR_WIDTH && toolbar <= TARGET_TOOLBAR_WIDTH + 5
+        if (!squeezed) {
+          // Chrome flanking the pane is everything the toolbar didn't get.
+          requestedWidth = Math.round(innerWidth - toolbar + TARGET_TOOLBAR_WIDTH)
+          await setWindowWidth(electronApp, requestedWidth)
+        }
         await addressBarInput(page).evaluate((node) => node.blur())
-        const measuredToolbar = await toolbarWidth(page)
         return {
-          toolbar:
-            measuredToolbar > MIN_USABLE_TOOLBAR_WIDTH &&
-            measuredToolbar <= TARGET_TOOLBAR_WIDTH + 5,
+          toolbar: squeezed,
           collapsed: (await addressBarOverlay(page).count()) === 0
         }
       },
