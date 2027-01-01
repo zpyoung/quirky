@@ -13,11 +13,10 @@ import {
 } from '../evidence/evidence-records'
 import {
   loadRecording,
-  recordedOrdinals,
   type AttemptRecording,
   type RecordedStore
 } from '../experiments/attempt-recording'
-import { testResults, testedAs } from '../experiments/hidden-test-scorer'
+import { untestedWork } from '../experiments/hidden-test-scorer'
 import { armConfiguration, conditionStatus, type RecordedCase } from '../experiments/recorded-plan'
 import type { FindWork } from '../experiments/attempt-folders'
 import type { LoopPolicyCandidate } from './loop-policy-candidate'
@@ -257,24 +256,6 @@ export function loopFindWork(run: LoopPairedRun, isClosed: boolean): FindWork {
   }
 }
 
-/** Recorded attempts whose hidden tests have not run yet. */
-export function untestedLoopAttempts(
-  store: RecordedStore,
-  run: LoopPairedRun
-): LoopPairedAttempt[] {
-  if (store.datasets.experiments.get(run.datasetExperimentId).unreplayableReason !== null) {
-    return []
-  }
-  const results = testResults(store, run.datasetExperimentId)
-  const recorded = recordedOrdinals(store, run.runId)
-  return scheduleOf(run).filter(
-    (attempt) =>
-      recorded.has(attempt.ordinal) &&
-      !results.has(testedAs(attempt.taskId, attempt.subject, attempt.repeat))
-  )
-}
-
-/** Runs the independent hidden tests for every recorded attempt that has no result yet. */
 /**
  * Runs the independent hidden tests for recorded attempts that have none yet,
  * stopping between attempts when `shouldStop` says consent was revoked or the
@@ -287,14 +268,18 @@ export async function scoreLoopPairedRun(
   shouldStop?: () => Promise<boolean>
 ): Promise<{ scored: number; stopped: boolean }> {
   let scored = 0
-  for (const attempt of untestedLoopAttempts(store, run)) {
+  const { runId, datasetExperimentId } = run
+  for (const attempt of untestedWork(store, runId, {
+    datasetExperimentId,
+    attempts: scheduleOf(run)
+  })) {
     if (shouldStop !== undefined && (await shouldStop())) {
       return { scored, stopped: true }
     }
-    const recording = loadRecording(store, run.runId, attempt.ordinal)
+    const recording = loadRecording(store, runId, attempt.ordinal)
     if (recording) {
       await store.datasets.experiments.score(
-        run.datasetExperimentId,
+        datasetExperimentId,
         attempt.taskId,
         attempt.subject,
         recording.change,
