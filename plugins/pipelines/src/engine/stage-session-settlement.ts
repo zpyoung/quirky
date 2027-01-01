@@ -15,7 +15,7 @@ import type { WorkerObservationPort } from './worker-observation-port'
 
 export type StageSessionSettlementDeps = {
   runs: PipelineRunStore
-  workerObservation: WorkerObservationPort | null
+  workerObservation: WorkerObservationPort
   /** Starts the replacement agent; the engine resolves cast and the relaunch limit. */
   launchStageWorker: (
     projectKey: string,
@@ -117,20 +117,7 @@ export function createStageSessionSettlementReconciler(
   return async (ctx) => {
     const { run, stage, decisions, entry, binding, projectKey } = ctx
     const nowMs = ctx.nowMs
-    if (!run.lease || !binding.memberKey || !deps.workerObservation) {
-      if (!deps.workerObservation) {
-        // older Workstreams: timers only, exactly as the monitor's own reset does.
-        for (const decision of linkedDecisions(decisions, entry, binding)) {
-          if (
-            decision.kind === 'stuck-hard-limit' &&
-            decision.optionId === 'continue' &&
-            entry.continueResetFor !== decision.decisionId
-          ) {
-            resetStageSessionMonitorTimers(entry, nowMs)
-            entry.continueResetFor = decision.decisionId
-          }
-        }
-      }
+    if (!run.lease || !binding.memberKey) {
       return
     }
     const { sessions } = run.stages[stage.id]!

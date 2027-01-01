@@ -66,16 +66,14 @@ export async function syncScopeEvents(
     deliverScopeEvents(projectKey, { ...deps, settlement }, deadline)
   )
   // after the events, so answers and endings are already on the runs being timed.
-  if (deps.tickMonitors && deps.workerObservation && deps.gates && Date.now() < deadline) {
+  if (settlement && deps.gates && Date.now() < deadline) {
     await tickStageSessionMonitors(
       {
         runs: deps.runs,
         scope: deps.scope,
         gates: deps.gates,
-        workerObservation: deps.workerObservation,
-        reconcileSettlements: settlement
-          ? createStageSessionSettlementReconciler(settlement)
-          : undefined
+        workerObservation: settlement.workerObservation,
+        reconcileSettlements: createStageSessionSettlementReconciler(settlement)
       },
       projectKey,
       deadline

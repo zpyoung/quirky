@@ -53,7 +53,6 @@ export type StageSessionMonitorState = {
   consecutiveFails: { signature: string; count: number } | null
   seenToolCallIds: string[]
   continueResetFor: string | null
-  relaunchResetFor: string | null
   hardInterruptEffect: 'turn-cancelled' | 'session-stopped' | null
   relaunchActedFor: string | null
   answerForwardedFor: string | null
@@ -70,9 +69,9 @@ export type StageSessionMonitorDeps = {
   workerObservation: WorkerObservationPort | null
   /**
    * Applies settled monitor decisions (continue reset, relaunch stop+launch, answer
-   * forwarding). Absent on older wiring: timers still reset, side effects are skipped.
+   * forwarding).
    */
-  reconcileSettlements?: (ctx: StageSessionSettlementContext) => Promise<void>
+  reconcileSettlements: (ctx: StageSessionSettlementContext) => Promise<void>
   nowMs?: () => number
 }
 
@@ -126,7 +125,6 @@ export function createStageSessionMonitorState(args: {
     consecutiveFails: null,
     seenToolCallIds: [],
     continueResetFor: null,
-    relaunchResetFor: null,
     hardInterruptEffect: null,
     relaunchActedFor: null,
     answerForwardedFor: null
@@ -343,36 +341,6 @@ export function reconcileLostFilings(state: StageRunState, entry: StageSessionMo
   if (lost('stuck-hard-limit', entry.hardLimitDecisionId, entry.hardLimitDecisionFiled)) {
     entry.hardLimitDecisionFiled = false
     entry.hardLimitDecisionId = null
-  }
-}
-
-/** An owner's "continue" (or "relaunch") answer resets this session's timers, once. */
-export function applySettledTimerResets(
-  state: StageRunState,
-  entry: StageSessionMonitorState,
-  nowMs: number
-): void {
-  for (const decision of state.decisions) {
-    if (
-      decision.kind !== 'stuck-hard-limit' ||
-      decision.state !== 'settled' ||
-      !decision.optionId
-    ) {
-      continue
-    }
-    const linked =
-      entry.hardLimitDecisionId === decision.decisionId ||
-      (entry.hardLimitDecisionId === null && entry.hardLimitDecisionFiled)
-    if (!linked) {
-      continue
-    }
-    if (decision.optionId === 'continue' && entry.continueResetFor !== decision.decisionId) {
-      resetStageSessionMonitorTimers(entry, nowMs)
-      entry.continueResetFor = decision.decisionId
-    } else if (decision.optionId === 'relaunch' && entry.relaunchResetFor !== decision.decisionId) {
-      resetStageSessionMonitorTimers(entry, nowMs)
-      entry.relaunchResetFor = decision.decisionId
-    }
   }
 }
 
