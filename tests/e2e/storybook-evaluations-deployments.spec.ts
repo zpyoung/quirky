@@ -113,6 +113,32 @@ test('the keyboard leads back to the list of deployments', async ({ page, storyb
   await expect(panel.getByRole('button', { name: 'Artifact-first shadow rollout' })).toBeVisible()
 })
 
+test('the keyboard turns to the assignments after the first page', async ({
+  page,
+  storybookOrigin
+}, testInfo) => {
+  await fillDeployment(page, shortName)
+  const panel = await openDeployment(page, storybookOrigin, 'light', WIDTHS.regular)
+  const next = panel.getByRole('button', { name: 'Next', exact: true })
+  const previous = panel.getByRole('button', { name: 'Previous', exact: true })
+  await expect(panel.getByText('Showing 1–20 of 45')).toBeVisible()
+  await expect(previous).toHaveCount(0)
+  await next.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel.getByText('Showing 21–40 of 45')).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Artifact-first shadow rollout' })).toBeFocused()
+  await next.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel.getByText('Showing 41–45 of 45')).toBeVisible()
+  await expect(panel.getByText(shortName(COUNT), { exact: true })).toBeVisible()
+  await expect(next).toHaveCount(0)
+  await previous.scrollIntoViewIfNeeded()
+  await captureStory(page, page, testInfo, 'deployment-assignments-last-page')
+  await previous.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel.getByText('Showing 21–40 of 45')).toBeVisible()
+})
+
 test('a reviewer comparison, whose page buttons deployments reuse', async ({
   page,
   storybookOrigin
