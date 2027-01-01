@@ -2,6 +2,7 @@ import { button, fileButton } from './datasets-view.js'
 import { el, facts, table } from './element.js'
 import { amountText, muted } from './experiment-view.js'
 import { field } from './findings-view.js'
+import { pageButtons } from './reviewer-results-view.js'
 
 const phaseText = (context, phase) => context.t(`deployments.phase.${phase}`)
 
@@ -79,7 +80,7 @@ export function deploymentDetail(data, context) {
     stop,
     assign,
     recordOutcome,
-    turnPage
+    offset
   } = context
   const { phase, blockers, assignments, assignmentCount, events, verdicts } = data
   const unitField = field('deployment-unit', t('deployments.unitId'))
@@ -200,14 +201,11 @@ export function deploymentDetail(data, context) {
             ])
           )
         : null,
-      assignmentCount > context.pageSize
-        ? el(
-            'div',
-            { class: 'actions' },
-            button('deployment-previous', t('previous'), () => turnPage(-1)),
-            button('deployment-next', t('next'), () => turnPage(1))
-          )
-        : null,
+      pageButtons(
+        'deployment',
+        { offset, pageSize: data.pageSize, shown: assignments.length, count: assignmentCount },
+        context
+      ),
       el(
         'section',
         { 'aria-label': t('deployments.events') },
