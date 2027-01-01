@@ -379,9 +379,7 @@ export class PluginWorkflows {
           check()
           const approved = approvedCatalog(identities, plugin.projectScopes)
           return {
-            ...(plugin.pluginKey === 'quirky.project-resources'
-              ? withWorktreeBranches(approved, identities)
-              : approved),
+            ...withWorktreeBranches(plugin, approved, identities),
             ...withdrawalsOf(plugin, this.genericHostPorts?.projectWithdrawals)
           }
         }

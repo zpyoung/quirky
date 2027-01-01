@@ -6,6 +6,7 @@ import {
   type PluginProjectCatalog
 } from '../../shared/plugins/project-catalog'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
+import { answersHost } from '../../shared/plugins/plugin-request-manifest'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { projectOfWorktree } from './worktree-project'
@@ -190,12 +191,18 @@ export function approvedCatalog(
   }
 }
 
-/** Branch identity, added only for the one plugin authorized to scope by it. The shared
- *  approved projection stays byte-stable for every other plugin. */
+/** The provider route whose answer depends on the branch of a worktree. */
+export const AGENT_MANIFEST = { name: 'agentManifest', version: 1 } as const
+
+/** Adds branch names only for a plugin that declares it answers the agent manifest for the host. */
 export function withWorktreeBranches(
+  { manifest }: ValidDiscoveredPlugin,
   catalog: PluginProjectCatalog,
   identities: ProjectIdentities
 ): PluginProjectCatalog {
+  if (!answersHost(manifest, AGENT_MANIFEST)) {
+    return catalog
+  }
   const branches = new Map(
     identities.worktrees.flatMap((tree) =>
       tree.branch ? [[tree.id, tree.branch.replace(/^refs\/heads\//, '')] as const] : []

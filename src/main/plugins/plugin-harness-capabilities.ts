@@ -21,6 +21,7 @@ import {
   type AgentManifestResult
 } from '../../shared/harness-bridge/harness-module-contracts'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { AGENT_MANIFEST } from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import { pluginImpactProvider } from './plugin-impact-provider'
 import { pluginOwnershipSource } from './plugin-ownership-source'
@@ -68,8 +69,7 @@ async function agentManifestOf(
         {
           pluginKey: MANIFEST_PROVIDER,
           workspace: chat.workspace,
-          name: 'agentManifest',
-          version: 1,
+          ...AGENT_MANIFEST,
           input: { workspaceId: chat.workspace, taskId: chat.session }
         },
         { kind: 'desktop', subject: 'pi-bolt' }

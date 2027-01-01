@@ -150,6 +150,7 @@ describe('verification wakes through the shared checklist publish', () => {
     const first = harness({ status: () => 'pending' })
     await first.verify('req-9')
     const second = harness({ status: () => 'pending' })
+    await second.tools.declareTools()
     await vi.waitFor(() => expect(wakes(second.sent)).toHaveLength(1))
     expect(wakes(second.sent)[0]?.payload).toEqual({ requestKey: 'req-9' })
     second.tools.stop()
@@ -262,6 +263,7 @@ describe('a newer instruction races a delayed verification wake', () => {
     expect(runs).toEqual([])
     state.disconnected = false
     const second = harness(options)
+    await second.tools.declareTools()
     await vi.waitFor(() => expect(wakes(second.sent)).toHaveLength(1))
     await second.verify('req-race')
     expect(runs).toHaveLength(1)

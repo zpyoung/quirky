@@ -96,12 +96,17 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
   private readonly starts = new ProviderAcquisitionStarts<PiDurableSession['connection']>()
   private readonly retiring = new Set<Promise<void>>()
   private readonly wakes: PiDurableWakeSchedule | null
+  private readonly stopHearingAnswers: (() => void) | undefined
 
   constructor(private readonly deps: PiDurableSessionAdapterDeps) {
     this.wakes =
       deps.createWakeSchedule?.({
         isRunning: (id) => this.acquiring.has(id) || this.isWorking(id)
       }) ?? null
+    this.stopHearingAnswers = deps.tools?.ownerApprovals?.onAnswer(() => {
+      this.sessions.forEach((session) => session.sessionTools?.approvals.poll())
+      this.wakes?.look()
+    })
   }
 
   supportsLocation = supportsSupervisedProviderChildLocation
@@ -339,6 +344,7 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     void retirement.finally(() => this.retiring.delete(retirement))
   }
   async closeAll(): Promise<void> {
+    this.stopHearingAnswers?.()
     this.wakes?.dispose()
     await Promise.all([...this.sessions.keys()].map((id) => this.closeSession(id)))
   }

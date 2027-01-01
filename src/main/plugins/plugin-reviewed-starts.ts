@@ -1,4 +1,4 @@
-import { HOST_REQUEST_CONSUMER } from '../../shared/plugins/plugin-request-manifest'
+import { answersHost } from '../../shared/plugins/plugin-request-manifest'
 import {
   sessionDraftLoopParams,
   sessionDraftLoopResult,
@@ -35,15 +35,6 @@ type ReviewedStartDeps = {
   projectGrants?: ProjectGrantsSource
 }
 
-function checksItsDrafts({ manifest }: ValidDiscoveredPlugin): boolean {
-  return (manifest.contributes.provides ?? []).some(
-    ({ name, version, consumers }) =>
-      name === LOOP_DRAFT_CHECK.name &&
-      version === LOOP_DRAFT_CHECK.version &&
-      consumers.includes(HOST_REQUEST_CONSUMER)
-  )
-}
-
 /** The calls of sessions.reviewedStart@1. The grant is checked again before every answer. */
 export async function dispatchReviewedStart(
   plugin: ValidDiscoveredPlugin,
@@ -73,7 +64,7 @@ export async function dispatchReviewedStart(
       const { workspaceId, ...draft } = sessionDraftLoopParams.parse(input)
       const { projectKey } = draft
       requireGrant(projectKey)
-      if (!checksItsDrafts(plugin)) {
+      if (!answersHost(plugin.manifest, LOOP_DRAFT_CHECK)) {
         throw new Error('unsupported_contract')
       }
       const scope = await projectWorkspaces(plugin, projectKey, catalog, check, projectGrants)

@@ -30,6 +30,8 @@ export type PiDurableWakeScheduleDeps = {
   /** Whether a chat may go on with nobody there; throws when the spending record can't say. */
   mayGoOnUnattended: (sessionId: string) => boolean
   isRunning: (sessionId: string) => boolean
+  /** Whether a person answered what the chat waits on, and no worker was told. */
+  isAnswered: (chat: PiDurableWakeChat) => boolean
   /** Null until the chat host is built. */
   savedWork: () => StructuredAgentSessionSavedWork | null
   agentName: () => string
@@ -92,7 +94,8 @@ export class PiDurableWakeSchedule {
     return this.deps.restartDelaysMs ?? RESTART_DELAYS_MS
   }
 
-  private look(): void {
+  /** Reads again which chats are due, as when a person answered one. */
+  look(): void {
     if (this.isDisposed) {
       return
     }
@@ -147,14 +150,15 @@ export class PiDurableWakeSchedule {
     }
     // Read again later: a signal that comes while no worker runs changes only the saved file.
     const later = Date.now() + LONGEST_TIMER_MS
-    if (schedule.state === 'waiting' && schedule.at === undefined) {
+    const isAnswered = schedule.state === 'waiting' && this.deps.isAnswered(chat)
+    if (schedule.state === 'waiting' && schedule.at === undefined && !isAnswered) {
       return later
     }
     const starts = await readPiDurableWakeStarts(storage)
     if (starts.count > this.delays.length) {
       return null
     }
-    const at = this.dueAt(sessionId, schedule.at ?? 0, starts)
+    const at = this.dueAt(sessionId, isAnswered ? 0 : (schedule.at ?? 0), starts)
     if (at > Date.now()) {
       return at
     }
