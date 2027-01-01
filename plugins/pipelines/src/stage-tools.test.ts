@@ -300,6 +300,30 @@ describe('stage_skip_request and stage_handoff', function () {
     expect(run.stages.build!.declaredTest).toBeNull()
   })
 
+  it('keeps a session that ended while the declared test was read', async function () {
+    const stored = fakeRun()
+    stored.definition.stages[1] = pipelineStageSchema.parse({
+      ...stageDef,
+      gate: { kind: 'evidence', check: 'test-fails-now' }
+    })
+    const { deps } = fakeDeps(stored)
+    vi.spyOn(deps.runs, 'getActiveRunByScope').mockImplementation(() => structuredClone(stored))
+    vi.spyOn(deps.runs, 'getRun').mockImplementation(() => structuredClone(stored))
+    deps.gates.runSnapshot = async () => {
+      stored.stages.build!.sessions[0]!.endedAt = '2026-12-31T00:00:00.000Z'
+      return { status: 'unavailable', reason: 'folder_workspace' }
+    }
+    await handoffStageTool(deps, contextWith('worker1'), PROJECT, {
+      scopeId: 'ws1',
+      note: 'Reproduced',
+      testCommand: 'pnpm test',
+      testFile: 'x.test.ts',
+      memberKey: 'home'
+    })
+    expect(stored.stages.build!.handoffNote).toBe('Reproduced')
+    expect(stored.stages.build!.sessions[0]!.endedAt).toBe('2026-12-31T00:00:00.000Z')
+  })
+
   it('never shows locked test contents or launch tokens', async function () {
     const run = fakeRun()
     const build = run.stages.build
