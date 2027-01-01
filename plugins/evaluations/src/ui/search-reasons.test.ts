@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { codesIn, codesWithoutText, sourceFiles } from './reason-codes.fixture'
 
-/** Broken promises between our own parts, and what only a stored request keeps. */
+/** Broken promises between our own parts, what only a stored request keeps, and host answers we only compare. */
 const INTERNAL = new Set([
   'attempt_already_scored',
   'attempt_conflict',
@@ -33,6 +33,7 @@ const INTERNAL = new Set([
   'lease_not_expired',
   'measurement_evidence_unlisted',
   'nature_differs_from_baseline',
+  'not_found',
   'objective_changed',
   'objective_malformed',
   'opening_malformed',
