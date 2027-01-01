@@ -9,8 +9,8 @@ import {
 import { operationFile, operationKey } from './plugin-operation-file'
 import { launchedTerminal, readFreshTerminals, readTerminals } from './plugin-session-inventory'
 import {
-  digest,
   isLaunchedChatLive,
+  requestIdOf,
   type FoundLaunch,
   type SessionAddress
 } from './plugin-session-launches'
@@ -22,12 +22,6 @@ export type LaunchedSessionLookup = (
   projectKey: string,
   sessionId: string
 ) => Promise<{ row: FoundLaunch; session: SessionAddress } | null>
-
-/** A stable request id in the UUID shape `agentSession.cancel` requires. */
-function sendRequestId(key: string): string {
-  const hex = digest(key)
-  return [0, 8, 12, 16, 20].map((start, i) => hex.slice(start, [8, 12, 16, 20, 32][i])).join('-')
-}
 
 /**
  * `sessions.cancelTurn`: cancel the in-flight turn of a plugin-launched session without
@@ -43,11 +37,13 @@ export function createSessionTurnCanceller(
     join(profileDirectory, 'plugin-session-cancels.json'),
     sessionCancelTurnResult
   )
-  return async (
+  const cancelling = new Map<string, Promise<SessionCancelTurnResult>>()
+
+  const cancelOnce = async (
+    key: string,
     pluginKey: string,
     params: SessionCancelTurnParams
   ): Promise<SessionCancelTurnResult> => {
-    const key = operationKey(pluginKey, params.projectKey, params.operationId)
     const recorded = await turnCancels.get(key)
     if (recorded) {
       return recorded
@@ -81,6 +77,8 @@ export function createSessionTurnCanceller(
       ) {
         return refused('not_active', 'The terminal agent is not running.')
       }
+      // Saved first, because a repeat after a crash must not interrupt a later turn.
+      await refused('cancel_failed', 'Quirky closed before it could confirm the interrupt.')
       const response = await host.call('terminal.send', {
         terminal: match.handle,
         interrupt: true
@@ -104,7 +102,7 @@ export function createSessionTurnCanceller(
     const response = await host.call('agentSession.cancel', {
       envelope: {
         sessionId: session.sessionId,
-        clientOperationId: sendRequestId(key),
+        clientOperationId: requestIdOf(key),
         expectedRuntimeFence: chat.runtimeFence ?? 1,
         payloadFingerprint: computeAgentSessionPayloadFingerprint({
           method: 'agentSession.cancel',
@@ -129,5 +127,16 @@ export function createSessionTurnCanceller(
         : refused('not_active', 'No turn is in flight.')
     }
     return settle({ status: 'cancelled', turnId: result.data.turnId ?? params.turnId ?? null })
+  }
+
+  return (pluginKey: string, params: SessionCancelTurnParams): Promise<SessionCancelTurnResult> => {
+    const key = operationKey(pluginKey, params.projectKey, params.operationId)
+    const running = cancelling.get(key)
+    if (running) {
+      return running
+    }
+    const cancel = cancelOnce(key, pluginKey, params).finally(() => cancelling.delete(key))
+    cancelling.set(key, cancel)
+    return cancel
   }
 }
