@@ -1,5 +1,6 @@
+import type { Context } from '@quirky/plugin-sdk'
 import { holdsSealedCases } from '../dataset/case-store'
-import type { EvaluatorVault } from '../dataset/evaluator-vault'
+import { EvaluatorVault } from '../dataset/evaluator-vault'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { EvaluationRecords } from './evaluation-records'
 
@@ -12,4 +13,12 @@ export function openRecords(store: EvaluationsDb, vault: EvaluatorVault): Evalua
     seal: (text, place) => vault.seal(text, place, !holdsSealedCases(store)),
     unseal: (stored, place) => vault.unseal(stored, place)
   })
+}
+
+/** For a command that needs the records, but none of the cases. */
+export async function openedRecords(
+  { secrets }: Pick<Context, 'secrets'>,
+  store: EvaluationsDb
+): Promise<EvaluationRecords> {
+  return openRecords(store, await EvaluatorVault.open(secrets, holdsSealedCases(store)))
 }

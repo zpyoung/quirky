@@ -6,8 +6,7 @@ import {
   type DatasetContext,
   type WithProjectDb
 } from '../dataset/dataset-commands'
-import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
-import { EvaluatorVault } from '../dataset/evaluator-vault'
+import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   actorSchema,
@@ -20,9 +19,8 @@ import {
 import { ownerActor } from '../evidence/owner-actor'
 import { projectVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
-import { openRecords } from '../records/sealed-records'
+import { openedRecords } from '../records/sealed-records'
 import { FRONTIER, loadFrontier } from '../search/frontier-store'
-import type { EvaluationsDb } from '../store/evaluations-db'
 import {
   freezeSelectionRule,
   isSelectionRuleIntact,
@@ -73,10 +71,6 @@ const actInput = z.discriminatedUnion('action', [
     explicitChoiceDigest: sha256Schema.nullable().default(null)
   })
 ])
-
-async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
-  return openRecords(db, await EvaluatorVault.open(secrets, holdsSealedCases(db)))
-}
 
 function loadRules(records: EvaluationRecords, project: string): FrozenSelectionRule[] {
   const rules = records.openStates(project, SELECTION_RULE).flatMap((key) => {

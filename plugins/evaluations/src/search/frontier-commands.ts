@@ -6,17 +6,15 @@ import {
   type DatasetContext,
   type WithProjectDb
 } from '../dataset/dataset-commands'
-import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
-import { EvaluatorVault } from '../dataset/evaluator-vault'
+import { DatasetProblem } from '../dataset/case-store'
 import { isSameActor, sha256Schema, tokenSchema } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { handoffToDeployment } from '../deployments/deployment-handoff'
 import { deploymentPlanFileSchema } from '../deployments/deployment-plan'
 import { openDeployment } from '../deployments/deployment-store'
 import { projectVerdicts } from '../experiments/experiment-results'
-import type { EvaluationsDb } from '../store/evaluations-db'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
-import { openRecords } from '../records/sealed-records'
+import { openedRecords } from '../records/sealed-records'
 import { configurationNames } from './frontier-names'
 import type { FrontierEvent } from './frontier-records'
 import { describeEntry, describeFrontier, summarizeFrontier } from './frontier-report'
@@ -73,10 +71,6 @@ const actInput = z.discriminatedUnion('action', [
     note: z.string().trim().min(1).max(2000)
   })
 ])
-
-async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
-  return openRecords(db, await EvaluatorVault.open(secrets, holdsSealedCases(db)))
-}
 
 function explained<T>(work: () => T): T {
   try {

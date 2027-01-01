@@ -6,8 +6,7 @@ import {
   type DatasetContext,
   type WithProjectDb
 } from '../dataset/dataset-commands'
-import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
-import { EvaluatorVault } from '../dataset/evaluator-vault'
+import { DatasetProblem } from '../dataset/case-store'
 import {
   isSameActor,
   sha256Schema,
@@ -17,8 +16,7 @@ import {
 import { ownerActor } from '../evidence/owner-actor'
 import { projectVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
-import type { EvaluationsDb } from '../store/evaluations-db'
-import { openRecords } from '../records/sealed-records'
+import { openedRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
 import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
 import {
@@ -96,10 +94,6 @@ const actInput = z.discriminatedUnion('action', [
     operationId: tokenSchema
   })
 ])
-
-async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
-  return openRecords(db, await EvaluatorVault.open(secrets, holdsSealedCases(db)))
-}
 
 const refused = (reasons: readonly DecisionReason[]) => ({
   reasons: reasons.map(({ code, subject }) => ({ code, subject }))
