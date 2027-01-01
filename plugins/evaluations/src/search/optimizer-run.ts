@@ -24,6 +24,7 @@ import {
   type OptimizerSupport
 } from './optimizer-worker'
 import { draftCandidate, protectedInputs, type SearchFile } from './search-file'
+import type { SearchPolicy } from './search-policy'
 import { draftRequestSchema, type DraftRequest, type SearchService } from './search-ports'
 
 /** The optimizer approval binding of one search, under the search's own ID. */
@@ -381,6 +382,16 @@ export async function reconcileOptimizerDraft(
   }
 }
 
+/** Whether a search was frozen for this approval. One frozen before it keeps its manual drafting. */
+export const isOptimizerPolicy = (
+  { models, draftBound }: SearchPolicy,
+  { model, costMicros, activeMs }: OptimizerBinding
+): boolean =>
+  models.length === 1 &&
+  models[0] === model &&
+  draftBound.costMicros === costMicros &&
+  draftBound.activeMs === activeMs
+
 type OptimizerContext = Pick<Context, 'sessions' | 'workspaces' | 'contracts'>
 
 /**
@@ -404,13 +415,7 @@ export function optimizerWorkerForSearch(
   if (state === null) {
     return null
   }
-  const { policy } = state
-  const isForThisBinding =
-    policy.models.length === 1 &&
-    policy.models[0] === binding.model &&
-    policy.draftBound.costMicros === binding.costMicros &&
-    policy.draftBound.activeMs === binding.activeMs
-  if (!isForThisBinding) {
+  if (!isOptimizerPolicy(state.policy, binding)) {
     return null
   }
   const { objective } = startedSearch(store, searchId).value.start
