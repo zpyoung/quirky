@@ -16,7 +16,8 @@ function largeTable(): string {
   return `# Large table\n\n\`\`\`javascript\nconst needle = 42\nconst longLine = "${'x'.repeat(6000)}"; const FarCodeNeedle = 42\n\`\`\`\n\n| Item | Description | Reference |\n| --- | --- | --- |\n${Array.from({ length: 12_000 }, (_, index) => `| Item ${index} | ${'Readable table content. '.repeat(3)}${index === 11_999 ? 'TableEndMarker' : ''} | [Value ${index}][later] |`).join('\n')}\n\n[later]: https://example.com\n`
 }
 
-for (const width of [1920, 1280]) {
+// 1080 leaves the preview narrow enough to stack review notes under the table.
+for (const width of [1920, 1080]) {
   test(`large single table keeps Find, aligned columns, review notes, and refresh (${width}px)`, async ({
     quirkyPage,
     registerPostElectronShutdownCleanup
@@ -127,7 +128,7 @@ for (const width of [1920, 1280]) {
     await expectSettledInViewport(lastCell)
     await quirkyPage.evaluate(
       (dark) => window.__store!.getState().updateSettings({ theme: dark ? 'dark' : 'light' }),
-      width === 1280
+      width === 1080
     )
     await quirkyPage.setViewportSize({ width: width - 120, height: 1100 })
     await expect

@@ -75,8 +75,8 @@ export function planChangedLanes(specs, timings, repeat = 1) {
 /**
  * At most half the (PR-reserved) share, min. 1. No per-planner floor: concurrent manual
  * planners would each claim it over the reserve. Low parallelism is timeout-safe: each
- * shard's files are fixed at 1/16 and its 30m cap runs from job start, so only waves
- * serialize (worst case 16x30m, inside the build artifact's 1-day retention).
+ * shard's files are fixed at 1/16 and its 60m cap runs from job start, so only waves
+ * serialize (worst case 16x60m, inside the build artifact's 1-day retention).
  */
 export function fullSuiteParallelism(slots) {
   return Math.min(FULL_SUITE_SHARDS, Math.max(1, Math.floor(slots / 2)))
