@@ -25,7 +25,7 @@ import {
   piDurableHome
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
-import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
+import { DelegationLedger, LEAD_RUN_ROOT_PREFIX } from '../native-chat/delegation/delegation-ledger'
 import {
   PiDurableChildLedger,
   piDurableChildAllocation,
@@ -107,7 +107,7 @@ export function piDurableSessionToolDeps(
   const knownRoots = new Map<string, Map<string, string>>()
   const resolvedInfo = new Map<string, { projectKey: string; workspaceId: string }>()
   const rootIdOf = (sessionId: string, parentTaskId: string): string =>
-    `pd-${createHash('sha256').update(`${sessionId}\n${parentTaskId}`).digest('hex').slice(0, 32)}`
+    `${LEAD_RUN_ROOT_PREFIX}${createHash('sha256').update(`${sessionId}\n${parentTaskId}`).digest('hex').slice(0, 32)}`
   const mergeRoots = (sessionId: string, roots: readonly PiDurableChildRoot[]): void => {
     let known = knownRoots.get(sessionId)
     if (!known) {

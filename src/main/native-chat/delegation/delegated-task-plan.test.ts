@@ -12,6 +12,7 @@ import {
   routePeersOrRefusal
 } from './delegated-task-plan'
 import type { DelegatedTaskPlan, DelegationHostPorts } from './delegated-task-run'
+import { LEAD_RUN_ROOT_PREFIX } from './delegation-ledger'
 
 const LEAD: DelegationModelRef = { agent: 'claude', model: 'lead-model' }
 const CHEAP: DelegationModelRef = { agent: 'claude', model: 'cheap-model' }
@@ -290,7 +291,8 @@ describe('reservation rehydration after a restart', () => {
     const owed = [
       { id: 'root-1', projectKey: 'p', leadSessionId: 'lead' },
       { id: 'root-2', projectKey: 'p', leadSessionId: 'lead' },
-      { id: 'root-3', projectKey: 'p', leadSessionId: 'other' }
+      { id: 'root-3', projectKey: 'p', leadSessionId: 'other' },
+      { id: `${LEAD_RUN_ROOT_PREFIX}root-4`, projectKey: 'p', leadSessionId: 'lead' }
     ]
     const held = (root: { id: string }): number =>
       root.id === 'root-3' ? 0 : root.id === 'root-1' ? 2_000_000 : 1_000_000

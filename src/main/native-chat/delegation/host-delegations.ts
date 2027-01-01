@@ -29,7 +29,7 @@ import {
   type DelegatedTaskPlan,
   type DelegationHostPorts
 } from './delegated-task-run'
-import { DelegationLedger, type LedgerRoot } from './delegation-ledger'
+import { DelegationLedger, isRunByLead, type LedgerRoot } from './delegation-ledger'
 import { DelegationReports } from './delegation-reports'
 import { isolatedStart, leadWorkspace } from './lead-workspace'
 import { ALONE_WITHOUT_REVIEW, delegationStatusText } from './delegation-results'
@@ -508,6 +508,9 @@ export class HostDelegations {
     const owed = this.ledger.owed().filter(({ id }) => !engine.consults.has(id))
     for (const { leadSessionId, ...root } of owed) {
       try {
+        if (isRunByLead(root) && engine.ports.store.getRecord(leadSessionId)) {
+          continue
+        }
         this.ledger.resume(root)
         await endDelegatedPrograms(this.ports, this.ledger, root)
         const lead = engine.ports.store.getRecord(leadSessionId)
