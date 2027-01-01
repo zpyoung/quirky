@@ -5,7 +5,8 @@ import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { analysisCatalog } from './analysis-record'
 import { lookForPatterns } from './pattern-analysis'
 import { catalogEntries } from './record-catalog'
-import { hasCompleteSources, type AnalysisSnapshot } from './run-observation'
+import type { AnalysisSnapshot } from './run-observation'
+import { hasCompletePipelineSources } from './trace-observations'
 
 export const ANALYSIS_SCHEDULE = 'analysis-schedule'
 const WEEK_MS = 7 * DAY_MS
@@ -49,17 +50,6 @@ export function setSchedule(
  * Looks once at each week that has ended, and only with every run read: another look at the same
  * weeks until something is confirmed would prove nothing.
  */
-/** Trace completeness is judged per pattern when support is assessed, not here. */
-function hasCompletePipelineSources(snapshot: AnalysisSnapshot | null): boolean {
-  return (
-    snapshot !== null &&
-    hasCompleteSources({
-      ...snapshot,
-      sources: snapshot.sources.filter(({ id }) => id !== 'pi-bolt.traces')
-    })
-  )
-}
-
 export function startWeekly(
   records: EvaluationRecords,
   projectKey: string,

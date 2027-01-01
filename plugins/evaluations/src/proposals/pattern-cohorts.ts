@@ -27,6 +27,7 @@ import {
   type PatternContrast,
   type TaskUnit
 } from './task-units'
+import { hasCompletePipelineSources, isTracePattern } from './trace-observations'
 
 export type ExposureCounts = { present: number; absent: number; unknown: number }
 export type OutcomeCounts = { succeeded: number; failed: number; unknown: number }
@@ -232,17 +233,14 @@ export function analyzePattern(input: AnalysisInput): PatternReport {
   const members = Map.groupBy(toTasks(observations), keyOf)
   const ungrouped = members.get(null) ?? []
   const groups = [...members].flatMap(([key, entries]) => (key === null ? [] : [{ key, entries }]))
-  const isTracePattern = pattern.id.startsWith('trace-')
   const basis: PatternBasis = {
     pattern,
     contrast,
     window,
     snapshotDigest: snapshotDigest(snapshot),
-    // A partial trace feed blocks only trace patterns; pipeline findings keep their own sources.
-    isComplete: hasCompleteSources({
-      ...snapshot,
-      sources: snapshot.sources.filter((source) => isTracePattern || source.id !== 'pi-bolt.traces')
-    }),
+    isComplete: isTracePattern(pattern)
+      ? hasCompleteSources(snapshot)
+      : hasCompletePipelineSources(snapshot),
     groupBy,
     groupsExamined: groups.length
   }
