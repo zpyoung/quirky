@@ -78,6 +78,15 @@ async function toolbarWidth(page: Page): Promise<number> {
   return browserToolbar(page).evaluate((node) => Math.round(node.getBoundingClientRect().width))
 }
 
+/** One frame measures the resized dock, the next draws it, and the third runs after both. */
+async function waitForLayoutFrames(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 3; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+  })
+}
+
 function addressBarInput(page: Page): Locator {
   return page.locator('[data-quirky-browser-address-bar="true"]')
 }
@@ -114,14 +123,13 @@ async function settleToSqueezedRestingState(
         await page.evaluate(() => {
           window.__store?.getState().setRightSidebarOpen(false)
         })
-        const [innerWidth, toolbar] = await Promise.all([
-          page.evaluate(() => window.innerWidth),
-          toolbarWidth(page)
-        ])
-        // Measuring before the last resize lands would shrink the window again.
+        const innerWidth = await page.evaluate(() => window.innerWidth)
         if (requestedWidth !== null && innerWidth !== requestedWidth) {
           return { toolbar: false, collapsed: false }
         }
+        // Hidden windows draw rarely, so the toolbar can keep its old width after the window resizes.
+        await waitForLayoutFrames(page)
+        const toolbar = await toolbarWidth(page)
         const squeezed = toolbar > MIN_USABLE_TOOLBAR_WIDTH && toolbar <= TARGET_TOOLBAR_WIDTH + 5
         if (!squeezed) {
           // Chrome flanking the pane is everything the toolbar didn't get.
