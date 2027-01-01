@@ -297,6 +297,12 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
   expect(serialized).not.toContain('fixone 7')
   expect(serialized).not.toContain('wrong-answer')
 
+  // As in an experiment, an attempt that took exactly the time limit broke it.
+  const atTheLimit = derive({
+    recordings: recordings.map((item) => item && { ...item, durationMs: run.limits.trialTimeoutMs })
+  })
+  expect(atTheLimit.summary.overLimitAttempts).toBe(4)
+
   // An edited snapshot (pinned digest no longer matches) omits its pair by name.
   const tampered = derive({
     caseDigests: cases.map((pinned) => ({

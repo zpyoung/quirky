@@ -16,8 +16,10 @@ import {
   type AttemptRecording,
   type RecordedStore
 } from '../experiments/attempt-recording'
+import { trialLimitsSchema } from '../experiments/experiment-plan'
 import { untestedWork } from '../experiments/hidden-test-scorer'
 import { armConfiguration, conditionStatus, type RecordedCase } from '../experiments/recorded-plan'
+import { brokenTrialLimit } from '../experiments/trial-result'
 import type { FindWork } from '../experiments/attempt-folders'
 import type { LoopPolicyCandidate } from './loop-policy-candidate'
 import { digestOfLoopPolicy } from './loop-recommendation'
@@ -143,13 +145,7 @@ export const loopPairedRunSchema = z.strictObject({
   datasetExperimentId: tokenSchema,
   freezeId: tokenSchema,
   cases: z.array(loopPairedCaseSchema).min(1).max(500),
-  limits: z.strictObject({
-    currency: z.literal('USD'),
-    costMicros: positive,
-    activeMs: positive,
-    trialTimeoutMs: positive,
-    maximumRepairs: z.number().int().nonnegative()
-  }),
+  limits: trialLimitsSchema,
   minimumUnits: positive,
   approvalExpiresAt: epochMsSchema,
   createdAt: epochMsSchema
@@ -370,6 +366,7 @@ const evidenceOf = (
           ? 'passed'
           : 'failed'
   const spent = recording.spend === null ? null : recording.spend.micros
+  const { trialTimeoutMs, costMicros } = run.limits
   return armEvidenceSchema.parse({
     status,
     hiddenTestsPassed: judged ? result.outcome === 'passed' : null,
@@ -382,8 +379,10 @@ const evidenceOf = (
     durationMs: recording.durationMs,
     overLimit:
       recording.ended === 'timed-out' ||
-      (spent !== null && spent > run.limits.costMicros) ||
-      (recording.durationMs !== null && recording.durationMs > run.limits.trialTimeoutMs)
+      brokenTrialLimit(
+        { trialTimeoutMs, limits: { perTrial: { costMicros } } },
+        { costMicros: spent, elapsedMs: recording.durationMs }
+      ) !== null
   })
 }
 
