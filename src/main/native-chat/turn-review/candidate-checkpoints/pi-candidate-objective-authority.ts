@@ -4,6 +4,7 @@
 // sets an explicit objective; an ordinary follow-up message never moves it.
 
 import { realpath } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
 import {
   normalizeObjectiveAllowedPaths,
   piCandidateObjectiveRevision,
@@ -169,7 +170,16 @@ export async function releasePurgedCandidateTrees(
 ): Promise<void> {
   const repositories = new Set(records.heldTrees(sessionId).map(({ gitCommonDir }) => gitCommonDir))
   for (const gitCommonDir of repositories) {
-    if ((await realpath(gitCommonDir).catch(() => null)) !== null) {
+    const isGone = await realpath(gitCommonDir).then(
+      () => false,
+      (error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          return true
+        }
+        throw error
+      }
+    )
+    if (!isGone) {
       await releaseCandidateTrees(gitCommonDir, sessionId, new Set())
     }
   }

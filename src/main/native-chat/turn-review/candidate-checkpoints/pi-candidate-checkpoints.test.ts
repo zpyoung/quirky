@@ -2,7 +2,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -427,8 +427,13 @@ it('leaves nothing of a purged chat in the repository, and every tree of the oth
   await releasePurgedCandidateTrees(records, 'chat')
   expect(refs().trim()).toBe(kept?.ref)
 
+  // one that only can't be reached does
+  await rename(join(folder, '.git'), join(folder, 'aside'))
+  await symlink('.git', join(folder, '.git'))
+  await expect(releasePurgedCandidateTrees(records, 'another-chat')).rejects.toThrow('ELOOP')
+
   // a repository the person deleted keeps no purge waiting
-  await rm(join(folder, '.git'), { recursive: true })
+  await rm(join(folder, '.git'))
   await releasePurgedCandidateTrees(records, 'another-chat')
 })
 
@@ -492,7 +497,7 @@ it('restores unowned work only when its path is named and inclusion is asked for
 })
 
 it('does not put back an interrupted restore into a folder that is no longer the workspace', async () => {
-  const { rename, mkdir } = await import('node:fs/promises')
+  const { mkdir } = await import('node:fs/promises')
   await interruptCandidateRestore({ folder, state })
   const aside = `${folder}-aside`
   await rename(folder, aside)
