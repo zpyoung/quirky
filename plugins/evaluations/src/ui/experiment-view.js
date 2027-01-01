@@ -1,5 +1,5 @@
 import { button, fileButton } from './datasets-view.js'
-import { el, facts, table } from './element.js'
+import { el, facts, table, textField } from './element.js'
 
 export const identifier = (value) => el('span', { class: 'identifier' }, value)
 export const prose = (value) => el('span', { class: 'prose' }, value)
@@ -554,14 +554,6 @@ function planSection({ approval }, context) {
     )
   )
 }
-
-const textField = (id, text, attributes = {}) =>
-  el(
-    'div',
-    {},
-    el('label', { for: id }, text),
-    el('input', { id, type: 'text', autocomplete: 'off', 'data-focus': id, ...attributes })
-  )
 
 /**
  * Owner controls for agent-run trials. Binding is desktop-only work behind `experiments.act`;

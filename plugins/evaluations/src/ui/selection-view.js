@@ -1,14 +1,6 @@
 import { button, fileButton } from './datasets-view.js'
-import { el, facts } from './element.js'
+import { el, facts, textField } from './element.js'
 import { heading, muted, reasonList } from './experiment-view.js'
-
-const textField = (id, text, attributes = {}) =>
-  el(
-    'div',
-    {},
-    el('label', { for: id }, text),
-    el('input', { id, type: 'text', autocomplete: 'off', 'data-focus': id, ...attributes })
-  )
 
 export function selectionPage(data, refusal, context) {
   const { t, addRule, setEnabled, recommend } = context

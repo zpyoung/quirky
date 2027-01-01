@@ -1,17 +1,9 @@
 import { button } from './datasets-view.js'
-import { el, facts, table } from './element.js'
+import { el, facts, table, textField } from './element.js'
 import { muted } from './experiment-view.js'
 import { riskName, taskName } from './frontier-view.js'
 
 const WINDOWS = [4, 12, 26]
-
-export const field = (id, text, attributes) =>
-  el(
-    'div',
-    {},
-    el('label', { for: id }, text),
-    el('input', { id, type: 'text', autocomplete: 'off', 'data-focus': id, ...attributes })
-  )
 
 export const list = (items) =>
   el(
@@ -106,11 +98,11 @@ function draftForm({ id }, { t, draft, stopDrafting }) {
   const root = el(
     'div',
     { class: 'fields wide' },
-    field('draft-environment', t('improvements.environment')),
-    field('draft-providers', t('experiments.providers')),
-    field('draft-limit', t('improvements.spendLimit'), { inputmode: 'decimal' }),
-    field('draft-attempt-limit', t('improvements.attemptLimit'), { inputmode: 'decimal' }),
-    field('draft-until', t('improvements.until'), { type: 'date' })
+    textField('draft-environment', t('improvements.environment')),
+    textField('draft-providers', t('experiments.providers')),
+    textField('draft-limit', t('improvements.spendLimit'), { inputmode: 'decimal' }),
+    textField('draft-attempt-limit', t('improvements.attemptLimit'), { inputmode: 'decimal' }),
+    textField('draft-until', t('improvements.until'), { type: 'date' })
   )
   const read = (name) => root.querySelector(`#draft-${name}`).value.trim()
   return [
@@ -238,7 +230,7 @@ function familiesSection(data, { t, recordFamily, withdrawFamily }) {
   if (!data.families || !recordFamily) {
     return null
   }
-  const root = field('family-issues', t('improvements.familyIssues'))
+  const root = textField('family-issues', t('improvements.familyIssues'))
   const readKeys = () =>
     root
       .querySelector('#family-issues')

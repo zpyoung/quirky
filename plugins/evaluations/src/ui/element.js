@@ -59,3 +59,12 @@ export function facts(entries) {
     entries.filter(Boolean).flatMap(([term, value]) => [el('dt', {}, term), el('dd', {}, value)])
   )
 }
+
+/** One line of text under its label. Its ID is also its focus key. */
+export const textField = (id, text, attributes = {}) =>
+  el(
+    'div',
+    {},
+    el('label', { for: id }, text),
+    el('input', { id, type: 'text', autocomplete: 'off', 'data-focus': id, ...attributes })
+  )
