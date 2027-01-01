@@ -1,5 +1,6 @@
 import React from 'react'
 import { ListFilter, X } from 'lucide-react'
+import { AgentTypeIcon } from '@/lib/agent-type-icon'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -20,7 +21,6 @@ import { getAgentCatalog } from '@/lib/agent-catalog'
 import { searchAgentPickerEntries } from '@/lib/agent-picker-search'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
-import { AutomationAgentIcon } from './automation-page-parts'
 import { translate } from '@/i18n/i18n'
 import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
@@ -370,7 +370,7 @@ export function AutomationListFilterMenu({
                 onSelect={(event) => event.preventDefault()}
               >
                 <span className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!">
-                  <AutomationAgentIcon agentId={agent.id} size={14} />
+                  <AgentTypeIcon agentType={agent.id} size={14} />
                 </span>
                 {agent.label}
               </DropdownMenuCheckboxItem>

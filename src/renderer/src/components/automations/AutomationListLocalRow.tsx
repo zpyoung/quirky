@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { AgentTypeIcon } from '@/lib/agent-type-icon'
 import { cn } from '@/lib/utils'
 import type { AutomationRun } from '../../../../shared/automations-types'
 import { getAutomationRunRepoId } from '../../../../shared/automation-run-identity'
@@ -37,11 +38,7 @@ import {
   getLocalAutomationLastRunSnapshot
 } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
-import {
-  AutomationAgentIcon,
-  formatAutomationDateTime,
-  formatAutomationNextRun
-} from './automation-page-parts'
+import { formatAutomationDateTime, formatAutomationNextRun } from './automation-page-parts'
 import { getAutomationTargetAvailability } from './automation-target-availability'
 import { getAgentLabel } from './automation-draft-model'
 import type { AutomationListRow } from './automation-list-row-identity'
@@ -268,7 +265,7 @@ export function AutomationListLocalRow({
                 className="flex items-center justify-center text-muted-foreground"
                 aria-label={agentTooltipLabel}
               >
-                <AutomationAgentIcon agentId={automation.agentId} size={16} />
+                <AgentTypeIcon agentType={automation.agentId} size={16} />
               </span>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
