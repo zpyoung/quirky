@@ -1020,7 +1020,7 @@ describe('production tool deps wiring', () => {
       host: () => null
     }
     // SAFETY: only the fields piDurableSessionToolDeps reads are stubbed.
-    const deps = piDurableSessionToolDeps(context as never)
+    const deps = piDurableSessionToolDeps(context as never, 'quirky.pi-durable')
     expect(await deps.projectKey?.('folder:chat-workspace')).toBe('project:alpha')
     project = null
     expect(await deps.projectKey?.('folder:chat-workspace')).toBeNull()
@@ -1036,7 +1036,7 @@ describe('production tool deps wiring', () => {
       host: () => null
     }
     // SAFETY: only the fields piDurableSessionToolDeps reads are stubbed.
-    const deps = piDurableSessionToolDeps(context as never)
+    const deps = piDurableSessionToolDeps(context as never, 'quirky.pi-durable')
     expect(await deps.projectKey?.('folder:chat-workspace')).toBeNull()
   })
 })

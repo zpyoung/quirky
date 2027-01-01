@@ -40,9 +40,6 @@ import {
   type PiDurableAgentProfile
 } from './durable-worker-launch'
 
-/** The broker subject host-side submissions answer under: this plugin's qualified key. */
-const PI_DURABLE_PLUGIN_KEY = 'quirky.pi-durable'
-
 function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinition {
   return {
     agent,
@@ -74,6 +71,7 @@ function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinitio
  */
 export function piDurableSessionToolDeps(
   context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'host' | 'journalDatabase'>,
+  pluginKey: string,
   spend?: { childBoundMicros: (sessionId: string) => number | null }
 ): PiDurableSessionToolDeps {
   const childLedger = new DelegationLedger(
@@ -217,24 +215,20 @@ export function piDurableSessionToolDeps(
             if (!broker) {
               return Promise.reject(new Error('owner-approvals-unavailable'))
             }
-            return broker.submit(
-              PI_DURABLE_PLUGIN_KEY,
-              params,
-              context.deps.ownerApprovals?.attention()
-            )
+            return broker.submit(pluginKey, params, context.deps.ownerApprovals?.attention())
           },
           withdraw: (params) =>
-            context.deps.ownerApprovals?.broker()?.withdraw(PI_DURABLE_PLUGIN_KEY, params) ??
+            context.deps.ownerApprovals?.broker()?.withdraw(pluginKey, params) ??
             Promise.resolve({ withdrawn: false }),
           changes: (params) =>
-            context.deps.ownerApprovals?.broker()?.changes(PI_DURABLE_PLUGIN_KEY, params) ?? {
+            context.deps.ownerApprovals?.broker()?.changes(pluginKey, params) ?? {
               items: [],
               cursor: null
             },
           acknowledge: (params) =>
             context.deps.ownerApprovals
               ?.broker()
-              ?.acknowledge(PI_DURABLE_PLUGIN_KEY, params.projectKey, params.deliveryIds) ?? 0
+              ?.acknowledge(pluginKey, params.projectKey, params.deliveryIds) ?? 0
         }
       : undefined,
     recordChild: (sessionId, frame, roots) => {
@@ -322,7 +316,7 @@ export function piDurableRuntimeRegistration(
         profile,
         models,
         chosenModel,
-        tools: piDurableSessionToolDeps(context, {
+        tools: piDurableSessionToolDeps(context, profile.pluginKey, {
           childBoundMicros: (sessionId) => {
             const remaining = models
               .summary(profile.agent, profile.displayName)
