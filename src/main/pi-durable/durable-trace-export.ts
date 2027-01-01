@@ -14,8 +14,7 @@ import { failureName } from '../trace-observation/trace-failure-name'
 import type { PiDurableModelCallFact } from './durable-model-requests'
 import type { PiDurableChatEvent, PiDurableChatFrame } from './durable-worker-protocol'
 import {
-  boundedAccept,
-  boundedGate,
+  boundedCall,
   launchFact,
   modelCallFacts,
   settlementFact,
@@ -355,7 +354,7 @@ export class DurableTraceExport {
             continue
           }
           if (job.facts.length > 0 || job.modelCall !== undefined || !this.launchKept) {
-            const grant = await boundedGate(this.deps.gate, this.deps.scope, this.callTimeoutMs)
+            const grant = await boundedCall(this.deps.gate(this.deps.scope), this.callTimeoutMs)
             if (grant === null) {
               if (job.hasLaunch) {
                 this.launchKept = false
@@ -429,9 +428,8 @@ export class DurableTraceExport {
     let launchAccepted = false
     let usageStatus: string | null = null
     for (let from = 0; events.length > from; from += TRAJECTORY_BATCH_LIMIT) {
-      const receipts = await boundedAccept(
-        grant,
-        events.slice(from, from + TRAJECTORY_BATCH_LIMIT),
+      const receipts = await boundedCall(
+        grant.accept(events.slice(from, from + TRAJECTORY_BATCH_LIMIT)),
         this.callTimeoutMs
       )
       if (receipts === null) {

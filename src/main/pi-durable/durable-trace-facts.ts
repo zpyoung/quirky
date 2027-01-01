@@ -1,12 +1,8 @@
-// What committed Pi Durable facts become in a trace, and the bounded calls that carry them there.
+// What committed Pi Durable facts become in a trace, and the bound on the calls that carry them.
 
-import type { TrajectoryEvent, TrajectoryReceipt } from '../../packages/plugin-sdk/trajectory'
-import type {
-  TraceCollectionGate,
-  TraceCollectionGrant,
-  TraceCollectionScope
-} from '../trajectory-capture/trace-collection-gate'
+import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { plainToken } from '../../shared/agent-trajectory/trajectory-token'
+import { PromiseSettlementWaiters } from '../../shared/promise-settlement-waiters'
 import type { PiDurableModelCallFact } from './durable-model-requests'
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9:._/@[\]-]{0,127}$/
@@ -150,49 +146,15 @@ export function modelCallFacts(
   return facts
 }
 
-/** Races one Observe call against a timeout; a late completion settles nothing twice. */
-export async function boundedGate(
-  gate: TraceCollectionGate,
-  scope: TraceCollectionScope,
+/** One Observe call, given up after `timeoutMs`; a late completion settles nothing twice. */
+export function boundedCall<Answer>(
+  call: Answer | Promise<Answer>,
   timeoutMs: number
-) {
-  const pending = Promise.resolve(gate(scope))
-  pending.catch(() => undefined)
-  let rejectTimed: (error: Error) => void = () => {}
-  const timeout = new Promise((_resolve, reject) => {
-    rejectTimed = reject
+): Promise<Answer> {
+  return new PromiseSettlementWaiters(Promise.resolve(call)).wait({
+    timeoutMs,
+    createTimeoutError: () => new Error('trace export timed out')
   })
-  const timer = setTimeout(() => rejectTimed(new Error('trace export timed out')), timeoutMs)
-  timer.unref()
-  try {
-    const raced = await Promise.race([pending, timeout])
-    // SAFETY: race widens to unknown; pending is the gate's own result.
-    return raced as TraceCollectionGrant | null
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-export async function boundedAccept(
-  grant: TraceCollectionGrant,
-  events: TrajectoryEvent[],
-  timeoutMs: number
-) {
-  const pending = grant.accept(events)
-  pending.catch(() => undefined)
-  let rejectTimed: (error: Error) => void = () => {}
-  const timeout = new Promise((_resolve, reject) => {
-    rejectTimed = reject
-  })
-  const timer = setTimeout(() => rejectTimed(new Error('trace export timed out')), timeoutMs)
-  timer.unref()
-  try {
-    const raced = await Promise.race([pending, timeout])
-    // SAFETY: race widens to unknown; pending is the grant's own receipts.
-    return raced as readonly { status: TrajectoryReceipt['status'] }[] | null
-  } finally {
-    clearTimeout(timer)
-  }
 }
 
 export type CommittedTool = {
