@@ -225,25 +225,23 @@ export function planLegacyImport(input: {
     const merged = mergeLegacyRuns(current?.runs ?? [], sanitized)
     const digest = legacyDigest(merged.runs)
     if (current && ledger.sequence === current.sequence && digest !== current.digest) {
-      // A part of the same export may carry the next slice of runs/stages at the
-      // same sequence. That is accepted only when every overlapping run/stage is
-      // identical; anything else is a conflicting history for this sequence.
-      const compatible = sanitized.every((incoming) => {
-        const existingRun = current.runs.find((r) => r.runId === incoming.runId)
-        if (!existingRun) {
-          return true
-        }
-        const { stages: _inStages, ...incomingMeta } = incoming
-        const { stages: _exStages, ...existingMeta } = existingRun
-        if (legacyDigest(incomingMeta) !== legacyDigest(existingMeta)) {
+      // Parts of one export share a sequence, so a part may add runs and stages or bring newer ones.
+      // It conflicts only when it contradicts a run that is stored at the same or a later revision.
+      const contradicts = sanitized.some((incoming) => {
+        const stored = current.runs.find((run) => run.runId === incoming.runId)
+        if (!stored || incoming.revision > stored.revision) {
           return false
         }
-        return incoming.stages.every((stage) => {
-          const existingStage = existingRun.stages.find((s) => s.stageId === stage.stageId)
-          return !existingStage || legacyDigest(existingStage) === legacyDigest(stage)
-        })
+        const { stages, ...metadata } = incoming
+        const { stages: _stages, ...storedMetadata } = stored
+        if (legacyDigest(metadata) !== legacyDigest(storedMetadata)) {
+          return true
+        }
+        const result = merged.runs.find((run) => run.runId === incoming.runId)?.stages ?? []
+        const kept = new Set(result.map((stage) => legacyDigest(stage)))
+        return stages.some((stage) => !kept.has(legacyDigest(stage)))
       })
-      if (!compatible) {
+      if (contradicts) {
         summary.conflicts++
         summary.ledgersSkipped++
         summary.runsSkipped += ledger.runs.length
