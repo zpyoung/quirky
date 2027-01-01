@@ -1,4 +1,3 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../constants'
 // Commands on tab groups and the group split tree, built on the headless host's group moves so
 // the runtime and today's headless host agree on the tree. There is no empty-group command: a
 // group exists only while it holds a tab, so memory and disk never differ. An open into a new
@@ -6,6 +5,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../constants'
 // retained when empty because the renderer also projects its fixed conversation there.
 
 import type { TabGroupLayoutNode } from '../tab-types'
+import { floatingOriginalGroupId, isFloatingOriginalGroup } from './floating-original-group'
 import { buildHeadlessTabGroupMove, buildHeadlessTabGroupSplit } from './tab-group-moves'
 import { moveGroupLeafBeside, moveGroupLeafBesideBranch } from './tab-group-layout-tree'
 import {
@@ -45,8 +45,7 @@ export function moveTab(model: WorkspaceLayoutModel, command: CommandOf<'moveTab
   }
   const moved = buildHeadlessTabGroupMove({
     groups: workspace.groups,
-    retainEmptyGroupId:
-      workspace.worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? workspace.groups[0]?.id : undefined,
+    retainEmptyGroupId: floatingOriginalGroupId(workspace.worktreeId, workspace.groups),
     layout: workspace.groupLayout,
     tabId: command.tabId,
     targetGroupId: command.toGroupId,
@@ -80,10 +79,7 @@ export function splitGroup(
   if (
     source.tabOrder.length === 1 &&
     source.id !== command.besideGroupId &&
-    !(
-      workspace.worktreeId === FLOATING_TERMINAL_WORKTREE_ID &&
-      source.id === workspace.groups[0]?.id
-    )
+    !isFloatingOriginalGroup(workspace.worktreeId, source.id, workspace.groups)
   ) {
     // The group's only tab moves with its group, so the group keeps its id (ids never change).
     const groupLayout = moveGroupLeafBeside(
@@ -98,8 +94,7 @@ export function splitGroup(
   }
   const split = buildHeadlessTabGroupSplit({
     groups: workspace.groups,
-    retainEmptyGroupId:
-      workspace.worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? workspace.groups[0]?.id : undefined,
+    retainEmptyGroupId: floatingOriginalGroupId(workspace.worktreeId, workspace.groups),
     layout: workspace.groupLayout,
     tabId: command.tabId,
     targetGroupId: command.besideGroupId,
