@@ -275,6 +275,31 @@ describe('stage_skip_request and stage_handoff', function () {
     expect(reportInput.kind).toBe('stage-handoff')
   })
 
+  it('keeps the locked reproduction test when a fix stage names another', async function () {
+    const run = fakeRun()
+    run.definition.stages[1] = pipelineStageSchema.parse({
+      ...stageDef,
+      gate: { kind: 'evidence', check: 'fails-at-base-passes-now' }
+    })
+    run.stages.build!.lockedTest = {
+      memberKey: 'home',
+      hostId: 'local',
+      command: 'pnpm test',
+      testFilePath: 'x.test.ts',
+      commitOid: 'abc',
+      contentsSha256: 'def',
+      contents: 'locked'
+    }
+    await handoffStageTool(fakeDeps(run).deps, contextWith('worker1'), PROJECT, {
+      scopeId: 'ws1',
+      note: 'Fixed',
+      testCommand: 'pnpm test easy',
+      testFile: 'easy.test.ts'
+    })
+    expect(run.stages.build!.handoffNote).toBe('Fixed')
+    expect(run.stages.build!.declaredTest).toBeNull()
+  })
+
   it('never shows locked test contents or launch tokens', async function () {
     const run = fakeRun()
     const build = run.stages.build

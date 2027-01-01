@@ -140,7 +140,8 @@ export async function handoffStageTool(
         'declared_test_unverified',
         'The declared test could not be verified in a workspace. Pass testCommand and testFile together, with memberKey naming the workspace that holds it.'
       )
-    } else {
+    } else if (!state.lockedTest) {
+      // a declared test would replace the locked one on the next advance.
       const memberKey =
         input.memberKey ?? binding?.memberKey ?? target.snapshot.members[0]?.memberKey
       if (memberKey) {
