@@ -22,6 +22,8 @@ export type TraceAttemptFacts = {
   signals: TraceSignalFact[]
   /** Failed check event ids, in time order. Identifiers only. */
   failureIds: string[]
+  /** Every failure of the tool that failed repeatedly first, in time order. Empty without one. */
+  toolFailureIds: string[]
   outcome: { status: 'succeeded' | 'failed' | 'unknown'; at: number | null }
   startedAt: number
   endedAt: number | null
@@ -34,7 +36,7 @@ export type TraceAttemptFacts = {
 }
 
 /** Facts as they may leave the host: internal failure event ids stay behind. */
-export type TraceAttemptFactsWire = Omit<TraceAttemptFacts, 'failureIds'>
+export type TraceAttemptFactsWire = Omit<TraceAttemptFacts, 'failureIds' | 'toolFailureIds'>
 
 export declare function traceAttemptFactsWire(facts: TraceAttemptFacts): TraceAttemptFactsWire
 

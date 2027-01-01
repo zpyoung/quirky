@@ -232,7 +232,7 @@ function repeatedToolFound(entries) {
   for (const [name, list] of byTool) {
     const second = list[1]
     if (second && (found === null || found.at > second.at)) {
-      found = { at: second.at, retryTool: name }
+      found = { at: second.at, retryTool: name, failureIds: list.map(({ event }) => event.id) }
     }
   }
   return { found, tainted }
@@ -449,6 +449,7 @@ export function deriveTraceAttemptFacts(events, attempt, run) {
       )
     }),
     failureIds: failures.map((entry) => entry.event.id),
+    toolFailureIds: toolResult.found?.failureIds ?? [],
     outcome,
     startedAt,
     endedAt,

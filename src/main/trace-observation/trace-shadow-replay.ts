@@ -75,38 +75,9 @@ function findingOf(
   }
 }
 
-/** The repeated tool failures behind the tool finding, from this attempt's own events. Host-side
- *  only: trace facts carry check failure ids, so the tool evidence is bound here, never in facts. */
-function toolFailureEvidence(before: readonly TrajectoryEvent[], subject: ShadowSubject): string[] {
-  const byTool = new Map()
-  let best: string[] = []
-  for (const event of before) {
-    if (
-      event.type !== 'tool' ||
-      event.phase !== 'ended' ||
-      isTrajectoryUnknown(event.outcome) ||
-      event.outcome !== 'failure' ||
-      isTrajectoryUnknown(event.name) ||
-      event.scope.session !== subject.session ||
-      event.scope.run !== subject.run ||
-      event.scope.attempt !== subject.attempt
-    ) {
-      continue
-    }
-    const ids = byTool.get(event.name) ?? []
-    ids.push(event.id)
-    byTool.set(event.name, ids)
-    if (ids.length === 2 && best.length === 0) {
-      best = ids
-    }
-  }
-  return best
-}
-
 function shadowFindings(
   facts: TraceAttemptFacts,
-  objectiveRevision: string | null,
-  toolEvents: string[]
+  objectiveRevision: string | null
 ): { finding: LoopAttemptFinding; events: string[] }[] {
   const findings: { finding: LoopAttemptFinding; events: string[] }[] = []
   for (const signal of facts.signals) {
@@ -117,7 +88,14 @@ function shadowFindings(
       findings.push(findingOf('fixation', 'failure-signature', 2, facts, objectiveRevision))
     } else if (signal.pattern.id === TRACE_REPEATED_TOOL_FAILURE.id) {
       findings.push(
-        findingOf('fixation', 'failure-signature', 2, facts, objectiveRevision, toolEvents)
+        findingOf(
+          'fixation',
+          'failure-signature',
+          2,
+          facts,
+          objectiveRevision,
+          facts.toolFailureIds
+        )
       )
     } else if (signal.pattern.id === TRACE_ALTERNATING_FAILURES.id) {
       findings.push(findingOf('alternation', 'check-outcome', 3, facts, objectiveRevision))
@@ -129,8 +107,7 @@ function shadowFindings(
 function progressFindings(
   facts: TraceAttemptFacts,
   scope: string,
-  attempt: string,
-  toolEvents: string[]
+  attempt: string
 ): ProgressFinding[] {
   if (facts.failureIds.length === 0) {
     return []
@@ -158,7 +135,7 @@ function progressFindings(
     if (signal.pattern.id === TRACE_REPEATED_FAILURE.id) {
       findings.push({ ...base, pattern: 'identical-failure-retry' })
     } else if (signal.pattern.id === TRACE_REPEATED_TOOL_FAILURE.id) {
-      findings.push({ ...base, pattern: 'identical-failure-retry', evidence: toolEvents })
+      findings.push({ ...base, pattern: 'identical-failure-retry', evidence: facts.toolFailureIds })
     } else if (signal.pattern.id === TRACE_ALTERNATING_FAILURES.id) {
       findings.push({ ...base, pattern: 'alternation' })
     }
@@ -189,12 +166,7 @@ async function guidanceReplay(
   subject: ShadowSubject,
   before: readonly TrajectoryEvent[]
 ): Promise<Replay['guidance']> {
-  const findings = progressFindings(
-    facts,
-    subject.session,
-    subject.attempt,
-    toolFailureEvidence(before, subject)
-  )
+  const findings = progressFindings(facts, subject.session, subject.attempt)
   const scope = subject.session
   let stopped = false
   let pending = false
@@ -365,7 +337,7 @@ export async function shadowReplay({
     inputs.push({ name: 'objective', position, value: { revision: objectiveRevision } })
   }
   if (facts !== null) {
-    const findings = shadowFindings(facts, objectiveRevision, toolFailureEvidence(before, subject))
+    const findings = shadowFindings(facts, objectiveRevision)
     if (findings.length > 0) {
       inputs.push({ name: 'findings', position, value: findings })
     }
