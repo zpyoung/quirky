@@ -9,7 +9,10 @@ import { retrievalEvidence } from './trace-retrieval-evidence'
 import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher.js'
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { isTrajectoryUnknown } from '../../packages/plugin-sdk/trajectory'
-import type { LoopAttemptFinding } from '../../shared/fork-loops/loop-attempt-signals'
+import {
+  LOOP_SIGNAL_CLEARED_BY,
+  type LoopAttemptFinding
+} from '../../shared/fork-loops/loop-attempt-signals'
 import {
   freezeShadowSnapshot,
   type ShadowRecording
@@ -30,22 +33,6 @@ import {
 } from '../pi/rpc-shadow-mode-comparison'
 
 type Replay = NonNullable<TraceRetentionAdvice['shadowReplay']>
-
-const CLEARED_BY: Record<LoopAttemptFinding['signal'], LoopAttemptFinding['clearedBy']> = {
-  stagnation: ['gain', 'steer-or-edit', 'new-scope', 'new-input', 'healthy-sample'],
-  alternation: [
-    'gain',
-    'steer-or-edit',
-    'new-approach',
-    'new-scope',
-    'new-input',
-    'healthy-sample'
-  ],
-  'diminishing-returns': ['larger-gain', 'new-scope', 'new-input', 'healthy-sample'],
-  regression: ['recovery', 'restore', 'new-scope', 'new-input', 'healthy-sample'],
-  fixation: ['new-approach', 'gain', 'new-scope', 'new-input', 'healthy-sample'],
-  'objective-drift': ['in-scope-work', 'new-scope']
-}
 
 function findingOf(
   signal: LoopAttemptFinding['signal'],
@@ -68,7 +55,7 @@ function findingOf(
       evidence: { basis, attempts: [], reference: null, latest: null },
       minimumWindow,
       missingEvidence: [],
-      clearedBy: CLEARED_BY[signal],
+      clearedBy: LOOP_SIGNAL_CLEARED_BY[signal],
       olderAttemptsDropped: 0
     },
     events
