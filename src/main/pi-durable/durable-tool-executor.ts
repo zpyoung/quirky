@@ -8,6 +8,7 @@ import {
   type EffectIdentity,
   type EffectObservation
 } from '../../packages/plugin-sdk/effect-receipts'
+import { namesRepositoryMetadata } from '../../shared/plugins/source-snapshots'
 import { writePluginFileAtomically } from '../plugins/plugin-atomic-file-write'
 import {
   PiDurableToolRefusal,
@@ -96,7 +97,10 @@ export async function containedToolPath(
     throw refusal('path-escape', 'That path is not inside this workspace.')
   }
   const segments = relativePath.split('/')
-  if (segments.some((segment) => segment === '.git' || segment === '' || segment === '.')) {
+  if (
+    namesRepositoryMetadata(relativePath) ||
+    segments.some((segment) => segment === '' || segment === '.')
+  ) {
     throw refusal('path-escape', 'That path is not inside this workspace.')
   }
   const candidate = resolve(scope.root, relativePath)

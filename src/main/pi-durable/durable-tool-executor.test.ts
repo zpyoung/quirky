@@ -203,9 +203,9 @@ describe('scoped read and write tools', () => {
     const { executor: tools } = executor()
     expect((await refused(tools.readFile('linked.txt'))).code).toBe('symlink')
     expect((await refused(tools.readFile('../outside.txt'))).code).toBe('path-escape')
-    expect((await refused(tools.writeFile(writeRequest({ path: '.git/config' })))).code).toBe(
-      'path-escape'
-    )
+    for (const path of ['.git/config', '.GIT/config']) {
+      expect((await refused(tools.writeFile(writeRequest({ path })))).code).toBe('path-escape')
+    }
     expect(readFileSync(outside, 'utf8')).toBe('secret\n')
     expect(existsSync(join(root, '.git'))).toBe(false)
   })
