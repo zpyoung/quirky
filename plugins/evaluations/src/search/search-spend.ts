@@ -136,6 +136,12 @@ export function combinedSearchSpend(
   return summarizeOperations(operations)
 }
 
+/** What ran, or null while any of it is interim, assumed or conflicting. Released work never ran. */
+function finalOperations({ operations, totalMicros }: SpendSummary): OperationSpend[] | null {
+  const ran = operations.filter(({ state }) => state !== 'released')
+  return totalMicros !== null && ran.every(({ isFinal }) => isFinal) ? ran : null
+}
+
 /**
  * The one-time total a payback may subtract: every operation that ran has a final
  * reading (released operations never ran). Interim, assumed or conflicting charges
@@ -145,10 +151,7 @@ export function finalSearchSpendTotal(
   searches: readonly { searchId: string; budget: SearchState['budget'] }[]
 ): number | null {
   const combined = combinedSearchSpend(searches)
-  const ran = combined.operations.filter(({ state }) => state !== 'released')
-  return combined.totalMicros !== null && ran.every(({ isFinal }) => isFinal)
-    ? combined.totalMicros
-    : null
+  return finalOperations(combined) && combined.totalMicros
 }
 
 /**
@@ -158,12 +161,8 @@ export function finalSearchSpendTotal(
  * which is not the same as a check whose cost is unknown.
  */
 export function finalOperationSpends(budget: SearchState['budget']): OperationSpend[] | null {
-  const summary = searchSpend({ budget })
-  const ran = summary.operations.filter(({ state }) => state !== 'released')
-  if (summary.totalMicros === null || !ran.every(({ isFinal }) => isFinal)) {
-    return null
-  }
-  return ran.every(({ spentMicros }) => spentMicros !== null && Number.isSafeInteger(spentMicros))
+  const ran = finalOperations(searchSpend({ budget }))
+  return ran?.every(({ spentMicros }) => spentMicros !== null && Number.isSafeInteger(spentMicros))
     ? ran
     : null
 }
@@ -179,12 +178,9 @@ export function finalOneTimeTotal(
   trialBudget: SearchState['budget']
 ): number | null {
   const combined = combinedSearchSpend(searches)
-  const ran = combined.operations.filter(({ state }) => state !== 'released')
-  if (combined.totalMicros === null || !ran.every(({ isFinal }) => isFinal)) {
-    return null
-  }
+  const ran = finalOperations(combined)
   const trial = finalOperationSpends(trialBudget)
-  if (trial === null) {
+  if (ran === null || combined.totalMicros === null || trial === null) {
     return null
   }
   const byOperation = new Map<string, (number | null)[]>()
