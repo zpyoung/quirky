@@ -195,17 +195,27 @@ it('tells charges, estimates and unknowns apart, and calls no coincidence a caus
   }
 })
 
-it('asks for an update once where the host has no costs yet', async () => {
-  const { call, done } = await run(['observe', 'cost', '--project', 'folder:notes'], async () => {
-    throw new RuntimeClientError('method_not_found', 'Unknown method')
-  })
+it.each([
+  ['costs', ['cost'], 'can’t report costs yet'],
+  ['pins', ['retention-inspect'], 'can’t pin or deny outputs yet'],
+  ['pins to clear', ['retention-clear', '--revision', '1'], 'can’t pin or deny outputs yet']
+])(
+  'asks for an update once where the host has no %s yet',
+  async (_name, [command, ...rest], message) => {
+    const { call, done } = await run(
+      ['observe', command, '--project', 'folder:notes', ...rest],
+      async () => {
+        throw new RuntimeClientError('method_not_found', 'Unknown method')
+      }
+    )
 
-  await expect(done).rejects.toMatchObject({
-    code: 'incompatible_runtime',
-    message: expect.stringContaining('can’t report costs yet')
-  })
-  expect(call).toHaveBeenCalledTimes(1)
-})
+    await expect(done).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining(message)
+    })
+    expect(call).toHaveBeenCalledTimes(1)
+  }
+)
 
 const HANDLES = {
   output: 'fp:0123456789abcdef0123456789abcdef',
