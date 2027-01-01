@@ -247,7 +247,8 @@ export function deriveLiveSummary(input: TrajectoryLiveInput): {
       }
       byScope.set(event.scope, attempt)
     }
-    if (event.kind !== 'gap') {
+    // The host's own notes aren't calls, and a delegate reports its one call twice.
+    if (event.actor !== 'host' && event.phase !== 'start') {
       attempt.calls += 1
       if (event.outcome === 'failed') {
         attempt.failed += 1
