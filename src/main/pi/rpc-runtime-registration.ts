@@ -36,7 +36,7 @@ import {
   type PiScopeFile
 } from './rpc-session-progress'
 import type { CheckEvidenceNow } from '../native-chat/check-plan/host-check-plan'
-import { sha256 } from '../../shared/sha256'
+import { sha256Hex } from '../../shared/sha256'
 
 /**
  * Conservative observation-only elapsed-time threshold for the progress matcher: while
@@ -206,14 +206,9 @@ export async function piCheckpointSnapshot(
   const scopeBasis = scopeFiles
     .map((file) => [file.path, file.change, file.owner, file.state].join(':'))
     .sort()
-  const reference = Array.from(
-    sha256(
-      new TextEncoder().encode(
-        JSON.stringify([first.current.revision, evidence.input, sorted, scope, scopeBasis])
-      )
-    ),
-    (byte) => byte.toString(16).padStart(2, '0')
-  ).join('')
+  const reference = sha256Hex(
+    JSON.stringify([first.current.revision, evidence.input, sorted, scope, scopeBasis])
+  )
   return { objective: first.current.revision, reference, outcomes: sorted, scope }
 }
 /** The slice of the structured host surface the checkpoint preview reads. `objective` is

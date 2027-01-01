@@ -10,7 +10,7 @@ import {
   type ProgressMatchResult,
   type ProgressObserver
 } from '../../packages/plugin-sdk/progress-matcher'
-import { sha256 } from '../../shared/sha256'
+import { sha256Hex } from '../../shared/sha256'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { piRpcToolEventSchema, type PiRpcToolEvent } from './rpc-protocol'
 import { TRAJECTORY_INSPECTION_TOOLS } from './rpc-progress-summary'
@@ -32,12 +32,6 @@ type OpenCall = {
   pathDigest: string | null
   approach: string | null
   intent: ProgressMatchEvent['intent']
-}
-
-function digest(value: string): string {
-  return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('')
 }
 
 function stable(value: unknown): string {
@@ -194,7 +188,7 @@ export class PiRpcProgressObserver {
   }
 
   private scope(): string {
-    return digest(`pi-progress:${this.sessionId}:${this.objective}`)
+    return sha256Hex(`pi-progress:${this.sessionId}:${this.objective}`)
   }
 
   /** A new user request is a new objective window; earlier findings stay inspectable. */
@@ -249,7 +243,7 @@ export class PiRpcProgressObserver {
       return false
     }
     this.checkpointReference = reference
-    const verified = digest(`checkpoint:${reference}`)
+    const verified = sha256Hex(`checkpoint:${reference}`)
     this.emit({
       id: `pi-checkpoint-${++this.ordinal}`,
       kind: 'check',
@@ -381,37 +375,37 @@ export class PiRpcProgressObserver {
     const kind = kindOf(event.toolName)
     const stableArgs = stable(event.args).slice(0, ARGS_LIMIT)
     const path = textOf(args, 'path')
-    const pathDigest = path === null ? null : digest(path)
-    let command = digest(`${event.toolName}\n${stableArgs}`)
+    const pathDigest = path === null ? null : sha256Hex(path)
+    let command = sha256Hex(`${event.toolName}\n${stableArgs}`)
     let input: string | null = pathDigest
     if (kind === 'command' && event.toolName === 'bash') {
       const shell = textOf(args, 'command')
       if (shell !== null) {
-        command = digest(normalizeAttemptCommand(shell))
+        command = sha256Hex(normalizeAttemptCommand(shell))
       }
 
       // No cwd means the session workspace, a known default; null is only truly unknown.
       const dir = textOf(args, 'cwd') ?? this.workspacePath
-      input = dir === null ? null : digest(normalizeDir(dir))
+      input = dir === null ? null : sha256Hex(normalizeDir(dir))
     }
     if (kind === 'read') {
-      command = digest(stable([event.toolName, path, args.offset ?? null, args.limit ?? null]))
+      command = sha256Hex(stable([event.toolName, path, args.offset ?? null, args.limit ?? null]))
     }
     let approach: string | null = null
     if (kind === 'edit') {
       const patch = args.edits ?? args.content ?? args.text ?? stableArgs
-      approach = digest(stable(patch).slice(0, ARGS_LIMIT))
-      command = digest(stable([event.toolName, pathDigest, approach]))
+      approach = sha256Hex(stable(patch).slice(0, ARGS_LIMIT))
+      command = sha256Hex(stable([event.toolName, pathDigest, approach]))
     }
     let intent: ProgressMatchEvent['intent'] = null
     if (kind === 'delegate') {
       const label = `${textOf(args, 'description') ?? ''} ${textOf(args, 'subagent_type') ?? ''}`
       intent = /review/i.test(label) ? 'review' : 'implementation'
-      input = digest(label.trim() === '' ? stableArgs : label)
+      input = sha256Hex(label.trim() === '' ? stableArgs : label)
     }
     if (input === null && kind === 'command' && event.toolName !== 'bash') {
       const target = textOf(args, 'path') ?? textOf(args, 'cwd') ?? textOf(args, 'file')
-      input = target === null ? null : digest(`${event.toolName}:${target}`)
+      input = target === null ? null : sha256Hex(`${event.toolName}:${target}`)
     }
     return { ordinal: ++this.ordinal, kind, command, input, pathDigest, approach, intent }
   }
@@ -462,10 +456,10 @@ export class PiRpcProgressObserver {
       at,
       attempt: `${this.objective}:${call?.ordinal ?? this.ordinal}`,
       input: call?.input ?? null,
-      command: call?.command ?? digest(event.toolName),
+      command: call?.command ?? sha256Hex(event.toolName),
       approach: call?.approach ?? null,
       outcome: failed ? 'failed' : 'succeeded',
-      errorSignature: failed ? digest(normalizeFailureOutput(text)) : null,
+      errorSignature: failed ? sha256Hex(normalizeFailureOutput(text)) : null,
       materialChange: null,
       checkDelta: 'unknown',
       costUsd: null,
@@ -477,10 +471,10 @@ export class PiRpcProgressObserver {
       return
     }
     if (base.kind === 'read' && call) {
-      const revision = digest(text)
+      const revision = sha256Hex(text)
       this.emit({
         ...base,
-        input: digest(`${call.pathDigest ?? ''}:${revision}`),
+        input: sha256Hex(`${call.pathDigest ?? ''}:${revision}`),
         approach: revision,
         materialChange: false
       })
