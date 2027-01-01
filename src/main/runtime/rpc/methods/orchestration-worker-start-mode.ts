@@ -18,7 +18,7 @@ import {
 } from '../../../agent-launch/agent-launch-mode'
 import type { AgentLaunchSurface } from '../../../../shared/agent-launch-surface'
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
-import { canonicalPiBoltAgentId } from '../../../../shared/rpc-contract/orchestration-worker-start-params'
+import { canonicalPiBoltAgentId } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 
 export type WorkerStartMode = AgentLaunchMode

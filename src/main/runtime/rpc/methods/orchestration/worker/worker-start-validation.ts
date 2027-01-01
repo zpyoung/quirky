@@ -3,9 +3,9 @@ import type { TuiAgent } from '../../../../../../shared/tui-agent'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session-provider-handle'
 import {
   canonicalPiBoltAgentId,
-  PI_BOLT_WORKER_NAME
-} from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
-import { PI_BOLT_AGENT_ID } from '../../../../../../shared/plugins/pi-bolt-agent-id'
+  piBoltSwitchedOff,
+  PI_BOLT_NAME
+} from '../../../../../../shared/plugins/pi-bolt-agent-id'
 import {
   pluginAgentChatOnlyError,
   requireTerminalLaunchAgent
@@ -219,17 +219,11 @@ function resolveWorkerStartAgent(args: {
   }
 }
 
-/** Pi-Bolt is switched off through the chat settings, never `disabledTuiAgents`: it is off
- *  when its native chat provider choice is false or the chat plugin master switch is off. */
 function assertCanonicalPiBoltLaunchEnabled(runtime: QuirkyRuntimeService): void {
-  const settings = runtime.requireStore().getSettings()
-  const switchedOff = Object.entries(settings.nativeChatProviders ?? {}).some(
-    ([agent, enabled]) => agent === PI_BOLT_AGENT_ID && enabled === false
-  )
-  if (settings.chatPluginEnabled === false || switchedOff) {
+  if (piBoltSwitchedOff(runtime.requireStore().getSettings())) {
     throw new OrchestrationError(
       'agent_unconfigured',
-      `Agent ${PI_BOLT_WORKER_NAME} is disabled. Choose an enabled agent.`
+      `Agent ${PI_BOLT_NAME} is disabled. Choose an enabled agent.`
     )
   }
 }

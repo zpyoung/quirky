@@ -1,22 +1,8 @@
 import { z } from 'zod'
 import { isChatProviderAgent } from '../chat-provider'
-import { PI_BOLT_AGENT_ID } from '../plugins/pi-bolt-agent-id'
+import { canonicalPiBoltAgentId } from '../plugins/pi-bolt-agent-id'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
 import type { SetupDecision } from '../worktree/create-types'
-
-/** The CLI-facing name of Quirky's canonical Pi-Bolt plugin agent. Its registered id
- *  (`PI_BOLT_AGENT_ID`) names the same agent; no other plugin agent id is canonical. */
-export const PI_BOLT_WORKER_NAME = 'pi-bolt'
-
-export function isCanonicalPiBoltAgent(value: unknown): boolean {
-  return value === PI_BOLT_WORKER_NAME || value === PI_BOLT_AGENT_ID
-}
-
-/** The registered id for either spelling of canonical Pi-Bolt, or undefined for any other agent
- *  (stock Pi and third-party plugin agents included). */
-export function canonicalPiBoltAgentId(value: unknown): string | undefined {
-  return isCanonicalPiBoltAgent(value) ? PI_BOLT_AGENT_ID : undefined
-}
 
 /** Older Run homes send their default as `run`, with `orchestration_default` provenance. */
 export function resolveWorkerSetupDecision(

@@ -10,7 +10,7 @@ import {
   isPiBoltAutomationAgentId,
   type AutomationAgentId
 } from '../../../shared/automation-agent-id'
-import { PI_THINKING_LEVELS } from '../../../shared/agent-session-option-catalog-pi'
+import { checkPiBoltModelPreferences } from '../../../shared/agent-launch-model-preferences'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import type { RuntimeClient } from '../../runtime-client'
 import { RuntimeClientError } from '../../runtime-client'
@@ -50,18 +50,14 @@ function validateLaunchSelection(
     }
     return
   }
-  // Pi-Bolt's models and efforts are Pi's catalog: any provider model id, thinking levels as
-  // effort. The static catalog carries no launch gate for it, so the effort list is the check.
   if (isPiBoltAutomationAgentId(agent)) {
     const effort = value.optionValues?.effort
-    if (
-      effort !== undefined &&
-      (typeof effort !== 'string' || !PI_THINKING_LEVELS.some((level) => level === effort))
-    ) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `Agent pi-bolt model ${modelId} does not support effort ${String(effort)}.`
-      )
+    const checked = checkPiBoltModelPreferences({
+      model: modelId,
+      effort: effort === undefined ? undefined : String(effort)
+    })
+    if ('refusal' in checked) {
+      throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
     }
     return
   }

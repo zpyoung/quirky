@@ -12,11 +12,15 @@ import type { AgentLaunchPrompt, AgentLaunchResult } from '../shared/agent-launc
 import { AGENT_LAUNCH_SURFACES, type AgentLaunchSurface } from '../shared/agent-launch-surface'
 import {
   checkAgentLaunchModelPreferences,
+  checkPiBoltModelPreferences,
   type AgentLaunchModelPreferenceCheck
 } from '../shared/agent-launch-model-preferences'
 import { CHAT_PROVIDER_ID, isChatProviderAgent, type ChatProviderId } from '../shared/chat-provider'
-import { PI_BOLT_AGENT_ID } from '../shared/plugins/pi-bolt-agent-id'
-import { PI_THINKING_LEVELS } from '../shared/agent-session-option-catalog-pi'
+import {
+  canonicalPiBoltAgentId,
+  PI_BOLT_AGENT_ID,
+  PI_BOLT_NAME
+} from '../shared/plugins/pi-bolt-agent-id'
 import { isStructuredAgentSessionIdFor } from '../shared/structured-agent-session-create'
 import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../shared/agent-session-runtime-capabilities'
 import {
@@ -55,14 +59,6 @@ export type CliAgentChoice =
   | { kind: 'agent'; agent: TuiAgent }
   | { kind: 'pi-bolt' }
 
-/** The CLI-facing name of Quirky's canonical Pi-Bolt plugin agent. Its registered id
- *  (`PI_BOLT_AGENT_ID`) names the same agent; no other plugin agent id is accepted here. */
-export const PI_BOLT_CLI_AGENT = 'pi-bolt'
-
-export function isPiBoltCliAgent(value: string): boolean {
-  return value === PI_BOLT_CLI_AGENT || value === PI_BOLT_AGENT_ID
-}
-
 export function isPiBoltLaunch(launch: CliAgentLaunch): boolean {
   return launch.engine === PI_BOLT_AGENT_ID || launch.agent === PI_BOLT_AGENT_ID
 }
@@ -70,7 +66,7 @@ export function isPiBoltLaunch(launch: CliAgentLaunch): boolean {
 /** How CLI text names a stored agent id: Pi-Bolt's registered hash reads as `pi-bolt`, the
  *  name every other CLI surface takes for it. Any other id is shown as written. */
 export function formatCliAgentId(agentId: string): string {
-  return agentId === PI_BOLT_AGENT_ID ? PI_BOLT_CLI_AGENT : agentId
+  return agentId === PI_BOLT_AGENT_ID ? PI_BOLT_NAME : agentId
 }
 
 export type CliAgentLaunch = {
@@ -100,7 +96,7 @@ export function parseCliAgent(value: string): CliAgentChoice {
   if (isChatProviderAgent(value)) {
     return { kind: 'chat' }
   }
-  if (isPiBoltCliAgent(value)) {
+  if (canonicalPiBoltAgentId(value)) {
     return { kind: 'pi-bolt' }
   }
   return { kind: 'agent', agent: parseCliTuiAgent(value) }
@@ -117,7 +113,7 @@ function parseCliTuiAgent(value: string): TuiAgent {
 type CliEngineAgent = { kind: 'tui'; agent: TuiAgent } | { kind: 'pi-bolt' }
 
 function parseCliEngineAgent(value: string): CliEngineAgent {
-  if (isPiBoltCliAgent(value)) {
+  if (canonicalPiBoltAgentId(value)) {
     return { kind: 'pi-bolt' }
   }
   return { kind: 'tui', agent: parseCliTuiAgent(value) }
@@ -131,30 +127,6 @@ function readEngineFlag(flags: Flags, choice: CliAgentChoice): CliEngineAgent | 
     throw new RuntimeClientError('invalid_argument', '--engine requires --agent chat')
   }
   return parseCliEngineAgent(getRequiredStringFlag(flags, 'engine'))
-}
-
-/** Pi-Bolt's model and effort are Pi's: its catalog takes any provider model id and its thinking
- *  levels as effort. The static catalog carries no worker-launch gate for Pi, so the effort list
- *  is the whole local check; the host still validates the pair when it starts the chat. */
-function checkPiBoltModelPreferences(
-  model: string | undefined,
-  effort: string | undefined
-): AgentLaunchModelPreferenceCheck {
-  if (effort && !model) {
-    return { refusal: { code: 'invalid_argument', message: '--effort requires --model.' } }
-  }
-  if (!model) {
-    return { preferences: undefined }
-  }
-  if (effort && !PI_THINKING_LEVELS.some((level) => level === effort)) {
-    return {
-      refusal: {
-        code: 'invalid_argument',
-        message: `Agent ${PI_BOLT_CLI_AGENT} model ${model} does not support effort ${effort}.`
-      }
-    }
-  }
-  return { preferences: { model, ...(effort ? { effort } : {}) } }
 }
 
 /** A chat with no `--engine` runs on the engine its host picks, so only the shape of the pair is
@@ -208,7 +180,7 @@ export function readCliAgentLaunch(
   }
   const checked =
     engineAgent?.kind === 'pi-bolt'
-      ? checkPiBoltModelPreferences(model, effort)
+      ? checkPiBoltModelPreferences({ model, effort })
       : choice.kind === 'agent'
         ? checkAgentLaunchModelPreferences({ agent: choice.agent, ...modelPreferences })
         : engineAgent?.kind === 'tui'
@@ -254,7 +226,7 @@ export const CHAT_UNSUPPORTED_MESSAGE =
 export const PI_BOLT_UNSUPPORTED_MESSAGE =
   'This Quirky host cannot start Pi-Bolt as a chat from the CLI. Update Quirky on the execution host.'
 
-export const PI_BOLT_DISABLED_MESSAGE = 'Agent pi-bolt is disabled. Choose an enabled agent.'
+export const PI_BOLT_DISABLED_MESSAGE = `Agent ${PI_BOLT_NAME} is disabled. Choose an enabled agent.`
 
 /** The agent fields the host reads: the provider form on a host that knows it, else the engine
  *  form that every host with `surface` understands. */
@@ -363,7 +335,7 @@ export async function callAgentLaunch(
 /** The engine a chat runs on, read from the provider-prefixed session id the host minted. */
 function engineOfChatSession(sessionId: string): string | undefined {
   if (isStructuredAgentSessionIdFor(PI_BOLT_AGENT_ID, sessionId)) {
-    return PI_BOLT_CLI_AGENT
+    return PI_BOLT_NAME
   }
   return Object.keys(TUI_AGENT_CONFIG).find((agent) =>
     isStructuredAgentSessionIdFor(agent, sessionId)

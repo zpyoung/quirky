@@ -10,8 +10,7 @@ import {
 } from '../../../shared/protocol-version'
 import { AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
 import { isChatProviderAgent } from '../../../shared/chat-provider'
-import { PI_BOLT_AGENT_ID } from '../../../shared/plugins/pi-bolt-agent-id'
-import { isPiBoltCliAgent } from '../../agent-launch-request'
+import { canonicalPiBoltAgentId } from '../../../shared/plugins/pi-bolt-agent-id'
 import { callOrchestrationMutation } from './mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { isDevCliInvocation } from './runtime-compatibility'
@@ -70,10 +69,10 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     // `--agent chat --engine pi-bolt` does: it rides the chat wire with itself as the
     // engine and never falls back to a terminal. Stock Pi and third-party plugin agents
     // are not Pi-Bolt and keep their existing meaning.
-    const piBoltDirect = agent !== undefined && isPiBoltCliAgent(agent)
-    const piBoltEngine = engine !== undefined && isPiBoltCliAgent(engine)
-    const wireAgent = piBoltDirect || piBoltEngine ? 'chat' : agent
-    const wireEngine = piBoltDirect || piBoltEngine ? PI_BOLT_AGENT_ID : engine
+    const piBoltDirect = canonicalPiBoltAgentId(agent)
+    const piBolt = piBoltDirect ?? canonicalPiBoltAgentId(engine)
+    const wireAgent = piBolt ? 'chat' : agent
+    const wireEngine = piBolt ?? engine
     if (isChatProviderAgent(agent) || piBoltDirect) {
       const status = await client.call<RuntimeStatus>('status.get')
       if (!status.result.capabilities?.includes(AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY)) {
