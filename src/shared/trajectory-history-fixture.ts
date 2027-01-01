@@ -80,7 +80,12 @@ export function usageEvent(
   id: string,
   sequence: number,
   scope: FixtureScope,
-  options: { modelId?: string; micros?: string; inference?: string } = {}
+  options: {
+    modelId?: string
+    micros?: string
+    inference?: string
+    charge?: { unknown: string }
+  } = {}
 ): TrajectoryEvent {
   return {
     ...envelope(id, sequence, scope, options.inference ?? `inference-${id}`),
@@ -88,7 +93,7 @@ export function usageEvent(
     inference: options.inference ?? `inference-${id}`,
     model: { provider: 'test', id: options.modelId ?? 'model-a' },
     retryOf: null,
-    charge: 'new',
+    charge: options.charge ?? 'new',
     tokens: {
       input: 100,
       output: 10,
