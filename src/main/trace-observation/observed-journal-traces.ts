@@ -26,7 +26,7 @@ import {
 import { journalLifecycleMutationItemId } from '../native-chat/agent-session-journal/journal-lifecycle-mutation'
 import type { JournalReadSince } from '../native-chat/agent-session-journal/journal-store-contracts'
 import { failureName } from './trace-failure-name'
-import { TraceObservationError } from './trace-observation-error'
+import { isGrantRefusal } from './trace-observation-error'
 import { sameTraceSession } from './trace-session-identity'
 import type { TraceObservationService, TraceSessionCaller } from './trace-observation-service'
 
@@ -75,10 +75,6 @@ type JournalTraceState = {
 
 /** Bounds tracked chats; an evicted chat simply reads from its start again under a grant. */
 const MAX_TRACKED_CHATS = 256
-
-function isRefusal(error: unknown): boolean {
-  return error instanceof TraceObservationError && error.refusal !== 'storage_unavailable'
-}
 
 function isForkBoundary(item: AgentJournalRenderItem): boolean {
   return isRootAgentJournalItem(item) && item.body.kind === 'switch' && item.body.origin === 'fork'
@@ -202,7 +198,7 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     try {
       opening = await service.openCollection(caller, TRAJECTORY_CAPABILITIES)
     } catch (error) {
-      if (isRefusal(error)) {
+      if (isGrantRefusal(error)) {
         clearCaptured(state)
         return
       }
@@ -315,7 +311,7 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
           await collect(sessionId, state, runId)
         } catch (error) {
           clearCaptured(state)
-          if (!isRefusal(error)) {
+          if (!isGrantRefusal(error)) {
             // Storage failed mid-batch: the next commit re-proves stretches and re-bases
             // the boundary rather than advancing past events nobody kept. Only the
             // failure's name is logged.

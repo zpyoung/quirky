@@ -6,7 +6,7 @@ import { traceToken } from '../trajectory-capture/trace-event-envelope'
 import { endsPartlyCollectedTurn } from './collected-trace-events'
 import type { ObservedChatSources } from './observed-chat-collection'
 import type { TraceObservationService, TraceSessionCaller } from './trace-observation-service'
-import { TraceObservationError } from './trace-observation-error'
+import { isGrantRefusal } from './trace-observation-error'
 import { sameTraceSession } from './trace-session-identity'
 
 type ChatTurnTrace = {
@@ -61,9 +61,7 @@ export function chatTurnTraces(sources: ObservedChatSources): ReadChatTurnTrace 
     try {
       return await read(service, record, turn, () => sources.record(sessionId))
     } catch (error) {
-      const isRefused =
-        error instanceof TraceObservationError && error.refusal !== 'storage_unavailable'
-      return { state: isRefused ? 'off' : 'unavailable', evidence: [] }
+      return { state: isGrantRefusal(error) ? 'off' : 'unavailable', evidence: [] }
     }
   }
 }
