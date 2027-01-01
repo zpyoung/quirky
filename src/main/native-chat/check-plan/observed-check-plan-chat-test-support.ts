@@ -46,12 +46,14 @@ export async function openObservedChat(
   const attempts: { sessionId: string; text: string; clientOperationId: string }[] = []
   let crashArmed = resumeWith?.crashUntilRestart === true
   let heldNow = resumeWith?.held === true
+  let replacedRequest: string | null = null
   const watch = () => {
     corrections = new CheckCorrections({
       records: chat.records,
       judge: (sessionId) => chat.service.judge(sessionId),
       directory: async () => chat.directory,
       journal: () => journal,
+      replacedRequest: () => replacedRequest,
       now: () => 2
     })
     const ciResume = resumeWith
@@ -173,6 +175,10 @@ export async function openObservedChat(
     attempts,
     setHeld: (held: boolean) => {
       heldNow = held
+    },
+    /** Another chat goes on with the request that `name`'s message began. */
+    replace: (name: string) => {
+      replacedRequest = itemIdOf(name)
     },
     recheck: () => observer.recheck(CHAT),
     idle: () => observer.idle(),

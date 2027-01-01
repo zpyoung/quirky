@@ -287,6 +287,25 @@ describe('a held chat and a delivering watch', () => {
     expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'claimed' }])
   })
 
+  it('does not resend a claimed correction once another chat goes on with the request', async () => {
+    const { chat, ran, notice, turn, sent, attempts, replace, restart } = await pushed({
+      crashUntilRestart: true
+    })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(attempts.length).toBeGreaterThan(0), 10_000)
+
+    replace('user:turn-1')
+    await restart()
+    await vi.waitFor(
+      () => expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivered' }),
+      10_000
+    )
+    expect(sent).toEqual([])
+    expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'not-continued' }])
+  })
+
   it('supersedes the saved message when the same commit was rerun', async () => {
     const { chat, ran, notice, turn, sent, attempts, restart } = await pushed({
       crashUntilRestart: true

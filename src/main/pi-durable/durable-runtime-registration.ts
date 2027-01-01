@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { submissionQueuedCardIds } from '../native-chat/agent-session-journal/submission-queued-cards'
-import { waitingForPerson } from '../native-chat/check-plan/ci-resume'
+import { waitingForPerson } from '../native-chat/check-plan/check-corrections'
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import {
