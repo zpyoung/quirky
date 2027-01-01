@@ -32,7 +32,7 @@ vi.mock('../avatar/avatar-workspace', () => ({
 }))
 vi.mock('../avatar/use-avatar-state', () => ({ useAvatarState: () => ({ state: null }) }))
 vi.mock('../avatar/open-avatar-tab', () => ({ openAvatarTab: mocks.openAvatar }))
-vi.mock('../avatar/AvatarFloatingButton', () => ({
+vi.mock('../avatar/AvatarWorkspaceLauncherMenu', () => ({
   AvatarWorkspaceLauncherMenu: ({ children }: { children: React.ReactNode }) => children
 }))
 vi.mock('./CaffeinateStatusSegment', () => ({ CaffeinateStatusSegment: () => null }))

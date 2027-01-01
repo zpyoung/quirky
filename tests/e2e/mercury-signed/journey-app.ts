@@ -232,15 +232,11 @@ export async function switchOn(scope: Locator, name: string): Promise<void> {
   await expect(control).toBeChecked({ timeout: 15_000 })
 }
 
-/** The avatar's chat in its sidebar pane, opened from the status bar or its floating button. */
+/** The avatar's chat, opened from its launcher in the status bar or on the floating button. */
 export async function avatarChat(page: Page): Promise<Locator> {
   const pane = page.getByTestId('avatar-pane')
   if (!(await pane.isVisible().catch(() => false))) {
-    await page
-      .getByTestId('avatar-status-segment')
-      .or(page.getByTestId('avatar-floating-button'))
-      .first()
-      .click()
+    await page.locator('button[data-floating-terminal-toggle][data-avatar-tone]').click()
   }
   const chat = pane.locator('[data-native-chat-root="true"]')
   await expect(chat).toBeVisible({ timeout: 120_000 })

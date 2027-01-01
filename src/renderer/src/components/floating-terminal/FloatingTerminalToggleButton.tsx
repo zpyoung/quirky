@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bot, PanelsTopLeft } from 'lucide-react'
-import { AvatarWorkspaceLauncherMenu } from '../avatar/AvatarFloatingButton'
+import { AvatarWorkspaceLauncherMenu } from '../avatar/AvatarWorkspaceLauncherMenu'
 import { useAvatarWorkspaceEnabled } from '../avatar/avatar-workspace'
 import { useAvatarState } from '../avatar/use-avatar-state'
 import { avatarIndicator, AVATAR_TONE_ICON_CLASS } from '../avatar/AvatarStatusSegment'
