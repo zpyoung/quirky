@@ -190,6 +190,7 @@ export function describeLoops(
             invalidReasons: verdict.reasons
           }
     })
+  const overRunIds = new Set(comparisons.map(({ runId }) => runId))
   const policyCandidates = candidates
     .filter((candidate) => !withdrawnScopes.includes(loopCandidateScope(candidate)))
     .toSorted((a, b) => b.preparedAt - a.preparedAt)
@@ -200,11 +201,15 @@ export function describeLoops(
           loopCandidateScope(candidate)
       )
       const invalidReasons = candidateHypothesisReasons(candidate, hypothesis)
+      const candidateDigest = loopPolicyCandidateDigest(candidate)
       return {
         ...candidate,
-        candidateDigest: loopPolicyCandidateDigest(candidate),
+        candidateDigest,
         isIntact: invalidReasons.length === 0,
-        invalidReasons
+        invalidReasons,
+        hasOpenRun: pairedRuns.some(
+          (run) => run.candidateDigest === candidateDigest && !overRunIds.has(run.runId)
+        )
       }
     })
   return {
@@ -217,7 +222,11 @@ export function describeLoops(
     policyCandidateCount: policyCandidates.length,
     pairedRuns: pairedRuns
       .toSorted((a, b) => b.createdAt - a.createdAt)
-      .slice(0, RECOMMENDATIONS_SHOWN)
+      // Only this list closes a run's folders, so a run that has one is never cut off.
+      .filter(
+        ({ runId }, index) =>
+          index < RECOMMENDATIONS_SHOWN || (openFoldersByRun[runId]?.length ?? 0) > 0
+      )
       .map((run) => {
         const candidate = policyCandidates.find(
           (item) => item.candidateDigest === run.candidateDigest
@@ -253,6 +262,7 @@ export function describeLoops(
           ...run,
           isIntact: invalidReasons.length === 0,
           invalidReasons,
+          isOver: overRunIds.has(run.runId),
           openFolders: invalidReasons.length === 0 ? (openFoldersByRun[run.runId] ?? []) : []
         }
       }),
