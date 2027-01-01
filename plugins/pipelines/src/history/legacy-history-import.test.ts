@@ -255,6 +255,15 @@ describe('legacy export planning', () => {
     const sliced = importPart(makeRun('r1'), grown)
     expect(sliced.summary.conflicts).toBe(0)
     expect(sliced.writes[0].runs[0].stages[0].checks).toHaveLength(2)
+
+    const [failed, other] = [makeRun('r1'), makeRun('r1')]
+    failed.stages[0].status = 'failed'
+    other.stages[0].sessions[0].outcome = 'fail'
+    for (const contradiction of [failed, other]) {
+      const plan = importPart(makeRun('r1'), contradiction)
+      expect(plan.summary.conflicts).toBe(1)
+      expect(plan.writes).toEqual([])
+    }
   })
 
   it('merge is idempotent: re-merging identical runs changes nothing', () => {

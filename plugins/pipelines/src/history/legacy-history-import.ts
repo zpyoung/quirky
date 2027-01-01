@@ -239,7 +239,14 @@ export function planLegacyImport(input: {
         }
         const result = merged.runs.find((run) => run.runId === incoming.runId)?.stages ?? []
         const kept = new Set(result.map((stage) => legacyDigest(stage)))
-        return stages.some((stage) => !kept.has(legacyDigest(stage)))
+        return stages.some((stage) => {
+          const before = stored.stages.filter(({ stageId }) => stageId === stage.stageId)
+          const restored = mergeLegacyRuns(
+            [{ ...incoming, stages: [stage] }],
+            [{ ...stored, stages: before }]
+          )
+          return restored.imported > 0 || !kept.has(legacyDigest(stage))
+        })
       })
       if (contradicts) {
         summary.conflicts++
