@@ -6,7 +6,7 @@ import {
   isAgentChatPermissionMode
 } from '../../../../../shared/agent-chat-permission-mode'
 import { AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
-import { modelChoice } from './picker-route'
+import { defaultModelChoice, modelChoice } from './picker-route'
 import type {
   AgentSessionSwitchBackgroundSummary,
   AgentSessionSwitchHarnessResult
@@ -366,15 +366,7 @@ export function useComposerHarnessSwitch(input: {
         : []
       const listed = models?.map(modelChoice) ?? []
       const choices =
-        remembered.length + listed.length > 0
-          ? [...remembered, ...listed]
-          : [
-              {
-                id: 'default',
-                label: translate('components.chat.composer.harnessDefaultModel', 'Default model'),
-                lastUsed: false
-              }
-            ]
+        remembered.length + listed.length > 0 ? [...remembered, ...listed] : [defaultModelChoice()]
       return { state: 'ready', choices }
     },
     [catalogSettled, modelsOf, usedAgents]
