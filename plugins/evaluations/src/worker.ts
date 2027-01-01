@@ -15,6 +15,7 @@ import {
   uploadCasePart,
   type WithProjectDb
 } from './dataset/dataset-commands'
+import { VaultUnavailable } from './dataset/evaluator-vault'
 import {
   changeOutcomes,
   outcomeCollector,
@@ -301,10 +302,12 @@ export default definePlugin({
       }
       return withProject(context, projectKey, async (observations, db) => {
         if (action === 'delete') {
-          // Without the key nobody can read which folders these are, and the runs must still go.
-          await closeLoopFolders(context, db, projectKey).catch((error) => {
+          await closeLoopFolders(context, db, projectKey).catch((error: unknown) => {
             checkFence()
-            console.error('Could not close the folders of loop runs', error)
+            // With the key lost nobody can read which folders these are, and the runs must still go.
+            if (!(error instanceof VaultUnavailable) || error.reason !== 'vault_key_lost') {
+              throw error
+            }
           })
           db.transaction(() => {
             observations.deleteProject(projectKey)

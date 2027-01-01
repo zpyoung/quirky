@@ -586,6 +586,16 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     return openFolders(store)
   })
   expect(existsSync(folder?.path ?? '')).toBe(true)
+  // A key store that is only locked may open again, so the run that names the folder stays.
+  const locked = { ...workingSecrets, get: () => Promise.reject(new Error('locked')) }
+  await expect(
+    invoke(
+      'panel.action',
+      { ...desktop(), secrets: locked },
+      { projectKey: PROJECT, action: 'delete' }
+    )
+  ).rejects.toThrow('vault_unavailable')
+  expect(await withStore((_store, loops) => loops.pairedRuns())).not.toEqual([])
   await invoke('panel.action', desktop(), { projectKey: PROJECT, action: 'delete' })
   expect(await withStore((store, loops) => [openFolders(store), loops.pairedRuns()])).toEqual([
     [],
