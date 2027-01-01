@@ -246,7 +246,7 @@ export class PiCandidateCheckpoints {
       currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
     ) {
       if (held) {
-        const keptRefs = new Set(this.deps.records.heldRefs(sessionId))
+        const keptRefs = new Set(this.deps.records.heldTrees(sessionId).map(({ ref }) => ref))
         await releaseCandidateTrees(held.gitCommonDir, sessionId, keptRefs).catch(
           (error: unknown) => {
             this.deps.logger.warn('letting go of an unrecorded candidate tree failed', {

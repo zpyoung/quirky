@@ -58,6 +58,7 @@ function retentionOver(
     limit?: number
     retryDelaysMs?: number[]
     chatExists?: (sessionId: string) => boolean
+    forgetChatNotes?: (sessionId: string) => Promise<void>
     markCardsExpired?: (sessionId: string, turnIds: readonly string[]) => Promise<void>
   } = {}
 ) {
@@ -323,7 +324,8 @@ describe('the snapshots of a chat being purged', () => {
     const earlier = retentionOver(database, { chatExists })
     await earlier.retain('chat-a', await turnIn(dir, 't1'))
     await earlier.deleteSession('chat-a')
-    const restart = () => retentionOver(database, { chatExists })
+    const restart = (forgetChatNotes: (sessionId: string) => Promise<void> = async () => {}) =>
+      retentionOver(database, { chatExists, forgetChatNotes })
     return { dir, chats, earlier, restart }
   }
 
@@ -350,6 +352,18 @@ describe('the snapshots of a chat being purged', () => {
       ok: false,
       reason: 'not-retained'
     })
+  })
+
+  it('leave the purge noted until the rest of what the chat left is gone', async () => {
+    const { chats, restart } = await purgeBegun()
+    chats.delete('chat-a')
+    const forgetChatNotes = vi.fn(async () => {})
+    await restart(async () => {
+      throw new Error('another git process holds the refs')
+    }).drainPendingDeletes()
+
+    await restart(forgetChatNotes).drainPendingDeletes()
+    expect(forgetChatNotes).toHaveBeenCalledWith('chat-a')
   })
 
   it('are not dropped by a purge a start has already found abandoned', async () => {

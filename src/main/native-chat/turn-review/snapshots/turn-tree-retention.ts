@@ -60,7 +60,7 @@ export class TurnTreeRetention {
       /** False only once the chat's record is gone; an unreadable record still counts. */
       chatExists: (sessionId: string) => boolean
       /** Removes the notes a purged chat was owed; throws when it could not. */
-      forgetChatNotes: (sessionId: string) => void
+      forgetChatNotes: (sessionId: string) => void | Promise<void>
       /** Writes on the chat's cards that these turns expired; nothing while it is not open. */
       markCardsExpired: (sessionId: string, turnIds: readonly string[]) => Promise<void>
       logger: StructuredAgentSessionLogger
@@ -151,7 +151,7 @@ export class TurnTreeRetention {
         this.store.notePurge(sessionId)
         return
       }
-      this.markPurged(sessionId)
+      await this.markPurged(sessionId)
       await this.deleteOwed(sessionId)
     }).catch((error: unknown) => this.warn('deleting turn snapshots failed', sessionId, error))
   }
@@ -168,7 +168,7 @@ export class TurnTreeRetention {
         [...sessions].map((sessionId) =>
           this.serialize(sessionId, async () => {
             if (purges.has(sessionId)) {
-              this.settlePurge(sessionId)
+              await this.settlePurge(sessionId)
             }
             await this.deleteOwed(sessionId)
           })
@@ -179,19 +179,19 @@ export class TurnTreeRetention {
     }
   }
 
-  private settlePurge(sessionId: string): void {
+  private async settlePurge(sessionId: string): Promise<void> {
     if (this.deps.chatExists(sessionId)) {
       this.store.forgetPurge(sessionId)
     } else {
-      this.markPurged(sessionId)
+      await this.markPurged(sessionId)
     }
   }
 
   // The purge stays noted until all of this is done, so a host that stops midway repeats it.
-  private markPurged(sessionId: string): void {
+  private async markPurged(sessionId: string): Promise<void> {
     this.store.markDeleting(sessionId)
     try {
-      this.deps.forgetChatNotes(sessionId)
+      await this.deps.forgetChatNotes(sessionId)
       this.store.forgetPurge(sessionId)
     } catch (error) {
       this.warn('removing the notes of a purged chat failed', sessionId, error)

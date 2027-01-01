@@ -13,6 +13,7 @@ import { createHostProjectKnowledge } from '../project-knowledge/host-project-kn
 import { FreshStartRecords } from '../fresh-start/fresh-start-records'
 import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
 import { PiCandidateCheckpointRecords } from '../turn-review/candidate-checkpoints/pi-candidate-checkpoint-records'
+import { releasePurgedCandidateTrees } from '../turn-review/candidate-checkpoints/pi-candidate-objective-authority'
 import { TurnUndoRecords } from '../turn-review/undo/turn-undo-records'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
@@ -97,12 +98,11 @@ export function createHostChatRecords(
       freshStarts,
       (sessionId) => deps().store.getRecord(sessionId) !== null
     ),
-    forget(sessionId: string): void {
+    async forget(sessionId: string): Promise<void> {
       for (const records of [
         fileChangeNotes,
         harnessRecords,
         turnUndos,
-        candidateCheckpoints,
         freshStarts,
         chatContext,
         checkPlan,
@@ -110,6 +110,8 @@ export function createHostChatRecords(
       ]) {
         records.forget(sessionId)
       }
+      await releasePurgedCandidateTrees(candidateCheckpoints, sessionId)
+      candidateCheckpoints.forget(sessionId)
     }
   }
 }

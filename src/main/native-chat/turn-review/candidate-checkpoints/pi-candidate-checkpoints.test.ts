@@ -1,5 +1,6 @@
 // Candidate checkpoints on real files, a real git repository and the real journal database.
 
+import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,6 +25,7 @@ import {
   type CandidateHostOptions
 } from './pi-candidate-checkpoint-test-support'
 import { PiCandidateCheckpoints } from './pi-candidate-checkpoints'
+import { releasePurgedCandidateTrees } from './pi-candidate-objective-authority'
 import { piCheckpointSnapshot } from '../../../pi/rpc-runtime-registration'
 import type { CheckEvidenceNow } from '../../check-plan/host-check-plan'
 
@@ -409,6 +411,27 @@ it('lets go of old candidates of one objective without letting go of another obj
   expect(released.length).toBeGreaterThan(0)
 })
 
+it('leaves nothing of a purged chat in the repository, and every tree of the others', async () => {
+  const { candidates, records } = start()
+  for (const chat of ['chat', 'another-chat']) {
+    await candidates.record(chat, { objectiveRevision: REV })
+  }
+  const [kept] = records.heldTrees('another-chat')
+  const refs = () =>
+    execFileSync('git', ['for-each-ref', '--format=%(refname)', 'refs/quirky'], {
+      cwd: folder,
+      encoding: 'utf8'
+    })
+  expect(refs().trim().split('\n')).toHaveLength(2)
+
+  await releasePurgedCandidateTrees(records, 'chat')
+  expect(refs().trim()).toBe(kept?.ref)
+
+  // a repository the person deleted keeps no purge waiting
+  await rm(join(folder, '.git'), { recursive: true })
+  await releasePurgedCandidateTrees(records, 'another-chat')
+})
+
 it('restores unowned work only when its path is named and inclusion is asked for', async () => {
   const { candidates, versions } = start()
   await candidates.record('chat', { objectiveRevision: REV })
@@ -730,7 +753,7 @@ it('refuses a recording whose objective moved while its tree was pinned, letting
   })
   expect((await candidates.list('chat', REV)).candidates).toHaveLength(1)
   expect((await candidates.list('chat', 'host-obj-1')).candidates).toEqual([])
-  expect(records.heldRefs('chat')).toHaveLength(1)
+  expect(records.heldTrees('chat')).toHaveLength(1)
 })
 
 it('refuses promotion when the objective advances while proof is resolved', async () => {

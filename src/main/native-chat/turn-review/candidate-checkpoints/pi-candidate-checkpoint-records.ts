@@ -338,11 +338,8 @@ export class PiCandidateCheckpointRecords {
 
   /** Stores the evidence a candidate was promoted on. Called only for a passed, bound result. */
   setVerification(id: number, verification: PiCandidateVerification): void {
-    this.change([
-      'UPDATE journal_pi_candidates SET verification_json=? WHERE id=?',
-      JSON.stringify(verification),
-      id
-    ])
+    const json = JSON.stringify(verification)
+    this.change(['UPDATE journal_pi_candidates SET verification_json=? WHERE id=?', json, id])
   }
 
   /**
@@ -384,17 +381,20 @@ export class PiCandidateCheckpointRecords {
     })
   }
 
-  /** Refs still held for this chat, across every objective revision. Retention for one
+  /** Trees still held for this chat, across every objective revision. Retention for one
    *  objective must never let go of another objective's pinned trees. */
-  heldRefs(sessionId: string): string[] {
+  heldTrees(sessionId: string): { ref: string; gitCommonDir: string }[] {
     const rows =
       this.open()
         ?.db.prepare(
-          `SELECT held_ref FROM journal_pi_candidates
+          `SELECT held_ref, git_common_dir FROM journal_pi_candidates
            WHERE session_id=? AND released_at IS NULL AND held_ref IS NOT NULL`
         )
         .all(sessionId) ?? []
-    return rows.map((row) => String(row.held_ref))
+    return rows.map((row) => ({
+      ref: String(row.held_ref),
+      gitCommonDir: String(row.git_common_dir)
+    }))
   }
 
   /** Stores what is about to be written, with a rescue copy of each file it replaces. Throws when
@@ -499,7 +499,8 @@ export class PiCandidateCheckpointRecords {
     }
   }
 
-  /** Drops a purged chat's candidates and restores. Throws when it could not. */
+  /** Drops a purged chat's candidates and restores. Its trees must be let go of first: only these
+   *  rows say where they are. Throws when it could not. */
   forget(sessionId: string): void {
     this.open()?.transaction((db) => {
       db.prepare(
