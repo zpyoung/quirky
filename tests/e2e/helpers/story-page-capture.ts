@@ -2,6 +2,14 @@ import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
 
 export const STORY_THEMES = ['light', 'dark'] as const
 
+export const STORY_BROWSER = {
+  channel: 'chrome',
+  headless: true,
+  reducedMotion: 'reduce' as const,
+  // Chrome smooths a rounded edge differently each time it redraws only a part of it.
+  launchOptions: { args: ['--disable-partial-raster'] }
+}
+
 /** Opens one story by itself, without running its play function. */
 export async function openStoryPage(
   page: Page,

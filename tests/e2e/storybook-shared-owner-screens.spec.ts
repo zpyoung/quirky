@@ -1,8 +1,13 @@
 import { expect, type Locator, type Page } from '@stablyai/playwright-test'
-import { captureStory, openStoryPage, STORY_THEMES } from './helpers/story-page-capture'
+import {
+  captureStory,
+  openStoryPage,
+  STORY_BROWSER,
+  STORY_THEMES
+} from './helpers/story-page-capture'
 import { test } from './helpers/storybook-server'
 
-test.use({ channel: 'chrome', headless: true, reducedMotion: 'reduce' })
+test.use(STORY_BROWSER)
 test.describe.configure({ timeout: 240_000 })
 
 type Screen = {
