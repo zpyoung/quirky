@@ -34,8 +34,7 @@ import {
   promoteCandidateCheckpoint,
   recordCandidateCheckpoint,
   restoreCandidateCheckpoint,
-  setCandidateObjective,
-  type StructuredAgentSessionCandidateRestoreReply
+  setCandidateObjective
 } from '@/runtime/structured-agent-session-candidate-checkpoint-client'
 import { CandidateObjectiveSection } from './CandidateObjectiveSection'
 import { CandidatePreviewSection } from './CandidatePreviewSection'
@@ -157,18 +156,14 @@ export function CandidateCheckpointsDialog({
       return
     }
     void run('restore', async () => {
-      const reply: StructuredAgentSessionCandidateRestoreReply = await restoreCandidateCheckpoint(
-        target,
-        sessionId,
-        {
-          candidate: preview.reference.candidate,
-          previewId: preview.previewId,
-          objectiveRevision: preview.reference.objectiveRevision,
-          objectiveSupport,
-          paths: selection.paths,
-          includeNotOwned: selection.includeNotOwned
-        }
-      )
+      const reply = await restoreCandidateCheckpoint(target, sessionId, {
+        candidate: preview.reference.candidate,
+        previewId: preview.previewId,
+        objectiveRevision: preview.reference.objectiveRevision,
+        objectiveSupport,
+        paths: selection.paths,
+        includeNotOwned: selection.includeNotOwned
+      })
       setOutcome(candidateRestoreWords(reply))
       setPreview(null)
       await reload()

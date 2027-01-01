@@ -13,7 +13,6 @@ import {
   PiCandidateObjectiveStateSchema,
   PiCandidatePreviewSchema,
   PiCandidateRecordResultSchema,
-  PiCandidateRestoreResultSchema,
   piCandidateObjectiveRevision,
   type PiCandidateExportCleanupResult,
   type PiCandidateExportResult,
@@ -23,8 +22,7 @@ import {
   type PiCandidateObjectiveState,
   type PiCandidateObjectiveSupport,
   type PiCandidatePreview,
-  type PiCandidateRecordResult,
-  type PiCandidateRestoreResult
+  type PiCandidateRecordResult
 } from '../../../shared/pi-candidate-checkpoint'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
@@ -35,14 +33,14 @@ import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD
 } from '../../../shared/rpc-contract/structured-agent-session-candidate-checkpoint-params'
 import {
-  createStructuredAgentSessionOperationId,
-  structuredAgentSessionPayloadFingerprint
-} from '../../../shared/structured-agent-session-mutation'
-import { readTurnReply, type UnansweredTurnReply } from '../../../shared/turn-undo-caller'
+  restorePiCandidate,
+  type PiCandidateRestoreReply,
+  type PiCandidateRestoreRequest
+} from '../../../shared/pi-candidate-restore-caller'
+import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { callStructuredAgentSession } from './structured-agent-session-client'
 import { readRuntimeFence } from './structured-agent-session-v1-chat-client'
@@ -124,12 +122,6 @@ async function resolveCandidateObjectiveRevision(
 const UNAVAILABLE_RECORD: PiCandidateRecordResult = { ok: false, reason: 'unavailable' }
 const UNAVAILABLE_EXPORT: PiCandidateExportResult = { ok: false, reason: 'unavailable' }
 const UNAVAILABLE_CLEANUP: PiCandidateExportCleanupResult = { ok: false, reason: 'unavailable' }
-
-/** A restore's answer. `failed`: nothing was asked, or the request never left. `unconfirmed`:
- *  it left and nothing says how it ended, so the host's durable answer decides on a retry. */
-export type StructuredAgentSessionCandidateRestoreReply =
-  | PiCandidateRestoreResult
-  | UnansweredTurnReply
 
 /** Every candidate and restore of this chat, or null when the host could not answer. */
 export async function listCandidateCheckpoints(
@@ -260,66 +252,27 @@ export async function previewCandidateCheckpoint(
   }
 }
 
-export type CandidateRestoreSelection = {
-  candidate: number
-  previewId: string
+export type CandidateRestoreSelection = PiCandidateRestoreRequest & {
   objectiveRevision?: string
   objectiveSupport?: PiCandidateObjectiveSupport
-  paths?: readonly string[]
-  includeNotOwned?: boolean
 }
 
-/** Takes the workspace back to what one preview showed, for the files the person picked. The
- *  preview stops matching when anything it showed changes, and the host refuses then. */
-export async function restoreCandidateCheckpoint(
+/** Takes the workspace back to what one preview showed, for the files the person picked. */
+export function restoreCandidateCheckpoint(
   target: RuntimeClientTarget,
   sessionId: string,
-  selection: CandidateRestoreSelection
-): Promise<StructuredAgentSessionCandidateRestoreReply> {
-  let submitted = false
-  try {
-    const fence = await readRuntimeFence(target, sessionId)
-    if (fence === null) {
-      return { ok: false, reason: 'failed' }
-    }
-    const resolvedRevision = await resolveCandidateObjectiveRevision(
-      target,
-      sessionId,
-      selection.objectiveRevision,
-      selection.objectiveSupport
-    )
-    if (resolvedRevision === null) {
-      return { ok: false, reason: 'failed' }
-    }
-    const fields = {
-      objectiveRevision: resolvedRevision,
-      candidate: selection.candidate,
-      previewId: selection.previewId,
-      ...(selection.paths ? { paths: [...selection.paths] } : {}),
-      ...(selection.includeNotOwned ? { includeNotOwned: true } : {})
-    }
-    const envelope = {
-      sessionId,
-      clientOperationId: createStructuredAgentSessionOperationId(createBrowserUuid),
-      expectedRuntimeFence: fence,
-      payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-        method: AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
-        sessionId,
-        fields
-      })
-    }
-    submitted = true
-    return readTurnReply(
-      await callStructuredAgentSession<unknown>(
-        target,
-        AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
-        { envelope, ...fields }
-      ),
-      PiCandidateRestoreResultSchema
-    )
-  } catch {
-    return { ok: false, reason: submitted ? 'unconfirmed' : 'failed' }
-  }
+  { objectiveRevision, objectiveSupport, ...request }: CandidateRestoreSelection
+): Promise<PiCandidateRestoreReply> {
+  return restorePiCandidate(
+    {
+      call: (method, params) => callStructuredAgentSession<unknown>(target, method, params),
+      readFence: () => readRuntimeFence(target, sessionId),
+      newOperationId: () => createStructuredAgentSessionOperationId(createBrowserUuid)
+    },
+    sessionId,
+    request,
+    () => resolveCandidateObjectiveRevision(target, sessionId, objectiveRevision, objectiveSupport)
+  )
 }
 
 /** Copies one candidate into a disposable folder on the host, outside the workspace. */

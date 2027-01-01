@@ -67,6 +67,22 @@ const LIST = {
   epoch: 0
 }
 
+const RESTORED = { ok: true, files: [{ path: 'a.txt', state: 'restored' }] }
+
+/** A restore is a mutation, so the host answers it in the envelope of one. */
+const answerRestore = (method: string): unknown =>
+  method === 'agentSession.history'
+    ? { ok: true, page: { fence: 7, items: [] } }
+    : method === 'agentSession.candidateCheckpointRestore'
+      ? {
+          ok: true,
+          replayed: false,
+          fence: 7,
+          cursor: { epoch: 'e', sequence: 1 },
+          value: RESTORED
+        }
+      : null
+
 describe('mobile candidate checkpoints', () => {
   it('reads the list under the host objective revision and parses it whole', async () => {
     const { source, calls } = pairedHost(() => LIST)
@@ -125,21 +141,13 @@ describe('mobile candidate checkpoints', () => {
   })
 
   it('restores only the picked files, fenced to the chat history the host owns', async () => {
-    const { source, calls } = pairedHost((method) => {
-      if (method === 'agentSession.history') {
-        return { ok: true, page: { fence: 7, items: [] } }
-      }
-      if (method === 'agentSession.candidateCheckpointRestore') {
-        return { ok: true, files: [{ path: 'a.txt', state: 'restored' }] }
-      }
-      return null
-    })
+    const { source, calls } = pairedHost(answerRestore)
     const reply = await restoreMobileCandidate(source, {
       candidate: 1,
       previewId: 'preview-1',
       paths: ['a.txt']
     })
-    expect(reply).toEqual({ ok: true, files: [{ path: 'a.txt', state: 'restored' }] })
+    expect(reply).toEqual(RESTORED)
     const restore = calls.find((call) => call.method === 'agentSession.candidateCheckpointRestore')
     expect(restore?.params).toMatchObject({
       objectiveRevision: 'host-obj-2',
@@ -152,24 +160,13 @@ describe('mobile candidate checkpoints', () => {
   })
 
   it('restores under the legacy revision on a confirmed older host, without asking', async () => {
-    const { source, calls } = pairedHost(
-      (method) => {
-        if (method === 'agentSession.history') {
-          return { ok: true, page: { fence: 7, items: [] } }
-        }
-        if (method === 'agentSession.candidateCheckpointRestore') {
-          return { ok: true, files: [{ path: 'a.txt', state: 'restored' }] }
-        }
-        return null
-      },
-      { candidateObjective: false }
-    )
+    const { source, calls } = pairedHost(answerRestore, { candidateObjective: false })
     const reply = await restoreMobileCandidate(source, {
       candidate: 1,
       previewId: 'preview-1',
       paths: ['a.txt']
     })
-    expect(reply).toEqual({ ok: true, files: [{ path: 'a.txt', state: 'restored' }] })
+    expect(reply).toEqual(RESTORED)
     expect(calls.some((call) => call.method === 'agentSession.candidateCheckpointObjective')).toBe(
       false
     )
@@ -178,21 +175,13 @@ describe('mobile candidate checkpoints', () => {
   })
 
   it('refuses to restore anything when a capable host cannot prove its objective', async () => {
-    const { source, calls } = pairedHost(
-      (method) => {
-        if (method === 'agentSession.history') {
-          return { ok: true, page: { fence: 7, items: [] } }
-        }
-        return { ok: true, files: [{ path: 'a.txt', state: 'restored' }] }
-      },
-      { objectiveReply: null }
-    )
+    const { source, calls } = pairedHost(answerRestore, { objectiveReply: null })
     const reply = await restoreMobileCandidate(source, {
       candidate: 1,
       previewId: 'preview-1',
       paths: ['a.txt']
     })
-    expect(reply).toEqual({ ok: false, reason: 'unavailable' })
+    expect(reply).toEqual({ ok: false, reason: 'failed' })
     expect(calls.some((call) => call.method === 'agentSession.candidateCheckpointRestore')).toBe(
       false
     )

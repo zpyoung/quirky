@@ -5,6 +5,7 @@ import type {
   PiCandidateObjectiveState,
   PiCandidateRefusal
 } from '../../../../src/shared/pi-candidate-checkpoint'
+import type { UnansweredTurnReply } from '../../../../src/shared/turn-undo-caller'
 import {
   buildRestoreSelection,
   initialSelection,
@@ -26,7 +27,7 @@ import type { MobileCandidateSource } from './mobile-candidate-source'
 
 /** What the last ask came to, worded by the sheet that shows it. */
 export type MobileCandidateOutcome =
-  | { kind: 'refusal'; reason: PiCandidateRefusal }
+  | { kind: 'refusal'; reason: PiCandidateRefusal | UnansweredTurnReply['reason'] }
   | { kind: 'recorded'; seq: number }
   | { kind: 'promoted'; seq: number }
   | { kind: 'restored'; restored: number; leftAlone: number }

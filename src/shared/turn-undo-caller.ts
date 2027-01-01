@@ -33,7 +33,7 @@ export type TurnUndoCaller = {
   newOperationId: () => string
 }
 
-type TurnUndoTransport = {
+export type TurnUndoTransport = {
   /** Calls the host that owns the chat, and throws when no answer came back. */
   call: (method: string, params: unknown) => Promise<unknown>
   readFence: () => Promise<number | null>
