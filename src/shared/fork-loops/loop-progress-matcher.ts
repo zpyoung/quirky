@@ -4,21 +4,10 @@ import type {
   ProgressMatchResult
 } from '../../packages/plugin-sdk/progress-matcher'
 import { matchProgressEvents } from '../../packages/plugin-sdk/progress-matcher'
-import { sha256 } from '../sha256'
-import type { LoopAttempt } from './loop-attempt'
+import { sha256Hex } from '../sha256'
+import { CHECK_DELTA_BY_DISPOSITION, type LoopAttempt } from './loop-attempt'
 import { outcomeOf } from './loop-attempt-progress'
-
-function digest(value: string): string {
-  return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('')
-}
-
-const CHECK_DELTA = {
-  advanced: 'improved',
-  unchanged: 'unchanged',
-  regressed: 'worse'
-} as const
+import { MICROS_PER_DOLLAR } from './loop-budget-terms'
 
 /**
  * The matcher scope one loop objective/queue window is judged under. Producers pass this
@@ -30,7 +19,7 @@ export function loopMatcherScope(
   objectiveRevision: string,
   queueItemId: string | null
 ): string {
-  return digest(JSON.stringify([loopId, objectiveRevision, queueItemId]))
+  return sha256Hex(JSON.stringify([loopId, objectiveRevision, queueItemId]))
 }
 
 function scopeOf(attempt: LoopAttempt): string {
@@ -49,10 +38,11 @@ function changeOf(attempt: LoopAttempt): boolean | null {
 /** An unchanged tree says nothing about which approach was tried, as in the loop signals. */
 function approachOf(attempt: LoopAttempt): string | null {
   const { changedPaths, treeAfter } = attempt.verified
-  return (changedPaths ?? 0) > 0 && treeAfter !== null ? digest(treeAfter) : null
+  return (changedPaths ?? 0) > 0 && treeAfter !== null ? sha256Hex(treeAfter) : null
 }
 
-function gapEvent(id: string): ProgressMatchEvent {
+/** Where events are missing, so no run is claimed across it. */
+export function gapEvent(id: string): ProgressMatchEvent {
   return {
     id,
     kind: 'gap',
@@ -90,13 +80,13 @@ function baseOf(attempt: LoopAttempt): ProgressMatchEvent {
           : null,
     attempt: `${attempt.n}:${attempt.attempt}`,
     input: attempt.input.identity,
-    command: digest(attempt.scope.measureDefinition ?? attempt.input.identity ?? 'check'),
+    command: sha256Hex(attempt.scope.measureDefinition ?? attempt.input.identity ?? 'check'),
     approach: approachOf(attempt),
     outcome: outcome === 'passed' ? 'succeeded' : outcome === 'failed' ? 'failed' : 'unknown',
     errorSignature: outcome === 'failed' ? attempt.verified.failureSignature : null,
     materialChange: changeOf(attempt),
     checkDelta: 'unknown',
-    costUsd: attempt.cost.micros === null ? null : attempt.cost.micros / 1_000_000,
+    costUsd: attempt.cost.micros === null ? null : attempt.cost.micros / MICROS_PER_DOLLAR,
     intent: null,
     phase: null
   }
@@ -145,7 +135,7 @@ export function loopProgressEvents(
     } else {
       events.push({
         ...event,
-        checkDelta: CHECK_DELTA[attempt.disposition as keyof typeof CHECK_DELTA] ?? 'unknown'
+        checkDelta: CHECK_DELTA_BY_DISPOSITION[attempt.disposition] ?? 'unknown'
       })
     }
   }
