@@ -162,6 +162,35 @@ describe('legacy-history-export (standalone, runs under plain node)', () => {
     expect(totalRuns).toBeGreaterThanOrEqual(30)
   })
 
+  it('never names a workstream twice in one part, which the importer would refuse', () => {
+    const run = (runId: string, stageSizes: number[]) => ({
+      runId,
+      workstreamId: 'ws-1',
+      stages: stageSizes.map((size, index) => ({
+        stageId: `${runId}-${index}`,
+        text: 'x'.repeat(size)
+      }))
+    })
+    const ledger: ExportedLedger = {
+      version: 1,
+      ownerHostId: 'host-1',
+      projectId: 'project:p1',
+      workstreamId: 'ws-1',
+      sequence: 1,
+      runs: [run('before', [300]), run('large', [2000, 2000, 400]), run('after', [300])]
+    }
+    const { files } = buildExportParts([ledger], {
+      exportedAt: AT,
+      fileName: 'pipelines.sqlite',
+      maxBytes: 4096
+    })
+    const parts: { ledgers: ExportedLedger[] }[] = files.map(({ text }) => JSON.parse(text))
+    expect(parts.map(({ ledgers }) => ledgers.length)).toEqual(parts.map(() => 1))
+    expect(
+      parts.flatMap(({ ledgers }) => ledgers.flatMap(({ runs }) => runs.map(({ runId }) => runId)))
+    ).toEqual(['before', 'large', 'large', 'after'])
+  })
+
   it('main() reads a real legacy database read-only and refuses to overwrite without --force', () => {
     dir = mkdtempSync(join(tmpdir(), 'legacy-export-'))
     const dbPath = join(dir, 'pipelines.sqlite')
