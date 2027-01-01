@@ -3,10 +3,15 @@ import {
   createEvaluationCaseCommands,
   evaluationDecisionDestinations
 } from '../../config/storybook/Plugins/Evaluations-cases'
-import { captureStory, openStoryPage, STORY_THEMES } from './helpers/story-page-capture'
+import {
+  captureStory,
+  openStoryPage,
+  STORY_BROWSER,
+  STORY_THEMES
+} from './helpers/story-page-capture'
 import { test } from './helpers/storybook-server'
 
-test.use({ channel: 'chrome', headless: true, reducedMotion: 'reduce' })
+test.use(STORY_BROWSER)
 test.describe.configure({ timeout: 240_000 })
 
 const PAGE_SIZE = 20
