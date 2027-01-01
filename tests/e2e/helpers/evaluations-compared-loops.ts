@@ -46,7 +46,7 @@ export function storeComparedLoops(directory: string): void {
           activeMs: 1000
         }
       ],
-      decisions: [{ outcome: 'waiting', reason: 'usage-limit' }]
+      decisions: [{ outcome: 'waiting', reason: 'limit-reset' }]
     })
     const attributedSummary = loopRecordSchema.parse({
       ...attributed,
