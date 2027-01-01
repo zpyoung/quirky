@@ -12,6 +12,42 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2027.101.0] - 2027-01-01
+
+### Changed
+
+- **Running setup from mobile Tasks shows the task's title and issue reference** while asking for consent, and tells apart approving one version of a script from trusting the whole repository, future hooks included. New Workspace on mobile makes the same distinction.
+- **Plugins get worktree branch names by declaring that they use them.** A plugin that declares `agentManifest` version 1 for `quirky.host` receives them. Project Resources already does, so nothing changes for it.
+- Contributors now need verified screenshots for UI changes, compared against production patterns and reviewed independently. Storybook has a desktop and phone comparison under Controls → Gallery, changed styles are linted against the design rules, and an advisory audit compares captures weekly.
+
+### Fixed
+
+- **An approval given in Needs You or on your phone reaches the waiting Pi Durable agent right away**, also after the host restarts. Before, it could sit unread until it expired a day later. Two chats asking for the same edit each ask their own question, and an approval that crosses a stop approves nothing.
+- **Restoring a candidate no longer overwrites your own later edits.** It takes back only what Pi provably changed and asks about anything else. It also waits for an interrupted restore, and sees unsaved text in chats that run in a subfolder.
+- The phone no longer reports every successful candidate restore as interrupted.
+- Deleting a chat also releases the file versions its candidates kept in your repository.
+- **A late CI correction no longer counts as a new request from you.** Each one came with a fresh allowance, so a failing CI run could keep starting paid turns.
+- A Codex loop with a Claude judge and a cost cap no longer pauses after every judgment. Loops and their advisers agree on what counts as a smallest gain.
+- Repeating a cancel in a terminal chat can't stop a later turn.
+- A chat that a plugin restricts can't be copied to a terminal, where it would run without those limits.
+- The avatar starts on Mercury once you connect it after a Claude chat. When Mercury stops the avatar, Quirky says why, offers a restart and shows where to reconnect.
+- Avatar's first turn on an OpenAI connection no longer fails with HTTP 400. Saved Chat Completions connections move to the Responses API.
+- **Pi Durable chats:** tasks still running at a restart are no longer marked as failed. Answers find their traces, a chat waiting for its checks can be opened again, and an approval is saved under the plugin that declares the agent. A receipt written after a crash stays readable, so a used approval still counts as used.
+- The live progress inspector shows the context the chat was actually told about, counts only the agent's own calls, and keeps a running history query when another one is refused.
+- Agents hear who owns a file again in chats that run in a subfolder.
+- Ordinary Claude and Codex traces can count as complete, and collection continues after switching agents. Every agent whose history expired is named, comparing trajectories no longer fails on an unproven shared charge, and a host too old for pins is no longer reported as lacking Observe.
+- **Importing old pipeline history brings in every run**, and a continued session's cost is counted once. Export and import again to recover what an earlier import missed.
+- Pipelines check a fix against the test that reproduced the bug, even if the agent names another. A session that ends during a check stays ended, a session you let continue twice is still timed, and a restart doesn't repeat a relaunch.
+- **Withdrawn Evaluations results can no longer be recommended**, qualify a deployment or be approved for a live trial. A loop candidate whose evidence was replaced is refused.
+- A deployment's page buttons now appear, so assignments past the first 20 are reachable, and its columns have readable titles.
+- Folders left open by Evaluations loops, trials and optimizer drafts are closed. One could hold back hidden tests in every project.
+- Evaluations counts the usage-limit waits that happened, keeps unfinished loop comparisons listed, and applies the same time limit to loop attempts as to experiments.
+- The kind "Reference" in Project Resources is now translated.
+
+### Security
+
+- Pi Durable's file tools refuse `.git` in any letter case. On macOS, `.GIT/config` reached the same file.
+
 ## [2026.1231.0] - 2026-12-31
 
 ### Added
