@@ -22,6 +22,7 @@ import type { TraceObservationService } from '../trace-observation/trace-observa
 import type { TraceObservationScope } from '../../shared/trace-observation'
 import {
   placeTraceSession,
+  refusePlace,
   type TraceProjectCatalog,
   type TraceSessionPlace
 } from '../trace-observation/trace-session-scope'
@@ -65,10 +66,6 @@ function sourceSessionsOf(attempt: LoopAttempt, state: BudgetState): SessionKey[
     }
   }
   return found
-}
-
-function wasRevoked(collected: CollectedTrace): boolean {
-  return Object.hasOwn(collected, 'revoked') && Reflect.get(collected, 'revoked') === true
 }
 
 type ScopeParts = {
@@ -292,7 +289,7 @@ export function createLoopTrajectoryFindings(
     for (const record of recordBySessionId.values()) {
       try {
         const collected = await service.collectedOfChat(recordCallerOf(record))
-        if (wasRevoked(collected)) {
+        if (collected.revoked) {
           continue
         }
         eventsRead += collected.events.length
@@ -353,10 +350,7 @@ export function createLoopTrajectoryFindings(
       return (
         scope !== undefined &&
         scope.state === 'observing' &&
-        (scope.workspaces === null || scope.workspaces.includes(place.workspace)) &&
-        !scope.holdouts.includes(place.workspace) &&
-        (scope.branches === null ||
-          (place.branch !== null && scope.branches.includes(place.branch))) &&
+        refusePlace(place, scope) === null &&
         scope.collections.some((open) => open.id === collection && open.closedAt === null)
       )
     }
