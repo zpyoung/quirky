@@ -82,9 +82,13 @@ it('asks before it takes a file back that somebody else changed too', async () =
 it('restores nothing over an interrupted restore that still has to be put back', async () => {
   await interruptCandidateRestore({ folder, state })
   const waiting = start({ unsaved: true })
-  expect(
-    await waiting.candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
-  ).toEqual({ ok: false, reason: 'unavailable' })
+  await waiting.candidates.record('another-chat', { objectiveRevision: REV })
+  // the files are as half changed for another chat in the same folder
+  for (const chat of ['chat', 'another-chat']) {
+    expect(
+      await waiting.candidates.preview(chat, { objectiveRevision: REV, candidate: 1 })
+    ).toEqual({ ok: false, reason: 'unavailable' })
+  }
 
   const settled = start()
   expect(

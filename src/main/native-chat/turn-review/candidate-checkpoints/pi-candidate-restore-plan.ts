@@ -222,12 +222,11 @@ export async function readyCandidateRestore(args: {
   if (recovery.state !== 'full') {
     return refused('view-only')
   }
-  // putting that one back later would take the files this one restored back with it
+  // putting one back later, of this chat or another, would take the files this one restored with it
   const isUnsettled = records
     .applying()
     .some(
       (restore) =>
-        restore.sessionId === sessionId &&
         restore.workspaceId === workspace.id &&
         restore.folder === root &&
         !args.writing.has(restore.id) &&
