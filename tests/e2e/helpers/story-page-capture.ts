@@ -30,6 +30,15 @@ export async function captureStory(
 ): Promise<void> {
   await page.evaluate(async () => {
     await document.fonts.ready
+    // A theme's colors fade in, and a capture taken meanwhile differs in a few pixels each time.
+    const isEnding = ({ effect }: Animation) =>
+      Number.isFinite(Number(effect?.getComputedTiming().endTime))
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(isEnding)
+        .map(({ finished }) => finished)
+    )
     await new Promise<void>((done) =>
       requestAnimationFrame(() => requestAnimationFrame(() => done()))
     )

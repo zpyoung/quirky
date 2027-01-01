@@ -1,4 +1,8 @@
 import { expect, type Page } from '@stablyai/playwright-test'
+import {
+  createEvaluationCaseCommands,
+  evaluationDecisionDestinations
+} from '../../config/storybook/Plugins/Evaluations-cases'
 import { captureStory, openStoryPage, STORY_THEMES } from './helpers/story-page-capture'
 import { test } from './helpers/storybook-server'
 
@@ -13,56 +17,69 @@ const shortName = (index: number) => `release-${200 + index}`
 const longName = (index: number) =>
   `release-${200 + index}-payments-service-regression-after-the-regional-failover`
 
-/** The story has one assignment. This answers for a deployment that needs three pages, as the worker does. */
-async function fillDeployment(page: Page, nameOf: (index: number) => string): Promise<void> {
-  const assignments = Array.from({ length: COUNT }, (_, index) => ({
-    unitId: nameOf(index + 1),
-    arm: 'shadow',
-    outcome: index % 3 === 0 ? null : { kind: 'agree', afterRollback: false }
-  }))
+/** A story's answer fits one page. This answers one read with more rows, a page at a time, as the worker does. */
+async function answerByPage(
+  page: Page,
+  read: { command: string; view: string; field: string; rows: readonly unknown[]; result: object },
+  pageSize: number
+): Promise<void> {
   await page.addInitScript(
-    ({ assignments, pageSize }) => {
+    ({ command, view, field, rows, result, pageSize }) => {
       window.addEventListener('message', (event) => {
         const { action, params, requestId } = Object(event.data)
         const { id, args } = Object(params)
-        if (
-          action !== 'commands.invoke' ||
-          id !== 'deployments.read' ||
-          args?.view !== 'deployment'
-        ) {
+        if (action !== 'commands.invoke' || id !== command || args?.view !== view) {
           return
         }
         event.stopImmediatePropagation()
         const offset = Number(args.offset ?? 0)
-        const result = {
-          deploymentId: args.deploymentId,
-          name: 'Artifact-first shadow rollout',
-          phase: 'shadow',
-          isCandidateSelected: false,
-          isQualified: false,
-          qualified: null,
-          spentKnownMicros: 220_000,
-          unknownOutcomes: 0,
-          blockers: [],
-          pageSize,
-          assignments: assignments.slice(offset, offset + pageSize),
-          assignmentCount: assignments.length,
-          verdicts: [],
-          events: [
-            { type: 'created', at: Date.UTC(2026, 11, 15, 15), by: 'Desktop app', subject: null }
-          ]
-        }
-        document
-          .querySelector('iframe')
-          ?.contentWindow?.postMessage(
-            { type: 'quirky-panel-action-result', requestId, ok: true, value: { result } },
-            '*'
-          )
+        const shown = { [field]: rows.slice(offset, offset + pageSize), offset, pageSize }
+        document.querySelector('iframe')?.contentWindow?.postMessage(
+          {
+            type: 'quirky-panel-action-result',
+            requestId,
+            ok: true,
+            value: { result: { ...result, ...shown } }
+          },
+          '*'
+        )
       })
     },
-    { assignments, pageSize: PAGE_SIZE }
+    { ...read, pageSize }
   )
 }
+
+const fillDeployment = (page: Page, nameOf: (index: number) => string) =>
+  answerByPage(
+    page,
+    {
+      command: 'deployments.read',
+      view: 'deployment',
+      field: 'assignments',
+      rows: Array.from({ length: COUNT }, (_, index) => ({
+        unitId: nameOf(index + 1),
+        arm: 'shadow',
+        outcome: index % 3 === 0 ? null : { kind: 'agree', afterRollback: false }
+      })),
+      result: {
+        deploymentId: 'deployment-artifacts',
+        name: 'Artifact-first shadow rollout',
+        phase: 'shadow',
+        isCandidateSelected: false,
+        isQualified: false,
+        qualified: null,
+        spentKnownMicros: 220_000,
+        unknownOutcomes: 0,
+        blockers: [],
+        assignmentCount: COUNT,
+        verdicts: [],
+        events: [
+          { type: 'created', at: Date.UTC(2026, 11, 15, 15), by: 'Desktop app', subject: null }
+        ]
+      }
+    },
+    PAGE_SIZE
+  )
 
 const panelOf = (page: Page) => page.frameLocator('iframe[title="Evaluations"]')
 
@@ -117,16 +134,26 @@ test('the trade-offs, whose page buttons deployments reuse', async ({
   page,
   storybookOrigin
 }, testInfo) => {
-  // The story's trade-off fits one page. This leaves its rows as they are and says that more follow.
-  await page.addInitScript(() => {
-    window.addEventListener('message', (event) => {
-      const result = Object(Object(Object(event.data).value).result)
-      if (result.frontierId && Array.isArray(result.rows)) {
-        result.pageSize = result.rows.length
-        result.rowCount = result.rows.length * 2
-      }
-    })
+  const answer = createEvaluationCaseCommands(
+    false,
+    false,
+    null
+  )('frontiers.read', {
+    view: 'frontier',
+    frontierId: evaluationDecisionDestinations.frontier.replace('tradeoff:', '')
   })
+  const { rows, ...result } = Object(Object(Object(answer).value).result)
+  await answerByPage(
+    page,
+    {
+      command: 'frontiers.read',
+      view: 'frontier',
+      field: 'rows',
+      rows: [...rows, ...rows],
+      result: { ...result, rowCount: rows.length * 2 }
+    },
+    rows.length
+  )
   await page.setViewportSize({ width: WIDTHS.regular, height: 900 })
   await openStoryPage(page, storybookOrigin, 'plugins-evaluations--tradeoff-detail', {
     theme: 'light'
