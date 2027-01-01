@@ -22,7 +22,7 @@ export const projectCatalog = z.strictObject({
       id: identity,
       repoId: identity,
       projectId: identity.nullable(),
-      /** The worktree's verified branch, when the host could tell. Older hosts omit it. */
+      /** The worktree's verified branch. Only for plugins that answer `agentManifest` for the host. */
       branch: identity.nullable().optional()
     })
   ),

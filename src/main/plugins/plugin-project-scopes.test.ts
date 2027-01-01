@@ -1,5 +1,6 @@
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
-import { expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { projectCatalog } from '../../shared/plugins/project-catalog'
 import { authorizeSource } from './plugin-source-identity'
@@ -418,50 +419,112 @@ it('lets a notebook read branch facts only while the repository remains in the a
   }
 })
 
-it('carries the verified branch, normalized, into the plugin catalog', async () => {
-  const { approvedCatalog } = await import('./plugin-project-scopes')
-  const catalog = approvedCatalog(
-    {
-      projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo-app'] }],
-      repos: [{ id: 'repo-app', projectGroupId: null }],
-      folders: [],
-      groups: [],
-      worktrees: [
-        {
-          id: 'repo-app::/work/app',
-          repoId: 'repo-app',
-          projectId: 'app',
-          branch: 'refs/heads/feature/ship'
-        },
-        { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app', branch: null }
-      ]
-    },
-    ['project:app']
+describe('worktree branches in the catalog', () => {
+  const shipped = readFileSync(
+    new URL('../../../plugins/project-resources/quirky-plugin.json', import.meta.url),
+    'utf8'
   )
-  // The shared projection never carries branch metadata to unrelated plugins.
-  expect(catalog.worktrees).toEqual([
-    { id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' },
-    { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app' }
-  ])
-  const { withWorktreeBranches } = await import('./plugin-project-scopes')
-  expect(
-    withWorktreeBranches(catalog, {
-      projects: catalog.projects,
-      repos: catalog.repos,
-      folders: catalog.folders,
-      groups: catalog.groups,
-      worktrees: [
+  const plain = {
+    manifestVersion: 1,
+    pluginApi: 2,
+    publisher: 'lab',
+    id: 'notebook',
+    name: 'Notebook',
+    version: '1.0.0',
+    main: 'worker.mjs',
+    engines: { quirky: '>=2.0.0' },
+    requires: { commands: 1, projects: 1, invocation: 1, requests: 1 },
+    capabilities: [{ kind: 'projects:read' }]
+  }
+  const providing = (route: object) => ({
+    ...plain,
+    contributes: {
+      provides: [
         {
-          id: 'repo-app::/work/app',
-          repoId: 'repo-app',
-          projectId: 'app',
-          branch: 'refs/heads/feature/ship'
-        },
-        { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app', branch: null }
+          name: 'agentManifest',
+          version: 1,
+          handler: 'manifest',
+          consumers: ['quirky.host'],
+          ...route
+        }
       ]
-    }).worktrees
-  ).toEqual([
-    { id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app', branch: 'feature/ship' },
-    { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app' }
-  ])
+    }
+  })
+
+  function install(input: unknown) {
+    const manifest = pluginManifestSchema.parse(input)
+    const pluginKey = `${manifest.publisher}.${manifest.id}`
+    const plugin = authorizeSource(
+      {
+        manifest,
+        pluginKey,
+        rootDir: '/plugin',
+        isDev: false,
+        generation: 'one',
+        contentHash: null,
+        consentFingerprint: ''
+      },
+      'installed',
+      { projectGrants: { [pluginKey]: ['project:app'] } }
+    )
+    if ('error' in plugin) {
+      throw new Error(plugin.error)
+    }
+    return plugin
+  }
+
+  async function worktreesSeenBy(plugin: ReturnType<typeof install>) {
+    const runtime = new PluginWorkflows(
+      '/profile',
+      undefined,
+      async () => undefined,
+      () => true,
+      async () => {},
+      async () => ({
+        projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo'] }],
+        repos: [{ id: 'repo', projectGroupId: null }],
+        folders: [],
+        groups: [],
+        worktrees: [
+          { id: 'ship', repoId: 'repo', projectId: 'app', branch: 'refs/heads/feature/ship' },
+          { id: 'detached', repoId: 'repo', projectId: 'app', branch: null }
+        ]
+      })
+    )
+    try {
+      runtime.reconcile([plugin])
+      return projectCatalog.parse(await runtime.bind(plugin)('projects.catalog', {})).worktrees
+    } finally {
+      runtime.close()
+    }
+  }
+
+  const withoutBranches = [
+    { id: 'ship', repoId: 'repo', projectId: 'app' },
+    { id: 'detached', repoId: 'repo', projectId: 'app' }
+  ]
+  const withBranches = [{ ...withoutBranches[0], branch: 'feature/ship' }, withoutBranches[1]]
+
+  it.each([
+    ['a plugin that answers the agent manifest for the host', providing({})],
+    ['Project Resources as shipped', JSON.parse(shipped.replace('__FIRST_V2_HOST__', '2.0.0'))]
+  ])('names them for %s', async (_, manifest) => {
+    expect(await worktreesSeenBy(install(manifest))).toEqual(withBranches)
+  })
+
+  it.each([
+    ['declares nothing', plain],
+    [
+      'only has the key of Project Resources',
+      { ...plain, publisher: 'quirky', id: 'project-resources' }
+    ],
+    ['answers another version', providing({ version: 2 })],
+    ['answers only other plugins', providing({ consumers: ['lab.index'] })]
+  ])('leaves them out for a plugin that %s', async (_, manifest) => {
+    expect(await worktreesSeenBy(install(manifest))).toEqual(withoutBranches)
+  })
+
+  it('asks the owner again when an update declares it', () => {
+    expect(install(providing({})).consentFingerprint).not.toBe(install(plain).consentFingerprint)
+  })
 })

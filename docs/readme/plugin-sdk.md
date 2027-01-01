@@ -130,6 +130,9 @@ These contracts also have major 1. The
   way, such as `plugins.invokeCommand`, never has it. It needs `invocation@1`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
+- `ctx.projects.catalog()` of `projects@1` adds the `branch` of a worktree only for a plugin that
+  provides `agentManifest` version 1 to `quirky.host`, because that answer depends on the branch.
+  An update that adds this provider needs the owner's approval again.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
 - `schedules` allows `"onActivation": true` on a job. It needs `invocation@1` and
   `projects:read`.

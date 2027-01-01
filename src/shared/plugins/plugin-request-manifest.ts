@@ -90,6 +90,19 @@ type RequestManifest = {
   }
 }
 
+/** Whether the plugin declares that the host may ask it this operation. */
+export function answersHost(
+  { contributes: { provides = [] } }: Pick<RequestManifest, 'contributes'>,
+  operation: { name: string; version: number }
+): boolean {
+  return provides.some(
+    ({ name, version, consumers }) =>
+      name === operation.name &&
+      version === operation.version &&
+      consumers.includes(HOST_REQUEST_CONSUMER)
+  )
+}
+
 export function validateRequestDeclarations(
   manifest: RequestManifest,
   has: (kind: string) => boolean,
