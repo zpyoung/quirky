@@ -119,8 +119,7 @@ for (const width of [1920, 1280]) {
       .locator('[data-annotation-block-key]')
       .filter({ has: quirkyPage.getByRole('cell', { name: 'Item 11999', exact: true }) })
     await annotation.hover()
-    // Find's bar can cover this button, and a click would scroll the last row away to reach it.
-    await annotation.getByRole('button', { name: 'Add note', exact: true }).press('Enter')
+    await annotation.getByRole('button', { name: 'Add note', exact: true }).click()
     const composer = preview.getByPlaceholder('Add note for the AI')
     await composer.fill('Review the final table rows')
     await composer.press('Enter')
