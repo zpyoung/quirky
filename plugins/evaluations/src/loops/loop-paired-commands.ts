@@ -26,6 +26,7 @@ import {
   revalidateLoopRecommendation
 } from './loop-recommendation'
 import {
+  candidateHypothesisReasons,
   loopCandidateScope,
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
@@ -125,23 +126,28 @@ function candidateIntactReasons(
       (rec) =>
         loopRecommendationScope(rec.conditions, rec.policyDigest) === loopCandidateScope(candidate)
     )
-  if (!recommendation) {
-    reasons.push({ code: 'loop_candidate_not_intact', subject: candidate.policyDigest })
-    return reasons
+  const verdict =
+    recommendation &&
+    revalidateLoopRecommendation(recommendation, {
+      loops: judged,
+      isHistoryComplete:
+        isGranted && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+      familyOf: familyMapOf(db, projectKey),
+      familyDigest: familyGroupingOf(db, projectKey)?.digest ?? null,
+      ruleDigest: outcomeRuleDigest(db, projectKey),
+      withdrawnScopes: loops.withdrawnScopes(),
+      selectedPolicyDigest: loops.policyChoiceDigest(candidate.conditions)
+    })
+  const hypothesis = recommendation && {
+    evidence: recommendation.evidence,
+    invalidReasons: verdict?.ok === false ? verdict.reasons : []
   }
-  const verdict = revalidateLoopRecommendation(recommendation, {
-    loops: judged,
-    isHistoryComplete:
-      isGranted && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
-    familyOf: familyMapOf(db, projectKey),
-    familyDigest: familyGroupingOf(db, projectKey)?.digest ?? null,
-    ruleDigest: outcomeRuleDigest(db, projectKey),
-    withdrawnScopes: loops.withdrawnScopes(),
-    selectedPolicyDigest: loops.policyChoiceDigest(candidate.conditions)
-  })
-  if (!verdict.ok) {
-    reasons.push(...verdict.reasons.map(({ code, subject }) => ({ code, subject })))
-  }
+  reasons.push(
+    ...candidateHypothesisReasons(candidate, hypothesis).map(({ code, subject }) => ({
+      code,
+      subject
+    }))
+  )
   return reasons
 }
 

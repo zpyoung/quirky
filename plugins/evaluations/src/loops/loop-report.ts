@@ -12,6 +12,7 @@ import {
 } from './loop-recommendation'
 import type { LoopSyncState } from './loop-store'
 import {
+  candidateHypothesisReasons,
   loopCandidateScope,
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
@@ -198,25 +199,12 @@ export function describeLoops(
           loopRecommendationScope(rec.conditions, rec.policyDigest) ===
           loopCandidateScope(candidate)
       )
-      const isIntact =
-        hypothesis !== undefined &&
-        hypothesis.isIntact &&
-        hypothesis.evidence.digest === candidate.recommendation.evidenceDigest
+      const invalidReasons = candidateHypothesisReasons(candidate, hypothesis)
       return {
         ...candidate,
         candidateDigest: loopPolicyCandidateDigest(candidate),
-        isIntact,
-        invalidReasons: isIntact
-          ? []
-          : hypothesis !== undefined && !hypothesis.isIntact
-            ? hypothesis.invalidReasons
-            : [
-                {
-                  code: 'loop_candidate_not_intact',
-                  subject: candidate.policyDigest,
-                  evidenceIds: []
-                }
-              ]
+        isIntact: invalidReasons.length === 0,
+        invalidReasons
       }
     })
   return {

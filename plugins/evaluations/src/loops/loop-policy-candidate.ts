@@ -132,6 +132,24 @@ export function loopPolicyCandidateDigest(candidate: LoopPolicyCandidate): strin
   return canonicalDigest('loop-policy-candidate', candidate)
 }
 
+/**
+ * Why a candidate's hypothesis no longer stands, for the page and for every action. One that was
+ * asked for again on other evidence isn't the one that the owner approved.
+ */
+export function candidateHypothesisReasons(
+  candidate: LoopPolicyCandidate,
+  hypothesis:
+    | { evidence: { digest: string }; invalidReasons: readonly DecisionReason[] }
+    | undefined
+): readonly DecisionReason[] {
+  if (hypothesis && hypothesis.invalidReasons.length > 0) {
+    return hypothesis.invalidReasons
+  }
+  return hypothesis?.evidence.digest === candidate.recommendation.evidenceDigest
+    ? []
+    : [decisionReason('loop_candidate_not_intact', candidate.policyDigest)]
+}
+
 const uniqueReasons = (reasons: readonly DecisionReason[]): DecisionReason[] => {
   const kept: DecisionReason[] = []
   return reasons.filter((reason) => {
