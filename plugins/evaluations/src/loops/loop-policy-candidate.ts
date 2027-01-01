@@ -19,6 +19,7 @@ import {
   loopConditionsSchema,
   loopRecommendationScope,
   revalidateLoopRecommendation,
+  uniqueReasons,
   type LoopRecommendation,
   type LoopRecommendationInput
 } from './loop-recommendation'
@@ -148,18 +149,6 @@ export function candidateHypothesisReasons(
   return hypothesis?.evidence.digest === candidate.recommendation.evidenceDigest
     ? []
     : [decisionReason('loop_candidate_not_intact', candidate.policyDigest)]
-}
-
-const uniqueReasons = (reasons: readonly DecisionReason[]): DecisionReason[] => {
-  const kept: DecisionReason[] = []
-  return reasons.filter((reason) => {
-    const key = `${reason.code} ${reason.subject ?? ''}`
-    if (kept.some((prior) => `${prior.code} ${prior.subject ?? ''}` === key)) {
-      return false
-    }
-    kept.push(reason)
-    return true
-  })
 }
 
 /**
