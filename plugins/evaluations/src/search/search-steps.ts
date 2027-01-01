@@ -21,6 +21,8 @@ import {
 import {
   loadOptimizerBinding,
   openOptimizerRows,
+  OPTIMIZER_DRAFT,
+  reconcileOptimizerDraft,
   reconcileOptimizerScopes,
   removeOptimizerBinding
 } from './optimizer-run'
@@ -158,8 +160,20 @@ export function advanceManualSearch(
   return work
 }
 
+const advanceSearches = stepOver(MANUAL_SEARCH, advanceManualSearch, 'a search')
+/** Also those of an ended search, because nobody sees them. */
+const closeOptimizerFolders = stepOver(
+  OPTIMIZER_DRAFT,
+  (openStore, _projectKey, draftId, _clock, context) =>
+    openStore((store) => reconcileOptimizerDraft(store, draftId, context)),
+  'an optimizer folder'
+)
+
 export const searchSteps: BackgroundStep = {
-  run: stepOver(MANUAL_SEARCH, advanceManualSearch, 'a search'),
+  async run(...input) {
+    await advanceSearches(...input)
+    await closeOptimizerFolders(...input)
+  },
   reset() {
     advancing.clear()
   }

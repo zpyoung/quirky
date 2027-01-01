@@ -16,7 +16,7 @@ import type { RecordedStore } from '../experiments/attempt-recording'
 import type { StateKey } from '../records/evaluation-records'
 import type { DeliveredDraft } from './attempt-events'
 import { isReadableJson } from './draft-validation'
-import { loadManualSearch, searchState, startedSearch } from './manual-search'
+import { loadManualSearch, MANUAL_SEARCH, searchState, startedSearch } from './manual-search'
 import {
   optimizerGuaranteeProblems,
   optimizerWorker,
@@ -32,7 +32,6 @@ export const OPTIMIZER_RUN = 'optimizer-run'
 export const OPTIMIZER_DRAFT = 'optimizer-draft'
 
 const agentName = z.string().min(1).max(64)
-const FOLDER_NAME = 'Search optimizer draft'
 
 /**
  * A scoped, immutable owner approval to draft one approved search's drafts with an agent
@@ -235,7 +234,7 @@ export function removeOptimizerBinding(store: RecordedStore, searchId: string): 
 
 function saveRow(store: RecordedStore, row: OptimizerRow): void {
   const key = rowKey(store, row.sendOperationId)
-  const isOpen = row.phase === 'opening' || row.phase === 'running'
+  const isOpen = row.phase !== 'done' && row.phase !== 'failed'
   const stored = store.records.state(key)
   if (stored) {
     store.records.saveState(key, stored.revision, { state: row, isOpen, at: row.at })
@@ -286,7 +285,8 @@ const phaseAfterClose = (row: OptimizerRow): OptimizerRow['phase'] =>
 const folderSpec = (projectKey: string, row: OptimizerRow) => ({
   operationId: row.folderOperationId,
   projectKey,
-  name: FOLDER_NAME,
+  // The host refuses a name that another draft's folder still has.
+  name: row.folderOperationId,
   seedFiles: [
     { relativePath: 'parent-artifact.json', content: JSON.stringify(row.artifact) },
     { relativePath: 'brief.json', content: JSON.stringify(row.request.brief) }
@@ -324,7 +324,10 @@ async function closeRow(
         workspaceId: hostWorkspaceId
       })
       .catch(() => null)
-    if (deleted?.status === 'deleted') {
+    if (
+      deleted?.status === 'deleted' ||
+      (deleted?.status === 'refused' && deleted.code === 'not_found')
+    ) {
       saveRow(store, {
         ...row,
         hostWorkspaceId,
@@ -358,6 +361,23 @@ export async function reconcileOptimizerScopes(
     if (fresh !== null) {
       await closeRow(store, context, fresh)
     }
+  }
+}
+
+/** Retries the cleanup of a draft whose search is over. An open search's own pass does the others. */
+export async function reconcileOptimizerDraft(
+  store: RecordedStore,
+  stateId: string,
+  context: OptimizerContext
+): Promise<void> {
+  const { records, projectKey } = store
+  const stored = records.state({ projectKey, kind: OPTIMIZER_DRAFT, stateId })
+  const row = stored ? optimizerRowSchema.parse(stored.state) : null
+  if (
+    row?.phase === 'closing' &&
+    !records.state({ projectKey, kind: MANUAL_SEARCH, stateId: row.searchId })?.isOpen
+  ) {
+    await closeRow(store, context, row)
   }
 }
 
@@ -431,6 +451,17 @@ export function optimizerWorkerForSearch(
         }
         store.records.transaction(() => saveRow(store, created))
         row = created
+      } else if (row.phase !== 'opening' && row.phase !== 'running') {
+        // An earlier start of this send was refused, and its folder is gone or on its way out.
+        const isGone = row.phase !== 'closing'
+        row = {
+          ...row,
+          hostWorkspaceId: isGone ? null : row.hostWorkspaceId,
+          phase: 'opening',
+          problem: null,
+          at: Date.now()
+        }
+        saveRow(store, row)
       }
       if (row.hostWorkspaceId !== null) {
         return { hostWorkspaceId: row.hostWorkspaceId }
