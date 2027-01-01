@@ -478,4 +478,18 @@ describe('trajectory history host module', () => {
     expect(projected).toHaveLength(20)
     expect(projected.at(-1)).toMatchObject({ kind: 'compare' })
   })
+
+  it.each(['similar', 'recoveries', 'compare'] as const)(
+    'never lets a refused %s take the place of the query still running',
+    async (name) => {
+      const ref = { run: 'run-1', attempt: 'attempt-1' }
+      const pair = { left: ref, right: ref }
+      const beginQuery = vi.fn(() => ({ seq: 0 }))
+      const module = trajectoryHistoryModule({ live: () => null, history: () => null, beginQuery })
+      for (let index = 0; index !== 21; index += 1) {
+        await module.requests[name](name === 'compare' ? pair : {}, callFor('session-a'))
+      }
+      expect(beginQuery).toHaveBeenCalledTimes(20)
+    }
+  )
 })
