@@ -16,6 +16,7 @@ import {
 } from './loop-policy-candidate'
 import {
   loopPairedComparisonSchema,
+  LOOP_PAIRED_RUN,
   loopPairedRunSchema,
   type LoopPairedComparison,
   type LoopPairedRun
@@ -28,7 +29,6 @@ const LOOP_RECOMMENDATION = 'loop-recommendation'
 const LOOP_POLICY_WITHDRAWAL = 'loop-policy-withdrawal'
 const LOOP_POLICY_CHOICE = 'loop-policy-choice'
 const LOOP_POLICY_CANDIDATE = 'loop-policy-candidate'
-const LOOP_PAIRED_RUN = 'loop-paired-run'
 const LOOP_PAIRED_COMPARISON = 'loop-paired-comparison'
 
 const time = z.number()

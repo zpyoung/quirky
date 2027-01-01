@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
 import { EXPERIMENT as EXPERIMENT_RUN } from '../experiments/experiment-run'
 import { MEASURED_TRIAL } from '../experiments/measured-approval'
+import { LOOP_PAIRED_RUN } from '../loops/loop-paired-run'
 import { deleteAnalyses } from '../proposals/analysis-deletion'
 import { ANALYSIS_KIND, analysisCatalog } from '../proposals/analysis-record'
 import { relistProposals } from '../proposals/proposal-store'
@@ -34,6 +35,12 @@ const UNREADABLE_RECORDS = `CREATE TEMP TABLE unreadable_records AS
       WHERE ${isSealed('request_json')} OR ${isSealed('reply_json')}
     UNION SELECT project_key, ${ownerOf('review_id')} FROM reviewer_recordings
       WHERE ${isSealed('recording')}
+    -- A loop's run is not sealed itself, but it compares attempts on cases that go.
+    UNION SELECT ${STATE} FROM evaluation_states
+      WHERE kind = '${LOOP_PAIRED_RUN}'
+        AND (project_key, json_extract(state_json, '$.datasetExperimentId')) IN (
+          SELECT ${EXPERIMENT} FROM dataset_experiment_cases WHERE (${REVISION}) IN (
+            SELECT ${REVISION} FROM dataset_cases WHERE answers_public = 0))
     -- A withdrawal that nobody can read may be about what these would still add to the trade-offs.
     UNION SELECT ${STATE} FROM evaluation_states
       WHERE kind = '${EXPERIMENT_RUN}' AND is_open = 1 AND project_key IN (

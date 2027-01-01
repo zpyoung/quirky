@@ -124,6 +124,8 @@ const armSchema = (armId: 'baseline' | 'candidate') =>
     policy: loopArmPolicySchema
   })
 
+export const LOOP_PAIRED_RUN = 'loop-paired-run'
+
 /**
  * One frozen paired run. Cases, arms, limits and the dataset experiment are pinned at
  * start; editing any of them afterwards makes this record refuse, by name, instead of
@@ -131,7 +133,7 @@ const armSchema = (armId: 'baseline' | 'candidate') =>
  */
 export const loopPairedRunSchema = z.strictObject({
   version: z.literal(1),
-  kind: z.literal('loop-paired-run'),
+  kind: z.literal(LOOP_PAIRED_RUN),
   isActive: z.literal(false),
   runId: tokenSchema,
   projectKey: z.string().min(1).max(512),
@@ -181,7 +183,7 @@ export function createLoopPairedRun(input: {
   const { candidate } = input
   return loopPairedRunSchema.parse({
     version: 1,
-    kind: 'loop-paired-run',
+    kind: LOOP_PAIRED_RUN,
     isActive: false,
     runId: input.runId,
     projectKey: candidate.projectKey,

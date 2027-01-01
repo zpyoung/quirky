@@ -21,6 +21,12 @@ import {
   type RecordedStore
 } from '../../plugins/evaluations/src/experiments/attempt-recording'
 import { statement } from '../../plugins/evaluations/src/experiments/recorded-experiment.fixture'
+import {
+  LOOP_PAIRED_RUN,
+  loopFindWork,
+  loopPairedRunSchema
+} from '../../plugins/evaluations/src/loops/loop-paired-run'
+import { StoredLoops } from '../../plugins/evaluations/src/loops/loop-store'
 import { ANALYSIS_KIND } from '../../plugins/evaluations/src/proposals/analysis-record'
 import { listFindings } from '../../plugins/evaluations/src/proposals/proposal-agent-views'
 import {
@@ -196,4 +202,76 @@ it('deletes behaviour records with their comparison, so a later case can still b
   } finally {
     lost.db.close()
   }
+})
+
+it('deletes a loop’s paired run with the private cases that it compares', async () => {
+  const projectKey = 'project:lost'
+  const lost = await openDatasetFixture(db, projectKey)
+  const caseKey = lost.admit(smallCase('sum', 'defect', 3))
+  const { freezeId } = lost.partitions.freeze({ sum: 'validation' }, 'owner')
+  const subjects = { baseline: 'a'.repeat(64), candidate: 'b'.repeat(64) }
+  const { experimentId } = lost.experiments.register(
+    freezeId,
+    'shortlist',
+    [subjects.candidate],
+    subjects.baseline
+  )
+  const [{ taskId }] = lost.experiments.evaluatorTasks(experimentId)
+  const arm = (armId: 'baseline' | 'candidate') => ({
+    armId,
+    policyDigest: subjects[armId],
+    subject: subjects[armId],
+    setup: armId,
+    steps: [],
+    policy: {
+      preset: 'until-done',
+      sessionPolicy: 'fresh',
+      handoff: null,
+      advice: null,
+      pacing: 'on-idle',
+      asksBeforeNext: false,
+      agents: null,
+      race: null,
+      checkpointRecovery: null,
+      limits: []
+    }
+  })
+  const run = loopPairedRunSchema.parse({
+    version: 1,
+    kind: LOOP_PAIRED_RUN,
+    isActive: false,
+    runId: 'looprun-lost',
+    projectKey,
+    candidateDigest: 'c'.repeat(64),
+    cohort: { projectKey, taskClass: 'review', risk: 'low' },
+    arms: { baseline: arm('baseline'), candidate: arm('candidate') },
+    datasetExperimentId: experimentId,
+    freezeId,
+    cases: [{ caseKey, revision: 1, digest: 'd'.repeat(64), taskId }],
+    limits: {
+      currency: 'USD',
+      costMicros: 1,
+      activeMs: 1,
+      trialTimeoutMs: 1,
+      maximumRepairs: 0
+    },
+    minimumUnits: 1,
+    approvalExpiresAt: 2,
+    createdAt: 1
+  })
+  const loops = new StoredLoops(db, projectKey)
+  loops.savePairedRun(run, 1)
+  const lostStore = recordedStore(lost)
+  await openAttemptFolders(
+    lostStore,
+    run.runId,
+    0,
+    loopFindWork(run, () => false)
+  )
+  const [{ workspaceId }] = openFolders(lostStore, run.runId)
+
+  expect(await deleteUnreadable()).toContain(workspaceId)
+  expect(loops.pairedRuns()).toEqual([])
+  expect(openFolders(lostStore, run.runId)).toEqual([])
+  expect(openFolders(store)).toHaveLength(1)
 })
