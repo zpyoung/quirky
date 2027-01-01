@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { submissionQueuedCardIds } from '../native-chat/agent-session-journal/submission-queued-cards'
-import { waitingForPerson } from '../native-chat/check-plan/ci-resume'
+import { waitingForPerson } from '../native-chat/check-plan/check-corrections'
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import {
@@ -25,7 +25,7 @@ import {
   piDurableHome
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
-import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
+import { DelegationLedger, LEAD_RUN_ROOT_PREFIX } from '../native-chat/delegation/delegation-ledger'
 import {
   PiDurableChildLedger,
   piDurableChildAllocation,
@@ -39,9 +39,6 @@ import {
   piDurableLaunchPart,
   type PiDurableAgentProfile
 } from './durable-worker-launch'
-
-/** The broker subject host-side submissions answer under: this plugin's qualified key. */
-const PI_DURABLE_PLUGIN_KEY = 'quirky.pi-durable'
 
 function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinition {
   return {
@@ -74,6 +71,7 @@ function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinitio
  */
 export function piDurableSessionToolDeps(
   context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'host' | 'journalDatabase'>,
+  pluginKey: string,
   spend?: { childBoundMicros: (sessionId: string) => number | null }
 ): PiDurableSessionToolDeps {
   const childLedger = new DelegationLedger(
@@ -107,7 +105,7 @@ export function piDurableSessionToolDeps(
   const knownRoots = new Map<string, Map<string, string>>()
   const resolvedInfo = new Map<string, { projectKey: string; workspaceId: string }>()
   const rootIdOf = (sessionId: string, parentTaskId: string): string =>
-    `pd-${createHash('sha256').update(`${sessionId}\n${parentTaskId}`).digest('hex').slice(0, 32)}`
+    `${LEAD_RUN_ROOT_PREFIX}${createHash('sha256').update(`${sessionId}\n${parentTaskId}`).digest('hex').slice(0, 32)}`
   const mergeRoots = (sessionId: string, roots: readonly PiDurableChildRoot[]): void => {
     let known = knownRoots.get(sessionId)
     if (!known) {
@@ -217,24 +215,20 @@ export function piDurableSessionToolDeps(
             if (!broker) {
               return Promise.reject(new Error('owner-approvals-unavailable'))
             }
-            return broker.submit(
-              PI_DURABLE_PLUGIN_KEY,
-              params,
-              context.deps.ownerApprovals?.attention()
-            )
+            return broker.submit(pluginKey, params, context.deps.ownerApprovals?.attention())
           },
           withdraw: (params) =>
-            context.deps.ownerApprovals?.broker()?.withdraw(PI_DURABLE_PLUGIN_KEY, params) ??
+            context.deps.ownerApprovals?.broker()?.withdraw(pluginKey, params) ??
             Promise.resolve({ withdrawn: false }),
           changes: (params) =>
-            context.deps.ownerApprovals?.broker()?.changes(PI_DURABLE_PLUGIN_KEY, params) ?? {
+            context.deps.ownerApprovals?.broker()?.changes(pluginKey, params) ?? {
               items: [],
               cursor: null
             },
           acknowledge: (params) =>
             context.deps.ownerApprovals
               ?.broker()
-              ?.acknowledge(PI_DURABLE_PLUGIN_KEY, params.projectKey, params.deliveryIds) ?? 0
+              ?.acknowledge(pluginKey, params.projectKey, params.deliveryIds) ?? 0
         }
       : undefined,
     recordChild: (sessionId, frame, roots) => {
@@ -322,7 +316,7 @@ export function piDurableRuntimeRegistration(
         profile,
         models,
         chosenModel,
-        tools: piDurableSessionToolDeps(context, {
+        tools: piDurableSessionToolDeps(context, profile.pluginKey, {
           childBoundMicros: (sessionId) => {
             const remaining = models
               .summary(profile.agent, profile.displayName)

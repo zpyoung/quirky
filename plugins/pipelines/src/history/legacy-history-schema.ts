@@ -21,12 +21,6 @@ export const LEGACY_IMPORT_CHUNK_BYTES = 32 * 1024
 /** Server-side per-call ceiling; anything larger is refused before parsing. */
 export const MAX_LEGACY_EXPORT_BYTES = 48 * 1024
 export const MAX_LEGACY_LEDGERS = 200
-export const MAX_RUNS_PER_LEDGER = 50
-export const MAX_STAGES_PER_RUN = 100
-export const MAX_SESSIONS_PER_STAGE = 50
-export const MAX_CHECKS_PER_STAGE = 50
-export const MAX_DECISIONS_PER_STAGE = 50
-export const MAX_USAGE_PER_SESSION = 100
 /** Total distinct legacy streams (host + workstream) one project may hold. */
 export const MAX_STREAMS_PER_PROJECT = 1000
 /** Panel transfer: list pages and detail stage pages stay inside the 64 KiB reply cap. */
@@ -75,7 +69,7 @@ export const legacySessionSchema = z.strictObject({
   startedAt: time,
   endedAt: nullableTime,
   outcome: z.enum(['pass', 'fail', 'ended', 'active']),
-  usage: z.array(legacyUsageSchema).max(MAX_USAGE_PER_SESSION)
+  usage: z.array(legacyUsageSchema)
 })
 export type LegacySession = z.infer<typeof legacySessionSchema>
 
@@ -107,9 +101,9 @@ export const legacyStageSchema = z.strictObject({
   round: count,
   openedAt: nullableTime,
   finishedAt: nullableTime,
-  sessions: z.array(legacySessionSchema).max(MAX_SESSIONS_PER_STAGE),
-  decisions: z.array(legacyDecisionSchema).max(MAX_DECISIONS_PER_STAGE),
-  checks: z.array(legacyCheckSchema).max(MAX_CHECKS_PER_STAGE)
+  sessions: z.array(legacySessionSchema),
+  decisions: z.array(legacyDecisionSchema),
+  checks: z.array(legacyCheckSchema)
 })
 export type LegacyStage = z.infer<typeof legacyStageSchema>
 
@@ -127,18 +121,21 @@ export const legacyRunSchema = z.strictObject({
   status: z.enum(['running', 'completed', 'stopped']),
   startedAt: time,
   updatedAt: time,
-  stages: z.array(legacyStageSchema).max(MAX_STAGES_PER_RUN)
+  stages: z.array(legacyStageSchema)
 })
 export type LegacyRun = z.infer<typeof legacyRunSchema>
 
-/** One legacy `streams` row body: the ledger for one (host, project, workstream). */
+/**
+ * One legacy `streams` row body: the ledger for one (host, project, workstream). The byte cap on a
+ * part bounds its lists; a count would refuse what the legacy store held, or what several parts add up to.
+ */
 export const legacyLedgerSchema = z.strictObject({
   version: z.literal(1),
   ownerHostId: z.string().min(1).max(256),
   projectId: z.string().min(1).max(256),
   workstreamId: z.string().min(1).max(256),
   sequence: count,
-  runs: z.array(legacyRunSchema).max(MAX_RUNS_PER_LEDGER)
+  runs: z.array(legacyRunSchema)
 })
 export type LegacyLedger = z.infer<typeof legacyLedgerSchema>
 

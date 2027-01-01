@@ -12,7 +12,7 @@ import {
 import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { delegatedTaskName } from './delegation-results'
 import { workspaceTree } from './delegated-copies'
-import type { DelegationLedger, LedgerRoot } from './delegation-ledger'
+import { isRunByLead, type DelegationLedger, type LedgerRoot } from './delegation-ledger'
 import {
   remainingAfterReservations,
   type DelegationRoutingContext,
@@ -349,7 +349,7 @@ export class ReservationLedger {
     heldMicrosOf: (root: LedgerRoot) => number
   ): void {
     for (const root of owed) {
-      if (this.rootHolds.has(root.id)) {
+      if (this.rootHolds.has(root.id) || isRunByLead(root)) {
         continue
       }
       const micros = heldMicrosOf(root)

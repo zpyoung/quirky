@@ -216,6 +216,33 @@ describe('trajectory comparison', () => {
     expect(combined?.micros).toBe('2000')
   })
 
+  it('leaves a shared request whose charge nobody proved out of the combined spend', () => {
+    const attemptOf = (prefix: string, attempt: string): TrajectoryEvent[] => {
+      const at: FixtureScope = { run: 'run-1', attempt }
+      return [
+        launchEvent(`${prefix}-launch`, 1, at),
+        usageEvent(`${prefix}-unproven`, 2, at, {
+          micros: '5000',
+          charge: { unknown: 'not_reported' }
+        }),
+        usageEvent(`${prefix}-billed`, 3, at, { micros: '100' }),
+        settlementEvent(`${prefix}-settled`, 4, at, 'success')
+      ]
+    }
+    const compared = okValue(
+      trajectoryCompareAttempts(
+        [...attemptOf('l', 'attempt-left'), ...attemptOf('r', 'attempt-right')],
+        scope,
+        { ...scope, run: 'run-1', attempt: 'attempt-left' },
+        { ...scope, run: 'run-1', attempt: 'attempt-right' }
+      )
+    )
+    expect(compared.spend.left).toEqual([
+      { currency: 'USD', quality: 'estimated', micros: '100', requests: 1 }
+    ])
+    expect(compared.spend.combined).toEqual(compared.spend.left)
+  })
+
   it('refuses cross-project comparisons and absent attempts without leaking steps', () => {
     const events = [...successfulAttempt('a', 'run-1', 'attempt-a')]
     const cross = trajectoryCompareAttempts(

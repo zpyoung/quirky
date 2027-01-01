@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto'
+import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
+import { sha256Hex } from '../store/sha256-hex'
 import { redactDiagnostic } from './usage-cost-rollup'
 import type { LegacyRun } from './legacy-history-schema'
 
@@ -12,18 +13,7 @@ import type { LegacyRun } from './legacy-history-schema'
  */
 
 export function legacyDigest(value: unknown): string {
-  return createHash('sha256')
-    .update(
-      JSON.stringify(value, (_key, node: unknown) => {
-        if (node && typeof node === 'object' && !Array.isArray(node)) {
-          return Object.fromEntries(
-            Object.entries(node).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-          )
-        }
-        return node
-      })
-    )
-    .digest('hex')
+  return sha256Hex(canonicalJson(value))
 }
 
 export function redactedToken(value: string): string {

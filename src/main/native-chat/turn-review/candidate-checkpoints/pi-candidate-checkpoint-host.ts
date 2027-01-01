@@ -44,7 +44,7 @@ type HostCandidateDeps = {
   context: () => StructuredAgentSessionMutationContext
   checkpoints: () => Pick<StructuredAgentSessionRewindCheckpoints, 'runWithWorkspaceRestoreFence'>
   records: {
-    editVersions: Pick<EditVersions, 'latestPosition' | 'provenPathsSince'>
+    editVersions: Pick<EditVersions, 'latestPosition' | 'provenChangesSince'>
     candidateCheckpoints: PiCandidateCheckpointRecords
     fileChangeNotes: FileChangeNotes
   }
@@ -64,7 +64,10 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
     if (!found || !record) {
       return null
     }
-    return { id: record.location.workspaceId, folder: found.directory }
+    const { workspaceId } = record.location
+    const { resolveWorkspacePath } = deps()
+    const root = (await resolveWorkspacePath?.(workspaceId).catch(() => null)) ?? null
+    return { id: workspaceId, folder: found.directory, root }
   }
 
   const candidates = new PiCandidateCheckpoints({

@@ -55,7 +55,9 @@ function session(workspaceId = ALPHA_WORKSPACE, sessionId = 'session-raw-id'): T
   }
 }
 
-async function startService(): Promise<void> {
+type GrantListener = Parameters<TraceObservationService['onGrantChange']>[0]
+
+async function startService(onGrantChange: GrantListener = () => undefined): Promise<void> {
   service = new TraceObservationService({
     directory: directory(),
     hostId: async () => hostId,
@@ -64,14 +66,15 @@ async function startService(): Promise<void> {
     now: () => now
   })
   service.connectStore(exporter)
+  service.onGrantChange(onGrantChange)
   await service.start()
   await service.settled()
 }
 
-async function restart(): Promise<void> {
+async function restart(onGrantChange?: GrantListener): Promise<void> {
   service.stop()
   exporter = new FakeExporter(join(root, 'exporter.json'))
-  await startService()
+  await startService(onGrantChange)
 }
 
 const enable = (request: Partial<TraceEnableRequest> = {}): Promise<TraceObservationScope> =>
@@ -1059,6 +1062,21 @@ describe('grant change notices', () => {
     await enable()
     expect(changes).toHaveLength(1)
     expect(changes[0]).toMatch(/^fp:/)
+  })
+
+  it('names every agent of a project whose history expired in one sweep', async () => {
+    const claude = session()
+    claude.record.provider = 'claude'
+    await enable()
+    await enable({ agent: 'claude' })
+    await send(['pi-call'])
+    await send(['claude-call'], claude)
+
+    now += TRACE_LIMITS.maxAgeDays.default * DAY_MS + 1
+    const changes: string[] = []
+    await restart(({ project }) => changes.push(project))
+
+    expect(new Set(changes).size).toBe(2)
   })
 
   it('fails closed to the all-scopes sentinel when a stopped grant is re-enabled', async () => {

@@ -146,6 +146,7 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
       host: () => null,
       journalDatabase
     },
+    'quirky.pi-durable',
     {
       childBoundMicros: () =>
         piDurableChildAuthorizedFor(

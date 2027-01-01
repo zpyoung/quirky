@@ -187,20 +187,16 @@ for (const theme of ['dark', 'light'] as const) {
     await waitForActiveWorktree(page)
     await setRailTheme(page, theme)
     await reset(page)
-    await expect(page.locator('[data-dock-slot]')).toHaveCount(2)
+    await expect(page.locator('[data-dock-slot]')).toHaveCount(1)
     await expect(page.locator('[data-dock-slot="left-top"]')).toHaveAttribute(
       'data-dock-tool',
       'worktrees'
     )
-    await expect(page.locator('[data-dock-slot="right-top"]')).toHaveAttribute(
-      'data-dock-tool',
-      'avatar'
-    )
     await capture(page, testInfo, 'workspace-first-launch')
 
-    await tool(page, 'avatar').click()
-    await expect(page.locator('[data-dock-slot="right-top"]')).toHaveCount(0)
-    await tool(page, 'avatar').click()
+    await tool(page, 'worktrees').click()
+    await expect(page.locator('[data-dock-slot="left-top"]')).toHaveCount(0)
+    await tool(page, 'worktrees').click()
     await tool(page, 'needs-you').click()
     await tool(page, 'heimdall').click()
     await expect(page.locator('[data-dock-slot="left-bottom"]')).toHaveAttribute(
@@ -409,7 +405,7 @@ test('first run takes legacy widths and tabs without reopening a saved page', as
   const panel = page.locator('[data-dock-tool="source-control"]')
   await expect(panel).toBeVisible()
   expect(await panel.evaluate((node) => node.getBoundingClientRect().width)).toBe(340)
-  await expect(page.locator('[data-dock-tool="avatar"]')).toBeVisible()
+  await expect(page.locator('[data-dock-slot="right-top"]')).toHaveCount(0)
   await expect(railPage(page, 'tasks')).toHaveCount(0)
   await more(page).click()
   await expect(page.getByRole('menuitemcheckbox', { name: 'Tasks', exact: true })).toBeVisible()
@@ -570,9 +566,9 @@ test('captures plugin panel loading, failure and recovery', async ({
 test.describe('new profile', () => {
   test.use({ seedTestRepo: false })
 
-  test('opens Worktrees and Avatar without a workspace', async ({ quirkyPage: page }, testInfo) => {
+  test('opens Worktrees without a workspace', async ({ quirkyPage: page }, testInfo) => {
     await waitForSessionReady(page)
-    await expect(page.locator('[data-dock-slot]')).toHaveCount(2)
+    await expect(page.locator('[data-dock-slot]')).toHaveCount(1)
     await expect(
       page
         .locator('[data-dock-tool="worktrees"]')

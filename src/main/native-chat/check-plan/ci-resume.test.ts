@@ -4,10 +4,11 @@
 // text upstream, so it cannot stage a second wake.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
 import { chatReviewNoticeBody, type ChatReviewVerdict } from '../../../shared/native-chat-review'
 import { closeProviderTimelineRigs } from '../agent-session-timeline/provider-timeline-assembler-test-support'
 import { CHAT, ciCheck, removeCheckPlanChats, review } from './check-plan-chat-test-support'
-import { openObservedChat } from './observed-check-plan-chat-test-support'
+import { itemIdOf, openObservedChat } from './observed-check-plan-chat-test-support'
 
 afterEach(async () => {
   await closeProviderTimelineRigs()
@@ -59,6 +60,41 @@ describe('resuming a chat from a late CI result', () => {
     await notice('failed')
     await vi.waitFor(() => expect(ui()).toMatchObject({ status: 'failed' }), 10_000)
     expect(sent).toHaveLength(1)
+  })
+
+  it('sends nothing more when the correction’s own push fails too', async () => {
+    const { chat, append, ran, notice, turn, sent, recheck, idle } = await pushed()
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+
+    const correctionTurn = {
+      turnId: 'turn-2',
+      userItemId: itemIdOf(sent[0]?.clientOperationId ?? ''),
+      startedAt: 1
+    }
+    await append('turn-2', agentJournalTurnBody({ ...correctionTurn, state: 'running' }))
+    chat.write('src/retry.ts', 'corrected, and still wrong\n')
+    const head = chat.commit()
+    await notice('failed', head)
+    await append(
+      'turn-2',
+      agentJournalTurnBody({
+        ...correctionTurn,
+        state: 'completed',
+        completedAt: 2,
+        outcome: 'success'
+      })
+    )
+    recheck()
+    await idle()
+    await vi.waitFor(
+      () => expect(chat.records.ciWatch(CHAT)).toMatchObject({ commit: head, reason: 'spent' }),
+      10_000
+    )
+    expect(sent).toHaveLength(1)
+    expect(chat.records.corrections(CHAT)).toHaveLength(1)
   })
 
   it('raced duplicate wakes still send only once', async () => {
@@ -249,6 +285,25 @@ describe('a held chat and a delivering watch', () => {
     await idle()
     expect(sent).toEqual([])
     expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'claimed' }])
+  })
+
+  it('does not resend a claimed correction once another chat goes on with the request', async () => {
+    const { chat, ran, notice, turn, sent, attempts, replace, restart } = await pushed({
+      crashUntilRestart: true
+    })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(attempts.length).toBeGreaterThan(0), 10_000)
+
+    replace('user:turn-1')
+    await restart()
+    await vi.waitFor(
+      () => expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivered' }),
+      10_000
+    )
+    expect(sent).toEqual([])
+    expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'not-continued' }])
   })
 
   it('supersedes the saved message when the same commit was rerun', async () => {

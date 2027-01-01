@@ -12,6 +12,7 @@ import {
 } from './loop-recommendation'
 import type { LoopSyncState } from './loop-store'
 import {
+  candidateHypothesisReasons,
   loopCandidateScope,
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
@@ -189,6 +190,7 @@ export function describeLoops(
             invalidReasons: verdict.reasons
           }
     })
+  const overRunIds = new Set(comparisons.map(({ runId }) => runId))
   const policyCandidates = candidates
     .filter((candidate) => !withdrawnScopes.includes(loopCandidateScope(candidate)))
     .toSorted((a, b) => b.preparedAt - a.preparedAt)
@@ -198,25 +200,16 @@ export function describeLoops(
           loopRecommendationScope(rec.conditions, rec.policyDigest) ===
           loopCandidateScope(candidate)
       )
-      const isIntact =
-        hypothesis !== undefined &&
-        hypothesis.isIntact &&
-        hypothesis.evidence.digest === candidate.recommendation.evidenceDigest
+      const invalidReasons = candidateHypothesisReasons(candidate, hypothesis)
+      const candidateDigest = loopPolicyCandidateDigest(candidate)
       return {
         ...candidate,
-        candidateDigest: loopPolicyCandidateDigest(candidate),
-        isIntact,
-        invalidReasons: isIntact
-          ? []
-          : hypothesis !== undefined && !hypothesis.isIntact
-            ? hypothesis.invalidReasons
-            : [
-                {
-                  code: 'loop_candidate_not_intact',
-                  subject: candidate.policyDigest,
-                  evidenceIds: []
-                }
-              ]
+        candidateDigest,
+        isIntact: invalidReasons.length === 0,
+        invalidReasons,
+        hasOpenRun: pairedRuns.some(
+          (run) => run.candidateDigest === candidateDigest && !overRunIds.has(run.runId)
+        )
       }
     })
   return {
@@ -229,7 +222,13 @@ export function describeLoops(
     policyCandidateCount: policyCandidates.length,
     pairedRuns: pairedRuns
       .toSorted((a, b) => b.createdAt - a.createdAt)
-      .slice(0, RECOMMENDATIONS_SHOWN)
+      // Only this list resumes a run and closes its folders, so one that needs either is never cut off.
+      .filter(
+        ({ runId }, index) =>
+          index < RECOMMENDATIONS_SHOWN ||
+          !overRunIds.has(runId) ||
+          (openFoldersByRun[runId]?.length ?? 0) > 0
+      )
       .map((run) => {
         const candidate = policyCandidates.find(
           (item) => item.candidateDigest === run.candidateDigest
@@ -265,6 +264,7 @@ export function describeLoops(
           ...run,
           isIntact: invalidReasons.length === 0,
           invalidReasons,
+          isOver: overRunIds.has(run.runId),
           openFolders: invalidReasons.length === 0 ? (openFoldersByRun[run.runId] ?? []) : []
         }
       }),

@@ -1,5 +1,3 @@
-import type { PipelineStage } from '../domain/pipeline-schema'
-import type { SkipConditionMatch } from './skip-facts'
 import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -15,8 +13,8 @@ const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'stage-orchestrator-unresponsive': true
 }
 
-/** Per-stage skip outcomes, already evaluated; a missing or null entry means the stage stays. */
-export type SkipStageResults = Map<string, { met: boolean; reason: string } | null>
+/** Skip outcomes by stage, already evaluated; a stage without one stays. */
+export type SkipStageResults = Map<string, { met: true; reason: string }>
 
 export function openNextEligibleStage(
   run: PipelineRunRecord,
@@ -55,32 +53,6 @@ export function openNextEligibleStage(
     run.archivedAt = nowIso
   }
   return 'completed'
-}
-
-/**
- * Opens the next stage, evaluating each candidate's skip conditions lazily in order and
- * stopping at the first stage that stays. Required stages are never evaluated or skipped.
- */
-export async function openNextEligibleStageWithSkips(
-  run: PipelineRunRecord,
-  fromIndex: number,
-  startingCommitByMember: Record<string, string>,
-  evaluateSkip: (stage: PipelineStage) => Promise<SkipConditionMatch | null>,
-  nowIso: string
-): Promise<'running' | 'completed'> {
-  const results: SkipStageResults = new Map()
-  for (let i = fromIndex; i < run.definition.stages.length; i++) {
-    const stage = run.definition.stages[i]!
-    if (stage.required || !stage.skipConditions.length) {
-      break
-    }
-    const match = await evaluateSkip(stage)
-    if (!match) {
-      break
-    }
-    results.set(stage.id, match)
-  }
-  return openNextEligibleStage(run, fromIndex, startingCommitByMember, results, nowIso)
 }
 
 export async function reportRunMilestone(

@@ -33,7 +33,7 @@ export function observedWorkspace({ files = {}, limits, ...options }: Options = 
     ...options,
     ownerApprovals: owner.ownerApprovals
   })
-  const clock = { now: Date.UTC(2026, 11, 25) }
+  const clock = { now: Date.now() }
   const allowed = { ...OBSERVATION_LIMITS, ...limits }
   const start = () =>
     new Observations(

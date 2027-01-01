@@ -31,6 +31,12 @@ export function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
+/** The same request id for every try of one operation, in the UUID shape the RPC methods require. */
+export function requestIdOf(key: string): string {
+  const hex = digest(key)
+  return [0, 8, 12, 16, 20].map((start, i) => hex.slice(start, [8, 12, 16, 20, 32][i])).join('-')
+}
+
 export function mintLaunchId(key: string): string {
   return `${Date.now()}-${digest(key).slice(0, 32)}`
 }

@@ -23,8 +23,8 @@ import {
   type ProgressMatcherOptions,
   type ProgressMatchResult
 } from '../../packages/plugin-sdk/progress-matcher'
-import { sha256 } from '../sha256'
-import { loopMatcherScope } from './loop-progress-matcher'
+import { sha256Hex } from '../sha256'
+import { gapEvent, loopMatcherScope } from './loop-progress-matcher'
 
 /** The attempt a trajectory event belongs to, as a host names it for its own records. */
 export type TrajectoryAttemptParts = {
@@ -69,33 +69,6 @@ export function loopTrajectoryBinding(
 }
 
 const TOKENISH = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
-
-function digest(value: string): string {
-  return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('')
-}
-
-function gapEvent(id: string): ProgressMatchEvent {
-  return {
-    id,
-    kind: 'gap',
-    scope: 'unknown',
-    actor: 'host',
-    at: null,
-    attempt: null,
-    input: null,
-    command: null,
-    approach: null,
-    outcome: 'unknown',
-    errorSignature: null,
-    materialChange: null,
-    checkDelta: 'unknown',
-    costUsd: null,
-    intent: null,
-    phase: null
-  }
-}
 
 function atOf(event: TrajectoryEvent): number | null {
   if (isTrajectoryUnknown(event.observedAt)) {
@@ -144,7 +117,7 @@ function snapshotDigest(event: TrajectoryEvent): string | null {
   if (isTrajectoryUnknown(snapshot) || snapshot === null) {
     return null
   }
-  return digest(`snapshot:${snapshot.id}:${snapshot.digest ?? ''}`)
+  return sha256Hex(`snapshot:${snapshot.id}:${snapshot.digest ?? ''}`)
 }
 
 function inWindow(event: TrajectoryEvent, binding: TrajectoryProgressBinding): boolean {
@@ -180,7 +153,7 @@ function baseOf(
     attempt:
       resolved.name && TOKENISH.test(resolved.name)
         ? resolved.name
-        : digest(`${event.scope.run}\n${event.scope.attempt}`),
+        : sha256Hex(`${event.scope.run}\n${event.scope.attempt}`),
     input: snapshotDigest(event),
     command: null,
     approach: null,
@@ -246,7 +219,7 @@ function mappedEvent(
         ...base,
         kind: 'check',
         phase: null,
-        command: digest(`check:${event.check}`),
+        command: sha256Hex(`check:${event.check}`),
         outcome: status === 'passed' ? 'succeeded' : status === 'failed' ? 'failed' : 'unknown'
       }
     }
@@ -256,14 +229,14 @@ function mappedEvent(
         ...base,
         kind: 'edit',
         phase: null,
-        command: file === null ? null : digest(`edit:${file}`),
-        approach: file === null ? null : digest(`file:${file}`),
+        command: file === null ? null : sha256Hex(`edit:${file}`),
+        approach: file === null ? null : sha256Hex(`file:${file}`),
         materialChange: true
       }
     }
     case 'child': {
       const child = isTrajectoryUnknown(event.child) ? null : event.child
-      const command = child === null ? null : digest(`child:${child.run}:${child.attempt}`)
+      const command = child === null ? null : sha256Hex(`child:${child.run}:${child.attempt}`)
       return event.phase === 'started'
         ? { ...base, kind: 'delegate', phase: 'start', command }
         : {
@@ -506,7 +479,7 @@ export function trajectoryProgressEvents(
       const firstEvent = partition.items.find((item) => item.kind === 'event')?.event
       mapped.push(
         gapEvent(
-          digest(
+          sha256Hex(
             `boundary:${firstEvent?.source.id ?? 'barrier'}:${firstEvent?.source.epoch ?? 'unknown'}`
           )
         )
@@ -514,23 +487,23 @@ export function trajectoryProgressEvents(
     }
     firstPartition = false
     if (partition.poisoned) {
-      mapped.push(gapEvent(digest(`unorderable:${partition.boundary}`)))
+      mapped.push(gapEvent(sha256Hex(`unorderable:${partition.boundary}`)))
       continue
     }
     for (const item of partition.items) {
       if (item.kind === 'barrier') {
-        mapped.push(gapEvent(digest(`barrier:${item.id}`)))
+        mapped.push(gapEvent(sha256Hex(`barrier:${item.id}`)))
         continue
       }
       const event = item.event
       if (isCourseChange(event)) {
-        mapped.push(gapEvent(digest(`course:${event.id}`)))
+        mapped.push(gapEvent(sha256Hex(`course:${event.id}`)))
         continue
       }
       if (event.coverage.status !== 'complete' || event.coverage.missing.length > 0) {
         // Incomplete evidence barriers here and contributes no action: a partial
         // record can neither supply a positive run nor be skipped over silently.
-        mapped.push(gapEvent(digest(`incomplete:${event.id}`)))
+        mapped.push(gapEvent(sha256Hex(`incomplete:${event.id}`)))
         continue
       }
       const step = mappedEvent(event, binding)

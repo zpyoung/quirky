@@ -4,6 +4,7 @@
 // lost grant answers unavailable on the next call. Repeated use is bounded per chat.
 
 import { TRAJECTORY_HISTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-history-contract'
+import { MICROS_PER_USD } from '../../../shared/agent-session-spend'
 import { isTrajectoryUnknown } from '../../../packages/plugin-sdk/trajectory'
 import type {
   TrajectoryHistoryCaller,
@@ -235,7 +236,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         return {
           kind: 'ok' as const,
           source: 'history' as const,
-          usd: hasUsd ? usdMicros / 1_000_000 : null,
+          usd: hasUsd ? usdMicros / MICROS_PER_USD : null,
           unpricedMessages: cost.spend.unpriced.requests > 0,
           context: null,
           tokens: {
@@ -247,10 +248,10 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         }
       }),
       similar: hostRequest(requests.similar, async (params, call) => {
-        const capture = captureOf(call.scope.session)
         if (!admitted(call.scope.session, 'similar')) {
           return unavailable('rate_limited')
         }
+        const capture = captureOf(call.scope.session)
         const history = deps.history()
         if (!history) {
           deps.project?.(call.scope.session, null, capture.token)
@@ -276,10 +277,10 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         return view
       }),
       recoveries: hostRequest(requests.recoveries, async (params, call) => {
-        const capture = captureOf(call.scope.session)
         if (!admitted(call.scope.session, 'recoveries')) {
           return unavailable('rate_limited')
         }
+        const capture = captureOf(call.scope.session)
         const history = deps.history()
         if (!history) {
           deps.project?.(call.scope.session, null, capture.token)
@@ -305,10 +306,10 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         return view
       }),
       compare: hostRequest(requests.compare, async (params, call) => {
-        const capture = captureOf(call.scope.session)
         if (!admitted(call.scope.session, 'compare')) {
           return unavailable('rate_limited')
         }
+        const capture = captureOf(call.scope.session)
         const history = deps.history()
         if (!history) {
           deps.project?.(call.scope.session, null, capture.token)

@@ -17,6 +17,7 @@ export function removePastLimits(
 ): { project: string; agent: string }[] {
   const touched: { project: string; agent: string }[] = []
   for (const scope of scopes) {
+    let isTouched = false
     const collections = control.collections(scope.id).map(({ id }) => id)
     const limits = { receivedSince: receivedSince(scope, now), maxBytes: scope.limits.maxBytes }
     for (;;) {
@@ -24,11 +25,12 @@ export function removePastLimits(
       if (past.positions.length === 0) {
         break
       }
-      if (touched.length === 0 || touched.at(-1)?.project !== scope.project) {
-        touched.push({ project: scope.project, agent: scope.agent })
-      }
+      isTouched = true
       control.bury(scope.id, past.tags)
       events.remove(past.positions)
+    }
+    if (isTouched) {
+      touched.push({ project: scope.project, agent: scope.agent })
     }
   }
   return touched

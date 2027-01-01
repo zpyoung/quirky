@@ -70,3 +70,18 @@ it('doesn’t report a session Pi has no price for as free', () => {
     events.filter((event) => event.type === 'context.usage' && event.usage.sessionCost)
   ).toEqual([])
 })
+
+it('gives the inspector the context the chat shows', () => {
+  const context = new PiRpcContextUsage()
+  const used = () => context.snapshot().context.usedTokens
+  context.setModel({ id: 'model', provider: 'provider', contextWindow: 1000 }, 1)
+  expect(context.snapshot().context).toMatchObject({ windowTokens: 1000, usedTokens: null })
+  context.live({ input: 10, output: 5, cacheRead: 200, cacheWrite: 30 }, 2)
+  expect(used()).toBe(240)
+  context.stats({ contextUsage: { tokens: 300, contextWindow: 800 } }, 3)
+  expect(context.snapshot().context).toMatchObject({ windowTokens: 800, usedTokens: 300 })
+  context.live({ input: 20, output: 5, cacheRead: 400, cacheWrite: 0 }, 4)
+  expect(used()).toBe(420)
+  context.compacting()
+  expect(used()).toBeNull()
+})

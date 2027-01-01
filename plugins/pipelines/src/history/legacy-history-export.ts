@@ -184,7 +184,12 @@ export function buildExportParts(
   const groupSize = (items: readonly ExportedLedger[]) =>
     byteLength(JSON.stringify(items)) + ENVELOPE_OVERHEAD_BYTES
   for (const fragment of fragments) {
-    if (group.length && groupSize([...group, fragment]) > maxBytes) {
+    // the importer reads a workstream once per part and refuses a second copy of it.
+    const isNamed = group.some(
+      ({ ownerHostId, workstreamId }) =>
+        ownerHostId === fragment.ownerHostId && workstreamId === fragment.workstreamId
+    )
+    if (isNamed || (group.length && groupSize([...group, fragment]) > maxBytes)) {
       groups.push(group)
       group = []
     }

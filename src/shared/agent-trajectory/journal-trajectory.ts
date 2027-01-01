@@ -14,6 +14,7 @@ import {
   JOURNAL_ROW_LIMIT,
   JOURNAL_TRAJECTORY_AGENTS,
   type JournalGapReason,
+  type JournalLineage,
   type JournalStretch,
   type JournalTrajectory,
   type JournalTrajectoryInput
@@ -33,17 +34,26 @@ export function journalAttemptAt(
   return stretchAt(lineage.stretches, agentJournalItemPosition(item))?.attempt ?? null
 }
 
-export function readJournalTrajectory(received: JournalTrajectoryInput): JournalTrajectory {
-  const { project, host, session, run } = received.scope
-  const input: JournalTrajectoryInput = {
-    ...received,
-    scope: {
-      project: scopeToken('project', project),
-      host: scopeToken('host', host),
-      session: scopeToken('session', session),
-      run: scopeToken('run', run)
-    }
+/** Where each attempt begins, for a caller that may report only some of the rows it reads. */
+export function readJournalLineage(
+  received: Omit<JournalTrajectoryInput, 'items'> & { items: readonly AgentJournalRenderItem[] }
+): JournalLineage {
+  const input = withScopeTokens(received)
+  const rows = [...received.items].sort(compareAgentJournalItems)
+  const lineage = new JournalStretches(
+    input,
+    firstJournalAttempt(received.scope.session),
+    () => undefined
+  )
+  for (const row of rows) {
+    lineage.observe(row)
   }
+  lineage.finish()
+  return lineageOf(input, rows, lineage.stretches)
+}
+
+export function readJournalTrajectory(received: JournalTrajectoryInput): JournalTrajectory {
+  const input = withScopeTokens(received)
   const gaps = new Map<JournalGapReason, number>()
   const addGap = (reason: JournalGapReason, count = 1): void => {
     gaps.set(reason, (gaps.get(reason) ?? 0) + count)
@@ -63,7 +73,7 @@ export function readJournalTrajectory(received: JournalTrajectoryInput): Journal
   }
   rows.sort(compareAgentJournalItems)
 
-  const lineage = new JournalStretches(input, firstJournalAttempt(session), addGap)
+  const lineage = new JournalStretches(input, firstJournalAttempt(received.scope.session), addGap)
   for (const row of rows) {
     lineage.observe(row)
   }
@@ -91,14 +101,35 @@ export function readJournalTrajectory(received: JournalTrajectoryInput): Journal
   }
   return {
     events: events.events,
-    lineage: {
-      epoch: input.epoch,
-      rewinds: input.rewinds?.length ?? 0,
-      through: furthestPlace(input, rows),
-      stretches: lineage.stretches
-    },
+    lineage: lineageOf(input, rows, lineage.stretches),
     gaps: Array.from(gaps, ([reason, count]) => ({ reason, count })),
     next: isCut ? JOURNAL_ROW_LIMIT : null
+  }
+}
+
+function withScopeTokens(received: JournalTrajectoryInput): JournalTrajectoryInput {
+  const { project, host, session, run } = received.scope
+  return {
+    ...received,
+    scope: {
+      project: scopeToken('project', project),
+      host: scopeToken('host', host),
+      session: scopeToken('session', session),
+      run: scopeToken('run', run)
+    }
+  }
+}
+
+function lineageOf(
+  input: JournalTrajectoryInput,
+  rows: readonly AgentJournalRenderItem[],
+  stretches: JournalStretch[]
+): JournalLineage {
+  return {
+    epoch: input.epoch,
+    rewinds: input.rewinds?.length ?? 0,
+    through: furthestPlace(input, rows),
+    stretches
   }
 }
 

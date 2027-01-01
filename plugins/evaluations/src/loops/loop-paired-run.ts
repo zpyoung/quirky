@@ -1,25 +1,23 @@
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
 import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
-import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   configurationDigest,
-  decisionReason,
   epochMsSchema,
   sha256Schema,
   taskCohortSchema,
-  tokenSchema,
-  type DecisionReason
+  tokenSchema
 } from '../evidence/evidence-records'
 import {
   loadRecording,
-  recordedOrdinals,
   type AttemptRecording,
   type RecordedStore
 } from '../experiments/attempt-recording'
-import { testResults, testedAs } from '../experiments/hidden-test-scorer'
+import { trialLimitsSchema } from '../experiments/experiment-plan'
+import { untestedWork } from '../experiments/hidden-test-scorer'
 import { armConfiguration, conditionStatus, type RecordedCase } from '../experiments/recorded-plan'
-import type { FindWork } from '../experiments/attempt-folders'
+import { brokenTrialLimit } from '../experiments/trial-result'
+import { openFolders, type FindWork } from '../experiments/attempt-folders'
 import type { LoopPolicyCandidate } from './loop-policy-candidate'
 import { digestOfLoopPolicy } from './loop-recommendation'
 
@@ -113,12 +111,6 @@ export const loopPairedCaseSchema = z.strictObject({
   taskId: tokenSchema
 })
 
-/**
- * One frozen paired run. Cases, arms, limits and the dataset experiment are pinned at
- * start; editing any of them afterwards makes this record refuse, by name, instead of
- * quietly measuring something else. It activates nothing.
- */
-
 const armSchema = (armId: 'baseline' | 'candidate') =>
   z.strictObject({
     armId: z.literal(armId),
@@ -129,9 +121,16 @@ const armSchema = (armId: 'baseline' | 'candidate') =>
     policy: loopArmPolicySchema
   })
 
+export const LOOP_PAIRED_RUN = 'loop-paired-run'
+
+/**
+ * One frozen paired run. Cases, arms, limits and the dataset experiment are pinned at
+ * start; editing any of them afterwards makes this record refuse, by name, instead of
+ * quietly measuring something else. It activates nothing.
+ */
 export const loopPairedRunSchema = z.strictObject({
   version: z.literal(1),
-  kind: z.literal('loop-paired-run'),
+  kind: z.literal(LOOP_PAIRED_RUN),
   isActive: z.literal(false),
   runId: tokenSchema,
   projectKey: z.string().min(1).max(512),
@@ -144,13 +143,7 @@ export const loopPairedRunSchema = z.strictObject({
   datasetExperimentId: tokenSchema,
   freezeId: tokenSchema,
   cases: z.array(loopPairedCaseSchema).min(1).max(500),
-  limits: z.strictObject({
-    currency: z.literal('USD'),
-    costMicros: positive,
-    activeMs: positive,
-    trialTimeoutMs: positive,
-    maximumRepairs: z.number().int().nonnegative()
-  }),
+  limits: trialLimitsSchema,
   minimumUnits: positive,
   approvalExpiresAt: epochMsSchema,
   createdAt: epochMsSchema
@@ -187,7 +180,7 @@ export function createLoopPairedRun(input: {
   const { candidate } = input
   return loopPairedRunSchema.parse({
     version: 1,
-    kind: 'loop-paired-run',
+    kind: LOOP_PAIRED_RUN,
     isActive: false,
     runId: input.runId,
     projectKey: candidate.projectKey,
@@ -221,9 +214,6 @@ export function createLoopPairedRun(input: {
   })
 }
 
-export const loopPairedRunDigest = (run: LoopPairedRun): string =>
-  canonicalDigest('loop-paired-run', run)
-
 /** Every case under both arms, baseline first, in the pinned case order. Repetitions stay one. */
 export function scheduleOf(run: LoopPairedRun): LoopPairedAttempt[] {
   const attempts: LoopPairedAttempt[] = []
@@ -244,37 +234,22 @@ export function scheduleOf(run: LoopPairedRun): LoopPairedAttempt[] {
   return attempts
 }
 
-/** The folder work for one run, in the shape the attempt-folder machinery consumes. */
-export function loopFindWork(run: LoopPairedRun, isClosed: boolean): FindWork {
+/**
+ * The folder work for one run, in the shape the attempt-folder machinery consumes. It asks `isOver`
+ * in the transaction that claims or takes a folder, because the run can end while one is made.
+ */
+export function loopFindWork(run: LoopPairedRun, isOver: () => boolean): FindWork {
   return (store, workId) => {
     if (workId !== run.runId) {
       throw new DatasetProblem('loop_run_unknown', workId)
     }
-    if (isClosed) {
+    if (isOver()) {
       throw new DatasetProblem('loop_run_closed', run.runId)
     }
     return { datasetExperimentId: run.datasetExperimentId, attempts: scheduleOf(run) }
   }
 }
 
-/** Recorded attempts whose hidden tests have not run yet. */
-export function untestedLoopAttempts(
-  store: RecordedStore,
-  run: LoopPairedRun
-): LoopPairedAttempt[] {
-  if (store.datasets.experiments.get(run.datasetExperimentId).unreplayableReason !== null) {
-    return []
-  }
-  const results = testResults(store, run.datasetExperimentId)
-  const recorded = recordedOrdinals(store, run.runId)
-  return scheduleOf(run).filter(
-    (attempt) =>
-      recorded.has(attempt.ordinal) &&
-      !results.has(testedAs(attempt.taskId, attempt.subject, attempt.repeat))
-  )
-}
-
-/** Runs the independent hidden tests for every recorded attempt that has no result yet. */
 /**
  * Runs the independent hidden tests for recorded attempts that have none yet,
  * stopping between attempts when `shouldStop` says consent was revoked or the
@@ -287,14 +262,18 @@ export async function scoreLoopPairedRun(
   shouldStop?: () => Promise<boolean>
 ): Promise<{ scored: number; stopped: boolean }> {
   let scored = 0
-  for (const attempt of untestedLoopAttempts(store, run)) {
+  const { runId, datasetExperimentId } = run
+  for (const attempt of untestedWork(store, runId, {
+    datasetExperimentId,
+    attempts: scheduleOf(run)
+  })) {
     if (shouldStop !== undefined && (await shouldStop())) {
       return { scored, stopped: true }
     }
-    const recording = loadRecording(store, run.runId, attempt.ordinal)
+    const recording = loadRecording(store, runId, attempt.ordinal)
     if (recording) {
       await store.datasets.experiments.score(
-        run.datasetExperimentId,
+        datasetExperimentId,
         attempt.taskId,
         attempt.subject,
         recording.change,
@@ -385,6 +364,7 @@ const evidenceOf = (
           ? 'passed'
           : 'failed'
   const spent = recording.spend === null ? null : recording.spend.micros
+  const { trialTimeoutMs, costMicros } = run.limits
   return armEvidenceSchema.parse({
     status,
     hiddenTestsPassed: judged ? result.outcome === 'passed' : null,
@@ -397,8 +377,10 @@ const evidenceOf = (
     durationMs: recording.durationMs,
     overLimit:
       recording.ended === 'timed-out' ||
-      (spent !== null && spent > run.limits.costMicros) ||
-      (recording.durationMs !== null && recording.durationMs > run.limits.trialTimeoutMs)
+      brokenTrialLimit(
+        { trialTimeoutMs, limits: { perTrial: { costMicros } } },
+        { costMicros: spent, elapsedMs: recording.durationMs }
+      ) !== null
   })
 }
 
@@ -507,6 +489,16 @@ export type LoopOpenFolder = {
   path: string | null
 }
 
+export function openLoopFolders(store: RecordedStore, run: LoopPairedRun): LoopOpenFolder[] {
+  const caseKeys = new Map(scheduleOf(run).map((attempt) => [attempt.operationId, attempt.caseKey]))
+  return openFolders(store, run.runId).map(({ workspaceId, arm, operationId, path }) => ({
+    workspaceId,
+    arm,
+    caseKey: caseKeys.get(operationId) ?? null,
+    path
+  }))
+}
+
 /**
  * Why a stored run's arm bindings no longer describe their pinned policies: the
  * policy record, setup text, steps or subject were edited after the run started.
@@ -524,6 +516,3 @@ export function loopArmBindingDrift(run: LoopPairedRun): string[] {
   }
   return []
 }
-
-export const loopPairedReasons = (codes: readonly string[]): DecisionReason[] =>
-  codes.map((code) => decisionReason(code, null))

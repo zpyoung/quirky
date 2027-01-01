@@ -16,6 +16,7 @@ import {
 } from './loop-policy-candidate'
 import {
   loopPairedComparisonSchema,
+  LOOP_PAIRED_RUN,
   loopPairedRunSchema,
   type LoopPairedComparison,
   type LoopPairedRun
@@ -28,7 +29,6 @@ const LOOP_RECOMMENDATION = 'loop-recommendation'
 const LOOP_POLICY_WITHDRAWAL = 'loop-policy-withdrawal'
 const LOOP_POLICY_CHOICE = 'loop-policy-choice'
 const LOOP_POLICY_CANDIDATE = 'loop-policy-candidate'
-const LOOP_PAIRED_RUN = 'loop-paired-run'
 const LOOP_PAIRED_COMPARISON = 'loop-paired-comparison'
 
 const time = z.number()
@@ -275,6 +275,14 @@ export class StoredLoops {
       const parsed = loopPairedRunSchema.safeParse(stored.state)
       return parsed.success ? [parsed.data] : []
     })
+  }
+
+  /** A run ends with its comparison, or when a person deletes the stored runs. */
+  isPairedRunOver(runId: string): boolean {
+    return (
+      this.records.state(this.key(runId, LOOP_PAIRED_RUN)) === null ||
+      this.records.state(this.key(runId, LOOP_PAIRED_COMPARISON)) !== null
+    )
   }
 
   /**

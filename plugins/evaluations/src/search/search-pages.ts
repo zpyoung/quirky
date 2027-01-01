@@ -20,7 +20,7 @@ import {
   searchState,
   type ManualSearch
 } from './manual-search'
-import { loadOptimizerBinding } from './optimizer-run'
+import { isOptimizerPolicy, loadOptimizerBinding } from './optimizer-run'
 import { DRAFT_TEMPLATE } from './search-file'
 import { previewSearch } from './search-opening'
 import { BASELINE_ATTEMPT_ID, type DevelopmentScore } from './search-score'
@@ -65,20 +65,14 @@ function optimizerStatus(store: RecordedStore, searchId: string) {
   if (binding === null) {
     return null
   }
-  const { policy } = searchState(store, searchId) ?? { policy: null }
-  const isApplied =
-    policy !== null &&
-    policy.models.length === 1 &&
-    policy.models[0] === binding.model &&
-    policy.draftBound.costMicros === binding.costMicros &&
-    policy.draftBound.activeMs === binding.activeMs
+  const state = searchState(store, searchId)
   return {
     state: binding.state,
     agent: binding.agent,
     model: binding.model,
     costMicros: binding.costMicros,
     activeMs: binding.activeMs,
-    isApplied
+    isApplied: state !== null && isOptimizerPolicy(state.policy, binding)
   }
 }
 

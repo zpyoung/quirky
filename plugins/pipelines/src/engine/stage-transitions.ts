@@ -6,19 +6,15 @@ import { lockDeclaredTest } from '../gates/locked-test'
 import type { PipelineRunRecord, StageDecisionKind } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
-import { createSkipFactCollector, readFreshScopeSnapshot } from './skip-facts'
+import { readStageSkips } from './skip-facts'
 import { recordFiledDecision } from './stage-decision-filing'
 import { applyAnsweredProof, type AnsweredInputs } from './stage-answer-proof'
 import { abandonUnconfirmedStart } from './unconfirmed-start'
-import {
-  openNextEligibleStage,
-  openNextEligibleStageWithSkips,
-  type SkipStageResults
-} from './stage-open'
+import { openNextEligibleStage, type SkipStageResults } from './stage-open'
 
 export { commitGateEvaluation } from './gate-commit'
 export { finalizeTerminalRun, reportRunMilestone } from './stage-open'
-export { openNextEligibleStage, openNextEligibleStageWithSkips, type SkipStageResults }
+export { openNextEligibleStage }
 
 /** On a stage with a handoff, a written answer to a limit allows one more, or no agent could act on it. */
 const WRITTEN_ANSWER_ALLOWS: Partial<Record<StageDecisionKind, string>> = {
@@ -142,7 +138,7 @@ function settleDecision(
   return { code: 'applied', advancesFrom }
 }
 
-export function applySettledDecisionToRun(
+function applySettledDecisionToRun(
   run: PipelineRunRecord,
   stage: PipelineStage,
   event: Extract<ScopeEvent, { kind: 'scope.decision.settled' }>,
@@ -163,12 +159,7 @@ export function applySettledDecisionToRun(
   return settled.code
 }
 
-/**
- * Settles a decision and opens the next stage with automatic skips. The settlement is
- * worked out on a clone; the host facts are read against a fresh scope snapshot and the
- * run store is rechecked before anything is handed back, so a membership or revision
- * race falls back to opening without skips instead of skipping on stale facts.
- */
+/** Settles a decision and opens the next stage, past any that skip themselves. */
 export async function applySettledDecisionToRunWithSkips(deps: {
   runs: PipelineRunStore
   scope: WorkstreamsScopePort
@@ -179,64 +170,22 @@ export async function applySettledDecisionToRunWithSkips(deps: {
   nowIso: string
   answered?: AnsweredInputs
 }): Promise<'applied' | 'ignored' | 'input-changed'> {
-  const { run, stage, event, nowIso } = deps
-  const answered = deps.answered ?? { members: [], reads: new Map() }
-  const next =
-    run.definition.stages[run.definition.stages.findIndex(({ id }) => id === stage.id) + 1]
-  if (
-    !deps.gates ||
-    !next ||
-    next.required ||
-    next.skipConditions.length === 0 ||
-    !['approve', 'accept', 'skip'].includes(event.optionId ?? '')
-  ) {
-    return applySettledDecisionToRun(run, stage, event, nowIso, answered)
+  const { runs, run, stage, event, nowIso, answered } = deps
+  // worked out on a copy first, so an answer that opens no stage reads nothing.
+  const { advancesFrom } = settleDecision(structuredClone(run), stage, event, nowIso, answered)
+  const skips =
+    advancesFrom === null
+      ? undefined
+      : await readStageSkips(
+          deps,
+          run,
+          advancesFrom,
+          `${run.runId}:settled:${run.revision}:${event.decisionId}`
+        )
+  // a session may have ended during the reads, and saving that keeps the run's revision.
+  const latest = runs.getRun(run.projectKey, run.runId)
+  if (latest?.revision === run.revision) {
+    Object.assign(run, latest)
   }
-  const clone = structuredClone(run)
-  const settled = settleDecision(clone, stage, event, nowIso, answered)
-  if (settled.code !== 'applied' || settled.advancesFrom === null) {
-    Object.assign(run, clone)
-    return settled.code
-  }
-  const advancesFrom = settled.advancesFrom
-  const openWithoutSkips = (target: PipelineRunRecord): void => {
-    openNextEligibleStage(
-      target,
-      advancesFrom,
-      target.stages[stage.id]!.startingCommitByMember,
-      undefined,
-      nowIso
-    )
-  }
-  const fresh = await readFreshScopeSnapshot(deps.scope, run)
-  const stored = deps.runs.getRun(run.projectKey, run.runId)
-  if (!fresh || !stored || stored.revision !== run.revision) {
-    Object.assign(run, clone)
-    openWithoutSkips(run)
-    return 'applied'
-  }
-  const collector = createSkipFactCollector({
-    run: clone,
-    members: fresh.members,
-    gates: deps.gates,
-    operationSalt: `${run.runId}:settled:${run.revision}:${event.decisionId}`
-  })
-  await openNextEligibleStageWithSkips(
-    clone,
-    advancesFrom,
-    clone.stages[stage.id]!.startingCommitByMember,
-    (nextStage) => collector.evaluateStage(nextStage),
-    nowIso
-  )
-  const freshAfter = await readFreshScopeSnapshot(deps.scope, run)
-  const storedAfter = deps.runs.getRun(run.projectKey, run.runId)
-  if (!freshAfter || !storedAfter || storedAfter.revision !== run.revision) {
-    const retry = structuredClone(run)
-    settleDecision(retry, stage, event, nowIso, answered)
-    Object.assign(run, retry)
-    openWithoutSkips(run)
-    return 'applied'
-  }
-  Object.assign(run, clone)
-  return 'applied'
+  return applySettledDecisionToRun(run, stage, event, nowIso, answered, skips)
 }

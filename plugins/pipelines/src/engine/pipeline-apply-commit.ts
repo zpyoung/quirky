@@ -13,14 +13,10 @@ import {
   type StageRunState
 } from './run-state'
 import { pipelineRunId, type PipelineRunStore } from './run-store'
-import { createSkipFactCollector, readFreshScopeSnapshot } from './skip-facts'
+import { readStageSkips } from './skip-facts'
 import type { WorkstreamsScopePort } from './scope-port'
 import type { SkipFacts } from './skip-evaluator'
-import {
-  openNextEligibleStage,
-  openNextEligibleStageWithSkips,
-  reportRunMilestone
-} from './stage-transitions'
+import { openNextEligibleStage, reportRunMilestone } from './stage-transitions'
 
 export type PipelineApplyInput = {
   scopeId: string
@@ -207,58 +203,15 @@ export async function commitAppliedPipelineRun(
     }
   }
 
-  let nextStatus: 'running' | 'completed'
-  if (input.skipFacts) {
-    nextStatus = openNextEligibleStage(
-      run,
-      startIndex,
-      startingCommitByMember,
-      input.skipFacts,
-      nowIso
-    )
-  } else if (
-    definition.stages[startIndex] !== undefined &&
-    !definition.stages[startIndex]!.required &&
-    definition.stages[startIndex]!.skipConditions.length > 0
-  ) {
-    const fresh = await readFreshScopeSnapshot(deps.scope, run)
-    if (fresh) {
-      const backup = structuredClone(run)
-      const collector = createSkipFactCollector({
-        run,
-        members: fresh.members,
-        gates: deps.gates,
-        operationSalt: `${runId}:apply:${input.operationId}`
-      })
-      nextStatus = await openNextEligibleStageWithSkips(
-        run,
-        startIndex,
-        startingCommitByMember,
-        (stage) => collector.evaluateStage(stage),
-        nowIso
-      )
-      // a repeated apply may have saved the run while the host facts were read.
-      const savedAfterSkips = deps.runs.getRun(projectKey, runId)
-      if (savedAfterSkips) {
-        return savedAfterSkips
-      }
-      const freshAfter = await readFreshScopeSnapshot(deps.scope, run)
-      if (!freshAfter) {
-        Object.assign(run, backup)
-        nextStatus = openNextEligibleStage(
-          run,
-          startIndex,
-          startingCommitByMember,
-          undefined,
-          nowIso
-        )
-      }
-    } else {
-      nextStatus = openNextEligibleStage(run, startIndex, startingCommitByMember, undefined, nowIso)
-    }
-  } else {
-    nextStatus = openNextEligibleStage(run, startIndex, startingCommitByMember, undefined, nowIso)
+  const skips =
+    input.skipFacts ??
+    (await readStageSkips(deps, run, startIndex, `${runId}:apply:${input.operationId}`))
+  // a repeated apply may have saved the run while the host facts were read.
+  const savedMeanwhile = deps.runs.getRun(projectKey, runId)
+  if (savedMeanwhile) {
+    return savedMeanwhile
   }
+  const nextStatus = openNextEligibleStage(run, startIndex, startingCommitByMember, skips, nowIso)
   const committed = deps.runs.commitRun(run, 'absent', {
     launch: {
       members: snapshot.members,

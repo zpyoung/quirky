@@ -36,7 +36,6 @@ import { PiRpcProgressRecovery, type PiProgressMode } from './rpc-progress-recov
 import {
   createCheckpointDeltaTracker,
   progressObservationAnnounce,
-  resolvePiProgressMode,
   type PiCheckpointSnapshot
 } from './rpc-session-progress'
 import { PiRpcSubagents } from './rpc-subagents'
@@ -74,9 +73,7 @@ export type PiRpcSessionDeps = {
   profile?: PiRpcAgentProfile
   /** The child work the host holds the chat's process open for. */
   onChildWorkEvidence?: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
-  /** Opt-in observation-only stall detection (FAB-53), read per chat. Off by default; never steers. */
-  progressObservation?: boolean | (() => boolean)
-  /** Opt-in progress mode (FAB-53, FAB-56, FAB-77); wins over progressObservation and is read again at each turn boundary. */
+  /** Opt-in progress mode (FAB-53, FAB-56, FAB-77), read again at each turn boundary. Absent is off. */
   progressMode?: PiProgressMode | (() => PiProgressMode)
   onProgressModeChanged?: (listener: () => void) => () => void
   /** Whether an independent consult surface is installed on this host (FAB-56 offers). */
@@ -168,7 +165,9 @@ export class PiRpcSession {
       journal: () => sink.journalItems(),
       diagnostic: diagnose
     })
-    const resolveProgressMode = (): PiProgressMode => resolvePiProgressMode(deps)
+    const { progressMode = 'off' } = deps
+    const resolveProgressMode = (): PiProgressMode =>
+      typeof progressMode === 'function' ? progressMode() : progressMode
     const checkpointTracker = createCheckpointDeltaTracker(deps, input.identity.sessionId)
     const priorGuidanceTexts = (): string[] => {
       const texts: string[] = []
@@ -183,7 +182,7 @@ export class PiRpcSession {
       }
       return texts
     }
-    const progressOn = typeof deps.progressMode === 'function' || resolveProgressMode() !== 'off'
+    const progressOn = typeof progressMode === 'function' || resolveProgressMode() !== 'off'
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           onEvent: () => this.trajectoryPublisher.publish(),

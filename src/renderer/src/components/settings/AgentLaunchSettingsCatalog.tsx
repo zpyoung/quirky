@@ -21,7 +21,8 @@ import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-s
 import {
   PI_BOLT_AGENT_ID,
   piBoltDefaultSettings,
-  piBoltIsDefault
+  piBoltIsDefault,
+  piBoltSwitchedOff
 } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { buildNativeChatProviderUpdate } from '../../../../shared/native-chat-providers'
@@ -104,8 +105,7 @@ export function AgentLaunchSettingsCatalog({
       (entry) => entry.agent === PI_BOLT_AGENT_ID && entry.state === 'available'
     ) && detectionTarget.kind !== 'ssh'
   const piBoltEnabled = local?.settings.nativeChatProviders?.[PI_BOLT_AGENT_ID] !== false
-  const offerPiBolt =
-    piBoltInstalled && piBoltEnabled && local?.settings.chatPluginEnabled !== false
+  const offerPiBolt = piBoltInstalled && !piBoltSwitchedOff(local?.settings)
   const piBoltDefault = offerPiBolt && piBoltIsDefault(local?.settings)
   const setDefaultAgent = (agent: GlobalSettings['defaultTuiAgent']): void => {
     save({ type: 'default', agent })

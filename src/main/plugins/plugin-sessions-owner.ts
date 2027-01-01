@@ -21,11 +21,11 @@ import {
 import { PluginSessionReceipts } from './plugin-session-receipt'
 import {
   bindLaunchFinder,
-  digest,
   isChatLaunch,
   isLaunchedChatLive,
   launchRow,
   mintLaunchId,
+  requestIdOf,
   type FoundLaunch,
   type LaunchRow,
   type SessionAddress,
@@ -50,12 +50,6 @@ import { pluginSessionEvidence, type PluginSessionEvidence } from './plugin-sess
 
 const LAUNCH_GRACE_MS = 60_000
 const OUTCOME_UNKNOWN = /agent_session_operation_(unknown|conflict|expired)/
-
-/** A stable request id in the UUID shape `agent.send` requires. */
-function sendRequestId(key: string): string {
-  const hex = digest(key)
-  return [0, 8, 12, 16, 20].map((start, i) => hex.slice(start, [8, 12, 16, 20, 32][i])).join('-')
-}
 
 function startedResult(row: LaunchRow, session: StartedSession): SessionLaunchResult {
   const { sessionId, surface, agent, model, startedAt } = session
@@ -463,7 +457,7 @@ export function sessionsOwner(
       const response = await host.call(
         'agent.send',
         { id: target.address, text: params.prompt },
-        sendRequestId(key)
+        requestIdOf(key)
       )
       if (!response.ok) {
         if (response.code === 'operation_unknown') {

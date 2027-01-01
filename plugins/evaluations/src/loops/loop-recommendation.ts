@@ -222,7 +222,7 @@ export function duplicateLoopIdOf(loops: readonly JudgedLoop[]): string | null {
   return null
 }
 
-const unique = (reasons: readonly DecisionReason[]): DecisionReason[] => {
+export const uniqueReasons = (reasons: readonly DecisionReason[]): DecisionReason[] => {
   const seen = new Set<string>()
   return reasons.filter(({ code, subject }) => {
     const key = `${code}:${subject ?? ''}`
@@ -316,7 +316,7 @@ export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecomme
   ) {
     return {
       ok: false,
-      reasons: unique(
+      reasons: uniqueReasons(
         blockers.length > 0
           ? blockers
           : [decisionReason('loop_no_clear_difference', conditions.taskClass)]
@@ -440,5 +440,5 @@ export function revalidateLoopRecommendation(
   }
   return reasons.length === 0
     ? { ok: true }
-    : { ok: false, fallbackDigest: input.selectedPolicyDigest, reasons: unique(reasons) }
+    : { ok: false, fallbackDigest: input.selectedPolicyDigest, reasons: uniqueReasons(reasons) }
 }

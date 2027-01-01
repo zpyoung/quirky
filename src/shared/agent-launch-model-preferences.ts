@@ -10,6 +10,8 @@ import {
   getAgentSessionOptionLaunchCatalog,
   resolveAgentSessionOptionLaunch
 } from './agent-session-option-launch'
+import { PI_THINKING_LEVELS } from './agent-session-option-catalog-pi'
+import { PI_BOLT_NAME } from './plugins/pi-bolt-agent-id'
 import type { TuiAgent } from './tui-agent'
 
 export type AgentLaunchModelPreferenceRefusal = {
@@ -89,6 +91,29 @@ export function checkAgentLaunchModelPreferences(args: {
     )
   }
   return { preferences: requested }
+}
+
+/** Pi's catalog has no launch gate, so any model id passes here and the host checks the pair. */
+export function checkPiBoltModelPreferences({
+  model,
+  effort
+}: {
+  model?: string
+  effort?: string
+}): AgentLaunchModelPreferenceCheck {
+  if (effort && !model) {
+    return refuse('invalid_argument', '--effort requires --model.')
+  }
+  if (!model) {
+    return { preferences: undefined }
+  }
+  if (effort && !PI_THINKING_LEVELS.some((level) => level === effort)) {
+    return refuse(
+      'invalid_argument',
+      `Agent ${PI_BOLT_NAME} model ${model} does not support effort ${effort}.`
+    )
+  }
+  return { preferences: { model, ...(effort ? { effort } : {}) } }
 }
 
 function refuse(

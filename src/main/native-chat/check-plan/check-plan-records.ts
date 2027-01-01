@@ -92,6 +92,8 @@ export type CorrectionProgress =
 /** One use of a request's allowance, stored before anything is scheduled and never given back. */
 export type StoredCorrection = {
   operationId: string
+  /** The chat message that carries it, when it isn't sent under `operationId`. */
+  messageId?: string
   requestId: string
   /** What asked for it, such as a run about to end or a late report. */
   source: string
@@ -378,7 +380,18 @@ export class CheckPlanRecords {
 
   /** The turns that carry a correction, which no person asked for. */
   correctionIds(sessionId: string): string[] {
-    return this.corrections(sessionId).map(({ operationId }) => operationId)
+    return this.corrections(sessionId).flatMap(({ operationId, messageId }) =>
+      messageId === undefined ? [operationId] : [operationId, messageId]
+    )
+  }
+
+  /** Call it before the message is sent: a turn nobody knows as a correction's gets a new allowance. */
+  carryCorrectionIn(sessionId: string, operationId: string, messageId: string): void {
+    this.db()
+      ?.prepare(
+        "UPDATE journal_check_corrections SET record=json_set(record, '$.messageId', ?) WHERE session_id=? AND json_extract(record, '$.operationId')=?"
+      )
+      .run(messageId, sessionId, operationId)
   }
 
   /** Uses one of the request's `allowance`; null when none is left or nothing can be stored. The

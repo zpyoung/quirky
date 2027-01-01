@@ -1,23 +1,7 @@
 import React from 'react'
 import type { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { AgentIcon } from '@/lib/agent-catalog'
-import { PluginAgentIcon } from '@/lib/plugin-agent-icon'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { AutomationRun } from '../../../../shared/automations-types'
-
-/** An automation's stored agent icon: its TUI glyph, or Pi-Bolt's own plugin icon. */
-export function AutomationAgentIcon({
-  agentId,
-  size = 16
-}: {
-  agentId: string
-  size?: number
-}): React.JSX.Element {
-  return isTuiAgent(agentId)
-    ? React.createElement(AgentIcon, { agent: agentId, size })
-    : React.createElement(PluginAgentIcon, { agent: agentId, size })
-}
 
 // Frozen at module scope: every run row formats a date, and constructing a
 // DateTimeFormat per cell dominates the render of a long runs table.

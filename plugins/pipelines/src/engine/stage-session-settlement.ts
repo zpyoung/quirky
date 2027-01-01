@@ -15,7 +15,7 @@ import type { WorkerObservationPort } from './worker-observation-port'
 
 export type StageSessionSettlementDeps = {
   runs: PipelineRunStore
-  workerObservation: WorkerObservationPort | null
+  workerObservation: WorkerObservationPort
   /** Starts the replacement agent; the engine resolves cast and the relaunch limit. */
   launchStageWorker: (
     projectKey: string,
@@ -46,7 +46,7 @@ function linkedDecisions(
   entry: StageSessionMonitorState,
   binding: StageSessionBinding
 ): StageDecisionRecord[] {
-  return decisions.filter(
+  const linked = decisions.filter(
     (d) =>
       d.state === 'settled' &&
       (d.sessionId === binding.sessionId ||
@@ -56,6 +56,28 @@ function linkedDecisions(
           entry.hardLimitDecisionFiled &&
           entry.hardLimitDecisionId === null))
   )
+  // `entry` remembers one answer of each kind, so an older one would look new again.
+  return linked.filter((d, index) => !linked.slice(index + 1).some(({ kind }) => kind === d.kind))
+}
+
+/**
+ * Workstreams reports no end that this run asked for, so the run records it. The revision stays, as
+ * for any ended session, so a check that is running still counts.
+ */
+function saveStoppedSession(
+  runs: PipelineRunStore,
+  { run, stage, binding, projectKey, nowMs }: StageSessionSettlementContext
+): void {
+  const latest = runs.getRun(projectKey, run.runId)
+  const stopped = latest?.stages[stage.id]?.sessions.find(
+    (session) => session.sessionId === binding.sessionId && session.endedAt === null
+  )
+  if (latest?.status !== 'running' || !stopped) {
+    return
+  }
+  stopped.endedAt = new Date(nowMs).toISOString()
+  stopped.outcome = 'stopped'
+  runs.commitRun(latest, latest.revision)
 }
 
 async function launchFreshSession(
@@ -95,20 +117,13 @@ export function createStageSessionSettlementReconciler(
   return async (ctx) => {
     const { run, stage, decisions, entry, binding, projectKey } = ctx
     const nowMs = ctx.nowMs
-    if (!run.lease || !binding.memberKey || !deps.workerObservation) {
-      if (!deps.workerObservation) {
-        // older Workstreams: timers only, exactly as the monitor's own reset does.
-        for (const decision of linkedDecisions(decisions, entry, binding)) {
-          if (
-            decision.kind === 'stuck-hard-limit' &&
-            decision.optionId === 'continue' &&
-            entry.continueResetFor !== decision.decisionId
-          ) {
-            resetStageSessionMonitorTimers(entry, nowMs)
-            entry.continueResetFor = decision.decisionId
-          }
-        }
-      }
+    if (!run.lease || !binding.memberKey) {
+      return
+    }
+    const { sessions } = run.stages[stage.id]!
+    if (sessions.some(({ relaunchOf }) => relaunchOf === binding.sessionId)) {
+      // the saved replacement is the proof, because `entry` is lost when this worker restarts.
+      saveStoppedSession(deps.runs, ctx)
       return
     }
     const lease = run.lease
@@ -122,6 +137,7 @@ export function createStageSessionSettlementReconciler(
           if (!launched) {
             continue
           }
+          saveStoppedSession(deps.runs, ctx)
         }
         resetStageSessionMonitorTimers(entry, nowMs)
         entry.continueResetFor = decision.decisionId
@@ -169,6 +185,7 @@ export function createStageSessionSettlementReconciler(
         if (!launched) {
           continue
         }
+        saveStoppedSession(deps.runs, ctx)
         resetStageSessionMonitorTimers(entry, nowMs)
         entry.relaunchActedFor = decision.decisionId
         entry.hardInterruptEffect = null

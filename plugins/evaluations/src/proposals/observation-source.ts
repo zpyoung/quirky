@@ -137,6 +137,18 @@ function minutesOf(issues: readonly IssueOutcome[]): number | null {
   )
 }
 
+/**
+ * A recorded family counts only when every issue of the task is in it. Anything else may be
+ * related to anything, so the task stays ungrouped and counts with all the others.
+ */
+function familyOf(
+  issues: readonly IssueOutcome[],
+  families: ReadonlyMap<string, string>
+): string | null {
+  const [recorded = null, ...others] = new Set(issues.map(({ key }) => families.get(key) ?? null))
+  return others.length === 0 ? recorded : null
+}
+
 function observeTask(
   projectKey: string,
   issues: readonly IssueOutcome[],
@@ -148,10 +160,7 @@ function observeTask(
   const outcome = outcomeOf(issues)
   const minutes = minutesOf(issues)
   const taskId = idOf('issue', issues.map(({ key }) => key).toSorted())
-  // A recorded family counts only when every issue of the task is in it. Anything else may be
-  // related to anything, so the task stays ungrouped and counts with all the others.
-  const recorded = new Set(issues.map(({ key }) => families.get(key) ?? null))
-  const familyId = recorded.size === 1 ? [...recorded][0] : null
+  const familyId = familyOf(issues, families)
   const attempts = attemptsOf(issues).map((entry) => {
     const { run, startedAt } = entry
     const stages = stored.stagesOf(run.runId)
@@ -285,11 +294,7 @@ export function observeProject(
   const tasks = tasksOf(built.issues)
   const families = familyMapOf(db, projectKey)
   const grouping = familyGroupingOf(db, projectKey)
-  const assignedTasks = tasks.filter(
-    (issues) =>
-      issues.every(({ key }) => families.has(key)) &&
-      new Set(issues.map(({ key }) => families.get(key))).size === 1
-  ).length
+  const assignedTasks = tasks.filter((issues) => familyOf(issues, families) !== null).length
   return {
     version: 1,
     asOf: now,

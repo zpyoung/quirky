@@ -232,6 +232,40 @@ describe('legacy export planning', () => {
     expect(plan.writes[0].runs.map((r) => r.runId).sort()).toEqual(['r1', 'r2'])
   })
 
+  it('takes newer runs and stages from the later parts of a newer export', () => {
+    // an earlier part of the newer export already raised the stored sequence to its own.
+    const importPart = (stored: LegacyRun, run: LegacyRun) =>
+      planLegacyImport({
+        projectKey: PROJECT,
+        exportText: partText([makeLedger([run, makeRun('r2')], 7)]),
+        optIn: true,
+        existing: existingFrom(makeLedger([stored], 7))
+      })
+    const unfinished = makeRun('r1', { status: 'running', finishedAt: null })
+    const finished = importPart(unfinished, makeRun('r1', { revision: 2 }))
+    expect(finished.summary.conflicts).toBe(0)
+    expect(finished.writes[0].runs).toMatchObject([
+      { runId: 'r1', status: 'completed', revision: 2 },
+      { runId: 'r2' }
+    ])
+
+    // a run too large for one part brings its stages in several, all at the same revision.
+    const grown = makeRun('r1')
+    grown.stages[0].checks.push({ ...grown.stages[0].checks[0], attempt: 2 })
+    const sliced = importPart(makeRun('r1'), grown)
+    expect(sliced.summary.conflicts).toBe(0)
+    expect(sliced.writes[0].runs[0].stages[0].checks).toHaveLength(2)
+
+    const [failed, other] = [makeRun('r1'), makeRun('r1')]
+    failed.stages[0].status = 'failed'
+    other.stages[0].sessions[0].outcome = 'fail'
+    for (const contradiction of [failed, other]) {
+      const plan = importPart(makeRun('r1'), contradiction)
+      expect(plan.summary.conflicts).toBe(1)
+      expect(plan.writes).toEqual([])
+    }
+  })
+
   it('merge is idempotent: re-merging identical runs changes nothing', () => {
     const runs = [makeRun('r1'), makeRun('r2')]
     const merged = mergeLegacyRuns(runs, structuredClone(runs))

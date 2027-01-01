@@ -3,7 +3,8 @@
 An adapter turns what one agent recorded into the
 [trajectory events](../readme/plugin-sdk.md#agent-trajectories) every reader understands.
 `src/shared/agent-trajectory/` has the adapter for saved Codex and Claude chats, and a conformance
-check for any adapter. Nothing in the app calls it yet. It stores nothing and changes no chat.
+check for any adapter. Observe collects ordinary chats through it
+(`src/main/trace-observation/observed-journal-traces.ts`). It stores nothing and changes no chat.
 [Pi-Bolt](#pi-bolt) has an adapter of its own.
 
 ## Read a journal
@@ -22,6 +23,8 @@ const first = readJournalTrajectory({
 
 - Pass rows in journal order. Pass `first.lineage` as `{ from: 'lineage', lineage }` with the rows that
   changed since. Reading a row twice is harmless. Keep the lineage on the host.
+- To report only some rows, such as those written since consent, place every row with
+  `readJournalLineage` first, then read the chosen rows with its lineage.
 - If `next` isn't null, call again with `items.slice(next)` and the new lineage.
 - After `history_replaced`, read the whole journal from the start. A rewind, an undo or an import does
   that, sometimes within one epoch.

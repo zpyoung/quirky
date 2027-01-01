@@ -2,7 +2,7 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
-import { canonicalPiBoltAgentId } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
+import { canonicalPiBoltAgentId } from '../../../../../../shared/plugins/pi-bolt-agent-id'
 import type { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 

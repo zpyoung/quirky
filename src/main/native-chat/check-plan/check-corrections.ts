@@ -130,8 +130,16 @@ type CheckCorrectionsDeps = {
 }
 
 /** The same check failing on the same input, whenever and however often it ran. */
-function failureKey({ check, recorded }: StandingFailure): string {
+export function failureKey({ check, recorded }: StandingFailure): string {
   return digestOf([check.id, recorded.result.input])
+}
+
+/** Whether the person wrote something the agent hasn't taken yet. */
+export function waitingForPerson(journal: CheckPlanJournal): boolean {
+  return (
+    journal.pendingSubmissions().length > 0 ||
+    journal.queuedMessages.list().some(({ state }) => state === 'waiting')
+  )
 }
 
 function costSince(calls: readonly ModelCallCost[], since: number): number {
@@ -279,6 +287,13 @@ export class CheckCorrections {
     return isOver ? 0 : Math.max(0, this.limits.perRequest - spent.corrections)
   }
 
+  /** Whether another chat went on with the request since its correction was claimed, or whoever pays
+   *  for the chat now says no. */
+  isWithdrawn(sessionId: string, requestId: string): boolean {
+    const { replacedRequest, spending } = this.deps
+    return replacedRequest?.(sessionId) === requestId || !!spending?.refusal(sessionId)
+  }
+
   /** Whether this says more about the claim than was known. */
   settle(sessionId: string, operationId: string, state: CorrectionProgress): boolean {
     return this.deps.records.settleCorrection(sessionId, operationId, state)
@@ -389,11 +404,7 @@ export class CheckCorrections {
     if (ended) {
       return 'stopped'
     }
-    const waiting =
-      run.messageWaiting() ||
-      journal.pendingSubmissions().length > 0 ||
-      journal.queuedMessages.list().some(({ state }) => state === 'waiting')
-    return waiting ? 'message-waiting' : null
+    return run.messageWaiting() || waitingForPerson(journal) ? 'message-waiting' : null
   }
 }
 

@@ -3,6 +3,7 @@ import type {
   PiCandidateRefusal,
   PiCandidateRole
 } from '../../../../src/shared/pi-candidate-checkpoint'
+import type { UnansweredTurnReply } from '../../../../src/shared/turn-undo-caller'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobileCandidateOutcome } from './use-mobile-candidate-checkpoints'
 
@@ -31,7 +32,7 @@ export function mobileCandidateRoleWords(translate: Translate, role: PiCandidate
 
 export function mobileCandidateRefusalWords(
   translate: Translate,
-  reason: PiCandidateRefusal
+  reason: PiCandidateRefusal | UnansweredTurnReply['reason']
 ): string {
   switch (reason) {
     case 'gone':
@@ -73,6 +74,16 @@ export function mobileCandidateRefusalWords(
       return translate(
         'components.chat.candidates.interrupted',
         'The restore was interrupted. The host puts the files back before it answers again.'
+      )
+    case 'failed':
+      return translate(
+        'components.chat.candidates.failed',
+        'Nothing was sent to the host. Check the connection and try again.'
+      )
+    case 'unconfirmed':
+      return translate(
+        'components.chat.candidates.unconfirmed',
+        'The request left, but the answer was lost. Reopening this list shows what the host recorded.'
       )
     case 'stale-objective':
       return translate(

@@ -13,7 +13,6 @@ import {
   verificationSchema,
   type ArtifactPointer,
   type ArtifactText,
-  type CorrelatedAttempt,
   type RunCorrelation,
   type RunOutput,
   type RunReview,
@@ -24,7 +23,6 @@ import {
 export type {
   ArtifactPointer,
   ArtifactText,
-  CorrelatedAttempt,
   RunCorrelation,
   RunOutput,
   RunReview,

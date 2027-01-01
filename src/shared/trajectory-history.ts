@@ -89,38 +89,37 @@ function agreedNullable(values: readonly Known<string | null>[]): Known<string |
     : { unknown: 'conflicting_values' }
 }
 
-/** Spend of one attempt: each billed usage node once, replays excluded, currencies never added. */
-function spendOfAttempt(
-  attempt: GraphAttempt,
-  eventsById: ReadonlyMap<string, TrajectoryEvent>
-): TrajectorySpendGroup[] {
-  const groups = new Map<string, { micros: bigint; requests: number }>()
-  for (const node of attempt.nodes) {
-    if (node.type !== 'usage' || node.charge !== 'new') {
+export function spendGroupKey({
+  currency,
+  quality
+}: Pick<TrajectorySpendGroup, 'currency' | 'quality'>): string {
+  return JSON.stringify([currency, quality])
+}
+
+export function compareSpendGroups(
+  left: TrajectorySpendGroup,
+  right: TrajectorySpendGroup
+): number {
+  return left.currency.localeCompare(right.currency) || left.quality.localeCompare(right.quality)
+}
+
+/** Each billed request once: replays and unproven charges excluded, currencies never added. */
+export function billedSpend(events: readonly TrajectoryEvent[]): TrajectorySpendGroup[] {
+  const groups = new Map<string, TrajectorySpendGroup>()
+  for (const event of events) {
+    if (event.type !== 'usage' || event.charge !== 'new' || isTrajectoryUnknown(event.cost)) {
       continue
     }
-    for (const id of node.events) {
-      const event = eventsById.get(id)
-      if (!event || event.type !== 'usage' || isTrajectoryUnknown(event.cost)) {
-        continue
-      }
-      const key = JSON.stringify([event.cost.currency, event.cost.quality])
-      const held = groups.get(key) ?? { micros: 0n, requests: 0 }
-      held.micros += BigInt(/^\d+$/.test(event.cost.micros) ? event.cost.micros : '0')
-      held.requests += 1
-      groups.set(key, held)
-    }
-  }
-  return [...groups.entries()]
-    .map(([key, held]) => {
-      // SAFETY: key was produced by JSON.stringify of currency and quality in this module
-      const [currency, quality] = JSON.parse(key) as [string, string]
-      return { currency, quality, micros: held.micros.toString(), requests: held.requests }
+    const { currency, quality, micros } = event.cost
+    const key = spendGroupKey(event.cost)
+    const held = groups.get(key) ?? { currency, quality, micros: '0', requests: 0 }
+    groups.set(key, {
+      ...held,
+      micros: (BigInt(held.micros) + BigInt(/^\d+$/.test(micros) ? micros : '0')).toString(),
+      requests: held.requests + 1
     })
-    .sort(
-      (left, right) =>
-        left.currency.localeCompare(right.currency) || left.quality.localeCompare(right.quality)
-    )
+  }
+  return [...groups.values()].sort(compareSpendGroups)
 }
 
 function stepName(type: string, events: readonly TrajectoryEvent[]): Known<string> {
@@ -214,7 +213,7 @@ function summarizeAttempt(
     gaps: attempt.gaps,
     startedAt: knownTimes[0] ?? { unknown: 'not_reported' },
     endedAt: knownTimes.at(-1) ?? { unknown: 'not_reported' },
-    spend: spendOfAttempt(attempt, eventsById),
+    spend: billedSpend(held),
     objectiveRevision: agreedNullable(held.map((event) => event.scope.objectiveRevision)),
     branch: agreedNullable(held.map((event) => event.scope.branch))
   }

@@ -337,6 +337,30 @@ it('refuses mixed provider evidence outright, and pauses when the default is wit
   })
 })
 
+it.each([
+  ['provider-drift', providers],
+  ['dataset-withdrawn', fixtureDigest('dataset')],
+  ['candidate-withdrawn', candidateDigest]
+] as const)(
+  'recommends no result after a %s that no stored frontier shows',
+  async (kind, subject) => {
+    const { act, records } = await open()
+    uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
+    await act({ action: 'add', uploadId: 'rule-1' })
+    await seedVerdicts(records, [verdictOf()])
+    await act({ action: 'set-enabled', isEnabled: true })
+    expect(await act(recommend())).toMatchObject({ recommendation: { kind: 'target' } })
+    invalidateFrontiers(records, projectKey, { kind, subject, at: 30 })
+    expect(await act(recommend())).toMatchObject({
+      recommendation: {
+        kind: 'default',
+        configurationDigest: priorDigest,
+        reasons: expect.arrayContaining([expect.objectContaining({ code: 'withdrawn' })])
+      }
+    })
+  }
+)
+
 it('fails closed when a stored frontier is damaged instead of treating it as no withdrawals', async () => {
   const { act, records } = await open()
   uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))

@@ -17,6 +17,7 @@ import {
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
+import { invalidateFrontiers } from '../search/frontier-store'
 import { changeDeployments, readDeployments } from './deployment-commands'
 import { assignUnit, deploymentKey } from './deployment-store'
 import type { CurrentProviderObservation } from './deployment-observation'
@@ -269,6 +270,43 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
     spentKnownMicros: 10
   })
   expect(await read({ view: 'list' }, { kind: 'paired-device' })).toMatchObject({ count: 1 })
+})
+
+it('neither qualifies nor approves a result that was withdrawn in the trade-offs', async () => {
+  const { act, records } = await open()
+  const opened = openExperiment(
+    records,
+    { nature: 'simulated', enforcesLimits: true },
+    { projectKey, operationId: 'seed-run', draft: plan },
+    1
+  )
+  if (!opened.ok) {
+    throw new Error('experiment_not_opened')
+  }
+  const measured = verdictOf({ id: 'verdict-measured', planDigest: opened.digest })
+  saveVerdicts(records, projectKey, opened.digest, [measured], 10)
+  const qualify = { action: 'qualify', verdictId: 'verdict-measured' }
+  uploads.add(`${projectKey}/upload-1`, 0, JSON.stringify(deploymentFile()))
+  await act({ action: 'add', uploadId: 'upload-1' })
+  expect(await act({ ...qualify, deploymentId: 'deployment-1' })).toEqual({ ok: true })
+  invalidateFrontiers(records, projectKey, {
+    kind: 'candidate-withdrawn',
+    subject: candidateDigest,
+    at: 30
+  })
+  expect(await act({ action: 'approve-live', deploymentId: 'deployment-1' })).toMatchObject({
+    reasons: [{ code: 'withdrawn', subject: 'verdict-measured' }]
+  })
+  await act({ action: 'stop', deploymentId: 'deployment-1' })
+  uploads.add(
+    `${projectKey}/upload-2`,
+    0,
+    JSON.stringify({ ...deploymentFile(), deploymentId: 'deployment-2' })
+  )
+  await act({ action: 'add', uploadId: 'upload-2' })
+  expect(await act({ ...qualify, deploymentId: 'deployment-2' })).toMatchObject({
+    reasons: [{ code: 'withdrawn', subject: 'verdict-measured' }]
+  })
 })
 
 it('refuses a plan file whose reviewer is not the person adding it', async () => {

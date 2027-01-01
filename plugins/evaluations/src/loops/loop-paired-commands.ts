@@ -26,6 +26,7 @@ import {
   revalidateLoopRecommendation
 } from './loop-recommendation'
 import {
+  candidateHypothesisReasons,
   loopCandidateScope,
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
@@ -37,6 +38,7 @@ import {
   loopArmPolicySchema,
   loopArmSubject,
   loopFindWork,
+  openLoopFolders,
   scheduleOf,
   scoreLoopPairedRun,
   type LoopPairedRun
@@ -125,23 +127,28 @@ function candidateIntactReasons(
       (rec) =>
         loopRecommendationScope(rec.conditions, rec.policyDigest) === loopCandidateScope(candidate)
     )
-  if (!recommendation) {
-    reasons.push({ code: 'loop_candidate_not_intact', subject: candidate.policyDigest })
-    return reasons
+  const verdict =
+    recommendation &&
+    revalidateLoopRecommendation(recommendation, {
+      loops: judged,
+      isHistoryComplete:
+        isGranted && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+      familyOf: familyMapOf(db, projectKey),
+      familyDigest: familyGroupingOf(db, projectKey)?.digest ?? null,
+      ruleDigest: outcomeRuleDigest(db, projectKey),
+      withdrawnScopes: loops.withdrawnScopes(),
+      selectedPolicyDigest: loops.policyChoiceDigest(candidate.conditions)
+    })
+  const hypothesis = recommendation && {
+    evidence: recommendation.evidence,
+    invalidReasons: verdict?.ok === false ? verdict.reasons : []
   }
-  const verdict = revalidateLoopRecommendation(recommendation, {
-    loops: judged,
-    isHistoryComplete:
-      isGranted && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
-    familyOf: familyMapOf(db, projectKey),
-    familyDigest: familyGroupingOf(db, projectKey)?.digest ?? null,
-    ruleDigest: outcomeRuleDigest(db, projectKey),
-    withdrawnScopes: loops.withdrawnScopes(),
-    selectedPolicyDigest: loops.policyChoiceDigest(candidate.conditions)
-  })
-  if (!verdict.ok) {
-    reasons.push(...verdict.reasons.map(({ code, subject }) => ({ code, subject })))
-  }
+  reasons.push(
+    ...candidateHypothesisReasons(candidate, hypothesis).map(({ code, subject }) => ({
+      code,
+      subject
+    }))
+  )
   return reasons
 }
 
@@ -157,6 +164,27 @@ export async function recordedStoreFor(context: Context, db: EvaluationsDb, proj
     hostFolders: attemptHostFolders(path)
   })
   return { datasets, store: recordedStore(datasets) }
+}
+
+/**
+ * Ends the folders of a project's runs. Call it before the runs are deleted: afterwards no page lists
+ * those folders, and one that stays open holds back hidden tests in every project.
+ */
+export async function closeLoopFolders(
+  context: Context,
+  db: EvaluationsDb,
+  projectKey: string
+): Promise<void> {
+  const runs = new StoredLoops(db, projectKey).pairedRuns()
+  if (runs.length === 0) {
+    return
+  }
+  const { store } = await recordedStoreFor(context, db, projectKey)
+  for (const { runId } of runs) {
+    for (const { workspaceId } of openFolders(store, runId)) {
+      await closeFolder(store, workspaceId)
+    }
+  }
 }
 
 /**
@@ -204,8 +232,7 @@ export async function handleLoopPairedAction(
             .pairedRuns()
             .some(
               (run) =>
-                run.candidateDigest === input.candidateDigest &&
-                !loops.comparisons().some((item) => item.runId === run.runId)
+                run.candidateDigest === input.candidateDigest && !loops.isPairedRunOver(run.runId)
             )
         ) {
           return {
@@ -289,7 +316,7 @@ export async function handleLoopPairedAction(
                 .some(
                   (item) =>
                     item.candidateDigest === input.candidateDigest &&
-                    !loops.comparisons().some((comparison) => comparison.runId === item.runId)
+                    !loops.isPairedRunOver(item.runId)
                 )
             ) {
               bail([{ code: 'loop_run_already_open', subject: input.candidateDigest }])
@@ -440,17 +467,13 @@ export async function handleLoopPairedAction(
         }
         return { ok: false, reasons: [{ code: 'loop_run_closed', subject: run.runId }] }
       }
+      const findWork = loopFindWork(run, () => loops.isPairedRunOver(run.runId))
       if (input.action === 'open-loop-attempt') {
-        await openAttemptFolders(
-          store,
-          run.runId,
-          Date.now() + PANEL_BUDGET_MS,
-          loopFindWork(run, false)
-        )
+        await openAttemptFolders(store, run.runId, Date.now() + PANEL_BUDGET_MS, findWork)
         // Revalidated again after opening, before any path is exposed: on
         // refusal the folders stay stored for resume or abandon, unleaked.
         const grantedAfterOpen = await isGrantedNow(context, input.projectKey)
-        const reasonsAfterOpen = loops.comparisons().some((item) => item.runId === run.runId)
+        const reasonsAfterOpen = loops.isPairedRunOver(run.runId)
           ? [{ code: 'loop_run_closed', subject: run.runId }]
           : [
               ...candidateIntactReasons(db, input.projectKey, loops, candidate, grantedAfterOpen),
@@ -459,17 +482,7 @@ export async function handleLoopPairedAction(
         if (reasonsAfterOpen.length > 0) {
           return { ok: false, reasons: reasonsAfterOpen }
         }
-        const schedule = scheduleOf(run)
-        return {
-          ok: true,
-          folders: openFolders(store, run.runId).map((folder) => ({
-            workspaceId: folder.workspaceId,
-            arm: folder.arm,
-            caseKey:
-              schedule.find((item) => item.operationId === folder.operationId)?.caseKey ?? null,
-            path: folder.path
-          }))
-        }
+        return { ok: true, folders: openLoopFolders(store, run) }
       }
       if (input.action === 'take-loop-attempt') {
         const folder = folderOf(store, input.workspaceId)
@@ -491,7 +504,7 @@ export async function handleLoopPairedAction(
             repair: null
           },
           person,
-          loopFindWork(run, false)
+          findWork
         )
         return { ok: true }
       }
@@ -502,7 +515,7 @@ export async function handleLoopPairedAction(
           if (!(await isGrantedNow(context, input.projectKey))) {
             return true
           }
-          return loops.comparisons().some((item) => item.runId === run.runId)
+          return loops.isPairedRunOver(run.runId)
         })
         return { ok: true, scored, stopped }
       }

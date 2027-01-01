@@ -154,6 +154,7 @@ export function declaredAgentRegistration(
   if (presentation.driver === 'pi-durable') {
     const durable = piDurableRuntimeRegistration({
       agent,
+      pluginKey: source.latest().pluginKey,
       get displayName() {
         return name()
       },

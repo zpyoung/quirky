@@ -82,9 +82,6 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   AVATAR_VERIFIED_HOLD_CAPABILITY,
   AVATAR_REVIEWED_CHANGE_CAPABILITY,
   // The renderer draws a plugin agent's icon and says why it can't start.
-  CURSOR_HERMES_CHAT_CAPABILITY,
-  KIMI_COPILOT_CHAT_CAPABILITY,
-  MERCURY_SUPERVISOR_CHAT_CAPABILITY,
   PLUGIN_AGENTS_CLIENT_CAPABILITY,
   // The renderer opens API 2 panels and searches the plugins that answer the palette.
   PLUGIN_CATALOG_V2_CAPABILITY,

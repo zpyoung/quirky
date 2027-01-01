@@ -247,7 +247,8 @@ export function deriveLiveSummary(input: TrajectoryLiveInput): {
       }
       byScope.set(event.scope, attempt)
     }
-    if (event.kind !== 'gap') {
+    // The host's own notes aren't calls, and a delegate reports its one call twice.
+    if (event.actor !== 'host' && event.phase !== 'start') {
       attempt.calls += 1
       if (event.outcome === 'failed') {
         attempt.failed += 1
@@ -580,16 +581,3 @@ export function trajectoryLivePublisher(
 }
 
 export type TrajectoryLivePublisher = ReturnType<typeof trajectoryLivePublisher>
-
-/** Publishes both agent-data keys for one session; a null clears its key (revocation/off). */
-export function publishTrajectoryLiveData(
-  source: TrajectoryLiveSource | null | undefined,
-  snapshot: TrajectoryLiveSnapshot | null | undefined,
-  capturedAt: number,
-  publish: (key: string, value: TrajectoryLiveSummary | TrajectoryLiveEvidencePages | null) => void
-): void {
-  publishTrajectoryLiveSummary(source, snapshot, capturedAt, ({ summary, pages }) => {
-    publish('trajectory:summary', summary)
-    publish('trajectory:evidence', pages)
-  })
-}

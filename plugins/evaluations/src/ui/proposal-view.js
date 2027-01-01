@@ -1,7 +1,7 @@
 import { button } from './datasets-view.js'
-import { el, facts } from './element.js'
+import { el, facts, textField } from './element.js'
 import { confirmed, heading, muted, prose, withdrawnText } from './experiment-view.js'
-import { changeName, field, list, patternName } from './findings-view.js'
+import { changeName, list, patternName } from './findings-view.js'
 import { riskName, taskName } from './frontier-view.js'
 
 const DISMISSIBLE = [
@@ -50,7 +50,7 @@ function approval(data, context) {
   const { t, act, sayAmount } = context
   const left = Math.max(0, data.spendLimitMicros - data.spend.chargedMicros - data.spend.heldMicros)
   const label = (micros) => t('improvements.approve', { limit: moneyText(context, micros) })
-  const row = field('approve-limit', t('improvements.approveLimit'), {
+  const row = textField('approve-limit', t('improvements.approveLimit'), {
     inputmode: 'decimal',
     value: String(left / 1_000_000),
     onchange: () => {
@@ -74,7 +74,7 @@ function approval(data, context) {
 }
 
 function dismissal(data, { t, act, sayWhy }) {
-  const row = field('dismiss-reason', t('improvements.why'), { maxlength: 1000 })
+  const row = textField('dismiss-reason', t('improvements.why'), { maxlength: 1000 })
   const dismiss = () => {
     const reason = row.querySelector('input').value.trim()
     if (reason === '') {

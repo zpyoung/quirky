@@ -772,6 +772,21 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
   expect(completedLabels).not.toContain(t('loops.pairedScore'))
   expect(completedLabels).not.toContain(t('loops.pairedDerive'))
   expect(completedLabels).not.toContain(t('loops.pairedAbandonRun'))
+  // Newer runs never cut off one that still has a folder, and it stays over although its own
+  // comparison is cut off.
+  const newer = Array.from({ length: 7 }, (_, index) => `looprun-newer-${index}`)
+  storedRuns = [run, ...newer.map((runId) => ({ ...run, runId, createdAt: LOOP_START + 1 }))]
+  storedComparisons = [
+    comparison,
+    ...newer.map((runId) => ({ ...comparison, runId, derivedAt: LOOP_START + 1 }))
+  ]
+  await open()
+  await shows('/tmp/attempts/ws-1')
+  const labels = [...document.querySelectorAll('button')].map((button) => button.textContent)
+  expect(labels).toContain(t('loops.pairedAbandon'))
+  expect(labels).toContain(t('loops.pairedStart'))
+  expect(labels).not.toContain(t('loops.pairedDerive'))
+  storedComparisons = [comparison]
   // An invalid run (drifted arm setup) shows cleanup instead of folders: the
   // panel offers abandoning the run itself and exposes no folder path.
   storedRuns = [

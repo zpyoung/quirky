@@ -1,9 +1,12 @@
 // Pairwise trajectory comparison by bounded alignment over normalized steps (FAB-71).
 
-import { isTrajectoryUnknown, type TrajectoryEvent } from '../packages/plugin-sdk/trajectory'
+import type { TrajectoryEvent } from '../packages/plugin-sdk/trajectory'
 import {
+  billedSpend,
+  compareSpendGroups,
   refKey,
   scopedAttemptSummaries,
+  spendGroupKey,
   trajectoryGate as gate,
   trajectoryUnavailable as unavailable
 } from './trajectory-history'
@@ -17,55 +20,45 @@ import {
   type TrajectorySpendGroup
 } from './trajectory-history-contract'
 
-function spendMap(
-  groups: readonly TrajectorySpendGroup[]
-): Map<string, { micros: bigint; requests: number }> {
-  return new Map(
-    groups.map((group) => [
-      JSON.stringify([group.currency, group.quality]),
-      { micros: BigInt(group.micros), requests: group.requests }
-    ])
-  )
-}
-
-function spendList(
-  map: ReadonlyMap<string, { micros: bigint; requests: number }>
-): TrajectorySpendGroup[] {
-  return [...map.entries()]
-    .map(([key, held]) => {
-      // SAFETY: key was produced by JSON.stringify of currency and quality in this module
-      const [currency, quality] = JSON.parse(key) as [string, string]
-      return { currency, quality, micros: held.micros.toString(), requests: held.requests }
-    })
-    .sort(
-      (left, right) =>
-        left.currency.localeCompare(right.currency) || left.quality.localeCompare(right.quality)
-    )
-}
-
 function prefixSpend(
   summary: TrajectoryAttemptSummary,
   eventsById: ReadonlyMap<string, TrajectoryEvent>,
   prefixSteps: number
-): Map<string, { micros: bigint; requests: number }> {
-  const groups = new Map<string, { micros: bigint; requests: number }>()
-  for (const step of summary.steps.slice(0, prefixSteps)) {
-    if (step.type !== 'usage') {
-      continue
-    }
-    for (const id of step.events) {
-      const event = eventsById.get(id)
-      if (!event || event.type !== 'usage' || isTrajectoryUnknown(event.cost)) {
-        continue
+): TrajectorySpendGroup[] {
+  return billedSpend(
+    summary.steps
+      .slice(0, prefixSteps)
+      .flatMap((step) => step.events.flatMap((id) => eventsById.get(id) ?? []))
+  )
+}
+
+type SpendPair = readonly [readonly TrajectorySpendGroup[], readonly TrajectorySpendGroup[]]
+
+/** Both totals together, with the prefix they share counted once. */
+function combinedSpend(
+  [left, right]: SpendPair,
+  [leftPrefix, rightPrefix]: SpendPair
+): TrajectorySpendGroup[] {
+  const groups = new Map([...left, ...right].map((group) => [spendGroupKey(group), group]))
+  return [...groups]
+    .map(([key, { currency, quality }]) => {
+      const spentIn = (held: readonly TrajectorySpendGroup[]) => {
+        const group = held.find((candidate) => spendGroupKey(candidate) === key)
+        return { micros: BigInt(group?.micros ?? '0'), requests: group?.requests ?? 0 }
       }
-      const key = JSON.stringify([event.cost.currency, event.cost.quality])
-      const held = groups.get(key) ?? { micros: 0n, requests: 0 }
-      held.micros += BigInt(/^\d+$/.test(event.cost.micros) ? event.cost.micros : '0')
-      held.requests += 1
-      groups.set(key, held)
-    }
-  }
-  return groups
+      const [first, second] = [spentIn(left), spentIn(right)]
+      const [firstShared, secondShared] = [spentIn(leftPrefix), spentIn(rightPrefix)]
+      const sharedMicros =
+        firstShared.micros < secondShared.micros ? firstShared.micros : secondShared.micros
+      return {
+        currency,
+        quality,
+        micros: (first.micros + second.micros - sharedMicros).toString(),
+        requests:
+          first.requests + second.requests - Math.min(firstShared.requests, secondShared.requests)
+      }
+    })
+    .sort(compareSpendGroups)
 }
 
 /** Longest common subsequence over normalized step keys, bounded by the caller's step cap. */
@@ -154,27 +147,6 @@ export function trajectoryCompareAttempts(
     )
     return [...new Set(steps)].slice(0, evidenceCap)
   }
-  const leftTotal = spendMap(left.spend)
-  const rightTotal = spendMap(right.spend)
-  const leftPrefix = prefixSpend(left, eventsById, prefix)
-  const rightPrefix = prefixSpend(right, eventsById, prefix)
-  const combined = new Map<string, { micros: bigint; requests: number }>()
-  for (const key of new Set([...leftTotal.keys(), ...rightTotal.keys()])) {
-    const leftMicros = leftPrefix.get(key)?.micros ?? 0n
-    const rightMicros = rightPrefix.get(key)?.micros ?? 0n
-    const sharedMicros =
-      leftMicros === rightMicros ? leftMicros : leftMicros > rightMicros ? rightMicros : leftMicros
-    const sharedRequests = Math.min(
-      leftPrefix.get(key)?.requests ?? 0,
-      rightPrefix.get(key)?.requests ?? 0
-    )
-    combined.set(key, {
-      micros:
-        (leftTotal.get(key)?.micros ?? 0n) + (rightTotal.get(key)?.micros ?? 0n) - sharedMicros,
-      requests:
-        (leftTotal.get(key)?.requests ?? 0) + (rightTotal.get(key)?.requests ?? 0) - sharedRequests
-    })
-  }
   const onlyKeys = (
     keys: readonly string[],
     paired: ReadonlySet<number>
@@ -208,7 +180,10 @@ export function trajectoryCompareAttempts(
         left: left.spend,
         right: right.spend,
         sharedPrefixSteps: prefix,
-        combined: spendList(combined)
+        combined: combinedSpend(
+          [left.spend, right.spend],
+          [prefixSpend(left, eventsById, prefix), prefixSpend(right, eventsById, prefix)]
+        )
       },
       coverage: {
         ...coverage,

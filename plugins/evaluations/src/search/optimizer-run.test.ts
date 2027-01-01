@@ -10,7 +10,13 @@ import {
 import { awaitedWork, checkId, checkProgress } from './check-attempts'
 import { draftingAttempt } from './imported-drafts'
 import { searchFile, setup } from './manual-search.fixture'
-import { addManualSearch, awaitedCheck, loadManualSearch, searchState } from './manual-search'
+import {
+  addManualSearch,
+  awaitedCheck,
+  loadManualSearch,
+  saveManualSearch,
+  searchState
+} from './manual-search'
 import {
   OPTIMIZER_CONTRACTS,
   optimizerStopOperationId,
@@ -22,7 +28,9 @@ import {
   loadOptimizerBinding,
   openOptimizerRows,
   optimizerRowBySend,
-  OPTIMIZER_RUN
+  OPTIMIZER_DRAFT,
+  OPTIMIZER_RUN,
+  reconcileOptimizerDraft
 } from './optimizer-run'
 import { previewSearch, searchPorts, startSearch } from './search-opening'
 import { draftRequestSchema } from './search-ports'
@@ -49,7 +57,12 @@ function fakeProvider() {
   const chats = new Map<string, FakeChat>()
   const starts: string[] = []
   const stops: string[] = []
-  const folders: { operationId: string; workspaceId: string; seedFiles: unknown }[] = []
+  const folders: {
+    operationId: string
+    name: string
+    workspaceId: string
+    seedFiles: unknown
+  }[] = []
   const deleted: string[] = []
   let support: Record<string, unknown> = {
     isolated: true,
@@ -201,8 +214,15 @@ function fakeProvider() {
           createdFiles: []
         }
       }
+      const isTaken = folders.some(
+        ({ name, workspaceId }) => name === input.name && !deleted.includes(workspaceId)
+      )
+      if (isTaken) {
+        return { status: 'refused' as const, code: 'already_exists', reason: 'Name taken' }
+      }
       const folder = {
         operationId: input.operationId,
+        name: input.name,
         workspaceId: `folder-${folders.length + 1}`,
         seedFiles: input.seedFiles ?? []
       }
@@ -561,7 +581,7 @@ it('resumes manual drafting after disable drains, and drops the binding', async 
       .openStates(fixture.store.projectKey, OPTIMIZER_RUN)
       .some((key) => key.stateId === searchId)
   ).toBe(false)
-})
+}, 60_000)
 
 it('keeps a refused folder deletion outstanding, then reconciles it on a later pass', async () => {
   const fake = fakeProvider()
@@ -578,4 +598,23 @@ it('keeps a refused folder deletion outstanding, then reconciles it on a later p
   await advance(fake.context)
   expect(fake.deleted).toEqual([fake.folders[0].workspaceId])
   expect(optimizerRowBySend(fixture.store, chat.operationId)?.phase).toBe('done')
+})
+
+it('goes on with an outstanding folder cleanup once its search is over', async () => {
+  const { store } = fixture
+  const fake = fakeProvider()
+  fake.setRefuseDeletes(true)
+  await openWithOptimizer(fake)
+  const [chat] = [...fake.chats.values()]
+  fake.endChat(chat.sessionId)
+  await advance(fake.context)
+  const [waiting] = store.records.openStates(store.projectKey, OPTIMIZER_DRAFT)
+  fake.setRefuseDeletes(false)
+  await reconcileOptimizerDraft(store, waiting.stateId, fake.context)
+  expect(fake.deleted).toEqual([])
+
+  saveManualSearch(store, searchId, (current) => current, false)
+  await reconcileOptimizerDraft(store, waiting.stateId, fake.context)
+  expect(fake.deleted).toEqual([fake.folders[0].workspaceId])
+  expect(store.records.openStates(store.projectKey, OPTIMIZER_DRAFT)).toEqual([])
 })

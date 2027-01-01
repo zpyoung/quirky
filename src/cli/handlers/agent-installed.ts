@@ -6,7 +6,7 @@ import {
   decodeAgentSessionAgentsResult,
   type AgentSessionAgentsResult
 } from '../../shared/agent-session-registered-agents'
-import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_AGENT_ID, PI_BOLT_NAME } from '../../shared/plugins/pi-bolt-agent-id'
 import {
   AGENT_SESSION_AVAILABILITY_METHOD,
   decodeAgentSessionAvailabilityFrame
@@ -18,7 +18,6 @@ import type { CommandHandler } from '../dispatch'
 import { printResult } from '../format'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../selectors'
-import { PI_BOLT_CLI_AGENT } from '../agent-launch-request'
 
 type InstalledAgent = { id: string; name: string; default: boolean }
 type InstalledAgentsResult = { agents: InstalledAgent[] }
@@ -144,7 +143,7 @@ export const AGENT_INSTALLED_HANDLERS: Record<string, CommandHandler> = {
       (!shownWorktree || isLocalExecutionHost(shownWorktree.hostId))
     if (piBoltCandidate && !(await readPiBoltRefused(client))) {
       agents.push({
-        id: PI_BOLT_CLI_AGENT,
+        id: PI_BOLT_NAME,
         name: 'Pi-Bolt',
         default: settings?.piBoltDefault === true
       })

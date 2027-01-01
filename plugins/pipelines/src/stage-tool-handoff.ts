@@ -116,18 +116,12 @@ export async function handoffStageTool(
     )
   }
   requireCurrent(target)
-  const latest = deps.runs.getRun(projectKey, target.run.runId)
-  if (!latest || latest.currentStageId !== target.stage.id) {
-    throw new StageToolError('stale_run_revision', 'The run moved while the handoff was read.')
-  }
   validateDeclaredOutputs(target, input.outputs)
-  const expected = latest.revision
-  const state = latest.stages[target.stage.id]!
   const wantsTest = input.testCommand !== undefined || input.testFile !== undefined
   let declared: { memberKey: string; command: string; testFilePath: string } | undefined
   if (wantsTest) {
     const read = await readDeclaredTest(deps, projectKey, {
-      runId: latest.runId,
+      runId: target.run.runId,
       stageId: target.stage.id,
       testCommand: input.testCommand,
       testFile: input.testFile,
@@ -135,23 +129,31 @@ export async function handoffStageTool(
     })
     if (read.declaredTest) {
       declared = read.declaredTest
-    } else if (needsDeclaredTest(target.stage, state)) {
+    } else if (needsDeclaredTest(target.stage, target.state)) {
       throw new StageToolError(
         'declared_test_unverified',
         'The declared test could not be verified in a workspace. Pass testCommand and testFile together, with memberKey naming the workspace that holds it.'
       )
-    } else {
+    } else if (!target.state.lockedTest) {
+      // a declared test would replace the locked one on the next advance.
       const memberKey =
         input.memberKey ?? binding?.memberKey ?? target.snapshot.members[0]?.memberKey
       if (memberKey) {
         declared = {
           memberKey,
-          command: input.testCommand ?? state.declaredTest?.command ?? '',
-          testFilePath: input.testFile ?? state.declaredTest?.testFilePath ?? ''
+          command: input.testCommand ?? target.state.declaredTest?.command ?? '',
+          testFilePath: input.testFile ?? target.state.declaredTest?.testFilePath ?? ''
         }
       }
     }
   }
+  // read last, because a session that ends meanwhile is saved without raising the revision.
+  const latest = deps.runs.getRun(projectKey, target.run.runId)
+  if (!latest || latest.currentStageId !== target.stage.id) {
+    throw new StageToolError('stale_run_revision', 'The run moved while the handoff was read.')
+  }
+  const expected = latest.revision
+  const state = latest.stages[target.stage.id]!
   state.handoffNote = input.note
   state.pendingHandoff = true
   if (input.outputs) {

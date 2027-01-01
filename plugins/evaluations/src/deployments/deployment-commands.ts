@@ -6,8 +6,7 @@ import {
   type DatasetContext,
   type WithProjectDb
 } from '../dataset/dataset-commands'
-import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
-import { EvaluatorVault } from '../dataset/evaluator-vault'
+import { DatasetProblem } from '../dataset/case-store'
 import {
   isSameActor,
   sha256Schema,
@@ -15,25 +14,23 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
-import { EXPERIMENT, openRun } from '../experiments/experiment-run'
-import { storedVerdicts } from '../experiments/experiment-results'
+import { projectVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
-import type { EvaluationsDb } from '../store/evaluations-db'
-import { openRecords } from '../records/sealed-records'
+import { openedRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
 import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
+import { withdrawalBlockers } from './qualification'
+import { DEPLOYMENT, type DeploymentState } from './deployment-state'
 import {
   approveLiveTrial,
   assignUnit,
-  DEPLOYMENT,
   deploymentKey,
   loadDeployment,
   openDeployment,
   qualifyDeployment,
   recordOutcome,
   rollbackDeployment,
-  stopDeployment,
-  type DeploymentState
+  stopDeployment
 } from './deployment-store'
 
 const LIST_LIMIT = 50
@@ -98,30 +95,14 @@ const actInput = z.discriminatedUnion('action', [
   })
 ])
 
-async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
-  return openRecords(db, await EvaluatorVault.open(secrets, holdsSealedCases(db)))
-}
-
 const refused = (reasons: readonly DecisionReason[]) => ({
   reasons: reasons.map(({ code, subject }) => ({ code, subject }))
 })
 
-/** Every stored verdict of the project, wherever its experiment keeps it. */
 export function findVerdict(records: EvaluationRecords, project: string, verdictId: string) {
-  const keys = [
-    ...records.openStates(project, EXPERIMENT),
-    ...records.closedStates(project, EXPERIMENT)
-  ]
-  for (const key of keys) {
-    const run = openRun(records, key)?.run
-    if (!run) {
-      continue
-    }
-    const found = storedVerdicts(records, project, run.frozen.digest).find(
-      ({ id }) => id === verdictId
-    )
-    if (found) {
-      return found
+  for (const verdict of projectVerdicts(records, project)) {
+    if (verdict.id === verdictId) {
+      return verdict
     }
   }
   return null
@@ -204,28 +185,13 @@ function describe(
       by: by.id,
       subject
     })),
-    verdicts: verdictIndex(records, project)
+    verdicts: [...projectVerdicts(records, project)].map(({ id, outcome, nature, origin }) => ({
+      id,
+      outcome,
+      nature,
+      origin
+    }))
   }
-}
-
-function verdictIndex(records: EvaluationRecords, project: string) {
-  const keys = [
-    ...records.openStates(project, EXPERIMENT),
-    ...records.closedStates(project, EXPERIMENT)
-  ]
-  return keys.flatMap((key) => {
-    const run = openRun(records, key)?.run
-    return run
-      ? storedVerdicts(records, project, run.frozen.digest).map(
-          ({ id, outcome, nature, origin }) => ({
-            id,
-            outcome,
-            nature,
-            origin
-          })
-        )
-      : []
-  })
 }
 
 export async function readDeployments(
@@ -419,13 +385,18 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'approve-live': {
-          const done = approveLiveTrial(
-            records,
-            deploymentKey(project, input.deploymentId),
-            by,
-            now,
-            await currentOptOut(directory, project, input.deploymentId)
-          )
+          const hostOptedOut = await currentOptOut(directory, project, input.deploymentId)
+          const key = deploymentKey(project, input.deploymentId)
+          const state = loadDeployment(records, key)?.state
+          const qualifying =
+            state?.phase === 'shadow' && state.qualified
+              ? findVerdict(records, project, state.qualified.verdictId)
+              : null
+          const withdrawn = qualifying ? withdrawalBlockers(records, project, qualifying) : []
+          if (withdrawn.length > 0) {
+            return refused(withdrawn)
+          }
+          const done = approveLiveTrial(records, key, by, now, hostOptedOut)
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'assign': {

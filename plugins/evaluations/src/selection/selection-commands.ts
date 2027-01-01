@@ -6,8 +6,7 @@ import {
   type DatasetContext,
   type WithProjectDb
 } from '../dataset/dataset-commands'
-import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
-import { EvaluatorVault } from '../dataset/evaluator-vault'
+import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   actorSchema,
@@ -18,13 +17,10 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
-import { EXPERIMENT, openRun } from '../experiments/experiment-run'
-import { storedVerdicts } from '../experiments/experiment-results'
+import { projectVerdicts, verdictWithdrawal } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
-import { openRecords } from '../records/sealed-records'
-import { FRONTIER, loadFrontier } from '../search/frontier-store'
-import type { EvaluationsDb } from '../store/evaluations-db'
+import { openedRecords } from '../records/sealed-records'
+import { FRONTIER, loadFrontier, withdrawnConfigurations } from '../search/frontier-store'
 import {
   freezeSelectionRule,
   isSelectionRuleIntact,
@@ -75,10 +71,6 @@ const actInput = z.discriminatedUnion('action', [
     explicitChoiceDigest: sha256Schema.nullable().default(null)
   })
 ])
-
-async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
-  return openRecords(db, await EvaluatorVault.open(secrets, holdsSealedCases(db)))
-}
 
 function loadRules(records: EvaluationRecords, project: string): FrozenSelectionRule[] {
   const rules = records.openStates(project, SELECTION_RULE).flatMap((key) => {
@@ -135,16 +127,13 @@ function saveSettings(
   })
 }
 
-/** Candidate digests withdrawn in any stored frontier of this project. */
+/** Setups withdrawn in this project. An unreadable comparison stops a recommendation instead. */
 function withdrawnCandidateDigests(records: EvaluationRecords, project: string): string[] {
   const keys = [
     ...records.openStates(project, FRONTIER),
     ...records.closedStates(project, FRONTIER)
   ]
-  const subjects = new Set<string>()
   for (const key of keys) {
-    // A frontier that can't be read is never treated as "no withdrawals": that could
-    // recommend exactly the configuration its withdrawal retired. Fail closed instead.
     let loaded: ReturnType<typeof loadFrontier>
     try {
       loaded = loadFrontier(records, key)
@@ -154,13 +143,8 @@ function withdrawnCandidateDigests(records: EvaluationRecords, project: string):
     if (loaded === null) {
       throw new DatasetProblem('frontier_changed_in_store')
     }
-    for (const event of loaded.record.events) {
-      if (event.kind === 'candidate-withdrawn') {
-        subjects.add(event.subject)
-      }
-    }
   }
-  return [...subjects]
+  return withdrawnConfigurations(records, project)
 }
 
 function loadRecommendations(records: EvaluationRecords, project: string): Recommendation[] {
@@ -176,18 +160,6 @@ function loadRecommendations(records: EvaluationRecords, project: string): Recom
     }
   })
   return recommendations.sort((left, right) => right.decidedAt - left.decidedAt)
-}
-
-/** Every stored verdict of the project, wherever its experiment keeps it. */
-function allVerdicts(records: EvaluationRecords, project: string): EvaluationVerdict[] {
-  const keys = [
-    ...records.openStates(project, EXPERIMENT),
-    ...records.closedStates(project, EXPERIMENT)
-  ]
-  return keys.flatMap((key) => {
-    const run = openRun(records, key)?.run
-    return run ? storedVerdicts(records, project, run.frozen.digest) : []
-  })
 }
 
 const refused = (reasons: readonly DecisionReason[]) => ({
@@ -312,13 +284,13 @@ export async function changeSelection(
             return refused([{ code: 'selection_no_rule', subject: project, evidenceIds: [] }])
           }
           const settings = loadSettings(records, project)
-          const verdicts = allVerdicts(records, project)
+          const verdicts = [...projectVerdicts(records, project)]
           // Every input but the task is derived from stored records, never from the request.
           // Provider *currentness* is not derived from the verdicts: that would present a
           // historical digest as today's observation, matching itself by construction. Mixed
           // provider evidence is still refused outright below; a single historical pin passes
           // `null` (unknown today), and this recommendation applies nothing either way.
-          // Withdrawals come from frontier events, the approved default from the one matching
+          // Withdrawals come from the project's events, the approved default from the one matching
           // rule or the owner's stored default.
           const providerDigests = [
             ...new Set(
@@ -373,6 +345,9 @@ export async function changeSelection(
             verdicts,
             providersDigest,
             withdrawnDigests: withdrawnCandidateDigests(records, project),
+            withdrawnVerdictIds: verdicts.flatMap((verdict) =>
+              verdictWithdrawal(records, project, verdict) === null ? [] : [verdict.id]
+            ),
             explicitChoiceDigest: input.explicitChoiceDigest,
             approvedDefault,
             isEnabled: settings?.isEnabled ?? false,

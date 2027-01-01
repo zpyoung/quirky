@@ -1,5 +1,5 @@
 import { button, fileButton } from './datasets-view.js'
-import { el, facts, table } from './element.js'
+import { el, facts, table, textField } from './element.js'
 import {
   amountText,
   conditionText,
@@ -17,14 +17,6 @@ import {
 import { pageButtons } from './reviewer-results-view.js'
 
 const MINIMUM_UNITS = 'search:minimum-units'
-
-const textField = (id, text, attributes = {}) =>
-  el(
-    'div',
-    {},
-    el('label', { for: id }, text),
-    el('input', { id, type: 'text', autocomplete: 'off', 'data-focus': id, ...attributes })
-  )
 
 const UNITS = { 'hidden-tests-passed': 'share', cost: 'usd-micros', time: 'ms' }
 

@@ -216,11 +216,6 @@ export function useAvatarState(options: { detail?: boolean } = {}): AvatarDeskto
   return { available, readError, state, rules, log, thread }
 }
 
-/** Whether the local host runs an avatar, without starting a poll of its own. */
-export function useAvatarAvailable(): boolean {
-  return useAvatarDesktopStore((s) => s.available)
-}
-
 async function mutate(method: string, params: object): Promise<void> {
   try {
     await callRuntimeRpc<unknown>(LOCAL, method, params)

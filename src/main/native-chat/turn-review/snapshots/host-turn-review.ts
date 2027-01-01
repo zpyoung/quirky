@@ -10,7 +10,7 @@ import { TurnTreeRetention } from './turn-tree-retention'
 export type HostTurnReviewChats = {
   /** The chat's journal while it is open; undefined otherwise. */
   openJournal: (sessionId: string) => ExpiredTurnCardsJournal | undefined
-  forgetNotes: (sessionId: string) => void
+  forgetNotes: (sessionId: string) => void | Promise<void>
 }
 
 /** The recorder a host runs, its retained turns kept in the chat journal database. */

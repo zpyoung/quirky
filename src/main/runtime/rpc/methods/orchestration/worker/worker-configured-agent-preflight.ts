@@ -1,7 +1,7 @@
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { isTuiAgent } from '../../../../../../shared/tui-agent-config'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { canonicalPiBoltAgentId } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
+import { canonicalPiBoltAgentId } from '../../../../../../shared/plugins/pi-bolt-agent-id'
 import { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
 
 type WorkerAgentTarget = { repo?: string; worktree?: string }

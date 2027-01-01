@@ -3,7 +3,7 @@
 import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
 import type { TraceObservationService, TraceSessionCaller } from './trace-observation-service'
-import { TraceObservationError } from './trace-observation-error'
+import { isGrantRefusal } from './trace-observation-error'
 
 export type ObservedChatSources = {
   /** Asked each time, because Observe can start after the chats do. */
@@ -11,12 +11,12 @@ export type ObservedChatSources = {
   record: (sessionId: string) => TraceSessionCaller['record'] | null
 }
 
-/** Null when the person's grant says no. Storage that can't be opened is still a failure. */
+/** Null when the person's grant says no. */
 async function whileGranted<T>(run: () => Promise<T>): Promise<T | null> {
   try {
     return await run()
   } catch (error) {
-    if (error instanceof TraceObservationError && error.refusal !== 'storage_unavailable') {
+    if (isGrantRefusal(error)) {
       return null
     }
     throw error

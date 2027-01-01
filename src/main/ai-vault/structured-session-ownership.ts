@@ -164,9 +164,9 @@ function indexHistoryRowOwners(
   return (rowAgent) => owners.get(rowAgent) ?? []
 }
 
-/** A fork of a read-only chat is read-only too, and an agent in a terminal has every tool. */
+/** A fork keeps the chat's `access`, and an agent in a terminal has every tool. */
 export const READ_ONLY_CHAT_TERMINAL_REFUSAL =
-  "This chat is read-only, so it can't be opened in a terminal."
+  "This chat is read-only or held to its own folder, so it can't be opened in a terminal."
 
 export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResumeArgs): void {
   const ownership = findResumeOwnership(args)

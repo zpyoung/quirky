@@ -507,16 +507,8 @@ export class PiDurableSessionTools {
   }
 }
 
-/** Opens the owner card for a parked write the worker announced. */
-export function durableSessionVerification(deps: {
-  tools?: PiDurableSessionToolDeps
-  sessionId: string
-  note: (text: string) => void
-}): Promise<PiDurableVerificationVerdict> {
-  return runVerification(deps)
-}
-
-async function runVerification(deps: {
+/** What the host's checks say about the current files, noted in the chat unless they passed. */
+export async function durableSessionVerification(deps: {
   tools?: PiDurableSessionToolDeps
   sessionId: string
   note: (text: string) => void

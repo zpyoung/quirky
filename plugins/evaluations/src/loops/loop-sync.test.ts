@@ -112,7 +112,9 @@ it('keeps who else worked, the critic, races and usage-limit waits', async () =>
       }
     ],
     decisions: [
-      { outcome: 'waiting', reason: 'usage-limit' },
+      { outcome: 'paused', reason: 'usage-limit' },
+      { outcome: 'waiting', reason: 'limit-reset' },
+      { outcome: 'waiting', reason: 'pacing' },
       { outcome: 'iterating', reason: null }
     ]
   })
@@ -121,7 +123,7 @@ it('keeps who else worked, the critic, races and usage-limit waits', async () =>
     roles: { worker: { agent: 'codex', model: null }, otherWorkers: true, judge: 'claude' },
     policy: { agents: { critic: { agent: 'claude', model: 'opus' } }, race: { workers: 2 } },
     races: { total: 2, applied: 1, workersStarted: 3 },
-    decisions: { usageLimitWaits: 1 },
+    decisions: { usageLimitWaits: 2 },
     // the fixture attempts kept no waiting time, which stays unknown, never a zero
     attemptWaitingMs: { total: null, unknown: 3 }
   })

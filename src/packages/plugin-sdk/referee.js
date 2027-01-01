@@ -581,11 +581,6 @@ export function refereeInterventions(records) {
     .slice(-REFEREE_ATTEMPT_LIMIT)
 }
 
-/**
- * The signals an input may carry for matcher `findings`: versions this referee reads, open ones
- * included as they are and recovered ones kept only as history, attempts narrowed to the input's
- * own. Anything else is dropped, never approximated.
- */
 /** Error-less matcher evidence never reads as confident, however often it repeats. */
 function downgradedConfidence(finding) {
   const mapped = SIGNAL_CONFIDENCE[finding.confidence] ?? 0

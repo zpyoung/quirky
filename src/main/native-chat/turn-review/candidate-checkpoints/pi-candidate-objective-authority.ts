@@ -4,6 +4,7 @@
 // sets an explicit objective; an ordinary follow-up message never moves it.
 
 import { realpath } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/definitive-filesystem-absence'
 import {
   normalizeObjectiveAllowedPaths,
   piCandidateObjectiveRevision,
@@ -151,13 +152,36 @@ export async function retainCandidateTrees(args: {
   ])
   const released = records.prune(key, keep)
   if (gitCommonDir && released.length > 0) {
-    const keptRefs = new Set(records.heldRefs(key.sessionId))
+    const keptRefs = new Set(records.heldTrees(key.sessionId).map(({ ref }) => ref))
     await releaseCandidateTrees(gitCommonDir, key.sessionId, keptRefs).catch((error: unknown) => {
       logger.warn('letting go of candidate trees failed', {
         scope: 'pi-candidates',
         error
       })
     })
+  }
+}
+
+/** Lets go of every tree of a purged chat. A repository that is gone took its own with it. Throws
+ *  when one could not be let go of, so the purge is tried again. */
+export async function releasePurgedCandidateTrees(
+  records: PiCandidateCheckpointRecords,
+  sessionId: string
+): Promise<void> {
+  const repositories = new Set(records.heldTrees(sessionId).map(({ gitCommonDir }) => gitCommonDir))
+  for (const gitCommonDir of repositories) {
+    const isGone = await realpath(gitCommonDir).then(
+      () => false,
+      (error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          return true
+        }
+        throw error
+      }
+    )
+    if (!isGone) {
+      await releaseCandidateTrees(gitCommonDir, sessionId, new Set())
+    }
   }
 }
 

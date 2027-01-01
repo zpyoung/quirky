@@ -3,8 +3,6 @@ import { el } from './element.js'
 import { deploymentCount, deploymentDetail, deploymentList } from './deployment-view.js'
 import { panelRequests } from './panel-requests.js'
 
-const PAGE_SIZE = 20
-
 /**
  * Deployments, inside Experiments. `back()` leaves them. `reset({ deploymentId })` opens one.
  */
@@ -96,8 +94,9 @@ export function deploymentPanel({ back, ...parts }) {
           }
           void act({ action: 'record-outcome', unitId, kind, costMicros }, 'heading').catch(explain)
         },
+        offset: view.offset,
         turnPage: (step) =>
-          navigate({ offset: Math.max(0, view.offset + step * PAGE_SIZE) }, 'heading')
+          navigate({ offset: Math.max(0, view.offset + step * data.pageSize) }, 'heading')
       })
     }
     const leaving = { ...context, back: () => leave(back) }

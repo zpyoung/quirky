@@ -69,7 +69,7 @@ type FakeChat = {
   activeMs: number | undefined
   isolation: string | undefined
   access: string | undefined
-  state: 'working' | 'ended'
+  state: 'working' | 'idle' | 'ended'
   agentEnded: boolean
   replyText: string | null
 }
@@ -166,7 +166,7 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
       }
       return {
         found: true as const,
-        state: chat.state === 'working' ? ('working' as const) : ('ended' as const),
+        state: chat.state,
         agentEnded: chat.state === 'ended',
         startedAt: new Date(NOW).toISOString(),
         endedAt: chat.state === 'ended' ? new Date(NOW + 120_000).toISOString() : null,
@@ -211,7 +211,7 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
       return {
         found: true as const,
         reply:
-          chat.state === 'ended' && chat.replyText !== null
+          chat.state !== 'working' && chat.replyText !== null
             ? {
                 operationId: chat.operationId,
                 finishedAt: new Date(NOW + 120_000).toISOString(),
@@ -251,12 +251,12 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
     chats,
     starts,
     stops,
-    endChat(sessionId: string, replyText: string): void {
+    endChat(sessionId: string, replyText: string, state: 'idle' | 'ended' = 'ended'): void {
       const chat = [...chats.values()].find((item) => item.sessionId === sessionId)
       if (!chat) {
         throw new Error('chat_unknown')
       }
-      chat.state = 'ended'
+      chat.state = state
       chat.replyText = replyText
     },
     setSupport(next: { isolated: boolean; readOnlyTools: string[] | null }): void {
@@ -509,6 +509,27 @@ it('closes the owned folder on terminal cleanup, once observably ended', async (
   fake.endChat('session-1', replyOf(artifact('draft 1')))
   expect(await worker.observe('session-1')).toMatchObject({ status: 'ended' })
   expect(closed).toEqual([request.operationId])
+})
+
+it('ends an agent that answered before it closes the folder under it', async () => {
+  const fake = fakeHosts()
+  fake.setIgnoresStops(true)
+  const { worker, contexts, closed } = setup(fake)
+  const request = requestOf()
+  await worker.start(request, BASELINE)
+  contexts.set('session-1', { request, artifact: BASELINE })
+  fake.endChat('session-1', replyOf(artifact('draft 1')), 'idle')
+  expect(await worker.observe('session-1')).toMatchObject({ status: 'running' })
+  expect(closed).toEqual([])
+  fake.setIgnoresStops(false)
+  expect(await worker.observe('session-1')).toMatchObject({
+    status: 'ended',
+    isFinal: true,
+    output: { artifact: artifact('draft 1') }
+  })
+  expect(closed).toEqual([request.operationId])
+  const stop = optimizerStopOperationId(request.operationId)
+  expect(fake.stops).toEqual([stop, stop])
 })
 
 it('refuses at the deadline itself, never only after it', async () => {

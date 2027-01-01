@@ -2,24 +2,30 @@
 
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   piCandidateObjectiveRevision,
-  type PiCandidatePreviewFile,
-  type PiCandidateVerification
+  type PiCandidatePreviewFile
 } from '../../../../shared/pi-candidate-checkpoint'
 import { EditVersions } from '../../../pi/harness-bridge/edit-versions'
-import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
 import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
 } from '../../agent-session-journal/journal-host-database-test-support'
 import { sha256OfBackup } from '../revert/backed-up-changes'
 import { PiCandidateCheckpointRecords } from './pi-candidate-checkpoint-records'
+import {
+  createCandidateFolder,
+  interruptCandidateRestore,
+  provePiEdit,
+  startCandidateHost,
+  type CandidateHostOptions
+} from './pi-candidate-checkpoint-test-support'
 import { PiCandidateCheckpoints } from './pi-candidate-checkpoints'
+import { releasePurgedCandidateTrees } from './pi-candidate-objective-authority'
 import { piCheckpointSnapshot } from '../../../pi/rpc-runtime-registration'
 import type { CheckEvidenceNow } from '../../check-plan/host-check-plan'
 
@@ -27,16 +33,8 @@ let folder: string
 let state: string
 
 beforeEach(async () => {
-  folder = await realpath(await mkdtemp(join(tmpdir(), 'quirky-candidates-folder-')))
+  folder = await createCandidateFolder()
   state = await mkdtemp(join(tmpdir(), 'quirky-candidates-state-'))
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' })
-  git('init', '-q', '-b', 'main')
-  git('config', 'user.name', 'Test')
-  git('config', 'user.email', 'test@example.com')
-  await writeFile(join(folder, 'a.txt'), 'a start\n')
-  await writeFile(join(folder, 'b.txt'), 'b start\n')
-  git('add', '-A')
-  git('commit', '-q', '-m', 'start')
 })
 afterEach(async () => {
   closeTestJournalHostDatabases()
@@ -47,56 +45,10 @@ const write = (name: string, text: string) => writeFile(join(folder, name), text
 const read = (name: string) => readFile(join(folder, name), 'utf8')
 const REV = piCandidateObjectiveRevision()
 
-function start({
-  unsaved = false,
-  onFenceEntry
-}: { unsaved?: boolean; onFenceEntry?: () => Promise<void> } = {}) {
-  const database = () => openTestJournalHostDatabase(state)
-  const versions = new EditVersions(database)
-  const records = new PiCandidateCheckpointRecords(database)
-  const owed: [string, string, readonly string[]][] = []
-  const proof: { current: (input: string) => PiCandidateVerification | null } = {
-    current: (input) => ({ ref: 'check-1', status: 'passed', input, at: Date.now() })
-  }
-  const candidates = new PiCandidateCheckpoints({
-    records,
-    versions,
-    workspace: async () => ({ id: 'workspace', folder }),
-    gateway: () => ({
-      collect: async ({ paths }: { paths: string[] }) => ({
-        texts: unsaved ? paths.map((path) => ({ clientId: 'c1', path, text: 'held' })) : [],
-        silentPaths: [],
-        combinedDiffPaths: [],
-        release: async () => undefined
-      })
-    }),
-    fence: async (_session, _folder, task) => {
-      await onFenceEntry?.()
-      return task()
-    },
-    owe: (sessionId, operationId, paths) => owed.push([sessionId, operationId, paths]),
-    proofFor: async (_sessionId, { input }) => proof.current(input),
-    logger: { warn: () => undefined }
-  })
-  return { versions, records, candidates, owed, proof }
-}
-
-/** A Pi edit Quirky can prove: the file really holds `after` afterwards. */
-async function piEdit(versions: EditVersions, path: string, before: string, after: string) {
-  const workspace = { id: 'workspace', root: await sourceRootIdentity(folder) }
-  await write(path, after)
-  const row = versions.started('chat', {
-    callId: path,
-    turnId: 'turn',
-    tool: 'edit',
-    workspace,
-    path
-  })
-  expect(row).not.toBeNull()
-  expect(
-    versions.proven('chat', [{ row, before: Buffer.from(before), after: Buffer.from(after) }])
-  ).toBe(true)
-}
+const start = (options: Omit<CandidateHostOptions, 'folder' | 'state'> = {}) =>
+  startCandidateHost({ folder, state, ...options })
+const piEdit = (versions: EditVersions, path: string, before: string | null, after: string) =>
+  provePiEdit({ folder, versions, path, before, after })
 
 const fileOf = (files: readonly PiCandidatePreviewFile[], path: string) =>
   files.find((f) => f.path === path)
@@ -256,6 +208,8 @@ it('refuses a restore whose files moved since the preview, and one asked for whi
       candidate: 1,
       previewId: held.previewId,
       operationId: 'unsaved-op',
+      paths: ['a.txt'],
+      includeNotOwned: true,
       working: () => false
     })
   ).toEqual({ ok: false, reason: 'unsaved' })
@@ -402,7 +356,7 @@ it('keeps a plain folder view-only: listed, never restorable', async () => {
     const candidates = new PiCandidateCheckpoints({
       records: new PiCandidateCheckpointRecords(database),
       versions: new EditVersions(database),
-      workspace: async () => ({ id: 'plain-workspace', folder: plain }),
+      workspace: async () => ({ id: 'plain-workspace', folder: plain, root: plain }),
       gateway: () => ({
         collect: async () => ({
           texts: [],
@@ -455,6 +409,32 @@ it('lets go of old candidates of one objective without letting go of another obj
   const rev1 = await candidates.list('chat', REV)
   const released = rev1.candidates.filter((c) => c.recovery.state === 'none')
   expect(released.length).toBeGreaterThan(0)
+})
+
+it('leaves nothing of a purged chat in the repository, and every tree of the others', async () => {
+  const { candidates, records } = start()
+  for (const chat of ['chat', 'another-chat']) {
+    await candidates.record(chat, { objectiveRevision: REV })
+  }
+  const [kept] = records.heldTrees('another-chat')
+  const refs = () =>
+    execFileSync('git', ['for-each-ref', '--format=%(refname)', 'refs/quirky'], {
+      cwd: folder,
+      encoding: 'utf8'
+    })
+  expect(refs().trim().split('\n')).toHaveLength(2)
+
+  await releasePurgedCandidateTrees(records, 'chat')
+  expect(refs().trim()).toBe(kept?.ref)
+
+  // one that only can't be reached does
+  await rename(join(folder, '.git'), join(folder, 'aside'))
+  await symlink('.git', join(folder, '.git'))
+  await expect(releasePurgedCandidateTrees(records, 'another-chat')).rejects.toThrow('ELOOP')
+
+  // a repository the person deleted keeps no purge waiting
+  await rm(join(folder, '.git'))
+  await releasePurgedCandidateTrees(records, 'another-chat')
 })
 
 it('restores unowned work only when its path is named and inclusion is asked for', async () => {
@@ -516,40 +496,9 @@ it('restores unowned work only when its path is named and inclusion is asked for
   expect(await read('b.txt')).toBe('b start\n')
 })
 
-async function interruptedRestore() {
-  const before = start()
-  await before.candidates.record('chat', { objectiveRevision: REV })
-  await piEdit(before.versions, 'a.txt', 'a start\n', 'a by pi\n')
-  const held = Buffer.from('a by pi\n')
-  const wrote = Buffer.from('a start\n')
-  before.records.beginRestore(
-    {
-      sessionId: 'chat',
-      operationId: 'cut-short',
-      previewId: 'preview-x',
-      candidateSeq: 1,
-      workspaceId: 'workspace',
-      objectiveRevision: REV,
-      folder,
-      changes: [
-        {
-          path: 'a.txt',
-          before: { sha256: sha256OfBackup(held), mode: 0o644 },
-          after: { sha256: sha256OfBackup(wrote), mode: 0o644 }
-        }
-      ],
-      files: [{ path: 'a.txt', state: 'restored' }]
-    },
-    new Map([[sha256OfBackup(held), held]])
-  )
-  await write('a.txt', 'a start\n')
-  closeTestJournalHostDatabases()
-  return before
-}
-
 it('does not put back an interrupted restore into a folder that is no longer the workspace', async () => {
-  const { rename, mkdir } = await import('node:fs/promises')
-  await interruptedRestore()
+  const { mkdir } = await import('node:fs/promises')
+  await interruptCandidateRestore({ folder, state })
   const aside = `${folder}-aside`
   await rename(folder, aside)
   await mkdir(folder)
@@ -574,7 +523,7 @@ it('does not put back an interrupted restore into a folder that is no longer the
 })
 
 it('waits to put back an interrupted restore while an editor holds unsaved text in its files', async () => {
-  await interruptedRestore()
+  await interruptCandidateRestore({ folder, state })
   const held = start({ unsaved: true })
   await held.candidates.settleInterrupted()
   expect(await read('a.txt')).toBe('a start\n')
@@ -722,7 +671,7 @@ it('never turns an unknown chat or workspace into an objective', async () => {
   const elsewhere = new PiCandidateCheckpoints({
     records,
     versions: new EditVersions(() => openTestJournalHostDatabase(state)),
-    workspace: async () => ({ id: 'other-workspace', folder }),
+    workspace: async () => ({ id: 'other-workspace', folder, root: folder }),
     gateway: () => undefined,
     fence: (_session, _folder, task) => task(),
     owe: () => undefined,
@@ -809,7 +758,7 @@ it('refuses a recording whose objective moved while its tree was pinned, letting
   })
   expect((await candidates.list('chat', REV)).candidates).toHaveLength(1)
   expect((await candidates.list('chat', 'host-obj-1')).candidates).toEqual([])
-  expect(records.heldRefs('chat')).toHaveLength(1)
+  expect(records.heldTrees('chat')).toHaveLength(1)
 })
 
 it('refuses promotion when the objective advances while proof is resolved', async () => {
@@ -980,7 +929,7 @@ it('reports unavailable, never a manufactured revision, when the objective store
   const sealed = new PiCandidateCheckpoints({
     records: closedRecords,
     versions: new EditVersions(() => database),
-    workspace: async () => ({ id: 'workspace', folder }),
+    workspace: async () => ({ id: 'workspace', folder, root: folder }),
     gateway: () => undefined,
     fence: (_session, _folder, task) => task(),
     owe: () => undefined,

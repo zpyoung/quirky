@@ -94,7 +94,8 @@ export function getWorkspaceClientCreationActionPolicy(
   )
 }
 
-function creationPolicyForRuntime(
+/** The policy for a runtime the caller already resolved; null is this desktop. */
+export function creationPolicyForRuntime(
   state: AppState,
   runtimeEnvironmentId: string | null,
   floatingWorkspace: boolean

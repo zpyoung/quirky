@@ -1,9 +1,15 @@
 import { z } from 'zod'
-import { evaluationVerdictSchema } from '../evidence/evaluation-verdict'
+import { evaluationVerdictSchema, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { sha256Schema, type DecisionReason, type Measurement } from '../evidence/evidence-records'
 import type { EvaluationRecords, StoredState } from '../records/evaluation-records'
 import { knownWithdrawal } from '../search/frontier-store'
-import { EXPERIMENT_VERDICTS, VERDICT_DOCUMENT, type ExperimentRun } from './experiment-run'
+import {
+  EXPERIMENT,
+  EXPERIMENT_VERDICTS,
+  openRun,
+  VERDICT_DOCUMENT,
+  type ExperimentRun
+} from './experiment-run'
 import { experimentArms } from './experiment-plan'
 import { pairedEffects, sideOf } from './paired-effects'
 import { loadRecording, type RecordedStore } from './attempt-recording'
@@ -33,6 +39,30 @@ export function storedVerdicts(records: EvaluationRecords, projectKey: string, p
     )
 }
 
+/** Every verdict of the project. Lazy, so that finding one never reads the experiments after it. */
+export function* projectVerdicts(
+  records: EvaluationRecords,
+  projectKey: string
+): Generator<EvaluationVerdict> {
+  const keys = [
+    ...records.openStates(projectKey, EXPERIMENT),
+    ...records.closedStates(projectKey, EXPERIMENT)
+  ]
+  for (const key of keys) {
+    const run = openRun(records, key)?.run
+    if (run) {
+      yield* storedVerdicts(records, projectKey, run.frozen.digest)
+    }
+  }
+}
+
+/** Why a verdict stopped counting in the project after it was decided, or null. */
+export const verdictWithdrawal = (
+  records: EvaluationRecords,
+  projectKey: string,
+  { basis, candidate }: Pick<EvaluationVerdict, 'basis' | 'candidate'>
+) => knownWithdrawal(records, projectKey, { basis, result: candidate })
+
 /** What decided each candidate, and what was left out of that. Null before there is a verdict. */
 export function experimentResults(
   { records, key, frozen }: ExperimentRun,
@@ -56,10 +86,7 @@ export function experimentResults(
       return {
         armId,
         outcome: verdict.outcome,
-        withdrawal: knownWithdrawal(records, key.projectKey, {
-          basis: verdict.basis,
-          result: verdict.candidate
-        }),
+        withdrawal: verdictWithdrawal(records, key.projectKey, verdict),
         reasons: verdict.reasons
           .slice(0, REASONS_SHOWN)
           .map(({ code, subject }) => ({ code, subject })),

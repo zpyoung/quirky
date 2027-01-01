@@ -15,7 +15,7 @@ import { useHostAgentRoster } from '@/runtime/use-switchable-harnesses'
 import { useAppStore } from '@/store'
 import type { ComposerEngineChoice, ComposerHarnessChoices } from './composer-types'
 import { rememberPickerRoute } from './route-shortcuts-storage'
-import { modelChoice } from './picker-route'
+import { defaultModelChoice, modelChoice } from './picker-route'
 import { useHostHarnessCatalog } from './use-host-harness-catalog'
 
 const NO_ENGINES: readonly string[] = []
@@ -86,16 +86,7 @@ export function useChatEngineChoice(args: {
       const listed = models?.map(modelChoice) ?? []
       return {
         state: 'ready',
-        choices:
-          listed.length !== 0
-            ? listed
-            : [
-                {
-                  id: 'default',
-                  label: translate('components.chat.composer.harnessDefaultModel', 'Default model'),
-                  lastUsed: false
-                }
-              ]
+        choices: listed.length !== 0 ? listed : [defaultModelChoice()]
       }
     },
     [catalogSettled, modelsOf]

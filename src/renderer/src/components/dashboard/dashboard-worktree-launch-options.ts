@@ -14,7 +14,7 @@ import type { TuiAgent } from '../../../../shared/tui-agent'
 import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { getRuntimeAgentInventoryKey } from '@/store/slices/runtime-agent-inventory-key'
-import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_AGENT_ID, piBoltSwitchedOff } from '../../../../shared/plugins/pi-bolt-agent-id'
 import {
   buildAgentLaunchRouteInput,
   workspaceKindForWorktreeId
@@ -190,10 +190,7 @@ function isPiBoltLaunchableOnWorktree(
   worktreeId: string,
   launchableByHost: Record<string, boolean>
 ): boolean {
-  if (state.settings?.chatPluginEnabled === false) {
-    return false
-  }
-  if (state.settings?.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false) {
+  if (piBoltSwitchedOff(state.settings)) {
     return false
   }
   const routeStore = {

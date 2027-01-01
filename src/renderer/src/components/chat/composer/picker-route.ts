@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { AgentSessionModelOption } from '../../../../../shared/agent-session-wire'
 import type { ComposerHarnessChoice } from './composer-types'
 
@@ -10,6 +11,15 @@ export function modelChoice(model: AgentSessionModelOption): ComposerHarnessChoi
     options: { model: model.id, ...(model.defaultEffort ? { effort: model.defaultEffort } : {}) },
     lastUsed: false,
     catalog: model
+  }
+}
+
+/** What an engine that lists no models offers: a chat on its own default. */
+export function defaultModelChoice(): ComposerHarnessChoice {
+  return {
+    id: 'default',
+    label: translate('components.chat.composer.harnessDefaultModel', 'Default model'),
+    lastUsed: false
   }
 }
 

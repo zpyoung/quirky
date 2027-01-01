@@ -14,7 +14,6 @@ import {
   type BrowserOpenOutcome
 } from './browser-link-destination'
 import { captureBrowserLinkReveal } from './browser-link-reveal'
-import { isPairedWebClientWindow } from './desktop-window-chrome'
 import {
   prepareProjectSshBrowser,
   type ProjectBrowserOpen
@@ -45,9 +44,8 @@ import type { SearchEngine } from '../../../shared/browser-url'
 import type { BrowserClientHostPlacementPreference } from '../../../shared/browser-client-host-placement'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 import {
+  creationPolicyForRuntime,
   getClientCreationActionPolicy,
-  resolveClientCreationActionPolicy,
-  runtimeHostsPagesOnThisDesktop,
   type ClientCreationActionAvailability,
   type ClientCreationActionProvider
 } from './client-creation-action-policy'
@@ -163,15 +161,7 @@ function projectBrowserAvailability(
   state: AppState,
   route: WorktreeOperationRoute
 ): ClientCreationActionAvailability {
-  const environmentId = route.runtimeEnvironmentId
-  return resolveClientCreationActionPolicy({
-    surface: isPairedWebClientWindow() ? 'paired-web' : 'electron',
-    runtimeStatus: environmentId
-      ? (state.runtimeStatusByEnvironmentId?.get(environmentId)?.status ?? null)
-      : null,
-    runtimeHostsPagesOnThisDesktop:
-      !!environmentId && runtimeHostsPagesOnThisDesktop(state, environmentId)
-  })['managed-browser']
+  return creationPolicyForRuntime(state, route.runtimeEnvironmentId, false)['managed-browser']
 }
 
 function assertManagedBrowserEnabled(

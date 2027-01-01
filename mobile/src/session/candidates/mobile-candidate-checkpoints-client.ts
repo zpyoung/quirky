@@ -12,7 +12,6 @@ import {
   PiCandidateObjectiveStateSchema,
   PiCandidatePreviewSchema,
   PiCandidateRecordResultSchema,
-  PiCandidateRestoreResultSchema,
   piCandidateObjectiveRevision,
   type PiCandidateExportCleanupResult,
   type PiCandidateExportResult,
@@ -21,8 +20,7 @@ import {
   type PiCandidateObjectiveSetResult,
   type PiCandidateObjectiveState,
   type PiCandidatePreview,
-  type PiCandidateRecordResult,
-  type PiCandidateRestoreResult
+  type PiCandidateRecordResult
 } from '../../../../src/shared/pi-candidate-checkpoint'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
@@ -33,11 +31,17 @@ import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD
 } from '../../../../src/shared/rpc-contract/structured-agent-session-candidate-checkpoint-params'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../src/shared/structured-agent-session-mutation'
-import { callAgentSession } from '../mobile-structured-agent-session-rpc'
+import {
+  restorePiCandidate,
+  type PiCandidateRestoreReply,
+  type PiCandidateRestoreRequest
+} from '../../../../src/shared/pi-candidate-restore-caller'
+import {
+  callAgentSession,
+  STRUCTURED_SEND_TIMEOUT_MS
+} from '../mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../structured-session-operation-id'
 import type { MobileCandidateSource } from './mobile-candidate-source'
 
@@ -58,7 +62,6 @@ type CandidateCheckpointMethod =
   | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD
   | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD
   | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD
-  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD
   | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD
   | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD
   | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD
@@ -196,12 +199,8 @@ export async function previewMobileCandidate(
       )
 }
 
-export type MobileCandidateRestoreSelection = {
-  candidate: number
-  previewId: string
+export type MobileCandidateRestoreSelection = PiCandidateRestoreRequest & {
   objectiveRevision?: string
-  paths?: readonly string[]
-  includeNotOwned?: boolean
 }
 
 /** The fence a restore envelope names, read fresh from the chat's own history. */
@@ -219,55 +218,25 @@ async function readFence(source: MobileCandidateSource): Promise<number | null> 
   }
 }
 
-/** Takes the workspace back to what one preview showed, for the picked files only. */
-export async function restoreMobileCandidate(
+/** Takes the workspace back to what one preview showed, for the picked files only. It never waits for
+ *  a connection: files change by a press, not by a reconnect. */
+export function restoreMobileCandidate(
   source: MobileCandidateSource,
-  selection: MobileCandidateRestoreSelection
-): Promise<PiCandidateRestoreResult> {
-  let submitted = false
-  try {
-    const fence = await readFence(source)
-    if (fence === null) {
-      return { ok: false, reason: 'unavailable' }
-    }
-    const resolvedRevision =
-      selection.objectiveRevision ?? (await resolveMobileObjectiveRevision(source))
-    if (resolvedRevision === null) {
-      return { ok: false, reason: 'unavailable' }
-    }
-    const fields = {
-      objectiveRevision: resolvedRevision,
-      candidate: selection.candidate,
-      previewId: selection.previewId,
-      ...(selection.paths ? { paths: [...selection.paths] } : {}),
-      ...(selection.includeNotOwned ? { includeNotOwned: true } : {})
-    }
-    submitted = true
-    const reply = await callAgentSession<unknown>(
-      source.client,
-      AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
-      {
-        envelope: {
-          sessionId: source.sessionId,
-          clientOperationId: structuredSessionOperationId(),
-          expectedRuntimeFence: fence,
-          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-            method: AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
-            sessionId: source.sessionId,
-            fields
-          })
-        },
-        ...fields
-      }
-    )
-    const parsed = PiCandidateRestoreResultSchema.safeParse(reply)
-    if (parsed.success) {
-      return parsed.data
-    }
-    return submitted ? { ok: false, reason: 'interrupted' } : { ok: false, reason: 'unavailable' }
-  } catch {
-    return submitted ? { ok: false, reason: 'interrupted' } : { ok: false, reason: 'unavailable' }
-  }
+  { objectiveRevision, ...request }: MobileCandidateRestoreSelection
+): Promise<PiCandidateRestoreReply> {
+  return restorePiCandidate(
+    {
+      call: (method, params) =>
+        callAgentSession<unknown>(source.client, method, params, STRUCTURED_SEND_TIMEOUT_MS, {
+          failWhenDisconnected: true
+        }),
+      readFence: () => readFence(source),
+      newOperationId: () => structuredSessionOperationId()
+    },
+    source.sessionId,
+    request,
+    () => resolveMobileObjectiveRevision(source, objectiveRevision)
+  )
 }
 
 /** Copies one candidate into a disposable folder on the host, outside the workspace. */

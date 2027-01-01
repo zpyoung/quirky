@@ -254,6 +254,41 @@ describe('sessions.cancelTurn on a terminal', () => {
   })
 })
 
+describe('one interrupt per operation', () => {
+  const input = { operationId: 'cancel-t4', projectKey: PROJECT, sessionId: 'term-1' }
+
+  it('sends one interrupt for calls made at the same time', async () => {
+    saveTerminalRow()
+    const host = startHost()
+
+    const results = await Promise.all([host.cancelTurn(input), host.cancelTurn(input)])
+
+    expect(results).toEqual([
+      { status: 'cancelled', turnId: null },
+      { status: 'cancelled', turnId: null }
+    ])
+    expect(sendCalls()).toHaveLength(1)
+  })
+
+  it('never interrupts again after losing the first answer', async () => {
+    saveTerminalRow()
+    const answer = fake.call.getMockImplementation()!
+    fake.call.mockImplementation(async (method, ...rest) => {
+      if (method === 'terminal.send') {
+        throw new Error('connection lost')
+      }
+      return answer(method, ...rest)
+    })
+    await expect(startHost().cancelTurn(input)).rejects.toThrow('connection lost')
+
+    expect(await startHost().cancelTurn(input)).toMatchObject({
+      status: 'refused',
+      code: 'cancel_failed'
+    })
+    expect(sendCalls()).toHaveLength(1)
+  })
+})
+
 describe('sessions.inspect activity', () => {
   it('merges chat activity when the host can read it', async () => {
     const host = startHost()

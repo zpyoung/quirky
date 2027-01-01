@@ -1,5 +1,6 @@
 /**
  * These choices decide which engines Chat's picker offers; they never change what an agent row opens.
+ * Pi-Bolt only runs as a chat, so its choice also switches off its own row (`piBoltSwitchedOff`).
  * Settings displays unchosen non-built-ins from this computer's native installation inventory.
  */
 

@@ -1,11 +1,6 @@
 import {
-  MAX_CHECKS_PER_STAGE,
-  MAX_DECISIONS_PER_STAGE,
   MAX_LEGACY_EXPORT_BYTES,
-  MAX_SESSIONS_PER_STAGE,
-  MAX_STAGES_PER_RUN,
   MAX_STREAMS_PER_PROJECT,
-  MAX_USAGE_PER_SESSION,
   legacyExportEnvelopeSchema,
   legacyLedgerSchema,
   type LegacyLedger,
@@ -99,11 +94,11 @@ export function parseLegacyExport(text: string): {
   return { exportedAt: envelope.data.exportedAt, ledgers, quarantined }
 }
 
-function pushUnique<T>(target: T[], items: readonly T[], cap: number): void {
+function pushUnique<T>(target: T[], items: readonly T[]): void {
   const seen = new Set(target.map((item) => legacyDigest(item)))
   for (const item of items) {
     const key = legacyDigest(item)
-    if (!seen.has(key) && target.length < cap) {
+    if (!seen.has(key)) {
       target.push(structuredClone(item))
       seen.add(key)
     }
@@ -132,15 +127,13 @@ export function mergeLegacyRuns(
     for (const stage of stages) {
       const target = merged.stages.find((s) => s.stageId === stage.stageId)
       if (!target) {
-        if (merged.stages.length < MAX_STAGES_PER_RUN) {
-          merged.stages.push(structuredClone(stage))
-        }
+        merged.stages.push(structuredClone(stage))
         continue
       }
       const { sessions, decisions, checks, ...fields } = stage
       Object.assign(target, fields)
-      pushUnique(target.checks, checks, MAX_CHECKS_PER_STAGE)
-      pushUnique(target.decisions, decisions, MAX_DECISIONS_PER_STAGE)
+      pushUnique(target.checks, checks)
+      pushUnique(target.decisions, decisions)
       for (const binding of sessions) {
         const found = target.sessions.find(
           (s) =>
@@ -159,11 +152,11 @@ export function mergeLegacyRuns(
               if (sample.revision > existingSample.revision) {
                 Object.assign(existingSample, sample)
               }
-            } else if (found.usage.length < MAX_USAGE_PER_SESSION) {
+            } else {
               found.usage.push(structuredClone(sample))
             }
           }
-        } else if (target.sessions.length < MAX_SESSIONS_PER_STAGE) {
+        } else {
           target.sessions.push(structuredClone(binding))
         }
       }
@@ -232,25 +225,30 @@ export function planLegacyImport(input: {
     const merged = mergeLegacyRuns(current?.runs ?? [], sanitized)
     const digest = legacyDigest(merged.runs)
     if (current && ledger.sequence === current.sequence && digest !== current.digest) {
-      // A part of the same export may carry the next slice of runs/stages at the
-      // same sequence. That is accepted only when every overlapping run/stage is
-      // identical; anything else is a conflicting history for this sequence.
-      const compatible = sanitized.every((incoming) => {
-        const existingRun = current.runs.find((r) => r.runId === incoming.runId)
-        if (!existingRun) {
-          return true
-        }
-        const { stages: _inStages, ...incomingMeta } = incoming
-        const { stages: _exStages, ...existingMeta } = existingRun
-        if (legacyDigest(incomingMeta) !== legacyDigest(existingMeta)) {
+      // Parts of one export share a sequence, so a part may add runs and stages or bring newer ones.
+      // It conflicts only when it contradicts a run that is stored at the same or a later revision.
+      const contradicts = sanitized.some((incoming) => {
+        const stored = current.runs.find((run) => run.runId === incoming.runId)
+        if (!stored || incoming.revision > stored.revision) {
           return false
         }
-        return incoming.stages.every((stage) => {
-          const existingStage = existingRun.stages.find((s) => s.stageId === stage.stageId)
-          return !existingStage || legacyDigest(existingStage) === legacyDigest(stage)
+        const { stages, ...metadata } = incoming
+        const { stages: _stages, ...storedMetadata } = stored
+        if (legacyDigest(metadata) !== legacyDigest(storedMetadata)) {
+          return true
+        }
+        const result = merged.runs.find((run) => run.runId === incoming.runId)?.stages ?? []
+        const kept = new Set(result.map((stage) => legacyDigest(stage)))
+        return stages.some((stage) => {
+          const before = stored.stages.filter(({ stageId }) => stageId === stage.stageId)
+          const restored = mergeLegacyRuns(
+            [{ ...incoming, stages: [stage] }],
+            [{ ...stored, stages: before }]
+          )
+          return restored.imported > 0 || !kept.has(legacyDigest(stage))
         })
       })
-      if (!compatible) {
+      if (contradicts) {
         summary.conflicts++
         summary.ledgersSkipped++
         summary.runsSkipped += ledger.runs.length

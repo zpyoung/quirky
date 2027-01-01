@@ -9,10 +9,12 @@ import { PipelineEngine } from './pipeline-engine'
 import {
   STARTED_LATER_SKIP_REASON,
   type PipelineRunRecord,
-  type StageDecisionRecord
+  type StageDecisionRecord,
+  type StageSessionBinding
 } from './run-state'
 import { PipelineRunStore } from './run-store'
 import { createFakeScopePort } from './scope-port'
+import { readStageSkips } from './skip-facts'
 import { applySettledDecisionToRunWithSkips, commitGateEvaluation } from './stage-transitions'
 
 const HEAD = 'a'.repeat(40)
@@ -96,6 +98,27 @@ function definePipeline(
     expectedRevision: created.revision,
     actor: 'owner'
   })
+}
+
+function liveSession(sessionId: string): StageSessionBinding {
+  return {
+    sessionId,
+    role: 'work',
+    memberKey: 'repo-a',
+    hostId: 'local',
+    surface: 'chat',
+    agent: 'agent-a',
+    model: null,
+    family: null,
+    castReason: 'test',
+    round: null,
+    attempt: 1,
+    relaunchOf: null,
+    taintedAsAuthor: false,
+    startedAt: NOW_ISO,
+    endedAt: null,
+    outcome: ''
+  }
 }
 
 describe('automatic skips at apply', () => {
@@ -220,7 +243,7 @@ describe('automatic skips on gate advance', () => {
       outputs: [],
       expectedRevision: run.revision,
       nowIso: NOW_ISO,
-      gates: setup.gates
+      skips: await readStageSkips(setup, run, 1, 'gate')
     })
     expect(committed.outcome).toBe('passed')
     expect(committed.run?.stages.cleanup?.status).toBe('skipped')
@@ -255,7 +278,8 @@ describe('automatic skips on gate advance', () => {
       evaluation: { outcome: 'passed', results: [], degradedReasons: [], reason: 'ok' },
       outputs: [],
       expectedRevision: runNoGates.revision,
-      nowIso: NOW_ISO
+      nowIso: NOW_ISO,
+      skips: await readStageSkips({ scope: noGates.scope }, runNoGates, 1, 'gate')
     })
     expect(committedNoGates.run?.stages.cleanup?.status).toBe('open')
     expect(committedNoGates.run?.currentStageId).toBe('cleanup')
@@ -264,7 +288,7 @@ describe('automatic skips on gate advance', () => {
 })
 
 describe('automatic skips on owner settlement', () => {
-  it('skips the next stage after an approval, and opens it without gates', async () => {
+  async function approvedRun() {
     const setup = setupEngine()
     definePipeline(setup.library, 'skippy', [
       { id: 'ask', name: 'Ask' },
@@ -312,6 +336,11 @@ describe('automatic skips on owner settlement', () => {
       settledBy: 'owner',
       actor: 'owner'
     }
+    return { ...setup, run, ask, event }
+  }
+
+  it('skips the next stage after an approval, and opens it without gates', async () => {
+    const { run, ask, event, ...setup } = await approvedRun()
     const applied2 = await applySettledDecisionToRunWithSkips({
       runs: setup.runs,
       scope: setup.scope,
@@ -327,6 +356,33 @@ describe('automatic skips on owner settlement', () => {
     expect(run.stages.cleanup?.status).toBe('skipped')
     expect(run.stages.cleanup?.skippedBy).toBe('condition')
     expect(run.currentStageId).toBe('final')
+    setup.db.close()
+  })
+
+  it('keeps a session that ended while the next stage was being judged', async () => {
+    const { run, ask, event, ...setup } = await approvedRun()
+    run.stages.ask!.sessions.push(liveSession('sess-1'))
+    setup.runs.commitRun(run, run.revision)
+    const applied = await applySettledDecisionToRunWithSkips({
+      runs: setup.runs,
+      scope: setup.scope,
+      gates: {
+        ...setup.gates,
+        runSnapshot: async (request) => {
+          const ending = setup.runs.getRun('project:p1', run.runId)!
+          ending.stages.ask!.sessions[0]!.endedAt = NOW_ISO
+          setup.runs.commitRun(ending, ending.revision)
+          return setup.gates.runSnapshot(request)
+        }
+      },
+      run,
+      stage: ask,
+      event,
+      nowIso: NOW_ISO
+    })
+    expect(applied).toBe('applied')
+    expect(run.currentStageId).toBe('final')
+    expect(run.stages.ask?.sessions[0]?.endedAt).toBe(NOW_ISO)
     setup.db.close()
   })
 })
@@ -396,24 +452,7 @@ describe('previous run preservation on switch', () => {
 
   it('does not carry a stage whose agent is still live in the previous run', async () => {
     const { db, engine, previousRun } = await previousRunWithDiscovery((run) => {
-      run.stages.discovery!.sessions.push({
-        sessionId: 'sess-live',
-        role: 'work',
-        memberKey: 'repo-a',
-        hostId: 'local',
-        surface: 'chat',
-        agent: 'agent-a',
-        model: null,
-        family: null,
-        castReason: 'test',
-        round: null,
-        attempt: 1,
-        relaunchOf: null,
-        taintedAsAuthor: false,
-        startedAt: NOW_ISO,
-        endedAt: null,
-        outcome: ''
-      })
+      run.stages.discovery!.sessions.push(liveSession('sess-live'))
     })
     const run = await engine.apply('project:p1', {
       scopeId: 'ws_1',

@@ -181,6 +181,7 @@ const inputOf = (change: Partial<RecommendSelectionInput> = {}): RecommendSelect
   verdicts: [],
   providersDigest: providers,
   withdrawnDigests: [],
+  withdrawnVerdictIds: [],
   explicitChoiceDigest: null,
   approvedDefault: defaultTarget,
   now: NOW,

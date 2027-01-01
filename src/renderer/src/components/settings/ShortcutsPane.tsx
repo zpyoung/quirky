@@ -41,7 +41,7 @@ import { getClientCreationActionPolicy } from '@/lib/client-creation-action-poli
 import { getShortcutPlatform } from '@/lib/shortcut-platform'
 import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
-import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_AGENT_ID, piBoltSwitchedOff } from '../../../../shared/plugins/pi-bolt-agent-id'
 import { workspaceKindForWorktreeId } from '../../../../shared/workspace-launch-kind'
 import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
 import { buildAgentLaunchRouteInput } from '@/lib/agent-launch-route-input'
@@ -57,10 +57,7 @@ type ShortcutsPaneState = AppState
  * settings row is only hidden, and its chord still refuses at launch instead of opening a terminal.
  */
 function isPiBoltTabEnabled(state: ShortcutsPaneState): boolean {
-  if (state.settings?.chatPluginEnabled === false) {
-    return false
-  }
-  if (state.settings?.nativeChatProviders?.[PI_BOLT_AGENT_ID] === false) {
+  if (piBoltSwitchedOff(state.settings)) {
     return false
   }
   const worktreeId = state.activeWorktreeId ?? ''

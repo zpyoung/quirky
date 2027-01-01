@@ -195,6 +195,58 @@ describe('LegacyHistoryStore', () => {
     })
   })
 
+  it('keeps every run of a workstream whose export took several parts', () => {
+    withStore((store) => {
+      const runs = Array.from({ length: 70 }, (_, index) => makeRun(`r${index}`))
+      for (let start = 0; start < runs.length; start += 20) {
+        store.importLegacyExport(PROJECT, partText(runs.slice(start, start + 20)), { optIn: true })
+      }
+      const found: string[] = []
+      let cursor: string | null = null
+      do {
+        const page = store.listLegacyRuns(PROJECT, { limit: 25, cursor: cursor ?? undefined })
+        expect(page.degraded).toBe(false)
+        found.push(...page.runs.map(({ runId }) => runId))
+        cursor = page.nextCursor
+      } while (cursor)
+      expect(found.toSorted()).toEqual(runs.map(({ runId }) => runId).toSorted())
+    })
+  })
+
+  it('accepts a stage with more checks than one page would show', () => {
+    withStore((store) => {
+      const run = makeRun('r1')
+      const check = run.stages[0].checks[0]
+      run.stages[0].checks = Array.from({ length: 60 }, (_, round) => ({ ...check, round }))
+      const summary = store.importLegacyExport(PROJECT, partText([run]), { optIn: true })
+      expect(summary).toMatchObject({ ledgersAccepted: 1, quarantined: [] })
+    })
+  })
+
+  it('counts a session that went on into the next stage once', () => {
+    withStore((store) => {
+      const run = makeRun('r1')
+      const [build] = run.stages
+      const [session] = build.sessions
+      const later = { ...session.usage[1], sampleId: 'u3', capturedAt: 300, micros: 400 }
+      run.stages.push({
+        ...build,
+        stageId: 'review',
+        sessions: [{ ...session, startedAt: '2024-01-01T01:00:00.000Z', usage: [later] }]
+      })
+      store.importLegacyExport(PROJECT, partText([run]), { optIn: true })
+      expect(store.listLegacyRuns(PROJECT).runs[0].cost.micros).toBe('400')
+      const detail = store.getLegacyRunDetail(PROJECT, {
+        ownerHostId: 'host-1',
+        workstreamId: 'ws-1',
+        runId: 'r1'
+      })
+      expect(detail.run.cost.micros).toBe('400')
+      expect(detail.stages.map(({ cost }) => cost.micros)).toEqual(['250', '150'])
+      expect(detail.stages[1].sessions[0].cost.micros).toBe('150')
+    })
+  })
+
   it('pages detail stages so a reply stays within the bridge cap', () => {
     withStore((store) => {
       const run = makeRun('r1')

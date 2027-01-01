@@ -10,6 +10,7 @@ import {
 } from './loop-recommendation'
 import {
   buildLoopPolicyCandidate,
+  candidateHypothesisReasons,
   loopPolicyCandidateDigest,
   loopPolicyCandidateSchema,
   type LoopCandidateBuildInput,
@@ -254,6 +255,21 @@ it('refuses drift, withdrawal and a changed scoring rule', () => {
   expect(codesOf({ loops, recommendation, scoring: null })).toContain(
     'loop_candidate_scoring_unknown'
   )
+})
+
+it('stands only on the hypothesis it was pinned to', () => {
+  const loops = qualifiedLoops()
+  const candidate = builtOf({ loops })
+  const standing = { ...recommendationOf(loops), invalidReasons: [] }
+  expect(candidateHypothesisReasons(candidate, standing)).toEqual([])
+  const gone = [expect.objectContaining({ code: 'loop_candidate_not_intact' })]
+  expect(candidateHypothesisReasons(candidate, undefined)).toEqual(gone)
+  const askedAgain = {
+    ...recommendationOf([...loops, ...many(5, 'later')]),
+    invalidReasons: []
+  }
+  expect(askedAgain.policyDigest).toBe(candidate.policyDigest)
+  expect(candidateHypothesisReasons(candidate, askedAgain)).toEqual(gone)
 })
 
 it('refuses an exploratory or empty holdout and duplicate cases', () => {

@@ -15,6 +15,7 @@ import {
   uploadCasePart,
   type WithProjectDb
 } from './dataset/dataset-commands'
+import { VaultUnavailable } from './dataset/evaluator-vault'
 import {
   changeOutcomes,
   outcomeCollector,
@@ -29,6 +30,7 @@ import {
   resetReviews
 } from './reviews/review-commands'
 import { readDriftCounts } from './drift/drift-counts-client'
+import { closeLoopFolders } from './loops/loop-paired-commands'
 import { createPipelineRunClient } from './pipeline-run-client'
 import {
   BACKGROUND_STEPS,
@@ -298,8 +300,15 @@ export default definePlugin({
       if (context.invocation?.kind !== 'desktop') {
         throw new Error('scope_denied')
       }
-      return withProject(context, projectKey, (observations, db) => {
+      return withProject(context, projectKey, async (observations, db) => {
         if (action === 'delete') {
+          await closeLoopFolders(context, db, projectKey).catch((error: unknown) => {
+            checkFence()
+            // With the key lost nobody can read which folders these are, and the runs must still go.
+            if (!(error instanceof VaultUnavailable) || error.reason !== 'vault_key_lost') {
+              throw error
+            }
+          })
           db.transaction(() => {
             observations.deleteProject(projectKey)
             deleteMadeFromRuns(db, projectKey)

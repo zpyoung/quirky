@@ -1,6 +1,6 @@
 import { holdsCredential } from './address-credentials'
 import { ALL_AGENT_FIELDS, type AcceptedSource, type SuggestionSource } from './agent-suggestion'
-import { resolveAgentPolicy } from './agent-policy'
+import { hasScopedOverrides, resolveAgentPolicy } from './agent-policy'
 import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import { titleFor } from './start-prompt'
@@ -69,7 +69,7 @@ export function knowledgeCopyText(
     throw new ReferenceRefusal('invalid_argument')
   }
   const overrides = call.agentPolicies.overrides()
-  if (overrides.some((one) => one.scopeKind !== 'resource')) {
+  if (hasScopedOverrides(overrides)) {
     throw new ReferenceRefusal('suggestion_changed')
   }
   const sourceLines: string[] = []

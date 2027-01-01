@@ -39,18 +39,24 @@ type HistoryPage =
 /** What a request had in its context, by event ID. Absent from an older host. */
 type Contexts = Record<string, unknown>
 
+const PINS_UNSUPPORTED =
+  'This Quirky host can’t pin or deny outputs yet. Update Quirky on that host.'
+
+/** What came after the first Observe, so a host without it can still collect. */
+const LATER_METHOD_UNSUPPORTED = {
+  cost: 'This Quirky host can’t report costs yet. Update Quirky on that host.',
+  retentionControl: PINS_UNSUPPORTED,
+  setRetentionControl: PINS_UNSUPPORTED,
+  clearRetentionControl: PINS_UNSUPPORTED
+}
+type LaterMethod = keyof typeof LATER_METHOD_UNSUPPORTED
+
+const isLaterMethod = (method: string): method is LaterMethod =>
+  Object.hasOwn(LATER_METHOD_UNSUPPORTED, method)
+
 async function callObserve<TResult>(
   client: HandlerContext['client'],
-  method:
-    | 'enable'
-    | 'status'
-    | 'read'
-    | 'cost'
-    | 'stop'
-    | 'erase'
-    | 'retentionControl'
-    | 'setRetentionControl'
-    | 'clearRetentionControl',
+  method: 'enable' | 'status' | 'read' | 'stop' | 'erase' | LaterMethod,
   params: Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<TResult>> {
   try {
@@ -59,8 +65,8 @@ async function callObserve<TResult>(
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        method === 'cost'
-          ? 'This Quirky host can’t report costs yet. Update Quirky on that host.'
+        isLaterMethod(method)
+          ? LATER_METHOD_UNSUPPORTED[method]
           : 'This Quirky host does not support Observe yet. Update Quirky on that host.'
       )
     }

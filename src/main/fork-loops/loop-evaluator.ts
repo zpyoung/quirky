@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { runProcess } from '@quirky/process-host'
 import {
-  LOOP_JUDGE_SUPPORT,
   judgeBinaryForAgent,
   type LoopJudgeBinary
 } from '../../shared/fork-loops/loop-judge-support'
@@ -17,12 +16,6 @@ import { parseClaudeResult } from './loop-claude-result'
 import { evidenceBlock } from './loop-evidence-block'
 
 export type LoopEvaluatorBinary = LoopJudgeBinary
-
-/** Whether each judge CLI can be given pictures; see the shared judge support table. */
-export const EVALUATOR_READS_PICTURES: Record<LoopEvaluatorBinary, boolean> = {
-  claude: LOOP_JUDGE_SUPPORT.claude.readsPictures,
-  codex: LOOP_JUDGE_SUPPORT.codex.readsPictures
-}
 
 export type LoopEvaluatorRequest = {
   binary: LoopEvaluatorBinary

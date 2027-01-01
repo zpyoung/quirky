@@ -142,7 +142,8 @@ export class PiDurableToolReceipts {
   }
 
   private append(row: ReceiptRow): void {
-    appendFileSync(this.file, `${JSON.stringify(row)}\n`)
+    // A crash can leave a torn last line, so each row starts a fresh one.
+    appendFileSync(this.file, `\n${JSON.stringify(row)}\n`, { flush: true })
     this.apply(row)
   }
 

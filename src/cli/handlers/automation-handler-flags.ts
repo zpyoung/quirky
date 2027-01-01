@@ -1,7 +1,6 @@
 import type { AutomationSchedulePreset } from '../../shared/automations-types'
 import type { AutomationAgentId } from '../../shared/automation-agent-id'
-import { PI_BOLT_AGENT_ID } from '../../shared/plugins/pi-bolt-agent-id'
-import { isPiBoltCliAgent } from '../agent-launch-request'
+import { canonicalPiBoltAgentId } from '../../shared/plugins/pi-bolt-agent-id'
 import {
   normalizeTaskSourceContext,
   type TaskSourceContext
@@ -90,8 +89,9 @@ export function getOptionalPromptFlag(flags: Map<string, string | boolean>): str
 /** The automation agent `--provider` named: a TUI agent, or Pi-Bolt under either of its names,
  *  normalized to its registered id. Pi-Bolt is chat-only; callers pair it with a chat surface. */
 function parseProviderFlag(provider: string): AutomationAgentId {
-  if (isPiBoltCliAgent(provider)) {
-    return PI_BOLT_AGENT_ID
+  const piBolt = canonicalPiBoltAgentId(provider)
+  if (piBolt) {
+    return piBolt
   }
   if (!isTuiAgent(provider)) {
     throw new RuntimeClientError('invalid_argument', `Unknown provider: ${provider}`)

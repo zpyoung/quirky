@@ -7,6 +7,7 @@ import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineRunRecord } from './run-state'
 import type { WorkstreamsScopePort } from './scope-port'
 import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
+import type { SkipStageResults } from './stage-open'
 
 export type SkipConditionMatch = { met: true; reason: string }
 
@@ -353,4 +354,34 @@ export function createSkipFactCollector(input: SkipFactCollectorInput): SkipFact
       return null
     }
   }
+}
+
+/**
+ * The stages from `fromIndex` on that skip themselves, up to the first that stays. None do when the
+ * scope changed meanwhile. Reading this can take minutes, so callers read the run again afterwards.
+ */
+export async function readStageSkips(
+  { scope, gates }: { scope: WorkstreamsScopePort; gates?: GateExecutionPorts },
+  run: PipelineRunRecord,
+  fromIndex: number,
+  operationSalt: string
+): Promise<SkipStageResults> {
+  const skips: SkipStageResults = new Map()
+  const next = run.definition.stages[fromIndex]
+  if (!gates || !next || next.required || next.skipConditions.length === 0) {
+    return skips
+  }
+  const before = await readFreshScopeSnapshot(scope, run)
+  if (!before) {
+    return skips
+  }
+  const collector = createSkipFactCollector({ run, members: before.members, gates, operationSalt })
+  for (const stage of run.definition.stages.slice(fromIndex)) {
+    const match = await collector.evaluateStage(stage)
+    if (!match) {
+      break
+    }
+    skips.set(stage.id, match)
+  }
+  return (await readFreshScopeSnapshot(scope, run)) ? skips : new Map()
 }

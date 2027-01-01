@@ -3,7 +3,7 @@ import type { EvaluationRecords } from '../records/evaluation-records'
 import type { AnalysisSettings } from './analysis-record'
 import { startAnalysis } from './analysis-run'
 import { PATTERNS } from './pattern-detectors'
-import { TRACE_PATTERNS } from './trace-observations'
+import { isTracePattern, TRACE_PATTERNS } from './trace-observations'
 import type { AnalysisSnapshot, ObservationWindow } from './run-observation'
 
 const TASK_SUCCESS: EvaluationMetric = {
@@ -43,8 +43,7 @@ export const TRACE_SETTINGS: AnalysisSettings = {
 const FREE = { limitMicros: 1, remainingMicros: 1, remainingIsUpperBound: false }
 
 function hasTracePatterns({ observations }: AnalysisSnapshot): boolean {
-  const ids = new Set(TRACE_PATTERNS.map(({ id }) => id))
-  return observations.some(({ signals }) => signals.some(({ pattern }) => ids.has(pattern.id)))
+  return observations.some(({ signals }) => signals.some(({ pattern }) => isTracePattern(pattern)))
 }
 
 export function lookForPatterns(

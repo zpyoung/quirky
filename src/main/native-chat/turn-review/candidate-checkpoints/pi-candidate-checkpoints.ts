@@ -17,6 +17,7 @@ import type {
   PiCandidateVerification
 } from '../../../../shared/pi-candidate-checkpoint'
 import type { UnsavedTextGateway } from '../../../../shared/turn-changes-review'
+import type { HeldTree } from '../../../fork-loops/loop-checkpoint-store'
 import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import type { StructuredAgentSessionLogger } from '../../agent-session-wire/structured-agent-session-logger'
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
@@ -29,8 +30,7 @@ import {
 import {
   holdCandidateTree,
   releaseCandidateTrees,
-  snapshotWorkspaceTree,
-  type HeldCandidateTree
+  snapshotWorkspaceTree
 } from './pi-candidate-checkpoint-tree'
 import {
   candidateObjectiveState,
@@ -50,8 +50,7 @@ import {
   applyCandidateRestore,
   candidateRestoreAnswer,
   settleInterruptedCandidateRestores,
-  type CandidateRestoreDeps,
-  type CandidateSettleDeps
+  type CandidateRestoreDeps
 } from './pi-candidate-restore-transaction'
 import {
   candidateListOf,
@@ -65,17 +64,20 @@ export type CandidateWorkspace = {
   id: string
   /** The folder the chat's agent runs in. */
   folder: string
+  /** The folder the id covers, when known. The windows name files from there. */
+  root: string | null
 }
 
 type CandidateDeps = {
   records: PiCandidateCheckpointRecords
-  versions: Pick<EditVersions, 'latestPosition' | 'provenPathsSince'>
+  versions: Pick<EditVersions, 'latestPosition' | 'provenChangesSince'>
   workspace(sessionId: string): Promise<CandidateWorkspace | null>
   /** Without a way to ask the windows, restoring could lose what one of them holds. */
   gateway(): Pick<UnsavedTextGateway, 'collect'> | undefined
   /** The one guard every file restore on this host takes. */
   fence<T>(sessionId: string, folder: string, task: () => Promise<T>): Promise<T>
-  /** Owes the agent a word on files a restore changed, or left changed. Stores a note only. */
+  /** Owes the agent a word on files a restore changed, or left changed, if any. Only a note is stored,
+   *  in the transaction that ends the restore. */
   owe(sessionId: string, operationId: string, paths: readonly string[]): void
   logger: Pick<StructuredAgentSessionLogger, 'warn'>
   now?: () => number
@@ -217,7 +219,7 @@ export class PiCandidateCheckpoints {
       }
     }
     const identity = await sourceRootIdentity(folder).catch(() => '')
-    let held: HeldCandidateTree | null = null
+    let held: HeldTree | null = null
     if (tree) {
       held = await holdCandidateTree(folder, sessionId, tree).catch(() => null)
       if (!held) {
@@ -244,7 +246,7 @@ export class PiCandidateCheckpoints {
       currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
     ) {
       if (held) {
-        const keptRefs = new Set(this.deps.records.heldRefs(sessionId))
+        const keptRefs = new Set(this.deps.records.heldTrees(sessionId).map(({ ref }) => ref))
         await releaseCandidateTrees(held.gitCommonDir, sessionId, keptRefs).catch(
           (error: unknown) => {
             this.deps.logger.warn('letting go of an unrecorded candidate tree failed', {
@@ -371,7 +373,8 @@ export class PiCandidateCheckpoints {
       workspace: this.deps.workspace,
       sessionId,
       objectiveRevision: args.objectiveRevision,
-      candidateSeq: args.candidate
+      candidateSeq: args.candidate,
+      writing: this.writing
     })
     if (!ready.ok) {
       return ready
@@ -451,12 +454,13 @@ export class PiCandidateCheckpoints {
       workspace: this.deps.workspace,
       sessionId,
       objectiveRevision: args.objectiveRevision,
-      candidateSeq: args.candidate
+      candidateSeq: args.candidate,
+      writing: this.writing
     })
     if (!ready.ok) {
       return ready
     }
-    const { candidate, root } = ready
+    const { candidate, root, workspaceRoot } = ready
     const workspaceId = candidate.workspaceId
     return this.deps.fence(sessionId, root, async () => {
       if (args.working()) {
@@ -503,7 +507,7 @@ export class PiCandidateCheckpoints {
         gateway,
         candidate,
         root,
-        workspaceId,
+        workspaceRoot,
         plan,
         selected,
         previewId: args.previewId,
@@ -549,21 +553,8 @@ export class PiCandidateCheckpoints {
         error
       })
     this.settling = this.settling
-      .then(() =>
-        settleInterruptedCandidateRestores({ ...this.settleDeps(), writing: this.writing })
-      )
+      .then(() => settleInterruptedCandidateRestores({ ...this.deps, writing: this.writing }))
       .catch((error: unknown) => warn(error))
     return this.settling
-  }
-
-  private settleDeps(): CandidateSettleDeps {
-    return {
-      records: this.deps.records,
-      workspace: this.deps.workspace,
-      gateway: this.deps.gateway,
-      fence: this.deps.fence,
-      owe: this.deps.owe,
-      logger: this.deps.logger
-    }
   }
 }

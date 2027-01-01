@@ -430,9 +430,10 @@ describe('a gate check that finishes late', () => {
 
 describe('an interrupted gate check', () => {
   it.each([
-    ['implement', 'open'],
-    ['review', 'in-round']
-  ])('reopens %s when the second scope read fails', async (stageId, status) => {
+    // reading whether the next stage skips itself takes two reads of its own.
+    ['implement', 'open', 3],
+    ['review', 'in-round', 1]
+  ])('reopens %s when the last scope read fails', async (stageId, status, readsBefore) => {
     const f = await setup()
     const run = await f.apply(stageId)
     if (stageId === 'review') {
@@ -444,7 +445,7 @@ describe('an interrupted gate check', () => {
         summary: 'ok'
       })
     }
-    f.fail('scope.get', 1)
+    f.fail('scope.get', readsBefore)
     await expect(f.advance(run.runId, stageId)).rejects.toThrow('peer disconnected')
     expect(f.stage(run.runId, stageId).status).toBe(status)
     await expect(f.advance(run.runId, stageId)).resolves.toMatchObject({ outcome: 'passed' })

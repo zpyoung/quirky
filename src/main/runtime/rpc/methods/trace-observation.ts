@@ -33,7 +33,10 @@ import type {
   TraceOpening,
   TraceSessionCaller
 } from '../../../trace-observation/trace-observation-service'
-import { TraceObservationError } from '../../../trace-observation/trace-observation-error'
+import {
+  isGrantRefusal,
+  TraceObservationError
+} from '../../../trace-observation/trace-observation-error'
 import { getTraceObservation } from '../../../trace-observation/runtime-trace-observation'
 import { readAgentSessionRecordStore } from '../../orchestration/structured-session-lineage'
 import { defineMethod, type RpcContext } from '../core'
@@ -165,7 +168,7 @@ async function chatCost(context: RpcContext, sessionId: string): Promise<TraceCo
     try {
       return costAnswer(context, await service.collectedOfChat(record))
     } catch (error) {
-      if (error instanceof TraceObservationError && error.refusal !== 'storage_unavailable') {
+      if (isGrantRefusal(error)) {
         return { status: 'not-observed', reason: error.refusal }
       }
       throw error

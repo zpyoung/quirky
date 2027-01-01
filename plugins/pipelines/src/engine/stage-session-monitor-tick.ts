@@ -5,7 +5,6 @@ import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { PipelineRunRecord, StageRunState, StageSessionBinding } from './run-state'
 import { ProviderUnavailableError } from './scope-port'
 import {
-  applySettledTimerResets,
   createStageSessionMonitorState,
   hasOpenSessionDecision,
   markStageSessionMonitorActivity,
@@ -56,25 +55,21 @@ async function tickSession(args: {
     storeStageSessionMonitorEntry(projectKey, run.runId, stage.id, entry)
   }
   reconcileLostFilings(state, entry)
-  if (deps.reconcileSettlements) {
-    try {
-      await deps.reconcileSettlements({
-        run,
-        stage,
-        decisions: state.decisions,
-        entry,
-        binding,
-        projectKey,
-        nowMs
-      })
-    } catch (error) {
-      if (error instanceof ProviderUnavailableError) {
-        throw error
-      }
-      console.error('Could not reconcile stage session settlement', binding.sessionId, error)
+  try {
+    await deps.reconcileSettlements({
+      run,
+      stage,
+      decisions: state.decisions,
+      entry,
+      binding,
+      projectKey,
+      nowMs
+    })
+  } catch (error) {
+    if (error instanceof ProviderUnavailableError) {
+      throw error
     }
-  } else {
-    applySettledTimerResets(state, entry, nowMs)
+    console.error('Could not reconcile stage session settlement', binding.sessionId, error)
   }
 
   let obs: ScopeObserveWorkerResult

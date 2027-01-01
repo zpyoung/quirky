@@ -9,7 +9,7 @@ import {
   normalizeObjectiveAllowedPath,
   normalizeObjectiveAllowedPaths
 } from '../../shared/pi-candidate-checkpoint'
-import { sha256 } from '../../shared/sha256'
+import { sha256Hex } from '../../shared/sha256'
 
 /** One required check identity in a snapshot: host-judged outcome plus its evidence ref. */
 export type PiCheckOutcome = {
@@ -150,23 +150,6 @@ export type PiCheckpointObserver = {
     reference: string,
     at: number
   ) => boolean
-}
-
-/** Reads the opt-in progress mode from session deps; off unless explicitly enabled. */
-export function resolvePiProgressMode(deps: {
-  progressMode?: PiProgressMode | (() => PiProgressMode)
-  progressObservation?: boolean | (() => boolean)
-}): PiProgressMode {
-  if (typeof deps.progressMode === 'function') {
-    return deps.progressMode()
-  }
-  if (deps.progressMode !== undefined) {
-    return deps.progressMode
-  }
-  if (typeof deps.progressObservation === 'function') {
-    return deps.progressObservation() ? 'observe' : 'off'
-  }
-  return deps.progressObservation === true ? 'observe' : 'off'
 }
 
 function compareSnapshots(
@@ -389,11 +372,7 @@ export function progressObservationAnnounce(
       lane.apply([{ type: 'activity', text }])
       return
     }
-    const short = Array.from(sha256(new TextEncoder().encode(text)), (byte) =>
-      byte.toString(16).padStart(2, '0')
-    )
-      .join('')
-      .slice(0, 16)
+    const short = sha256Hex(text).slice(0, 16)
     lane.apply([
       {
         type: 'item.update',

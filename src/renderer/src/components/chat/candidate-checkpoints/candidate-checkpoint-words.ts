@@ -6,7 +6,7 @@ import type {
   PiCandidateRefusal,
   PiCandidateRole
 } from '../../../../../shared/pi-candidate-checkpoint'
-import type { StructuredAgentSessionCandidateRestoreReply } from '@/runtime/structured-agent-session-candidate-checkpoint-client'
+import type { PiCandidateRestoreReply } from '../../../../../shared/pi-candidate-restore-caller'
 
 export function candidateRoleWords(role: PiCandidateRole): string {
   switch (role) {
@@ -88,7 +88,7 @@ export function candidateRefusalWords(
 }
 
 /** What a restore did, file by file counts only: the detail stays in the restore record. */
-export function candidateRestoreWords(reply: StructuredAgentSessionCandidateRestoreReply): string {
+export function candidateRestoreWords(reply: PiCandidateRestoreReply): string {
   if (!reply.ok) {
     return candidateRefusalWords(reply.reason)
   }

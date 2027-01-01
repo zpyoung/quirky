@@ -88,7 +88,7 @@ const DRIFT_WINDOW = 3
 const DIMINISHED_SHARE = 1 / 4
 
 const NEW_WINDOW = ['new-scope', 'new-input', 'healthy-sample'] as const
-const CLEARED_BY: Record<LoopAttemptSignal, readonly LoopSignalReset[]> = {
+export const LOOP_SIGNAL_CLEARED_BY: Record<LoopAttemptSignal, readonly LoopSignalReset[]> = {
   stagnation: ['gain', 'steer-or-edit', ...NEW_WINDOW],
   alternation: ['gain', 'steer-or-edit', 'new-approach', ...NEW_WINDOW],
   'diminishing-returns': ['larger-gain', ...NEW_WINDOW],
@@ -462,7 +462,7 @@ function matcherSignalFindings(
         const gap = MATCHER_GAP[token]
         return gap === undefined ? [] : [gap]
       }),
-      clearedBy: CLEARED_BY[signal],
+      clearedBy: LOOP_SIGNAL_CLEARED_BY[signal],
       olderAttemptsDropped
     })
   }
@@ -551,7 +551,7 @@ export function findLoopAttemptSignals(history: {
           ...(result.missing ?? []),
           ...(inputKnown ? [] : (['input-identity'] as const))
         ],
-        clearedBy: CLEARED_BY[signal],
+        clearedBy: LOOP_SIGNAL_CLEARED_BY[signal],
         olderAttemptsDropped:
           history.droppedAttempts + Math.max(0, ordered.length - LOOP_ATTEMPT_SIGNAL_WINDOW)
       }

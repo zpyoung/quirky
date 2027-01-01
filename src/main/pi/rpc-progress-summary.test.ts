@@ -146,10 +146,32 @@ describe('summarizeProgress', () => {
   })
 })
 
-describe('self-inspection exclusion', () => {
+describe('what counts as a call', () => {
   function frame(partial: Record<string, unknown>): JsonlRpcRecord {
     return partial as JsonlRpcRecord
   }
+
+  it('counts a delegate once and the host notes around it never', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    const call = { toolCallId: 'agent-1', toolName: 'Agent' }
+    observer.tool(frame({ type: 'tool_execution_start', ...call, args: { description: 'x' } }), 10)
+    observer.tool(
+      frame({ type: 'tool_execution_end', ...call, result: { content: [], details: {} } }),
+      20
+    )
+    observer.noteCheckpointDelta('worse', 'checkpoint-1', 30)
+    observer.idle(40)
+    const events = observer.events()
+    const summary = summarizeProgress({
+      events,
+      result: matchProgressEvents(events),
+      objective: 0,
+      ...idle,
+      capturedAt: 50
+    })
+    expect(events.map((event) => event.kind)).toEqual(['delegate', 'delegate', 'check', 'wait'])
+    expect(summary.totals).toMatchObject({ calls: 1, failed: 0 })
+  })
 
   it('never lets inspection calls feed retry detectors', () => {
     const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })

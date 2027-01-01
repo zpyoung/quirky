@@ -9,14 +9,18 @@ import type {
   HarnessCapabilitySources
 } from '../pi/harness-bridge/chat-capabilities'
 import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
-import { readableScopes, refusedReason, type HarnessPluginHost } from './plugin-harness-chat-scopes'
+import {
+  grantedScopeOf,
+  readableScopes,
+  refusedReason,
+  type ChatWorkspace,
+  type HarnessPluginHost
+} from './plugin-harness-chat-scopes'
 import {
   agentManifestResult,
   type AgentManifestResult
 } from '../../shared/harness-bridge/harness-module-contracts'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
-import { folderWorkspaceKey } from '../../shared/workspace-scope'
-import { approvedCatalog, holdsProjectGrant } from './plugin-project-scopes'
 import type { PluginService } from './plugin-service'
 import { pluginImpactProvider } from './plugin-impact-provider'
 import { pluginOwnershipSource } from './plugin-ownership-source'
@@ -25,8 +29,6 @@ import type { PluginServiceOptions } from './plugin-service-options'
 /** Names an action and the version of the plugin that listed it. The project isn't in it. */
 const capabilityId = z.tuple([z.string(), z.string(), z.string()])
 
-/** What a Pi chat gets from this host: the plugins' reads, the language servers that plugins
- *  lease too, which are there whether or not a plugin is on, and whether its activity is collected. */
 const MANIFEST_PROVIDER = 'quirky.project-resources'
 const MANIFEST_TIMEOUT_MS = 5_000
 /** The shape a governed provider answers in: a checked {ok, value} envelope, never bare. */
@@ -47,7 +49,7 @@ const denied = (): AgentManifestResult => ({ status: 'denied' })
  *  failure — plugin off, not granted, workspace unknown, older plugin — is explicit. */
 async function agentManifestOf(
   host: HarnessPluginHost & Pick<PluginService, 'providers'>,
-  chat: { workspace: string; workspaceKind: string; session: string }
+  chat: ChatWorkspace & { session: string }
 ): Promise<AgentManifestResult> {
   let projectKey: string | null = null
   try {
@@ -57,16 +59,7 @@ async function agentManifestOf(
     if (!plugin || !identities || host.activationState(plugin) !== 'approved') {
       return unavailable()
     }
-    projectKey =
-      (plugin.projectScopes ?? []).find((key) => {
-        if (!holdsProjectGrant(plugin, key, host.options.projectGrants)) {
-          return false
-        }
-        const { folders, worktrees } = approvedCatalog(identities, [key])
-        return chat.workspaceKind === 'folder'
-          ? folders.some(({ id }) => folderWorkspaceKey(id) === chat.workspace)
-          : worktrees.some(({ id }) => id === chat.workspace)
-      }) ?? null
+    projectKey = grantedScopeOf(host, plugin, identities, chat) ?? null
     if (!projectKey) {
       return unavailable()
     }
@@ -106,6 +99,8 @@ async function agentManifestOf(
   }
 }
 
+/** What a Pi chat gets from this host: the plugins' reads, the language servers that plugins
+ *  lease too, which are there whether or not a plugin is on, and whether its activity is collected. */
 export function pluginHarnessSources(
   host: HarnessPluginHost &
     Pick<PluginService, 'providers'> & {

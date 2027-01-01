@@ -1,6 +1,7 @@
 import { focusFloatingAvatarPane } from './floating-avatar-focus'
 import { removeGroupLayoutLeaf } from '../../../../shared/workspace-layout/tab-group-layout-tree'
-import { useLayoutEffect, useMemo } from 'react'
+import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-group-moves'
+import { useCallback, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { toVisibleTabType, type TabGroupLayoutNode } from '../../../../shared/tab-types'
@@ -19,7 +20,7 @@ import {
   selectFloatingAvatar,
   useFloatingAvatarSelection
 } from './floating-workspace-avatar-selection'
-import { floatingLayoutFits, floatingLayoutGroupIds } from './floating-workspace-layout-projection'
+import { floatingLayoutFits } from './floating-workspace-layout-projection'
 import type { WorkspacePaneProjection } from '../tab-group/workspace-pane-projection'
 
 const worktreeId = FLOATING_TERMINAL_WORKTREE_ID
@@ -131,11 +132,11 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
     }
   }, [avatarEnabled, toolsEnabled, originalHasTool, focusedGroupId, originalGroupId])
 
-  const selectAvatar = (): void => {
+  const selectAvatar = useCallback((): void => {
     selectFloatingAvatar()
     useAppStore.getState().focusGroup(worktreeId, originalGroupId)
     requestAnimationFrame(focusFloatingAvatarPane)
-  }
+  }, [originalGroupId])
   const toolsOnlyLayout =
     !avatarEnabled && !originalHasTool && storedSurface.kind === 'workspace'
       ? removeGroupLayoutLeaf(storedSurface.layout, originalGroupId)
@@ -150,7 +151,8 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
       : toolsOnlyLayout && storedSurface.kind === 'workspace'
         ? { ...storedSurface, layout: toolsOnlyLayout }
         : storedSurface
-  const groupIds = surface.kind === 'workspace' ? floatingLayoutGroupIds(surface.layout) : []
+  const groupIds =
+    surface.kind === 'workspace' ? [...collectTabGroupLayoutGroupIds(surface.layout)] : []
   const narrow =
     surface.kind === 'workspace' &&
     surface.layout.type === 'split' &&
@@ -167,7 +169,7 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
       : surface.kind === 'workspace'
         ? surface.layout
         : null
-  const visibleGroupKey = visibleLayout ? floatingLayoutGroupIds(visibleLayout).join('\0') : ''
+  const visibleGroupKey = [...collectTabGroupLayoutGroupIds(visibleLayout)].join('\0')
   const paneProjection = useMemo<WorkspacePaneProjection>(
     () => ({
       worktreeId,
@@ -181,13 +183,9 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
               .filter((id) => id && !(avatarSelected && id === originalGroupId))
           : []
       ),
-      selectAvatar: () => {
-        selectFloatingAvatar()
-        useAppStore.getState().focusGroup(worktreeId, originalGroupId)
-        requestAnimationFrame(focusFloatingAvatarPane)
-      }
+      selectAvatar
     }),
-    [avatarEnabled, avatarSelected, originalGroupId, toolsEnabled, visibleGroupKey]
+    [avatarEnabled, avatarSelected, originalGroupId, selectAvatar, toolsEnabled, visibleGroupKey]
   )
   const activeTab =
     toolsEnabled && !(avatarSelected && visibleFocusedGroupId === originalGroupId)

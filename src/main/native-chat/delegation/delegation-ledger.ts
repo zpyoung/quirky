@@ -27,6 +27,13 @@ const RELATIONS: Record<TaskRole, ChildRelation> = {
 }
 
 export type LedgerRoot = { id: string; projectKey: string }
+
+/** Starts the id of a tree whose lead runs the children itself (Pi Durable). */
+export const LEAD_RUN_ROOT_PREFIX = 'pd-'
+
+/** Such a lead goes on with its children after a restart, so nobody else ends or reports them. */
+export const isRunByLead = ({ id }: LedgerRoot): boolean => id.startsWith(LEAD_RUN_ROOT_PREFIX)
+
 export type LedgerTask = {
   id: string
   role: TaskRole

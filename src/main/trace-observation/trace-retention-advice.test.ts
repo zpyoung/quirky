@@ -509,6 +509,18 @@ describe('retentionAdvice', async () => {
       facts?.signals.find((signal) => signal.pattern.id === TRACE_REPEATED_TOOL_FAILURE.id)
         ?.presence
     ).toBe('present')
+    const once = event('r1', {
+      type: 'tool',
+      call: 'call:r1',
+      name: 'read',
+      phase: 'ended',
+      outcome: 'failure',
+      durationMs: 1
+    })
+    // One failure that is delivered twice is no repeated failure, so it is no evidence of one.
+    expect(
+      deriveTraceAttemptFacts([once, once, ...before], 'attempt-1', 'run-1')?.toolFailureIds
+    ).toEqual(['t1', 't2'])
     const advice = await retentionAdvice({
       events: before,
       session: 'session-1',

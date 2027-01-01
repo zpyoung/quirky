@@ -6,6 +6,9 @@ const cost = z.object({
   quality: z.enum(['reported', 'estimated', 'partial', 'unavailable'])
 })
 
+/** The host waits for a limit's reset by itself, or pauses when a person has to resume the loop. */
+const USAGE_LIMIT_WAITS = new Set(['limit-reset', 'usage-limit'])
+
 /** Codes that nothing here decides on stay text, because a newer host may add some. */
 const headSchema = z.object({
   revision: z.string(),
@@ -149,7 +152,7 @@ export const loopRecordSchema = headSchema
           usageLimitWaits:
             decisions === null || head.omitted.decisions > 0
               ? null
-              : decisions.filter(({ reason }) => reason === 'usage-limit').length
+              : decisions.filter(({ reason }) => USAGE_LIMIT_WAITS.has(reason ?? '')).length
         },
         attemptWaitingMs: {
           total:

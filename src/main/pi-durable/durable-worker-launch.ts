@@ -39,6 +39,8 @@ export type PiDurableProgram = {
 
 export type PiDurableAgentProfile = {
   agent: string
+  /** The plugin that declares this agent, which the tools' owner approvals are asked under. */
+  pluginKey: string
   readonly displayName: string
   clearProgram: (launch: { env: Record<string, string>; cwd: string }) => Promise<PiDurableProgram>
 }

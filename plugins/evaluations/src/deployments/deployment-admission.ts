@@ -13,8 +13,9 @@ import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/eva
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import type { DeploymentPlan } from './deployment-plan'
 import { observationProblems, type CurrentProviderObservation } from './deployment-observation'
-import { qualificationBlockers } from './qualification'
-import { loadDeployment, type DeploymentState } from './deployment-store'
+import { qualificationBlockers, withdrawalBlockers } from './qualification'
+import type { DeploymentState } from './deployment-state'
+import { loadDeployment } from './deployment-store'
 
 /**
  * Dry-run admission for live deployments (FAB-81), decided and recorded at the execution
@@ -242,13 +243,16 @@ export function recordDryRunAdmission(
     // Atomic recheck inside this transaction: the binding behind the observation must
     // still stand in durable records now, so a stale or fabricated claim, a binding
     // disabled or replaced after minting, and a replay after expiry all refuse here.
-    const problems = observationProblems(
-      records,
-      key.projectKey,
-      request.observation,
-      snapshot.providersDigest,
-      request.now
-    )
+    const problems = [
+      ...(request.verdict ? withdrawalBlockers(records, key.projectKey, request.verdict) : []),
+      ...observationProblems(
+        records,
+        key.projectKey,
+        request.observation,
+        snapshot.providersDigest,
+        request.now
+      )
+    ]
     if (problems.length > 0) {
       return { ok: false, isNew: true, reasons: problems, remainingCostMicros: null }
     }

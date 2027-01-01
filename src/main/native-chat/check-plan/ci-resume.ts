@@ -11,7 +11,12 @@
 import type { CheckExpectation } from '../../../packages/plugin-sdk/check-results'
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
-import type { CheckCorrections, CheckPlanJournal } from './check-corrections'
+import {
+  failureKey,
+  waitingForPerson,
+  type CheckCorrections,
+  type CheckPlanJournal
+} from './check-corrections'
 import type { CiWatch, CheckPlanRecords, StoredCheck } from './check-plan-records'
 import type { CheckPlanService } from './check-plan-service'
 import type { JudgedChecks, StandingFailure } from './check-verdicts'
@@ -36,7 +41,7 @@ type CiResumeDeps = {
   /** Where the chat's agent runs; null when this host has no directory for it. */
   directory: (sessionId: string) => Promise<string | null>
   member: (sessionId: string) => CheckExpectation['member'] | null
-  corrections: Pick<CheckCorrections, 'decide' | 'settle'>
+  corrections: Pick<CheckCorrections, 'decide' | 'isWithdrawn' | 'settle'>
   journal: (sessionId: string) => CheckPlanJournal | null
   sendTurn: CiResumeSend
   /** Whether this chat's person turned the check-correction module on; no answer, no wake. */
@@ -56,13 +61,6 @@ function sendOperationId(watch: CiWatch): string {
   return `${stamp}-${digestOf([watch.operationId]).slice(0, 32)}`
 }
 
-export function waitingForPerson(journal: CheckPlanJournal): boolean {
-  return (
-    journal.pendingSubmissions().length > 0 ||
-    journal.queuedMessages.list().some(({ state }) => state === 'waiting')
-  )
-}
-
 /** Whether this judged record is one the confirmation read just wrote, identity included. */
 function justWritten(record: StoredCheck, written: readonly StoredCheck[]): boolean {
   return written.some(
@@ -74,11 +72,6 @@ function justWritten(record: StoredCheck, written: readonly StoredCheck[]): bool
       (seen.ciRun?.runId ?? null) === (record.ciRun?.runId ?? null) &&
       (seen.ciRun?.checkRunId ?? null) === (record.ciRun?.checkRunId ?? null)
   )
-}
-
-/** The identity a failure was claimed under, as check-corrections keys it. */
-function failureKey(failure: StandingFailure<StoredCheck>): string {
-  return digestOf([failure.check.id, failure.recorded.result.input])
 }
 
 export class CiResume {
@@ -314,7 +307,8 @@ export class CiResume {
         request !== null &&
         request.id === watch.requestId &&
         request.turn.state === 'completed' &&
-        !waitingForPerson(journal)
+        !waitingForPerson(journal) &&
+        !corrections.isWithdrawn(sessionId, request.id)
       )
     }
     if (!stillOurs()) {
@@ -338,11 +332,9 @@ export class CiResume {
       this.settleUndelivered(sessionId, watch, 'superseded')
       return
     }
-    const outcome = await this.deps.sendTurn({
-      sessionId,
-      text: watch.message,
-      clientOperationId: sendOperationId(watch)
-    })
+    const clientOperationId = sendOperationId(watch)
+    records.carryCorrectionIn(sessionId, watch.operationId, clientOperationId)
+    const outcome = await this.deps.sendTurn({ sessionId, text: watch.message, clientOperationId })
     const progress =
       outcome === 'sent' ? 'started' : outcome === 'queued' ? 'overtaken' : 'not-continued'
     corrections.settle(sessionId, watch.operationId, progress)

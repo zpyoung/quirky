@@ -123,9 +123,9 @@ test('floating splits retain both tab strips and their own creation targets', as
 }, testInfo) => {
   await quirkyPage.setViewportSize({ width: 1280, height: 900 })
   const [first, second] = await seedFloatingSimulatorTabs(quirkyPage)
-  const rightDock = quirkyPage.locator('[data-dock-slot="right-top"]')
+  const rightDock = quirkyPage.locator('[data-dock-slot="right-bottom"]')
   if ((await rightDock.count()) === 0) {
-    await quirkyPage.locator('[data-rail-tool="avatar"]').click()
+    await quirkyPage.locator('[data-rail-tool="files"]').click()
   }
   await expect(rightDock).toBeVisible()
   const trigger = quirkyPage.locator('button[data-floating-terminal-toggle]')

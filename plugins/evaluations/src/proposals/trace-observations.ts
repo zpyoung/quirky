@@ -12,7 +12,9 @@ import { canonicalDigest } from '../evidence/canonical-digest'
 import type { HeldRecord } from '../work-evidence/work-evidence-store'
 import {
   analysisSnapshotSchema,
+  hasCompleteSources,
   type AnalysisSnapshot,
+  type PatternRef,
   type PatternSignal,
   type RunObservation
 } from './run-observation'
@@ -49,6 +51,16 @@ export type TraceRecordGaps = {
 }
 
 const SOURCE_ID = 'pi-bolt.traces'
+const TRACE_IDS: ReadonlySet<string> = new Set(TRACE_PATTERNS.map(({ id }) => id))
+
+export const isTracePattern = ({ id }: Pick<PatternRef, 'id'>): boolean => TRACE_IDS.has(id)
+
+/** A partial trace feed blocks only trace patterns. What pipelines recorded stands on its own. */
+export const hasCompletePipelineSources = (snapshot: AnalysisSnapshot): boolean =>
+  hasCompleteSources({
+    ...snapshot,
+    sources: snapshot.sources.filter(({ id }) => id !== SOURCE_ID)
+  })
 
 function tokenOrNull(value: string | null | undefined): string | null {
   return value !== null && value !== undefined && tokenSchema.safeParse(value).success

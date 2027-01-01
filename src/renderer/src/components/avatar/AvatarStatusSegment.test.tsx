@@ -21,12 +21,23 @@ const mocks = vi.hoisted((): MockState => ({
   setPanelOpen: vi.fn()
 }))
 
-vi.mock('@/store', () => ({
-  useAppStore: {
-    getState: () => ({
-      setFloatingWorkspacePanelOpen: mocks.setPanelOpen
+vi.mock('@/store', () => {
+  const state = {
+    setFloatingWorkspacePanelOpen: mocks.setPanelOpen,
+    settings: null,
+    updateSettings: vi.fn(),
+    tabsByWorktree: {},
+    unreadTerminalTabs: {},
+    unreadAgentCompletionPanes: {}
+  }
+  return {
+    useAppStore: Object.assign(<T,>(selector: (value: typeof state) => T) => selector(state), {
+      getState: () => state
     })
   }
+})
+vi.mock('@/hooks/useShortcutLabel', () => ({
+  useShortcutKeyDetails: () => ({ keys: [], doubleTap: false })
 }))
 
 vi.mock('./use-avatar-state', () => ({ useAvatarState: () => mocks.data }))
@@ -36,7 +47,7 @@ vi.mock('./avatar-workspace', () => ({
 }))
 
 import { AvatarStatusSegment } from './AvatarStatusSegment'
-import { AvatarFloatingButton } from './AvatarFloatingButton'
+import { FloatingTerminalToggleButton } from '../floating-terminal/FloatingTerminalToggleButton'
 
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
@@ -140,11 +151,9 @@ describe('AvatarStatusSegment', () => {
       ...mocks.data,
       state: avatarState({ items: [inboxItem({ state: 'batched' })] })
     }
-    render(<AvatarFloatingButton />)
+    render(<FloatingTerminalToggleButton open={false} onToggle={vi.fn()} />)
 
-    const button = container.querySelector<HTMLButtonElement>(
-      '[data-testid="avatar-floating-button"]'
-    )
+    const button = container.querySelector<HTMLButtonElement>('[data-floating-terminal-toggle]')
     expect(button?.dataset.avatarTone).toBe('needs-you')
     act(() => button?.click())
     expect(mocks.requestFocus).toHaveBeenCalledTimes(1)

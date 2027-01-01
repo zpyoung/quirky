@@ -1,5 +1,6 @@
 import React from 'react'
 import { Pencil, Pause, Play, Trash2 } from 'lucide-react'
+import { AgentTypeIcon } from '@/lib/agent-type-icon'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -8,7 +9,6 @@ import type { Automation, AutomationRun } from '../../../../shared/automations-t
 import { formatUiAutomationSchedule } from './automation-schedule-label'
 import { formatAutomationPrecheckTimeout } from '../../../../shared/automation-precheck'
 import {
-  AutomationAgentIcon,
   AutomationRunErrorNotice,
   formatAutomationDateTimeWithRelative
 } from './automation-page-parts'
@@ -306,7 +306,7 @@ export function AutomationDetail({
             {translate('auto.components.automations.AutomationDetail.2df8970cd5', 'Agent')}
           </div>
           <div className="mt-1 flex min-w-0 items-center gap-2 text-sm font-medium">
-            <AutomationAgentIcon agentId={agentId} size={16} />
+            <AgentTypeIcon agentType={agentId} size={16} />
             <span className="truncate">{agentLabel}</span>
           </div>
         </div>

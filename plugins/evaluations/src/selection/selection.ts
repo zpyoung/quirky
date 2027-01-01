@@ -68,6 +68,8 @@ export type RecommendSelectionInput = {
   providersDigest: string | null
   /** Candidate digests withdrawn since their evidence was taken. */
   withdrawnDigests: readonly string[]
+  /** Verdicts that stopped counting, such as after a provider change or an erased case. */
+  withdrawnVerdictIds: readonly string[]
   /** A person's explicit choice for this assignment, when they made one. */
   explicitChoiceDigest: string | null
   /** The project's approved default, used when no rule matches or none can recommend. */
@@ -94,7 +96,7 @@ function verdictBlockers(
   verdict: EvaluationVerdict,
   input: RecommendSelectionInput
 ): DecisionReason[] {
-  const { now, providersDigest, withdrawnDigests } = input
+  const { now, providersDigest, withdrawnDigests, withdrawnVerdictIds } = input
   const { eligibility } = rule
   const blockers: DecisionReason[] = []
   const block = (isBlocked: boolean, code: string, subject: string | null): void => {
@@ -159,6 +161,7 @@ function verdictBlockers(
     verdict.basis.providers
   )
   block(withdrawnDigests.includes(targetDigest), 'selection_candidate_withdrawn', targetDigest)
+  block(withdrawnVerdictIds.includes(verdict.id), 'withdrawn', verdict.id)
   // Every required constraint and floor needs a positive pass. Missing is unknown, never a pass.
   for (const id of eligibility.requiredConstraints) {
     block(

@@ -11,6 +11,8 @@ import type {
   PiCandidateRefusal
 } from '../../../../shared/pi-candidate-checkpoint'
 import { protectedPathHits } from '../../../../shared/fork-loops/loop-progress'
+import { patchBetweenTrees, readTreeFile } from '../../../fork-loops/loop-checkpoint-tree'
+import { changeFor, treeTargetOf } from '../../../fork-loops/loop-restore-plan'
 import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { readRevertFile, type DiskChange, type DiskFile } from '../revert/revert-disk-file'
 import { locateRevertFile } from '../revert/revert-path-guard'
@@ -19,38 +21,34 @@ import type {
   PiCandidateCheckpointRecords,
   StoredCandidate
 } from './pi-candidate-checkpoint-records'
+import type { CandidateWorkspace } from './pi-candidate-checkpoints'
 import { currentCandidateObjectiveRevision } from './pi-candidate-objective-authority'
 import { candidateRecoveryOf, candidateReferenceOf } from './pi-candidate-views'
-import {
-  changedPathsBetweenTrees,
-  patchBetweenCandidateTrees,
-  readCandidateTreeFile
-} from './pi-candidate-checkpoint-tree'
+import { changedPathsBetweenTrees } from './pi-candidate-checkpoint-tree'
 
 export type PlannedFile = PiCandidatePreviewFile & { disk: DiskChange | null }
 export type Plan = { files: PlannedFile[]; token: string; nowTree: string }
 
-const MODE_EXECUTABLE = 0o755
-const MODE_REGULAR = 0o644
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
 /**
  * What going back to `candidate` would do to each file that differs now, and whether Pi may
- * decide it alone. A file Pi's edit tools provably changed since is ready; a file changed by
- * anyone else needs the person's explicit say-so; a protected or unreadable one is blocked.
+ * decide it alone. A file that holds only what Pi's edit tools made of the candidate's is ready; one
+ * anyone else changed too needs the person's explicit say-so; a protected or unreadable one is
+ * blocked.
  */
 export async function planCandidateRestore(args: {
   candidate: StoredCandidate
   root: string
   nowTree: string
   reference: PiCandidateReference
-  versions: Pick<EditVersions, 'provenPathsSince'>
+  versions: Pick<EditVersions, 'provenChangesSince'>
   protectedPaths: readonly string[]
 }): Promise<Plan> {
   const { candidate, root, nowTree, versions, protectedPaths } = args
   const tree = candidate.input as string
   const paths = (await changedPathsBetweenTrees(root, tree, nowTree)) ?? []
-  const piPaths = versions.provenPathsSince(
+  const isChangeOfPi = versions.provenChangesSince(
     candidate.sessionId,
     { id: candidate.workspaceId, root: candidate.rootIdentity },
     candidate.editPosition
@@ -60,39 +58,17 @@ export async function planCandidateRestore(args: {
   for (const path of [...paths].sort()) {
     const location = await locateRevertFile(root, path)
     const disk: DiskFile | null = location ? await readRevertFile(location) : null
-    const target = await readCandidateTreeFile(root, tree, path)
-    let blocked: string | null = null
-    let change: DiskChange | null = null
-    if (!location || !disk) {
-      blocked = 'it is reached through a link'
-    } else if (disk.kind === 'other' || disk.kind === 'too-large') {
-      blocked = disk.kind === 'other' ? 'it is not a regular file now' : 'it is over 5 MB'
-    } else if (target.kind === 'other') {
-      blocked = 'the candidate holds a link, a submodule or a file over 5 MB there'
-    } else if (target.kind === 'missing') {
-      change =
-        disk.kind === 'missing'
-          ? null
-          : { kind: 'remove', file: location, before: disk.bytes, mode: disk.mode }
-    } else if (disk.kind === 'missing') {
-      change = {
-        kind: 'create',
-        file: location,
-        after: target.bytes,
-        mode: target.executable ? MODE_EXECUTABLE : MODE_REGULAR,
-        exactMode: false
-      }
-    } else if (((disk.mode & 0o111) !== 0) !== target.executable) {
-      blocked = 'its executable bit changed; set it by hand first'
-    } else {
-      change = disk.bytes.equals(target.bytes)
-        ? null
-        : { kind: 'replace', file: location, before: disk.bytes, after: target.bytes }
-    }
+    const target = await readTreeFile(root, tree, path)
+    const planned: ReturnType<typeof changeFor> =
+      location && disk
+        ? changeFor(location, disk, treeTargetOf(target, 'candidate'))
+        : { blocked: 'it is reached through a link' }
+    const blocked = 'blocked' in planned ? planned.blocked : null
+    const change = 'change' in planned ? planned.change : null
     // the bytes ownership was worked out for must still be the bytes on disk
     let moved = false
     if (location && disk && !blocked) {
-      const seen = await readCandidateTreeFile(root, nowTree, path)
+      const seen = await readTreeFile(root, nowTree, path)
       moved =
         seen.kind === 'file' && disk.kind === 'file'
           ? !seen.bytes.equals(disk.bytes)
@@ -104,11 +80,15 @@ export async function planCandidateRestore(args: {
       continue
     }
     const owner =
-      blocked || moved
-        ? ('unknown' as const)
-        : piPaths.has(path)
-          ? ('pi' as const)
-          : ('unknown' as const)
+      !blocked &&
+      !moved &&
+      isChangeOfPi(
+        path,
+        target.kind === 'file' ? target.bytes : null,
+        disk?.kind === 'file' ? disk.bytes : null
+      )
+        ? ('pi' as const)
+        : ('unknown' as const)
     const label: PiCandidatePreviewFile['change'] =
       change?.kind ??
       (target.kind === 'missing' ? 'remove' : disk?.kind === 'missing' ? 'create' : 'replace')
@@ -199,17 +179,20 @@ export function selectPlannedRestoreFiles(
 /**
  * The candidate behind a preview or restore request, or why it cannot be acted on: the chat
  * must be on this host under the host's current objective revision, the candidate must exist
- * under that revision with its files still held, and the workspace folder must still be the
- * folder it was pinned from.
+ * under that revision with its files still held, the workspace folder must still be the folder it
+ * was pinned from, and no earlier restore may have left files there half changed.
  */
 export async function readyCandidateRestore(args: {
   records: PiCandidateCheckpointRecords
-  workspace(sessionId: string): Promise<{ id: string; folder: string } | null>
+  workspace(sessionId: string): Promise<CandidateWorkspace | null>
   sessionId: string
   objectiveRevision: string
   candidateSeq: number
+  /** Restores this process is writing, which only look interrupted. */
+  writing: ReadonlySet<number>
 }): Promise<
-  { ok: true; candidate: StoredCandidate; root: string } | { ok: false; reason: PiCandidateRefusal }
+  | { ok: true; candidate: StoredCandidate; root: string; workspaceRoot: string | null }
+  | { ok: false; reason: PiCandidateRefusal }
 > {
   const { records, sessionId, objectiveRevision, candidateSeq } = args
   const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRefusal } => ({
@@ -239,7 +222,19 @@ export async function readyCandidateRestore(args: {
   if (recovery.state !== 'full') {
     return refused('view-only')
   }
-  return { ok: true, candidate, root }
+  // putting one back later, of this chat or another, would take the files this one restored with it
+  const isUnsettled = records
+    .applying()
+    .some(
+      (restore) =>
+        restore.workspaceId === workspace.id &&
+        restore.folder === root &&
+        !args.writing.has(restore.id) &&
+        records.getCandidate(restore, restore.candidateSeq)?.rootIdentity === candidate.rootIdentity
+    )
+  return isUnsettled
+    ? refused('unavailable')
+    : { ok: true, candidate, root, workspaceRoot: workspace.root }
 }
 
 const PREVIEW_DIFF_LIMIT = 64 * 1024
@@ -289,7 +284,7 @@ export async function previewCandidateRestore(args: {
   const paths = plan.files.map((f) => f.path)
   let diff = ''
   if (candidate.input && nowTree !== candidate.input && paths.length > 0) {
-    diff = await patchBetweenCandidateTrees(root, nowTree, candidate.input, paths).catch(() => '')
+    diff = await patchBetweenTrees(root, nowTree, candidate.input, paths).catch(() => '')
   }
   const diffTruncated = diff.length > PREVIEW_DIFF_LIMIT
   return {
