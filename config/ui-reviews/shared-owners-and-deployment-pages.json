@@ -1,0 +1,76 @@
+{
+  "kind": "routine",
+  "intent": "Let people reach every assignment of a deployment in Evaluations, whose page buttons never appeared. Every other screen here only reads its rules from one shared place now and must look the same as before.",
+  "reference": "plugins/evaluations/src/ui/reviewer-results-view.js",
+  "referenceSpec": "tests/e2e/storybook-evaluations-deployments.spec.ts",
+  "referenceImage": "reviewer-comparison-reference",
+  "reuse": ["pageButtons", "table", "textField", "AgentTypeIcon", "AvatarWorkspaceLauncherMenu"],
+  "interactions": "Open a deployment with more than one page of assignments. The range and Next show under the table, and Previous joins them from the second page on. Enter on Next turns the page and focus goes to the heading, as on the other paged lists. The launcher's menu, the automation list and the other screens keep their mouse and keyboard behavior.",
+  "states": [],
+  "remote": false,
+  "surfaces": [
+    {
+      "prefix": "evaluations-deployment",
+      "platform": "desktop",
+      "spec": "tests/e2e/storybook-evaluations-deployments.spec.ts",
+      "sources": ["plugins/evaluations/"]
+    },
+    {
+      "prefix": "pipelines-library",
+      "platform": "desktop",
+      "spec": "tests/e2e/storybook-shared-owner-screens.spec.ts",
+      "sources": ["plugins/pipelines/"],
+      "stable": true
+    },
+    {
+      "prefix": "project-resources-library",
+      "platform": "desktop",
+      "spec": "tests/e2e/storybook-shared-owner-screens.spec.ts",
+      "sources": ["plugins/project-resources/"],
+      "stable": true
+    },
+    {
+      "prefix": "automations-list",
+      "platform": "desktop",
+      "spec": "tests/e2e/storybook-shared-owner-screens.spec.ts",
+      "sources": ["src/renderer/src/components/automations/"],
+      "stable": true
+    },
+    {
+      "prefix": "workspace-create",
+      "platform": "desktop",
+      "spec": "tests/e2e/storybook-shared-owner-screens.spec.ts",
+      "sources": [
+        "src/renderer/src/components/NewWorkspaceComposerModal.tsx",
+        "src/renderer/src/components/agent-session-continuation/",
+        "src/renderer/src/components/agent/",
+        "src/renderer/src/components/chat/",
+        "src/renderer/src/components/dashboard/",
+        "src/renderer/src/components/onboarding/",
+        "src/renderer/src/components/settings/AgentLaunchSettingsCatalog.tsx",
+        "src/renderer/src/components/settings/ShortcutsPane.tsx",
+        "src/renderer/src/lib/",
+        "src/renderer/src/runtime/"
+      ],
+      "stable": true
+    },
+    {
+      "prefix": "avatar-launcher",
+      "platform": "desktop",
+      "spec": "tests/e2e/avatar-launcher-menu.spec.ts",
+      "sources": [
+        "src/renderer/src/components/avatar/",
+        "src/renderer/src/components/floating-terminal/",
+        "src/renderer/src/components/status-bar/",
+        "src/renderer/src/components/tab-group/"
+      ]
+    },
+    {
+      "prefix": "mobile-workspaces",
+      "platform": "mobile",
+      "spec": "tests/e2e/storybook-shared-owner-screens.spec.ts",
+      "sources": ["config/storybook/Mobile/", "mobile/src/session/candidates/"],
+      "stable": true
+    }
+  ]
+}
