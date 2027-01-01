@@ -12,11 +12,12 @@ import {
   type LoopUnavailableReason
 } from '../../shared/fork-loops/loop-action-availability'
 import { isRaceOpen, isRaceWaiting } from '../../shared/fork-loops/loop-race'
+import { isStillAtLimit } from '../../shared/fork-loops/loop-reached-limit'
 import { LOOP_WAIT_TEXT, type LoopWaitCause } from '../../shared/fork-loops/loop-recovery-text'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { PAUSE_LABEL_TEXT } from '../../shared/fork-loops/pause-reason-text'
 import type { StoredIteration, StoredLoop } from './loop-database'
-import { isStillAtLimit } from './loop-reached-limit'
+import { isEnded } from './loop-store'
 import type { UnconfirmedAgent } from './loop-unconfirmed-agents'
 import { isTurnUnconfirmed } from './loop-unconfirmed-turn'
 
@@ -31,8 +32,6 @@ export type LoopRecoveryFacts = {
 }
 
 const isoTime = (at: number): string => new Date(at).toISOString()
-
-const isEnded = ({ state }: LoopSnapshot): boolean => state === 'completed' || state === 'stopped'
 
 const RESUME_BLOCKS: Partial<Record<LoopUnavailableReason, RecoveryBlock>> = {
   'decision-required': 'answer-loop-decision',
@@ -65,7 +64,7 @@ function resumeBlock(snapshot: LoopSnapshot): RecoveryBlock {
 function strayRaceWorkers(snapshot: LoopSnapshot): number {
   const { race, state } = snapshot
   const isUnwatched =
-    race && (state === 'paused' || isEnded(snapshot) || isRaceWaiting(race) || !isRaceOpen(race))
+    race && (state === 'paused' || isEnded(state) || isRaceWaiting(race) || !isRaceOpen(race))
   return isUnwatched ? race.workers.working : 0
 }
 
@@ -165,7 +164,7 @@ function waitsOf(facts: LoopRecoveryFacts): Wait[] {
       })
     }
   }
-  if (!isEnded(snapshot)) {
+  if (!isEnded(snapshot.state)) {
     addOpen()
   }
   if (race && strayRaceWorkers(snapshot) > 0) {
@@ -276,7 +275,7 @@ export function loopRecoveryStateOf(facts: LoopRecoveryFacts): RecoveryState {
       decisionId: null,
       blocked: {
         reconcile: 'not-offered',
-        cancel: isEnded(snapshot) ? 'run-ended' : 'use-loop-stop',
+        cancel: isEnded(snapshot.state) ? 'run-ended' : 'use-loop-stop',
         retry: wait.retryPolicy === 'after-proof' ? 'needs-proof' : resume
       },
       ...wait,
