@@ -2500,6 +2500,54 @@
         "src/renderer/src/components/avatar/locales/zh.json",
         "tests/e2e/helpers/storybook-desktop-states.ts"
       ]
+    },
+    {
+      "id": "shared-owners-and-deployment-pages-before",
+      "sourceSha": "49ea77c4327f8e1a43daf800e0017ea429f1592d",
+      "runId": 53130895837,
+      "specs": [
+        "tests/e2e/avatar-launcher-menu.spec.ts",
+        "tests/e2e/storybook-evaluations-deployments.spec.ts",
+        "tests/e2e/storybook-shared-owner-screens.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "shared-owners-and-deployment-pages",
+      "sourceSha": "c6cf48847f11eb55b065ff626e1042ee69d83824",
+      "runId": 53130897916,
+      "specs": [
+        "tests/e2e/avatar-launcher-menu.spec.ts",
+        "tests/e2e/storybook-evaluations-deployments.spec.ts",
+        "tests/e2e/storybook-shared-owner-screens.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"],
+      "surfaces": [
+        "config/storybook/Mobile/MobilePage.tsx",
+        "config/storybook/Mobile/SourceControl.stories.tsx",
+        "config/storybook/Mobile/Workspaces.stories.tsx",
+        "mobile/src/session/candidates/mobile-candidate-checkpoints-client.ts",
+        "plugins/evaluations/src/deployments/deployment-state.ts",
+        "plugins/evaluations/src/deployments/deployment-store.ts",
+        "plugins/evaluations/src/experiments/launched-chat.ts",
+        "plugins/evaluations/src/loops/loop-paired-commands.ts",
+        "plugins/evaluations/src/proposals/trace-observations.ts",
+        "plugins/evaluations/src/run-evidence-records.ts",
+        "plugins/evaluations/src/search/optimizer-run.ts",
+        "plugins/evaluations/src/search/optimizer-worker.ts",
+        "plugins/evaluations/src/selection/selection-commands.ts",
+        "plugins/pipelines/src/engine/stage-open.ts",
+        "plugins/pipelines/src/engine/stage-session-monitor-state.ts",
+        "src/renderer/src/components/automations/AutomationDetail.tsx",
+        "src/renderer/src/components/automations/AutomationListFilterMenu.tsx",
+        "src/renderer/src/components/automations/AutomationListLocalRow.tsx",
+        "src/renderer/src/components/automations/automation-page-parts.tsx",
+        "src/renderer/src/components/avatar/AvatarFloatingButton.tsx",
+        "src/renderer/src/components/avatar/AvatarWorkspaceLauncherMenu.tsx",
+        "src/renderer/src/runtime/structured-agent-session-candidate-checkpoint-client.ts",
+        "tests/e2e/storybook-evaluations-deployments.spec.ts",
+        "tests/e2e/storybook-shared-owner-screens.spec.ts"
+      ]
     }
   ]
 }
