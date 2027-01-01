@@ -11,6 +11,8 @@ import type {
   PiCandidateRefusal
 } from '../../../../shared/pi-candidate-checkpoint'
 import { protectedPathHits } from '../../../../shared/fork-loops/loop-progress'
+import { patchBetweenTrees, readTreeFile } from '../../../fork-loops/loop-checkpoint-tree'
+import { changeFor, treeTargetOf } from '../../../fork-loops/loop-restore-plan'
 import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { readRevertFile, type DiskChange, type DiskFile } from '../revert/revert-disk-file'
 import { locateRevertFile } from '../revert/revert-path-guard'
@@ -22,17 +24,11 @@ import type {
 import type { CandidateWorkspace } from './pi-candidate-checkpoints'
 import { currentCandidateObjectiveRevision } from './pi-candidate-objective-authority'
 import { candidateRecoveryOf, candidateReferenceOf } from './pi-candidate-views'
-import {
-  changedPathsBetweenTrees,
-  patchBetweenCandidateTrees,
-  readCandidateTreeFile
-} from './pi-candidate-checkpoint-tree'
+import { changedPathsBetweenTrees } from './pi-candidate-checkpoint-tree'
 
 export type PlannedFile = PiCandidatePreviewFile & { disk: DiskChange | null }
 export type Plan = { files: PlannedFile[]; token: string; nowTree: string }
 
-const MODE_EXECUTABLE = 0o755
-const MODE_REGULAR = 0o644
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
 /**
@@ -62,39 +58,17 @@ export async function planCandidateRestore(args: {
   for (const path of [...paths].sort()) {
     const location = await locateRevertFile(root, path)
     const disk: DiskFile | null = location ? await readRevertFile(location) : null
-    const target = await readCandidateTreeFile(root, tree, path)
-    let blocked: string | null = null
-    let change: DiskChange | null = null
-    if (!location || !disk) {
-      blocked = 'it is reached through a link'
-    } else if (disk.kind === 'other' || disk.kind === 'too-large') {
-      blocked = disk.kind === 'other' ? 'it is not a regular file now' : 'it is over 5 MB'
-    } else if (target.kind === 'other') {
-      blocked = 'the candidate holds a link, a submodule or a file over 5 MB there'
-    } else if (target.kind === 'missing') {
-      change =
-        disk.kind === 'missing'
-          ? null
-          : { kind: 'remove', file: location, before: disk.bytes, mode: disk.mode }
-    } else if (disk.kind === 'missing') {
-      change = {
-        kind: 'create',
-        file: location,
-        after: target.bytes,
-        mode: target.executable ? MODE_EXECUTABLE : MODE_REGULAR,
-        exactMode: false
-      }
-    } else if (((disk.mode & 0o111) !== 0) !== target.executable) {
-      blocked = 'its executable bit changed; set it by hand first'
-    } else {
-      change = disk.bytes.equals(target.bytes)
-        ? null
-        : { kind: 'replace', file: location, before: disk.bytes, after: target.bytes }
-    }
+    const target = await readTreeFile(root, tree, path)
+    const planned: ReturnType<typeof changeFor> =
+      location && disk
+        ? changeFor(location, disk, treeTargetOf(target, 'candidate'))
+        : { blocked: 'it is reached through a link' }
+    const blocked = 'blocked' in planned ? planned.blocked : null
+    const change = 'change' in planned ? planned.change : null
     // the bytes ownership was worked out for must still be the bytes on disk
     let moved = false
     if (location && disk && !blocked) {
-      const seen = await readCandidateTreeFile(root, nowTree, path)
+      const seen = await readTreeFile(root, nowTree, path)
       moved =
         seen.kind === 'file' && disk.kind === 'file'
           ? !seen.bytes.equals(disk.bytes)
@@ -311,7 +285,7 @@ export async function previewCandidateRestore(args: {
   const paths = plan.files.map((f) => f.path)
   let diff = ''
   if (candidate.input && nowTree !== candidate.input && paths.length > 0) {
-    diff = await patchBetweenCandidateTrees(root, nowTree, candidate.input, paths).catch(() => '')
+    diff = await patchBetweenTrees(root, nowTree, candidate.input, paths).catch(() => '')
   }
   const diffTruncated = diff.length > PREVIEW_DIFF_LIMIT
   return {

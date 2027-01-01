@@ -14,7 +14,7 @@ import {
 import { sha256Of, type LoopArtifactStore } from './loop-artifact-store'
 import { classifyChanges, type TreeDiff } from './loop-change-ownership'
 import type { StoredCheckpoint, WorkspaceState, WorkspaceStep } from './loop-checkpoint-store'
-import { isTreeHeld, readTreeFile } from './loop-checkpoint-tree'
+import { isTreeHeld, readTreeFile, type TreeFile } from './loop-checkpoint-tree'
 import type { LoopEvidenceTools } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
@@ -28,12 +28,27 @@ const PROTECTED_REASON = 'it is a protected path'
 const MODE_EXECUTABLE = 0o755
 const MODE_REGULAR = 0o644
 
-type Target =
+type RestoreTarget =
   | { kind: 'missing' }
   | { kind: 'file'; bytes: Buffer; mode: number; exactMode: boolean }
   | { kind: 'unavailable'; reason: string }
 
-const unavailable = (reason: string): Target => ({ kind: 'unavailable', reason })
+const unavailable = (reason: string): RestoreTarget => ({ kind: 'unavailable', reason })
+
+/** What a file of a tree that `holder` keeps would be written back as. */
+export function treeTargetOf(file: TreeFile, holder: 'checkpoint' | 'candidate'): RestoreTarget {
+  if (file.kind === 'other') {
+    return unavailable(`the ${holder} holds a link, a submodule or a file over 5 MB there`)
+  }
+  return file.kind === 'missing'
+    ? file
+    : {
+        kind: 'file',
+        bytes: file.bytes,
+        mode: file.executable ? MODE_EXECUTABLE : MODE_REGULAR,
+        exactMode: false
+      }
+}
 
 /** The workspace as it is now, hashed the way checkpoints and steps are. */
 export async function readWorkspaceState(
@@ -83,10 +98,11 @@ function changedOutputs(from: OutputManifest | null, now: OutputManifest | null)
   ]
 }
 
-function changeFor(
+/** What taking one file back would do to what is on disk, or why it can't be. */
+export function changeFor(
   file: RevertLocation,
   disk: DiskFile,
-  target: Target
+  target: RestoreTarget
 ): { change: DiskChange | null } | { blocked: string } {
   if (target.kind === 'unavailable') {
     return { blocked: target.reason }
@@ -175,20 +191,9 @@ export async function planRestore(args: {
   })
   const isProtected = new Set(protectedPathHits(paths, args.protectedPaths))
 
-  const targetOf = async (path: string): Promise<Target> => {
+  const targetOf = async (path: string): Promise<RestoreTarget> => {
     if (tree && treePaths.has(path)) {
-      const file = await readTreeFile(root, tree, path)
-      if (file.kind === 'other') {
-        return unavailable('the checkpoint holds a link, a submodule or a file over 5 MB there')
-      }
-      return file.kind === 'missing'
-        ? file
-        : {
-            kind: 'file',
-            bytes: file.bytes,
-            mode: file.executable ? MODE_EXECUTABLE : MODE_REGULAR,
-            exactMode: false
-          }
+      return treeTargetOf(await readTreeFile(root, tree, path), 'checkpoint')
     }
     const saved = checkpoint.outputs?.files.find((file) => file.path === path)
     if (!saved) {

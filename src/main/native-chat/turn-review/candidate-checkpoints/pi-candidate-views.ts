@@ -6,12 +6,12 @@ import type {
   PiCandidateReference,
   PiCandidateView
 } from '../../../../shared/pi-candidate-checkpoint'
+import { isTreeHeld } from '../../../fork-loops/loop-checkpoint-tree'
 import type {
   CandidateKey,
   PiCandidateCheckpointRecords,
   StoredCandidate
 } from './pi-candidate-checkpoint-records'
-import { isCandidateTreeHeld } from './pi-candidate-checkpoint-tree'
 
 export function candidateKeyOf(candidate: StoredCandidate): CandidateKey {
   return {
@@ -73,7 +73,7 @@ export async function candidateRecoveryOf(
   if (!candidate.heldRef || !candidate.gitCommonDir) {
     return { state: 'none', reasons: ['its pinned tree is no longer held'] }
   }
-  const held = await isCandidateTreeHeld({
+  const held = await isTreeHeld({
     id: candidate.input,
     ref: candidate.heldRef,
     gitCommonDir: candidate.gitCommonDir

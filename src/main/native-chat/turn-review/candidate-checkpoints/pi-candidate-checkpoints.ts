@@ -17,6 +17,7 @@ import type {
   PiCandidateVerification
 } from '../../../../shared/pi-candidate-checkpoint'
 import type { UnsavedTextGateway } from '../../../../shared/turn-changes-review'
+import type { HeldTree } from '../../../fork-loops/loop-checkpoint-store'
 import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import type { StructuredAgentSessionLogger } from '../../agent-session-wire/structured-agent-session-logger'
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
@@ -29,8 +30,7 @@ import {
 import {
   holdCandidateTree,
   releaseCandidateTrees,
-  snapshotWorkspaceTree,
-  type HeldCandidateTree
+  snapshotWorkspaceTree
 } from './pi-candidate-checkpoint-tree'
 import {
   candidateObjectiveState,
@@ -219,7 +219,7 @@ export class PiCandidateCheckpoints {
       }
     }
     const identity = await sourceRootIdentity(folder).catch(() => '')
-    let held: HeldCandidateTree | null = null
+    let held: HeldTree | null = null
     if (tree) {
       held = await holdCandidateTree(folder, sessionId, tree).catch(() => null)
       if (!held) {

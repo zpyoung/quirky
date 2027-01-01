@@ -34,13 +34,19 @@ export async function gitWorkspaceRoot(workspacePath: string): Promise<string | 
 }
 
 /** Keeps `tree` from being collected, through a ref no branch, index or worktree refers to. */
-export async function holdTree(cwd: string, loopId: string, tree: string): Promise<HeldTree> {
-  const ref = `${refPrefixOf(loopId)}${tree}`
-  const commit = await git(
-    cwd,
-    ['commit-tree', tree, '-m', 'quirky loop checkpoint'],
-    CHECKPOINT_IDENTITY_ENV
-  )
+export function holdTree(cwd: string, loopId: string, tree: string): Promise<HeldTree> {
+  return holdTreeUnder(cwd, refPrefixOf(loopId), tree, 'quirky loop checkpoint')
+}
+
+/** `refPrefix` names everything one owner holds for one of its loops or chats. */
+export async function holdTreeUnder(
+  cwd: string,
+  refPrefix: string,
+  tree: string,
+  message: string
+): Promise<HeldTree> {
+  const ref = `${refPrefix}${tree}`
+  const commit = await git(cwd, ['commit-tree', tree, '-m', message], CHECKPOINT_IDENTITY_ENV)
   await git(cwd, ['update-ref', ref, commit.stdout.trim()])
   const common = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
   return { id: tree, ref, gitCommonDir: common.stdout.trim() }
@@ -61,16 +67,20 @@ export async function isTreeHeld({ id, ref, gitCommonDir }: HeldTree): Promise<b
 }
 
 /** Lets go of every tree held for `loopId` except `kept`, whatever an earlier cleanup left. */
-export async function releaseTrees(
+export function releaseTrees(
   gitCommonDir: string,
   loopId: string,
   kept: ReadonlySet<string>
 ): Promise<void> {
-  const listed = await git(gitCommonDir, [
-    'for-each-ref',
-    '--format=%(refname)',
-    refPrefixOf(loopId)
-  ])
+  return releaseTreesUnder(gitCommonDir, refPrefixOf(loopId), kept)
+}
+
+export async function releaseTreesUnder(
+  gitCommonDir: string,
+  refPrefix: string,
+  kept: ReadonlySet<string>
+): Promise<void> {
+  const listed = await git(gitCommonDir, ['for-each-ref', '--format=%(refname)', refPrefix])
   const unkept = listed.stdout.split('\n').filter((ref) => ref !== '' && !kept.has(ref))
   if (unkept.length > 0) {
     await deleteGitCheckpointRefs({ cwd: gitCommonDir, timeoutMs: GIT_TIMEOUT_MS }, unkept, {
