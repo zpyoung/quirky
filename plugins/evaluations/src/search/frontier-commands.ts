@@ -13,9 +13,7 @@ import { ownerActor } from '../evidence/owner-actor'
 import { handoffToDeployment } from '../deployments/deployment-handoff'
 import { deploymentPlanFileSchema } from '../deployments/deployment-plan'
 import { openDeployment } from '../deployments/deployment-store'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
-import { EXPERIMENT, openRun } from '../experiments/experiment-run'
-import { storedVerdicts } from '../experiments/experiment-results'
+import { projectVerdicts } from '../experiments/experiment-results'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { openRecords } from '../records/sealed-records'
@@ -165,18 +163,6 @@ function isShown({ record }: LoadedFrontier, { kind, subject }: FrontierEvent): 
       )
 }
 
-/** Every stored verdict of the project, wherever its experiment keeps it. */
-function allVerdicts(records: EvaluationRecords, project: string): EvaluationVerdict[] {
-  const keys = [
-    ...records.openStates(project, EXPERIMENT),
-    ...records.closedStates(project, EXPERIMENT)
-  ]
-  return keys.flatMap((key) => {
-    const run = openRun(records, key)?.run
-    return run ? storedVerdicts(records, project, run.frozen.digest) : []
-  })
-}
-
 export async function changeFrontiers(
   context: DatasetContext,
   rawInput: unknown,
@@ -237,7 +223,7 @@ export async function changeFrontiers(
         const handed = handoffToDeployment({
           record: loaded.record,
           intended: loaded.intended,
-          verdicts: allVerdicts(records, project),
+          verdicts: [...projectVerdicts(records, project)],
           deploymentId: file.deploymentId,
           name: file.name,
           author: file.author,

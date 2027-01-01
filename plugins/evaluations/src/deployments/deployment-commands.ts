@@ -15,8 +15,7 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
-import { EXPERIMENT, openRun } from '../experiments/experiment-run'
-import { storedVerdicts } from '../experiments/experiment-results'
+import { projectVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { openRecords } from '../records/sealed-records'
@@ -106,22 +105,10 @@ const refused = (reasons: readonly DecisionReason[]) => ({
   reasons: reasons.map(({ code, subject }) => ({ code, subject }))
 })
 
-/** Every stored verdict of the project, wherever its experiment keeps it. */
 export function findVerdict(records: EvaluationRecords, project: string, verdictId: string) {
-  const keys = [
-    ...records.openStates(project, EXPERIMENT),
-    ...records.closedStates(project, EXPERIMENT)
-  ]
-  for (const key of keys) {
-    const run = openRun(records, key)?.run
-    if (!run) {
-      continue
-    }
-    const found = storedVerdicts(records, project, run.frozen.digest).find(
-      ({ id }) => id === verdictId
-    )
-    if (found) {
-      return found
+  for (const verdict of projectVerdicts(records, project)) {
+    if (verdict.id === verdictId) {
+      return verdict
     }
   }
   return null
@@ -204,28 +191,13 @@ function describe(
       by: by.id,
       subject
     })),
-    verdicts: verdictIndex(records, project)
+    verdicts: [...projectVerdicts(records, project)].map(({ id, outcome, nature, origin }) => ({
+      id,
+      outcome,
+      nature,
+      origin
+    }))
   }
-}
-
-function verdictIndex(records: EvaluationRecords, project: string) {
-  const keys = [
-    ...records.openStates(project, EXPERIMENT),
-    ...records.closedStates(project, EXPERIMENT)
-  ]
-  return keys.flatMap((key) => {
-    const run = openRun(records, key)?.run
-    return run
-      ? storedVerdicts(records, project, run.frozen.digest).map(
-          ({ id, outcome, nature, origin }) => ({
-            id,
-            outcome,
-            nature,
-            origin
-          })
-        )
-      : []
-  })
 }
 
 export async function readDeployments(

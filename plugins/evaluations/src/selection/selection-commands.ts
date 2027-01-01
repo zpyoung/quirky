@@ -18,9 +18,7 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
-import { EXPERIMENT, openRun } from '../experiments/experiment-run'
-import { storedVerdicts } from '../experiments/experiment-results'
+import { projectVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { openRecords } from '../records/sealed-records'
 import { FRONTIER, loadFrontier } from '../search/frontier-store'
@@ -178,18 +176,6 @@ function loadRecommendations(records: EvaluationRecords, project: string): Recom
   return recommendations.sort((left, right) => right.decidedAt - left.decidedAt)
 }
 
-/** Every stored verdict of the project, wherever its experiment keeps it. */
-function allVerdicts(records: EvaluationRecords, project: string): EvaluationVerdict[] {
-  const keys = [
-    ...records.openStates(project, EXPERIMENT),
-    ...records.closedStates(project, EXPERIMENT)
-  ]
-  return keys.flatMap((key) => {
-    const run = openRun(records, key)?.run
-    return run ? storedVerdicts(records, project, run.frozen.digest) : []
-  })
-}
-
 const refused = (reasons: readonly DecisionReason[]) => ({
   reasons: reasons.map(({ code, subject }) => ({ code, subject }))
 })
@@ -312,7 +298,7 @@ export async function changeSelection(
             return refused([{ code: 'selection_no_rule', subject: project, evidenceIds: [] }])
           }
           const settings = loadSettings(records, project)
-          const verdicts = allVerdicts(records, project)
+          const verdicts = [...projectVerdicts(records, project)]
           // Every input but the task is derived from stored records, never from the request.
           // Provider *currentness* is not derived from the verdicts: that would present a
           // historical digest as today's observation, matching itself by construction. Mixed
