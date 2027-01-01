@@ -413,6 +413,23 @@ describe('stage session monitor', () => {
     expect(env.interrupts).toHaveLength(1)
   })
 
+  it('keeps counting after the owner has let the session continue twice', async () => {
+    env = await setup()
+    env.addSession(binding('sess-1'))
+    await env.tick()
+    for (let limit = 0; limit < 2; limit += 1) {
+      env.advance(61 * MIN)
+      await env.tick()
+      env.settlePending('continue')
+      await env.tick()
+    }
+    env.advance(10 * MIN)
+    await env.tick()
+    env.advance(10 * MIN)
+    await env.tick()
+    expect(env.entry('sess-1')?.activeWorkingMs).toBe(20 * MIN)
+  })
+
   it('stops and relaunches fresh once when the owner chooses relaunch, even across ticks', async () => {
     env = await setup()
     env.addSession(binding('sess-1'))

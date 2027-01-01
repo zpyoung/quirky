@@ -46,7 +46,7 @@ function linkedDecisions(
   entry: StageSessionMonitorState,
   binding: StageSessionBinding
 ): StageDecisionRecord[] {
-  return decisions.filter(
+  const linked = decisions.filter(
     (d) =>
       d.state === 'settled' &&
       (d.sessionId === binding.sessionId ||
@@ -56,6 +56,8 @@ function linkedDecisions(
           entry.hardLimitDecisionFiled &&
           entry.hardLimitDecisionId === null))
   )
+  // `entry` remembers one answer of each kind, so an older one would look new again.
+  return linked.filter((d, index) => !linked.slice(index + 1).some(({ kind }) => kind === d.kind))
 }
 
 /**
