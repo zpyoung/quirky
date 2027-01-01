@@ -258,21 +258,31 @@ export class EditVersions {
     return Number(row?.last ?? 0)
   }
 
-  /** Paths Pi's edit tools provably changed in this workspace after `afterPosition`. Expired or
-   *  unproven calls are absent, so their files read as changed by someone unknown. */
-  provenPathsSince(
+  /** Tells whether a file went from `then` to `now` only through Pi's edit tools, in calls after
+   *  `afterPosition`. Anyone else's change breaks the chain, as an unproven or expired call does. */
+  provenChangesSince(
     session: string,
     workspace: EditedWorkspace,
     afterPosition: number
-  ): ReadonlySet<string> {
+  ): (path: string, then: FileContents, now: FileContents) => boolean {
     const rows =
       this.open()
         ?.db.prepare(
-          `SELECT DISTINCT path FROM journal_edit_versions
-           WHERE session_id=? AND workspace=? AND root=? AND state='proven' AND position>?`
+          `SELECT path, before_digest, after_digest FROM journal_edit_versions
+           WHERE session_id=? AND workspace=? AND root=? AND state='proven' AND position>?
+           ORDER BY position`
         )
         .all(session, workspace.id, workspace.root, afterPosition) ?? []
-    return new Set(rows.map((row) => String(row.path)))
+    const edits = Map.groupBy(rows, (row) => String(row.path))
+    return (path, then, now) => {
+      const reached = new Set<unknown>([then && digest(then)])
+      for (const { before_digest: before, after_digest: after } of edits.get(path) ?? []) {
+        if (reached.has(before)) {
+          reached.add(after)
+        }
+      }
+      return edits.has(path) && reached.has(now && digest(now))
+    }
   }
 
   forget(session: string): void {

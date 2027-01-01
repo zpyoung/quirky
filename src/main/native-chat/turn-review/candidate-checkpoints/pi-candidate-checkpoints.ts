@@ -69,7 +69,7 @@ export type CandidateWorkspace = {
 
 type CandidateDeps = {
   records: PiCandidateCheckpointRecords
-  versions: Pick<EditVersions, 'latestPosition' | 'provenPathsSince'>
+  versions: Pick<EditVersions, 'latestPosition' | 'provenChangesSince'>
   workspace(sessionId: string): Promise<CandidateWorkspace | null>
   /** Without a way to ask the windows, restoring could lose what one of them holds. */
   gateway(): Pick<UnsavedTextGateway, 'collect'> | undefined

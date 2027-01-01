@@ -44,7 +44,7 @@ type HostCandidateDeps = {
   context: () => StructuredAgentSessionMutationContext
   checkpoints: () => Pick<StructuredAgentSessionRewindCheckpoints, 'runWithWorkspaceRestoreFence'>
   records: {
-    editVersions: Pick<EditVersions, 'latestPosition' | 'provenPathsSince'>
+    editVersions: Pick<EditVersions, 'latestPosition' | 'provenChangesSince'>
     candidateCheckpoints: PiCandidateCheckpointRecords
     fileChangeNotes: FileChangeNotes
   }

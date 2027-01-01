@@ -36,21 +36,22 @@ const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(b
 
 /**
  * What going back to `candidate` would do to each file that differs now, and whether Pi may
- * decide it alone. A file Pi's edit tools provably changed since is ready; a file changed by
- * anyone else needs the person's explicit say-so; a protected or unreadable one is blocked.
+ * decide it alone. A file that holds only what Pi's edit tools made of the candidate's is ready; one
+ * anyone else changed too needs the person's explicit say-so; a protected or unreadable one is
+ * blocked.
  */
 export async function planCandidateRestore(args: {
   candidate: StoredCandidate
   root: string
   nowTree: string
   reference: PiCandidateReference
-  versions: Pick<EditVersions, 'provenPathsSince'>
+  versions: Pick<EditVersions, 'provenChangesSince'>
   protectedPaths: readonly string[]
 }): Promise<Plan> {
   const { candidate, root, nowTree, versions, protectedPaths } = args
   const tree = candidate.input as string
   const paths = (await changedPathsBetweenTrees(root, tree, nowTree)) ?? []
-  const piPaths = versions.provenPathsSince(
+  const isChangeOfPi = versions.provenChangesSince(
     candidate.sessionId,
     { id: candidate.workspaceId, root: candidate.rootIdentity },
     candidate.editPosition
@@ -104,11 +105,15 @@ export async function planCandidateRestore(args: {
       continue
     }
     const owner =
-      blocked || moved
-        ? ('unknown' as const)
-        : piPaths.has(path)
-          ? ('pi' as const)
-          : ('unknown' as const)
+      !blocked &&
+      !moved &&
+      isChangeOfPi(
+        path,
+        target.kind === 'file' ? target.bytes : null,
+        disk?.kind === 'file' ? disk.bytes : null
+      )
+        ? ('pi' as const)
+        : ('unknown' as const)
     const label: PiCandidatePreviewFile['change'] =
       change?.kind ??
       (target.kind === 'missing' ? 'remove' : disk?.kind === 'missing' ? 'create' : 'replace')
