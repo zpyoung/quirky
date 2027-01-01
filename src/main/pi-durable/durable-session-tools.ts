@@ -47,6 +47,10 @@ export type PiDurableOwnerApprovalsPort = {
   withdraw: (params: OwnerApprovalWithdrawParams) => Promise<unknown>
   changes: (params: OwnerApprovalChangesParams) => OwnerApprovalChangesResult
   acknowledge: (params: { projectKey: string; deliveryIds: readonly string[] }) => number
+  /** The questions whose answer nobody confirmed yet. */
+  answered: () => readonly { projectKey: string; correlationId: string }[]
+  /** Called when a person answered one outside its chat. Returns the unsubscribe. */
+  onAnswer: (listener: () => void) => () => void
 }
 
 /** The host ports scoped tools need; absent, every scoped tool refuses. */
@@ -140,7 +144,8 @@ export class PiDurableSessionTools {
             submit: (params) => ownerApprovals.submit(params),
             withdraw: (projectKey, correlationId) =>
               ownerApprovals.withdraw({ projectKey, correlationId }),
-            changes: (projectKey) => ownerApprovals.changes({ projectKey, acknowledges: true }),
+            changes: (projectKey, cursor) =>
+              ownerApprovals.changes({ projectKey, cursor, acknowledges: true }),
             acknowledge: (projectKey, deliveryIds) =>
               ownerApprovals.acknowledge({ projectKey, deliveryIds })
           }
@@ -170,12 +175,10 @@ export class PiDurableSessionTools {
         this.approvals.consume(request.taskId, request.inputDigest, scopeKey),
       onReceiptFailed: deps.onReceiptFailed
     })
-    // A restart rebinds what the receipt store persisted: open correction reservations and
-    // parked verification waits, reconciling each wait with one wake.
+    // A restart rebinds the open correction reservations that the receipt store persisted.
     for (const open of this.receipts.openCorrectionReservations()) {
       this.pendingCorrections.set(open.requestKey, open.operationId)
     }
-    this.seedVerificationWakes()
   }
 
   private seedVerificationWakes(): void {
@@ -237,6 +240,7 @@ export class PiDurableSessionTools {
         .then(() => this.deps.tools.projectKey?.(this.deps.workspaceId))
         .catch(() => null)) ?? ''
     this.approvals.need({
+      sessionId: this.deps.sessionId,
       taskId: frame.taskId,
       tool: 'write_file',
       path: frame.path,
@@ -422,9 +426,14 @@ export class PiDurableSessionTools {
     }
   }
 
-  /** Declares scoped tools to the worker before resume; an older worker simply stays dormant. */
+  /**
+   * Declares scoped tools to the worker before resume; an older worker simply stays dormant. What
+   * happened while no worker ran reaches it here: answers to its writes, and news of its checks.
+   */
   async declareTools(): Promise<void> {
     await declarePiDurableTools(this.deps.request)
+    this.approvals.poll()
+    this.seedVerificationWakes()
   }
 
   async answer(request: PiDurableToolRequest): Promise<void> {

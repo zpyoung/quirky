@@ -14,6 +14,7 @@ import {
   type CallerName,
   type DurableChatHost
 } from './durable-chat.test-support'
+import { PiDurableToolReceipts } from './durable-tool-receipts'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
@@ -160,6 +161,19 @@ describe('a Pi Durable chat', () => {
     // The words it had written when it was killed are not left beside the whole answer.
     expect(chat.filter(([, text]) => text.startsWith('A long answer'))).toHaveLength(1)
     expect(chat).toContainEqual(['status', expect.stringContaining('The whole answer follows')])
+  }, 90_000)
+
+  it('opens again while it waits for its checks', async () => {
+    await openApprovedHost()
+    const { worktree } = host.folderWorkspace()
+    await host.createChat(SESSION, worktree, { text: 'hello' })
+    await answered('after 1 user')
+    const folder = host.conversationFolder(SESSION)
+    await host.call('agentSession.close', { sessionId: SESSION })
+    new PiDurableToolReceipts(folder).recordVerificationWait('request', 'revision')
+
+    expect(await host.send(SESSION, 'are you back')).toMatchObject(ACCEPTED)
+    await answered('after 2 user')
   }, 90_000)
 
   it('ends an answer that was stopped while its worker could not hear it', async () => {

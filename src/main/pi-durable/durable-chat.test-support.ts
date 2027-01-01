@@ -27,6 +27,7 @@ import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stream-options'
 import type { RpcResponse } from '../runtime/rpc/core'
+import { NEEDS_YOU_METHODS } from '../runtime/rpc/methods/needs-you'
 import { PLUGIN_METHODS } from '../runtime/rpc/methods/plugins'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../runtime/rpc/methods/structured-agent-session'
 import { structuredAgentRoster } from '../runtime/structured-agent-roster'
@@ -81,7 +82,7 @@ export async function openDurableChatHost() {
   const runtime = new QuirkyRuntimeService(store)
   const dispatcher = new RpcDispatcher({
     runtime,
-    methods: [...STRUCTURED_AGENT_SESSION_METHODS, ...PLUGIN_METHODS]
+    methods: [...STRUCTURED_AGENT_SESSION_METHODS, ...PLUGIN_METHODS, ...NEEDS_YOU_METHODS]
   })
   let stopPlugins: (() => Promise<void>) | undefined
   const sentToClients: string[] = []

@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import type { EffectIdentity, EffectState } from '../../packages/plugin-sdk/effect-receipts'
 
 export type PiDurableToolEffectMeta = {
@@ -28,7 +29,10 @@ type ReceiptRow =
       expiresAt: number
       consumed?: boolean
       scopeKey?: string
+      /** When the person decided; absent from rows of older releases. */
+      decidedAt?: number
     }
+  | ({ row: 'approval-wait' } & PiDurableApprovalWait)
   | { row: 'approval-consumed'; taskId: string; digest: string }
   | { row: 'approval-withdrawn'; taskId: string }
   | { row: 'correction-reserved'; requestKey: string; operationId: string }
@@ -40,11 +44,24 @@ type ReceiptRow =
 /** One parent task's persisted ledger root, so a cold start rehydrates its children. */
 export type PiDurableChildRoot = { parentTaskId: string; rootId: string }
 
+/** A write a person was asked about, as an answer from outside the chat finds it again. */
+export type PiDurableApprovalWait = {
+  sessionId: string
+  taskId: string
+  digest: string
+  expiresAt: number
+  scopeKey: string
+  projectKey: string
+}
+
+type SavedApprovalWait = PiDurableApprovalWait & { withdrawn?: true }
+
 export type PiDurableToolApprovalRecord = {
   taskId: string
   digest: string
   allow: boolean
   expiresAt: number
+  decidedAt: number | null
   consumed: boolean
   withdrawn: boolean
   scopeKey: string
@@ -59,6 +76,7 @@ export type PiDurableToolApprovalRecord = {
 export class PiDurableToolReceipts {
   private readonly effects = new Map()
   private readonly approvals = new Map()
+  private readonly waits = new Map<string, SavedApprovalWait>()
   private readonly correctionReservations = new Map()
   private readonly correctionSettlements = new Map()
   private readonly verificationWaits = new Map()
@@ -113,10 +131,13 @@ export class PiDurableToolReceipts {
         digest: row.digest,
         allow: row.allow,
         expiresAt: row.expiresAt,
+        decidedAt: row.decidedAt ?? null,
         consumed: row.consumed ?? false,
         withdrawn: false,
         scopeKey: row.scopeKey ?? ''
       })
+    } else if (row.row === 'approval-wait') {
+      this.waits.set(row.taskId, row)
     } else if (row.row === 'approval-consumed') {
       const record = this.approvals.get(`${row.taskId}::${row.digest}`)
       if (record) {
@@ -127,6 +148,10 @@ export class PiDurableToolReceipts {
         if (record.taskId === row.taskId && !record.consumed) {
           record.withdrawn = true
         }
+      }
+      const wait = this.waits.get(row.taskId)
+      if (wait) {
+        this.waits.set(row.taskId, { ...wait, withdrawn: true })
       }
     } else if (row.row === 'correction-reserved') {
       this.correctionReservations.set(row.requestKey, row.operationId)
@@ -176,9 +201,38 @@ export class PiDurableToolReceipts {
     digest: string,
     allow: boolean,
     expiresAt: number,
-    scopeKey: string
+    scopeKey: string,
+    decidedAt = Date.now()
   ): void {
-    this.append({ row: 'approval', taskId, digest, allow, expiresAt, scopeKey })
+    this.append({ row: 'approval', taskId, digest, allow, expiresAt, scopeKey, decidedAt })
+  }
+
+  /** Kept once it is answered, so an answer delivered again is still recognised. */
+  recordApprovalWait(wait: PiDurableApprovalWait): void {
+    const { sessionId, taskId, digest, expiresAt, scopeKey, projectKey } = wait
+    const row = {
+      row: 'approval-wait',
+      sessionId,
+      taskId,
+      digest,
+      expiresAt,
+      scopeKey,
+      projectKey
+    } as const
+    if (!isDeepStrictEqual(this.waits.get(taskId), row)) {
+      this.append(row)
+    }
+  }
+
+  approvalWaits(): SavedApprovalWait[] {
+    return [...this.waits.values()]
+  }
+
+  /** The questions whose write neither ran nor was stopped. */
+  openApprovalWaits(): SavedApprovalWait[] {
+    return this.approvalWaits().filter(
+      ({ taskId, digest, withdrawn }) => !withdrawn && !this.approval(taskId, digest)?.consumed
+    )
   }
 
   consumeApproval(taskId: string, digest: string): void {
@@ -187,14 +241,6 @@ export class PiDurableToolReceipts {
 
   withdrawApprovals(taskId: string): void {
     this.append({ row: 'approval-withdrawn', taskId })
-  }
-
-  withdrawAllApprovals(): void {
-    for (const record of this.approvals.values()) {
-      if (!record.consumed && !record.withdrawn) {
-        this.withdrawApprovals(record.taskId)
-      }
-    }
   }
 
   /** Whether a correction was ever reserved for this request; reserved means never again. */

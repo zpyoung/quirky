@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto'
 import { dirname } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
+import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { submissionQueuedCardIds } from '../native-chat/agent-session-journal/submission-queued-cards'
 import { waitingForPerson } from '../native-chat/check-plan/check-corrections'
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
+import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import {
   composeStructuredLaunch,
@@ -34,6 +36,7 @@ import {
 } from './durable-child-ledger'
 import type { PiDurableChildRoot } from './durable-tool-receipts'
 import type { PiDurableSessionToolDeps } from './durable-session-tools'
+import { isPiDurableWriteAnswered } from './durable-tool-approvals'
 import {
   PI_DURABLE_TRANSPORT,
   piDurableLaunchPart,
@@ -228,7 +231,22 @@ export function piDurableSessionToolDeps(
           acknowledge: (params) =>
             context.deps.ownerApprovals
               ?.broker()
-              ?.acknowledge(pluginKey, params.projectKey, params.deliveryIds) ?? 0
+              ?.acknowledge(pluginKey, params.projectKey, params.deliveryIds) ?? 0,
+          answered: () =>
+            (context.deps.ownerApprovals?.broker()?.unconfirmedAnswerSubjects() ?? []).filter(
+              (subject) => subject.pluginKey === pluginKey
+            ),
+          onAnswer: (listener) =>
+            getNeedsYouLedger()?.onChange(({ holdKey, answerDelivery }) => {
+              const key = parseHoldKey(holdKey)
+              if (
+                answerDelivery === 'pending' &&
+                key?.kind === 'plugin-approval' &&
+                key.pluginKey === pluginKey
+              ) {
+                listener()
+              }
+            }) ?? (() => {})
         }
       : undefined,
     recordChild: (sessionId, frame, roots) => {
@@ -312,26 +330,25 @@ export function piDurableRuntimeRegistration(
         const model = chosenModel(sessionId)
         return model === null || models.allowsUnattended(profile.agent, model)
       }
+      const tools = piDurableSessionToolDeps(context, profile.pluginKey, {
+        childBoundMicros: (sessionId) => {
+          const remaining = models
+            .summary(profile.agent, profile.displayName)
+            .spending.flatMap((entry) =>
+              entry.limitMicros === null ? [] : [Math.max(0, entry.limitMicros - entry.usedMicros)]
+            )
+          return piDurableChildAuthorizedFor(
+            context.store.getRecord(sessionId)?.options?.model,
+            PRACTICE_MODEL_ID,
+            remaining
+          )
+        }
+      })
       return new PiDurableSessionAdapter({
         profile,
         models,
         chosenModel,
-        tools: piDurableSessionToolDeps(context, profile.pluginKey, {
-          childBoundMicros: (sessionId) => {
-            const remaining = models
-              .summary(profile.agent, profile.displayName)
-              .spending.flatMap((entry) =>
-                entry.limitMicros === null
-                  ? []
-                  : [Math.max(0, entry.limitMicros - entry.usedMicros)]
-              )
-            return piDurableChildAuthorizedFor(
-              context.store.getRecord(sessionId)?.options?.model,
-              PRACTICE_MODEL_ID,
-              remaining
-            )
-          }
-        }),
+        tools,
         resolveLaunch: composeStructuredLaunch(
           definition,
           structuredAgentLaunchSources(context),
@@ -364,6 +381,8 @@ export function piDurableRuntimeRegistration(
               createWakeSchedule: ({ isRunning }) =>
                 new PiDurableWakeSchedule({
                   isRunning,
+                  isAnswered: ({ storage }) =>
+                    isPiDurableWriteAnswered(storage, tools.ownerApprovals?.answered() ?? []),
                   chats: () => piDurableWakeChats(context, profile.agent),
                   mayGoOnUnattended,
                   savedWork: () => context.host()?.savedWork ?? null,

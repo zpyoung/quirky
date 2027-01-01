@@ -12,6 +12,7 @@ let chats: PiDurableWakeChat[]
 let listChats: () => PiDurableWakeChat[]
 let mayGoOnUnattended: (sessionId: string) => boolean
 let running: Set<string>
+let answered: Set<string>
 let started: string[]
 let said: string[]
 let whenStarted: (sessionId: string, isExplained: () => boolean) => void
@@ -24,6 +25,7 @@ beforeEach(() => {
   listChats = () => chats
   mayGoOnUnattended = () => true
   running = new Set()
+  answered = new Set()
   started = []
   said = []
   whenStarted = (sessionId) => running.add(sessionId)
@@ -56,6 +58,7 @@ function openHost(): PiDurableWakeSchedule {
     chats: () => listChats(),
     mayGoOnUnattended: (sessionId) => mayGoOnUnattended(sessionId),
     isRunning: (sessionId) => running.has(sessionId),
+    isAnswered: ({ sessionId }) => answered.has(sessionId),
     savedWork: () => ({
       start: async (sessionId, _key, isExplained) => {
         started.push(sessionId)
@@ -100,7 +103,9 @@ it('starts only work that is due, and none another running host has', async () =
   chat('already-runs', NOW)
   running.add('already-runs')
   chat('overdue', { state: 'waiting', at: Date.now() - 600_000 })
-  expect(await startedOnceAllWereRead()).toEqual(['overdue'])
+  chat('answered', { state: 'waiting', at: Date.now() + 600_000 })
+  answered.add('answered')
+  expect((await startedOnceAllWereRead()).toSorted()).toEqual(['answered', 'overdue'])
 })
 
 it('starts a worker that keeps dying three times, says so once, and a new host does not go on', async () => {
