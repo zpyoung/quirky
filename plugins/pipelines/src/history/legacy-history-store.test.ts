@@ -195,6 +195,34 @@ describe('LegacyHistoryStore', () => {
     })
   })
 
+  it('keeps every run of a workstream whose export took several parts', () => {
+    withStore((store) => {
+      const runs = Array.from({ length: 70 }, (_, index) => makeRun(`r${index}`))
+      for (let start = 0; start < runs.length; start += 20) {
+        store.importLegacyExport(PROJECT, partText(runs.slice(start, start + 20)), { optIn: true })
+      }
+      const found: string[] = []
+      let cursor: string | null = null
+      do {
+        const page = store.listLegacyRuns(PROJECT, { limit: 25, cursor: cursor ?? undefined })
+        expect(page.degraded).toBe(false)
+        found.push(...page.runs.map(({ runId }) => runId))
+        cursor = page.nextCursor
+      } while (cursor)
+      expect(found.toSorted()).toEqual(runs.map(({ runId }) => runId).toSorted())
+    })
+  })
+
+  it('accepts a stage with more checks than one page would show', () => {
+    withStore((store) => {
+      const run = makeRun('r1')
+      const check = run.stages[0].checks[0]
+      run.stages[0].checks = Array.from({ length: 60 }, (_, round) => ({ ...check, round }))
+      const summary = store.importLegacyExport(PROJECT, partText([run]), { optIn: true })
+      expect(summary).toMatchObject({ ledgersAccepted: 1, quarantined: [] })
+    })
+  })
+
   it('pages detail stages so a reply stays within the bridge cap', () => {
     withStore((store) => {
       const run = makeRun('r1')

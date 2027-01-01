@@ -1,11 +1,6 @@
 import {
-  MAX_CHECKS_PER_STAGE,
-  MAX_DECISIONS_PER_STAGE,
   MAX_LEGACY_EXPORT_BYTES,
-  MAX_SESSIONS_PER_STAGE,
-  MAX_STAGES_PER_RUN,
   MAX_STREAMS_PER_PROJECT,
-  MAX_USAGE_PER_SESSION,
   legacyExportEnvelopeSchema,
   legacyLedgerSchema,
   type LegacyLedger,
@@ -99,11 +94,11 @@ export function parseLegacyExport(text: string): {
   return { exportedAt: envelope.data.exportedAt, ledgers, quarantined }
 }
 
-function pushUnique<T>(target: T[], items: readonly T[], cap: number): void {
+function pushUnique<T>(target: T[], items: readonly T[]): void {
   const seen = new Set(target.map((item) => legacyDigest(item)))
   for (const item of items) {
     const key = legacyDigest(item)
-    if (!seen.has(key) && target.length < cap) {
+    if (!seen.has(key)) {
       target.push(structuredClone(item))
       seen.add(key)
     }
@@ -132,15 +127,13 @@ export function mergeLegacyRuns(
     for (const stage of stages) {
       const target = merged.stages.find((s) => s.stageId === stage.stageId)
       if (!target) {
-        if (merged.stages.length < MAX_STAGES_PER_RUN) {
-          merged.stages.push(structuredClone(stage))
-        }
+        merged.stages.push(structuredClone(stage))
         continue
       }
       const { sessions, decisions, checks, ...fields } = stage
       Object.assign(target, fields)
-      pushUnique(target.checks, checks, MAX_CHECKS_PER_STAGE)
-      pushUnique(target.decisions, decisions, MAX_DECISIONS_PER_STAGE)
+      pushUnique(target.checks, checks)
+      pushUnique(target.decisions, decisions)
       for (const binding of sessions) {
         const found = target.sessions.find(
           (s) =>
@@ -159,11 +152,11 @@ export function mergeLegacyRuns(
               if (sample.revision > existingSample.revision) {
                 Object.assign(existingSample, sample)
               }
-            } else if (found.usage.length < MAX_USAGE_PER_SESSION) {
+            } else {
               found.usage.push(structuredClone(sample))
             }
           }
-        } else if (target.sessions.length < MAX_SESSIONS_PER_STAGE) {
+        } else {
           target.sessions.push(structuredClone(binding))
         }
       }
