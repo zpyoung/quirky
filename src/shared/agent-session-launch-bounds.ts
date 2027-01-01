@@ -69,9 +69,10 @@ export function restrictedDisposablePath(record: {
     : null
 }
 
-/** Whether a copy of the chat could get tools that the chat itself was never given. */
-export function mayBeReadOnlyChat(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
-  return isReadOnlyChat(record) || readAgentSessionLaunchBounds(record) === 'unreadable'
+/** Whether a copy of the chat could get access that the chat itself was never given. */
+export function copyMayGainAccess(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
+  const bounds = readAgentSessionLaunchBounds(record)
+  return bounds === 'unreadable' || bounds?.access !== undefined
 }
 
 export function isLimitedAgentSession(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
