@@ -90,6 +90,7 @@ function openChat(deps: Partial<ChatOwnershipDeps> = {}): ChatOwnership {
     chat: { host: 'local', workspace: tree.id, workspaceKind: 'git-worktree', session },
     workspaceId: workspace,
     folder: async () => tree.path,
+    workspaceFolder: async () => tree.path,
     files: async () => (await workspaceTree(tree.path)).tree,
     isWorking: () => false,
     isUntouched: () => true,
@@ -301,6 +302,13 @@ it('leaves an area to specialists only where they work in copies, and counts onl
   later(1)
   change(NOTES)
   expect(await holds(chat)).toMatchObject({ 'ownership:exclusive:issues': 'passed' })
+  chat.stop()
+})
+
+it('finds the owner of a file that a chat names from a folder inside the workspace', async () => {
+  const chat = openChat({ folder: async () => join(tree.path, 'plugins/issues') })
+  const news = await chat.target('src/workflows/workflow-launch-reconcile.ts', null)
+  expect(JSON.stringify(news)).toContain('Issues')
   chat.stop()
 })
 

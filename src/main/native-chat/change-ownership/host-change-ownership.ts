@@ -50,6 +50,7 @@ export function createHostChangeOwnership(
       chat: { host: executionHostId, workspace: workspaceId, workspaceKind, session: sessionId },
       workspaceId: workspaceKind === 'folder' ? workspaceId : worktreeWorkspaceKey(workspaceId),
       folder: async () => (await hostTurnWorkspace(deps(), sessionId))?.directory ?? null,
+      workspaceFolder: async () => (await deps().resolveWorkspacePath?.(workspaceId)) ?? null,
       files: () => checks.files(sessionId),
       isWorking: () => checks.isWorking(sessionId),
       isUntouched: () => checks.isUntouched(sessionId),

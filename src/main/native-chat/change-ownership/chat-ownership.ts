@@ -52,7 +52,10 @@ export type ChatOwnershipDeps = {
   chat: HarnessChat
   /** The workspace as the plugin knows it. */
   workspaceId: string
+  /** The folder the chat's agent runs in. */
   folder: () => Promise<string | null>
+  /** The folder of the whole workspace, which the plugin names files from. */
+  workspaceFolder: () => Promise<string | null>
   /** Names the exact files of the workspace now; null when they can't be read. */
   files: () => Promise<string | null>
   isWorking: () => boolean
@@ -545,10 +548,10 @@ export class ChatOwnership {
   }
 
   private async inside(path: string): Promise<string | null> {
-    const folder = await this.deps.folder()
-    return folder === null
+    const [folder, root] = await Promise.all([this.deps.folder(), this.deps.workspaceFolder()])
+    return folder === null || root === null
       ? null
-      : pathInWorkspace(folder, isAbsolute(path) ? path : join(folder, path))
+      : pathInWorkspace(root, isAbsolute(path) ? path : join(folder, path))
   }
 
   /** One thing at a time, so a plan and a check can't answer over each other. */
