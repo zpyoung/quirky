@@ -2,13 +2,12 @@ import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
 import { isUnconfirmedHeadMismatch } from '../gates/draft-pr-member-result'
-import type { GateEvaluationSummary, GateExecutionPorts } from '../gates/gate-evaluator'
+import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { lockDeclaredTest } from '../gates/locked-test'
 import { brokenProofText, currentBrokenProof } from './broken-proof'
 import type { PipelineRunRecord, StageOutputSnapshot } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
-import { createSkipFactCollector, readFreshScopeSnapshot } from './skip-facts'
 import { stageAttemptCap } from './stage-attempt-cap'
 import { stageApprovalBody } from './stage-approval-text'
 import { fileStageDecision } from './stage-decision-filing'
@@ -17,8 +16,8 @@ import { consultStageReferee, stalledStageBody } from './stage-referee'
 import {
   finalizeTerminalRun,
   openNextEligibleStage,
-  openNextEligibleStageWithSkips,
-  reportRunMilestone
+  reportRunMilestone,
+  type SkipStageResults
 } from './stage-open'
 
 export async function commitGateEvaluation(deps: {
@@ -32,8 +31,8 @@ export async function commitGateEvaluation(deps: {
   nowIso: string
   proof?: StageProofBinding
   refereeProvider?: RefereeProvider
-  /** When supplied, stages after this one are opened with automatic skips from host facts. */
-  gates?: GateExecutionPorts
+  /** The later stages that skip themselves, read before `run` was. */
+  skips?: SkipStageResults
 }): Promise<{
   outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error'
   run: PipelineRunRecord | null
@@ -82,51 +81,13 @@ export async function commitGateEvaluation(deps: {
     st.finishedAt = nowIso
     st.consecutiveCheckErrors = 0
     const idx = run.definition.stages.findIndex((s) => s.id === stage.id)
-    const nextStage = run.definition.stages[idx + 1]
-    const maySkipLater =
-      nextStage !== undefined && !nextStage.required && nextStage.skipConditions.length > 0
-    let nextStatus: 'running' | 'completed'
-    if (maySkipLater && deps.gates) {
-      const fresh = await readFreshScopeSnapshot(scope, run)
-      if (fresh) {
-        const backup = structuredClone(run)
-        const collector = createSkipFactCollector({
-          run,
-          members: fresh.members,
-          gates: deps.gates,
-          operationSalt: `${run.runId}:gate:${expectedRevision}:${stage.id}`
-        })
-        nextStatus = await openNextEligibleStageWithSkips(
-          run,
-          idx + 1,
-          st.startingCommitByMember,
-          (later) => collector.evaluateStage(later),
-          nowIso
-        )
-        const freshAfter = await readFreshScopeSnapshot(scope, run)
-        const stored = runs.getRun(run.projectKey, run.runId)
-        if (!freshAfter || !stored || stored.revision !== expectedRevision) {
-          Object.assign(run, backup)
-          nextStatus = openNextEligibleStage(
-            run,
-            idx + 1,
-            backup.stages[stage.id]!.startingCommitByMember,
-            undefined,
-            nowIso
-          )
-        }
-      } else {
-        nextStatus = openNextEligibleStage(
-          run,
-          idx + 1,
-          st.startingCommitByMember,
-          undefined,
-          nowIso
-        )
-      }
-    } else {
-      nextStatus = openNextEligibleStage(run, idx + 1, st.startingCommitByMember, undefined, nowIso)
-    }
+    const nextStatus = openNextEligibleStage(
+      run,
+      idx + 1,
+      st.startingCommitByMember,
+      deps.skips,
+      nowIso
+    )
     run.revision += 1
     run.updatedAt = nowIso
     runs.commitRun(run, expectedRevision)

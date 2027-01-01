@@ -9,6 +9,7 @@ import type { TestCommandOverrides } from '../library/test-command-overrides'
 import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
+import { readStageSkips } from './skip-facts'
 import { sendStageFiling } from './stage-decision-filing'
 import { unresolvedStageLaunch } from './stage-launch-intent'
 import {
@@ -273,6 +274,16 @@ export async function advanceCurrentStage(
       }
       seen = observed
     }
+    const nextIndex = run.definition.stages.findIndex(({ id }) => id === stage.id) + 1
+    const skips =
+      evaluation.outcome === 'passed' && rechecked !== 'late'
+        ? await readStageSkips(
+            { scope, gates: deps.gates },
+            run,
+            nextIndex,
+            `${runId}:gate:${origin.runRevision}:${stage.id}`
+          )
+        : undefined
     const isSameScope = await hasSameScope()
     // no await from this read to the commit, so nothing can move the run in between.
     const latest = current()
@@ -299,11 +310,11 @@ export async function advanceCurrentStage(
     const committed = await commitGateEvaluation({
       runs,
       scope,
-      gates: deps.gates,
       run: latest,
       stage,
       ...accepted,
       outputs,
+      skips,
       expectedRevision: origin.runRevision,
       nowIso: deps.nowIso(),
       refereeProvider: deps.refereeProvider
