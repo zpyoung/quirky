@@ -23,25 +23,6 @@ export function loopsPanel({ back, openIssue, ...parts }) {
     Object.assign(view, start)
   }
 
-  async function actPaired(input) {
-    const current = visit
-    say(t('working'))
-    const result = await call('loops.act', input)
-    if (current !== visit) {
-      return null
-    }
-    if (result?.problem) {
-      refuse(result)
-      return null
-    }
-    if (Array.isArray(result?.reasons) && result.reasons.length > 0) {
-      say(result.reasons.map(({ code }) => reasonText({ code })).join(', '), true)
-      return null
-    }
-    await show('heading')
-    say(t('done'))
-    return result
-  }
   function navigate(changes, focus) {
     Object.assign(view, changes)
     show(focus).catch(explain)
@@ -118,21 +99,26 @@ export function loopsPanel({ back, openIssue, ...parts }) {
             void act({ action: 'prepare-loop-candidate', ...input }, 'heading').catch(explain),
           invalidInput: () => say(t('loops.prepRequired'), true),
           startPairedRun: (candidateDigest) =>
-            void actPaired({ action: 'start-loop-paired-run', candidateDigest }).catch(explain),
-          openPairedAttempt: (runId) =>
-            actPaired({ action: 'open-loop-attempt', runId }).catch(explain),
-          takePairedAttempt: (runId, workspaceId, statement) =>
-            void actPaired({ action: 'take-loop-attempt', runId, workspaceId, ...statement }).catch(
+            void act({ action: 'start-loop-paired-run', candidateDigest }, 'heading').catch(
               explain
             ),
+          openPairedAttempt: (runId) =>
+            void act({ action: 'open-loop-attempt', runId }, 'heading').catch(explain),
+          takePairedAttempt: (runId, workspaceId, statement) =>
+            void act(
+              { action: 'take-loop-attempt', runId, workspaceId, ...statement },
+              'heading'
+            ).catch(explain),
           abandonPairedAttempt: (runId, workspaceId) =>
-            void actPaired({ action: 'abandon-loop-attempt', runId, workspaceId }).catch(explain),
+            void act({ action: 'abandon-loop-attempt', runId, workspaceId }, 'heading').catch(
+              explain
+            ),
           abandonPairedRun: (runId) =>
-            void actPaired({ action: 'abandon-loop-paired-run', runId }).catch(explain),
+            void act({ action: 'abandon-loop-paired-run', runId }, 'heading').catch(explain),
           scorePairedRun: (runId) =>
-            void actPaired({ action: 'score-loop-paired-run', runId }).catch(explain),
+            void act({ action: 'score-loop-paired-run', runId }, 'heading').catch(explain),
           derivePairedRun: (runId) =>
-            void actPaired({ action: 'derive-loop-comparison', runId }).catch(explain)
+            void act({ action: 'derive-loop-comparison', runId }, 'heading').catch(explain)
         })
       : loopCounts(data, leaving)
   }
