@@ -7,6 +7,9 @@ export type MobilePageProps = MobileFixtureOptions & {
   height?: number
 }
 
+/** The iframe starts the whole mobile app, which the default wait of one second can miss in CI. */
+export const MOBILE_PAGE_READY = { timeout: 10_000 }
+
 const emptyGlobals: Record<string, unknown> = {}
 
 export function MobilePage({

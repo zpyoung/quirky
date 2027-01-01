@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ComponentProps } from 'react'
 import { expect, waitFor, within } from 'storybook/test'
-import { MobilePage } from './MobilePage'
+import { MOBILE_PAGE_READY, MobilePage } from './MobilePage'
 
 type Args = Pick<ComponentProps<typeof MobilePage>, 'state' | 'width' | 'height'>
 
@@ -29,7 +29,7 @@ export const FolderWorkspace: Story = {
       const mobile = within(body)
       await expect(mobile.getByText('Mobile workspace')).toBeVisible()
       await expect(mobile.getByText('Folder')).toBeVisible()
-    })
+    }, MOBILE_PAGE_READY)
   }
 }
 
