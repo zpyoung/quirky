@@ -12,6 +12,7 @@ import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
 import { isTrajectoryUnknown, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
 import { CHECK_DELTA_BY_DISPOSITION, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import { isAtLeast } from '../../shared/fork-loops/loop-attempt-progress'
 import { loopMatcherScope } from '../../shared/fork-loops/loop-progress-matcher'
 import { trajectoryProgressFindings } from '../../shared/fork-loops/loop-trajectory-progress'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
@@ -190,7 +191,7 @@ function joinedCheckOf(attempt: LoopAttempt): {
     let improving = false
     if (measurement !== null && recorded !== null) {
       const gain = measurement.better === 'down' ? -recorded.value : recorded.value
-      improving = gain > 0 && gain >= measurement.minimumChange
+      improving = isAtLeast(gain, measurement.minimumChange, measurement)
     }
     const checks = host.filter((observation) => observation.source === 'check')
     const checkImprovement =

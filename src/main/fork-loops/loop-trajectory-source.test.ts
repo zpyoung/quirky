@@ -339,6 +339,23 @@ describe('loop trajectoryFindings provider', () => {
     expect(await harness({ events, attempts }).provider(input)).toEqual([])
   })
 
+  it('clears the run on a smallest gain that the loop itself counted', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const attempts = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(0.2, 'stable', 0.1),
+        delta: { value: 0.2 - 0.3, unit: 'failures', reliability: 'stable' }
+      })
+    ]
+    expect(await harness({ events, attempts }).provider(input)).toEqual([])
+  })
+
   it('clears the run on a genuinely passed named check', async () => {
     const events = [
       failedCheck('f1', 1_000, 1),
