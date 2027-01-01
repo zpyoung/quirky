@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { decisionReasons } from '../../plugins/evaluations/src/ui/decision-reasons.js'
 import { deploymentPanel } from '../../plugins/evaluations/src/ui/deployment-panel.js'
 import { runValues } from '../../plugins/evaluations/src/ui/run-values.js'
+import experimentTexts from '../../plugins/evaluations/src/ui/translations-experiments.json'
 import runTexts from '../../plugins/evaluations/src/ui/translations.json'
 
 const PAGE = 20
@@ -32,7 +33,7 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
   }
 }))
 
-const texts = new Map<string, string>(Object.entries(runTexts.en))
+const texts = new Map<string, string>(Object.entries({ ...runTexts.en, ...experimentTexts.en }))
 const has = (name: string) => texts.has(name)
 const t = (name: string, values: Record<string, unknown> = {}) =>
   (texts.get(name) ?? name).replaceAll(/\{(\w+)\}/g, (_match, field: string) =>
@@ -63,6 +64,11 @@ it('turns to the assignments after the first page', async () => {
   const text = () => document.body.textContent ?? ''
   const buttonOf = (name: string) =>
     [...document.querySelectorAll('button')].find((item) => item.textContent === name)
+  expect([...document.querySelectorAll('th')].map((title) => title.textContent)).toEqual([
+    'Unit (run or case ID)',
+    'Assigned to',
+    'Outcome'
+  ])
   expect(text()).toContain('Showing 1–20 of 21')
   expect(text()).not.toContain('unit-21')
   expect(buttonOf('Previous')).toBeUndefined()

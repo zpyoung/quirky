@@ -190,7 +190,7 @@ export function deploymentDetail(data, context) {
       assignmentCount > 0
         ? table(
             t('deployments.assignments'),
-            [t('deployments.unitId'), t('deployments.arm'), t('deployments.outcome')],
+            [t('deployments.unitId'), t('deployments.arm'), t('outcome')],
             assignments.map(({ unitId, arm, outcome }) => [
               unitId,
               t(`deployments.arm.${arm}`),
