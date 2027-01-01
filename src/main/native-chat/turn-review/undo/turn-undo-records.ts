@@ -43,15 +43,16 @@ const TURN_UNDO_BOUNDS = {
 }
 
 const SideSchema = z.object({ sha256: z.string(), mode: z.number() }).nullable()
-const ChangesSchema: z.ZodType<BackedUpChange[]> = z.array(
+export const BackedUpChangesSchema: z.ZodType<BackedUpChange[]> = z.array(
   z.object({ path: z.string(), before: SideSchema, after: SideSchema })
 )
-const FailureSchema = z.object({
+/** How changes that were put back failed, and the files that still differ. */
+export const PutBackFailureSchema = z.object({
   reason: z.enum(['write-failed', 'interrupted']),
   path: z.string().optional(),
   differs: z.array(z.string())
 })
-type TurnUndoFailure = z.infer<typeof FailureSchema>
+export type PutBackFailure = z.infer<typeof PutBackFailureSchema>
 
 const RowSchema = z.object({
   id: z.number(),
@@ -61,12 +62,12 @@ const RowSchema = z.object({
   folder: z.string(),
   state: z.enum(['applying', 'undone', 'put-back']),
   told: z.number(),
-  changes: z.string().transform((json) => ChangesSchema.parse(JSON.parse(json))),
+  changes: z.string().transform((json) => BackedUpChangesSchema.parse(JSON.parse(json))),
   files: z.string().transform((json) => TurnUndoOutcomesSchema.parse(JSON.parse(json))),
   failure: z
     .string()
     .nullable()
-    .transform((json) => (json === null ? null : FailureSchema.parse(JSON.parse(json))))
+    .transform((json) => (json === null ? null : PutBackFailureSchema.parse(JSON.parse(json))))
 })
 
 export type StoredTurnUndo = {
@@ -81,7 +82,7 @@ export type StoredTurnUndo = {
   told: boolean
   changes: BackedUpChange[]
   files: TurnUndoOutcome[]
-  failure: TurnUndoFailure | null
+  failure: PutBackFailure | null
 }
 
 type NewTurnUndo = Pick<
@@ -182,7 +183,7 @@ export class TurnUndoRecords {
     this.change(["UPDATE journal_turn_undos SET state='undone' WHERE id=?", id], owe)
   }
 
-  putBack(id: number, failure: TurnUndoFailure, owe: () => void): void {
+  putBack(id: number, failure: PutBackFailure, owe: () => void): void {
     this.change(
       [
         "UPDATE journal_turn_undos SET state='put-back', failure=? WHERE id=?",

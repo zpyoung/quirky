@@ -76,7 +76,8 @@ type CandidateDeps = {
   gateway(): Pick<UnsavedTextGateway, 'collect'> | undefined
   /** The one guard every file restore on this host takes. */
   fence<T>(sessionId: string, folder: string, task: () => Promise<T>): Promise<T>
-  /** Owes the agent a word on files a restore changed, or left changed. Stores a note only. */
+  /** Owes the agent a word on files a restore changed, or left changed, if any. Only a note is stored,
+   *  in the transaction that ends the restore. */
   owe(sessionId: string, operationId: string, paths: readonly string[]): void
   logger: Pick<StructuredAgentSessionLogger, 'warn'>
   now?: () => number

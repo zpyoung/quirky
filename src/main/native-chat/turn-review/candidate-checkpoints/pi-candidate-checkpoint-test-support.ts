@@ -39,6 +39,7 @@ export type CandidateHostOptions = {
   root?: string
   unsaved?: boolean
   onFenceEntry?: () => Promise<void>
+  onOwe?: () => void
 }
 
 export function startCandidateHost({
@@ -46,7 +47,8 @@ export function startCandidateHost({
   state,
   root = folder,
   unsaved = false,
-  onFenceEntry
+  onFenceEntry,
+  onOwe
 }: CandidateHostOptions) {
   const database = () => openTestJournalHostDatabase(state)
   const versions = new EditVersions(database)
@@ -78,7 +80,12 @@ export function startCandidateHost({
       await onFenceEntry?.()
       return task()
     },
-    owe: (sessionId, operationId, paths) => owed.push([sessionId, operationId, paths]),
+    owe: (sessionId, operationId, paths) => {
+      onOwe?.()
+      if (paths.length > 0) {
+        owed.push([sessionId, operationId, paths])
+      }
+    },
     proofFor: async (_sessionId, { input }) => proof.current(input),
     logger: { warn: () => undefined }
   })

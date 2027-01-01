@@ -17,6 +17,11 @@ import type { JournalHostDatabase } from '../../agent-session-journal/journal-ho
 import { PiCandidateCheckpointExports } from './pi-candidate-export-records'
 import { PiCandidateCheckpointObjectives } from './pi-candidate-objective-records'
 import { sha256OfBackup, type BackedUpChange, type ReadBackup } from '../revert/backed-up-changes'
+import {
+  BackedUpChangesSchema,
+  PutBackFailureSchema,
+  type PutBackFailure
+} from '../undo/turn-undo-records'
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_pi_candidates (
@@ -75,17 +80,6 @@ const BOUNDS = {
   chatBytes: 64 * 1024 * 1024
 }
 
-const SideSchema = z.object({ sha256: z.string(), mode: z.number() }).nullable()
-const ChangesSchema: z.ZodType<BackedUpChange[]> = z.array(
-  z.object({ path: z.string(), before: SideSchema, after: SideSchema })
-)
-const FailureSchema = z.object({
-  reason: z.enum(['write-failed', 'interrupted']),
-  path: z.string().optional(),
-  differs: z.array(z.string())
-})
-export type CandidateRestoreFailure = z.infer<typeof FailureSchema>
-
 export type StoredCandidate = {
   id: number
   sessionId: string
@@ -125,7 +119,7 @@ export type StoredCandidateRestore = {
   state: 'applying' | 'applied' | 'put-back'
   changes: BackedUpChange[]
   files: PiCandidateRestoreOutcome[]
-  failure: CandidateRestoreFailure | null
+  failure: PutBackFailure | null
   at: number
 }
 
@@ -176,14 +170,14 @@ const RestoreRowSchema = z.object({
   objective_revision: z.string(),
   folder: z.string(),
   state: z.enum(['applying', 'applied', 'put-back']),
-  changes: z.string().transform((json) => ChangesSchema.parse(JSON.parse(json))),
+  changes: z.string().transform((json) => BackedUpChangesSchema.parse(JSON.parse(json))),
   files: z
     .string()
     .transform((json) => z.array(PiCandidateRestoreOutcomeSchema).parse(JSON.parse(json))),
   failure: z
     .string()
     .nullable()
-    .transform((json) => (json === null ? null : FailureSchema.parse(JSON.parse(json)))),
+    .transform((json) => (json === null ? null : PutBackFailureSchema.parse(JSON.parse(json)))),
   at: z.number()
 })
 
@@ -442,16 +436,20 @@ export class PiCandidateCheckpointRecords {
     })
   }
 
-  finishRestore(id: number): void {
-    this.change(["UPDATE journal_pi_candidate_restores SET state='applied' WHERE id=?", id])
+  /** `owe` stores what the agent must be told, in the same transaction. */
+  finishRestore(id: number, owe: () => void): void {
+    this.change(["UPDATE journal_pi_candidate_restores SET state='applied' WHERE id=?", id], owe)
   }
 
-  putBackRestore(id: number, failure: CandidateRestoreFailure): void {
-    this.change([
-      "UPDATE journal_pi_candidate_restores SET state='put-back', failure=? WHERE id=?",
-      JSON.stringify(failure),
-      id
-    ])
+  putBackRestore(id: number, failure: PutBackFailure, owe: () => void): void {
+    this.change(
+      [
+        "UPDATE journal_pi_candidate_restores SET state='put-back', failure=? WHERE id=?",
+        JSON.stringify(failure),
+        id
+      ],
+      owe
+    )
   }
 
   byOperation(sessionId: string, operationId: string): StoredCandidateRestore | null {
@@ -460,11 +458,8 @@ export class PiCandidateCheckpointRecords {
 
   /** The restore that did what this preview showed. One that failed can be tried again from it. */
   doneFromPreview(sessionId: string, previewId: string): StoredCandidateRestore | null {
-    const [done] = this.select("session_id=? AND preview_id=? AND state='applied'", [
-      sessionId,
-      previewId
-    ])
-    return done ?? null
+    const done = "session_id=? AND preview_id=? AND state='applied'"
+    return this.select(done, [sessionId, previewId])[0] ?? null
   }
 
   applying(): StoredCandidateRestore[] {
@@ -518,13 +513,17 @@ export class PiCandidateCheckpointRecords {
     this.candidateObjectives.forget(sessionId)
   }
 
-  private change([sql, ...values]: [sql: string, ...values: (string | number)[]]): void {
+  private change(
+    [sql, ...values]: [sql: string, ...values: (string | number)[]],
+    owe?: () => void
+  ): void {
     const database = this.open()
     if (!database) {
       throw new Error('the chat journal database takes no writes')
     }
     database.transaction((db) => {
       db.prepare(sql).run(...values)
+      owe?.()
     })
   }
 

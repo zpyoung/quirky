@@ -180,11 +180,8 @@ async function applyChanges(
         )
       }
     }
-    records.finishRestore(id)
     const paths = changes.map((c) => c.file.path)
-    if (paths.length > 0) {
-      deps.owe(candidate.sessionId, operationId, paths)
-    }
+    records.finishRestore(id, () => deps.owe(candidate.sessionId, operationId, paths))
     await deps.pinRestored().catch((error: unknown) => {
       logger.warn('pinning the restored candidate failed', { scope: 'pi-candidates', error })
     })
@@ -205,10 +202,7 @@ function putBack(
 ): PiCandidateRestoreResult {
   deps.logger.warn('a candidate restore was put back', { scope: 'pi-candidates', path, why })
   const failure = { reason: 'write-failed' as const, path, differs: [...new Set(differs)] }
-  deps.records.putBackRestore(id, failure)
-  if (failure.differs.length > 0) {
-    deps.owe(sessionId, operationId, failure.differs)
-  }
+  deps.records.putBackRestore(id, failure, () => deps.owe(sessionId, operationId, failure.differs))
   return {
     ok: false,
     reason: failure.reason,
@@ -294,10 +288,9 @@ export async function settleCandidateRestore(deps: CandidateSettleDeps, id: numb
         current.changes,
         records.readBackup(current.id)
       )
-      records.putBackRestore(current.id, { reason: 'interrupted', differs })
-      if (differs.length > 0) {
+      records.putBackRestore(current.id, { reason: 'interrupted', differs }, () =>
         deps.owe(current.sessionId, current.operationId, differs)
-      }
+      )
     } finally {
       await held.release([], [])
     }

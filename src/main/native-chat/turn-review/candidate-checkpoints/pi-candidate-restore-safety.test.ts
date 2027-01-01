@@ -115,3 +115,31 @@ it('asks the windows about a file by its path in the workspace, not in the chatâ
   expect(named).toEqual({ asked: [path, path], told: [path] })
   expect(await read('a.txt')).toBe('a start\n')
 })
+
+it('never calls a restore done while the agentâ€™s note about it is missing', async () => {
+  const full = start({
+    onOwe: () => {
+      throw new Error('the disk is full')
+    }
+  })
+  await full.candidates.record('chat', { objectiveRevision: REV })
+  await piEdit(full.versions, 'a.txt', 'a start\n', 'a by pi\n')
+  const preview = await full.candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
+  if (!preview.ok) {
+    throw new Error('unreachable')
+  }
+  await expect(
+    full.candidates.restore('chat', {
+      objectiveRevision: REV,
+      candidate: 1,
+      previewId: preview.previewId,
+      operationId: 'op-1',
+      working: () => false
+    })
+  ).rejects.toThrow('the disk is full')
+
+  const { candidates } = start()
+  await candidates.settleInterrupted()
+  expect(await read('a.txt')).toBe('a by pi\n')
+  expect(candidates.answerOf('chat', 'op-1')).toEqual({ ok: false, reason: 'interrupted' })
+})
