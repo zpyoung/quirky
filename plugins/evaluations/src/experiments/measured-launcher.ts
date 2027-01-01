@@ -1,8 +1,16 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
-import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
-import { isSameModel, millisecondsOf } from '../reviews/chat-review'
+import { decisionReason } from '../evidence/evidence-records'
+import { isSameModel } from '../reviews/chat-review'
+import {
+  endedChat,
+  findLaunchedChat,
+  refused,
+  refusedByHost,
+  stopLaunchedChat,
+  unfinishedChat
+} from './launched-chat'
 import { bindingDigestOf, bindingProblems, type MeasuredBinding } from './measured-approval'
 import { trialEnforcesLimits } from './measured-guarantees'
 import type { LaunchReply, TrialLauncher, TrialProgress, TrialSend } from './trial-ports'
@@ -44,16 +52,6 @@ export type MeasuredLauncherDeps = {
   abandon(sendOperationId: string): Promise<void>
 }
 
-/** Refusals after which this send can never start: retrying would only wait out the reservation. */
-const PERMANENT_REFUSALS = new Set([
-  'scope_denied',
-  'limit_unsupported',
-  'model_unpriced',
-  'access_unsupported',
-  'chat_unsupported',
-  'agent_unavailable'
-])
-
 /** Materialize failures that retrying cannot fix for this send. */
 const PERMANENT_MATERIALIZE = new Set([
   'case_withdrawn',
@@ -65,12 +63,6 @@ const PERMANENT_MATERIALIZE = new Set([
 /** The stop of a send has its own operation ID, derived so its repeats are the same stop. */
 export const measuredStopOperationId = (sendOperationId: string): string =>
   `measured-stop-${canonicalDigest('measured-stop', sendOperationId).slice(0, 40)}`
-
-const refused = (reason: DecisionReason, isUnavailable: boolean): LaunchReply => ({
-  status: 'not-started',
-  reason,
-  isUnavailable
-})
 
 /**
  * The production trial launcher: one isolated chat per send, in a disposable copy of the case,
@@ -163,14 +155,11 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
         return { status: 'unknown' }
       }
       if (started.status === 'refused') {
-        if (started.code === 'operation_reused') {
-          return { status: 'unknown' }
+        const reply = refusedByHost(started.code, operationId)
+        if (reply.status === 'not-started') {
+          await abandon()
         }
-        await abandon()
-        return refused(
-          decisionReason(started.code, operationId),
-          !PERMANENT_REFUSALS.has(started.code)
-        )
+        return reply
       }
       const { sessionId, model, promptDelivered } = started
       const problem =
@@ -185,63 +174,35 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       return { status: 'started', reference: sessionId }
     },
     async find(operationId: string): Promise<LaunchReply | { status: 'missing' }> {
-      const receipt = await hosts.receipt({ projectKey, operationId }).catch(() => null)
-      if (receipt === null) {
-        return { status: 'unknown' }
+      const found = await findLaunchedChat(hosts, projectKey, operationId)
+      if (found.status === 'started') {
+        await deps
+          .noteSession(operationId, { sessionId: found.reference, model: null, problem: null })
+          .catch((error: unknown) => console.error('Could not record a measured session', error))
       }
-      if (receipt.state === 'missing') {
-        return { status: 'missing' }
-      }
-      if (receipt.state !== 'started') {
-        return { status: 'unknown' }
-      }
-      await deps
-        .noteSession(operationId, { sessionId: receipt.sessionId, model: null, problem: null })
-        .catch((error: unknown) => console.error('Could not record a measured session', error))
-      return { status: 'started', reference: receipt.sessionId }
+      return found
     },
     async observe(reference: string): Promise<TrialProgress> {
       const chat = await hosts.readChat({ projectKey, sessionId: reference }).catch(() => null)
       if (!chat || !chat.found) {
         return { status: 'unknown' }
       }
-      const cost = chat.cost.micros === null ? null : { currency: 'USD', micros: chat.cost.micros }
-      const startedAt = millisecondsOf(chat.startedAt) ?? now()
-      const isWorking =
-        chat.state === 'starting' ||
-        chat.state === 'working' ||
-        chat.state === 'waiting' ||
-        chat.newestTurn?.outcome === 'running' ||
-        (chat.state === 'idle' && chat.newestTurn === null)
-      if (chat.state === 'unverifiable' || isWorking) {
-        return chat.state === 'unverifiable'
-          ? { status: 'unknown' }
-          : { status: 'running', startedAt, cost }
+      const unfinished = unfinishedChat(chat, now())
+      if (unfinished) {
+        return unfinished
       }
-      const endedAt = millisecondsOf(chat.endedAt)
-      const activeMs =
-        endedAt === null ? null : Math.max(0, endedAt - (millisecondsOf(chat.startedAt) ?? endedAt))
       await deps.seal(reference).catch((error: unknown) => {
         console.error('Could not seal a measured trial', reference, error)
       })
-      return {
-        status: 'ended',
-        cost,
-        quality: chat.cost.quality,
-        activeMs,
-        isFinal: chat.cost.isComplete
-      }
+      return endedChat(chat)
     },
     async stop(operationId: string, reference: string): Promise<{ ended: boolean }> {
-      await hosts
-        .stop({
-          operationId: measuredStopOperationId(operationId),
-          projectKey,
-          sessionId: reference
-        })
-        .catch(() => null)
-      const chat = await hosts.readChat({ projectKey, sessionId: reference }).catch(() => null)
-      return { ended: chat !== null && chat.found && chat.agentEnded }
+      const stopped = await stopLaunchedChat(hosts, {
+        operationId: measuredStopOperationId(operationId),
+        projectKey,
+        sessionId: reference
+      })
+      return { ended: stopped !== null }
     }
   }
 }

@@ -2,8 +2,17 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { canonicalDigest, type JsonValue } from '../evidence/canonical-digest'
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
+import {
+  endedChat,
+  findLaunchedChat,
+  refused,
+  refusedByHost,
+  stopLaunchedChat,
+  unfinishedChat,
+  type LaunchedChat
+} from '../experiments/launched-chat'
 import type { LaunchReply } from '../experiments/trial-ports'
-import { millisecondsOf, reportFromReply } from '../reviews/chat-review'
+import { reportFromReply } from '../reviews/chat-review'
 import type { DeliveredDraft } from './attempt-events'
 import { isReadableJson } from './draft-validation'
 import type { DraftRequest, SearchProgress, SearchService } from './search-ports'
@@ -116,25 +125,9 @@ const replySchema = z.strictObject({
   artifact: z.json()
 })
 
-/** Refusals after which this send can never start: retrying would only wait out the reservation. */
-const PERMANENT_REFUSALS = new Set([
-  'scope_denied',
-  'limit_unsupported',
-  'model_unpriced',
-  'access_unsupported',
-  'chat_unsupported',
-  'agent_unavailable'
-])
-
 /** The stop of a send has its own operation ID, derived so its repeats are the same stop. */
 export const optimizerStopOperationId = (sendOperationId: string): string =>
   `optimizer-stop-${canonicalDigest('optimizer-stop', sendOperationId).slice(0, 40)}`
-
-const refused = (reason: DecisionReason, isUnavailable: boolean): LaunchReply => ({
-  status: 'not-started',
-  reason,
-  isUnavailable
-})
 
 /**
  * The only text an optimizer session is given: its brief and the approved parent artifact, both
@@ -158,8 +151,6 @@ export function optimizerPrompt(request: DraftRequest, artifact: JsonValue): str
     JSON.stringify(artifact)
   ].join('\n')
 }
-
-type Chat = Extract<Awaited<ReturnType<OptimizerHosts['readChat']>>, { found: true }>
 
 /**
  * The optimizer role for FAB-315: one fresh, isolated, read-only chat per draft request, held
@@ -216,20 +207,8 @@ export function optimizerWorker(
   const loadLive = async (): Promise<LiveApproval | null> => deps.liveApproval().catch(() => null)
   const missingContract = (): string | null =>
     OPTIMIZER_CONTRACTS.find((name) => deps.contractsOf()[name] !== 1) ?? null
-  const ended = (chat: Chat, output: DeliveredDraft | null): SearchProgress<DeliveredDraft> => {
-    const endedAt = millisecondsOf(chat.endedAt)
-    const startedAt = millisecondsOf(chat.startedAt)
-    return {
-      status: 'ended',
-      cost: chat.cost.micros === null ? null : { currency: 'USD', micros: chat.cost.micros },
-      quality: chat.cost.quality,
-      activeMs: endedAt === null || startedAt === null ? null : Math.max(0, endedAt - startedAt),
-      isFinal: chat.cost.isComplete,
-      output
-    }
-  }
   const draftFrom = async (
-    chat: Chat,
+    chat: LaunchedChat,
     reference: string,
     request: DraftRequest
   ): Promise<DeliveredDraft | null> => {
@@ -383,29 +362,18 @@ export function optimizerWorker(
         return { status: 'unknown' }
       }
       if (started.status === 'refused') {
-        if (started.code === 'operation_reused') {
-          return { status: 'unknown' }
-        }
-        return refuseAfterMaterialize(
-          refused(decisionReason(started.code, operationId), !PERMANENT_REFUSALS.has(started.code))
-        )
+        const reply = refusedByHost(started.code, operationId)
+        return reply.status === 'not-started' ? refuseAfterMaterialize(reply) : reply
       }
       await note(operationId, started.sessionId)
       return { status: 'started', reference: started.sessionId }
     },
     async find(operationId: string): Promise<LaunchReply | { status: 'missing' }> {
-      const receipt = await hosts.receipt({ projectKey, operationId }).catch(() => null)
-      if (receipt === null) {
-        return { status: 'unknown' }
+      const found = await findLaunchedChat(hosts, projectKey, operationId)
+      if (found.status === 'started') {
+        await note(operationId, found.reference)
       }
-      if (receipt.state === 'missing') {
-        return { status: 'missing' }
-      }
-      if (receipt.state !== 'started') {
-        return { status: 'unknown' }
-      }
-      await note(operationId, receipt.sessionId)
-      return { status: 'started', reference: receipt.sessionId }
+      return found
     },
     async observe(reference: string): Promise<SearchProgress<DeliveredDraft>> {
       const context = await deps.contextOf(reference).catch(() => null)
@@ -416,42 +384,25 @@ export function optimizerWorker(
       if (chat === null || !chat.found) {
         return { status: 'unknown' }
       }
-      if (chat.state === 'unverifiable') {
-        return { status: 'unknown' }
-      }
-      const startedAt = millisecondsOf(chat.startedAt) ?? now()
-      const isWorking =
-        chat.state === 'starting' ||
-        chat.state === 'working' ||
-        chat.state === 'waiting' ||
-        chat.newestTurn?.outcome === 'running' ||
-        (chat.state === 'idle' && chat.newestTurn === null)
-      if (isWorking) {
-        return {
-          status: 'running',
-          startedAt,
-          cost: chat.cost.micros === null ? null : { currency: 'USD', micros: chat.cost.micros }
-        }
+      const unfinished = unfinishedChat(chat, now())
+      if (unfinished) {
+        return unfinished
       }
       const output = await draftFrom(chat, reference, context.request)
       await close(context.request.operationId)
-      return ended(chat, output)
+      return { ...endedChat(chat), output }
     },
     async stop(operationId: string, reference: string): Promise<{ ended: boolean }> {
-      await hosts
-        .stop({
-          operationId: optimizerStopOperationId(operationId),
-          projectKey,
-          sessionId: reference
-        })
-        .catch(() => null)
-      const chat = await hosts.readChat({ projectKey, sessionId: reference }).catch(() => null)
-      const endedChat = chat !== null && chat.found && chat.agentEnded
+      const stopped = await stopLaunchedChat(hosts, {
+        operationId: optimizerStopOperationId(operationId),
+        projectKey,
+        sessionId: reference
+      })
       // Only an ended agent's folder may go: while it may still run, the scope stays pinned.
-      if (endedChat) {
+      if (stopped) {
         await close(operationId)
       }
-      return { ended: endedChat }
+      return { ended: stopped !== null }
     }
   }
 }

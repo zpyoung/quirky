@@ -1,11 +1,11 @@
 import { DatasetProblem } from '../dataset/case-store'
 import type { CaseChange, ParticipantInputs } from '../dataset/evaluation-case'
+import { chatDurationMs } from './launched-chat'
 import type { MeasuredTrial } from './measured-approval'
 import { measuredStopOperationId, type MeasuredHosts } from './measured-launcher'
 import type { TrialScorer } from './trial-ports'
 import type { TrialResult } from './trial-result'
 import type { PlannedTrial } from './trial-schedule'
-import { millisecondsOf } from '../reviews/chat-review'
 
 type FoundChat = Extract<Awaited<ReturnType<MeasuredHosts['readChat']>>, { found: true }>
 
@@ -53,12 +53,6 @@ export function measuredSpoilage(row: MeasuredTrial, chat: FoundChat): string | 
     return 'other_messages'
   }
   return null
-}
-
-function chatDurationMs(chat: FoundChat): number | null {
-  const start = millisecondsOf(chat.startedAt)
-  const end = millisecondsOf(chat.endedAt)
-  return start === null || end === null ? null : Math.max(0, end - start)
 }
 
 /**
