@@ -354,7 +354,7 @@ it('keeps a plain folder view-only: listed, never restorable', async () => {
     const candidates = new PiCandidateCheckpoints({
       records: new PiCandidateCheckpointRecords(database),
       versions: new EditVersions(database),
-      workspace: async () => ({ id: 'plain-workspace', folder: plain }),
+      workspace: async () => ({ id: 'plain-workspace', folder: plain, root: plain }),
       gateway: () => ({
         collect: async () => ({
           texts: [],
@@ -643,7 +643,7 @@ it('never turns an unknown chat or workspace into an objective', async () => {
   const elsewhere = new PiCandidateCheckpoints({
     records,
     versions: new EditVersions(() => openTestJournalHostDatabase(state)),
-    workspace: async () => ({ id: 'other-workspace', folder }),
+    workspace: async () => ({ id: 'other-workspace', folder, root: folder }),
     gateway: () => undefined,
     fence: (_session, _folder, task) => task(),
     owe: () => undefined,
@@ -901,7 +901,7 @@ it('reports unavailable, never a manufactured revision, when the objective store
   const sealed = new PiCandidateCheckpoints({
     records: closedRecords,
     versions: new EditVersions(() => database),
-    workspace: async () => ({ id: 'workspace', folder }),
+    workspace: async () => ({ id: 'workspace', folder, root: folder }),
     gateway: () => undefined,
     fence: (_session, _folder, task) => task(),
     owe: () => undefined,

@@ -53,7 +53,7 @@ const read = (name: string) => readFile(join(folder, name), 'utf8')
 function start() {
   const database = () => openTestJournalHostDatabase(state)
   const records = new PiCandidateCheckpointRecords(database)
-  const workspace = async () => ({ id: 'workspace', folder })
+  const workspace = async () => ({ id: 'workspace', folder, root: folder })
   const candidates = new PiCandidateCheckpoints({
     records,
     versions: new EditVersions(database),

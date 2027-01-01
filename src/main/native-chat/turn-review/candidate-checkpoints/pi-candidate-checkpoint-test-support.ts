@@ -35,6 +35,8 @@ export async function createCandidateFolder(): Promise<string> {
 export type CandidateHostOptions = {
   folder: string
   state: string
+  /** The folder the workspace covers, when the chat's is one inside it. */
+  root?: string
   unsaved?: boolean
   onFenceEntry?: () => Promise<void>
 }
@@ -42,6 +44,7 @@ export type CandidateHostOptions = {
 export function startCandidateHost({
   folder,
   state,
+  root = folder,
   unsaved = false,
   onFenceEntry
 }: CandidateHostOptions) {
@@ -49,20 +52,27 @@ export function startCandidateHost({
   const versions = new EditVersions(database)
   const records = new PiCandidateCheckpointRecords(database)
   const owed: [string, string, readonly string[]][] = []
+  /** The files the windows were asked about, and then told of. */
+  const named: { asked: string[]; told: string[] } = { asked: [], told: [] }
   const proof: { current: (input: string) => PiCandidateVerification | null } = {
     current: (input) => ({ ref: 'check-1', status: 'passed', input, at: Date.now() })
   }
   const candidates = new PiCandidateCheckpoints({
     records,
     versions,
-    workspace: async () => ({ id: 'workspace', folder }),
+    workspace: async () => ({ id: 'workspace', folder, root }),
     gateway: () => ({
-      collect: async ({ paths }: { paths: string[] }) => ({
-        texts: unsaved ? paths.map((path) => ({ clientId: 'c1', path, text: 'held' })) : [],
-        silentPaths: [],
-        combinedDiffPaths: [],
-        release: async () => undefined
-      })
+      collect: async ({ paths }) => {
+        named.asked.push(...paths)
+        return {
+          texts: unsaved ? paths.map((path) => ({ clientId: 'c1', path, text: 'held' })) : [],
+          silentPaths: [],
+          combinedDiffPaths: [],
+          release: async (_updates, writes) => {
+            named.told.push(...writes.map(({ path }) => path))
+          }
+        }
+      }
     }),
     fence: async (_session, _folder, task) => {
       await onFenceEntry?.()
@@ -72,7 +82,7 @@ export function startCandidateHost({
     proofFor: async (_sessionId, { input }) => proof.current(input),
     logger: { warn: () => undefined }
   })
-  return { versions, records, candidates, owed, proof }
+  return { versions, records, candidates, owed, named, proof }
 }
 
 /** A Pi edit Quirky can prove: the file really holds `after` afterwards. */

@@ -2,7 +2,7 @@
 
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   piCandidateObjectiveRevision,
@@ -91,4 +91,27 @@ it('restores nothing over an interrupted restore that still has to be put back',
     await settled.candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
   ).toMatchObject({ ok: true })
   expect(await read('a.txt')).toBe('a by pi\n')
+})
+
+it('asks the windows about a file by its path in the workspace, not in the chat’s folder', async () => {
+  const root = dirname(folder)
+  const path = `${basename(folder)}/a.txt`
+  await interruptCandidateRestore({ folder, state })
+  const { candidates, named } = start({ root })
+  await candidates.settleInterrupted()
+  expect(named).toEqual({ asked: [path], told: [] })
+
+  const preview = await candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
+  if (!preview.ok) {
+    throw new Error('unreachable')
+  }
+  await candidates.restore('chat', {
+    objectiveRevision: REV,
+    candidate: 1,
+    previewId: preview.previewId,
+    operationId: 'op-1',
+    working: () => false
+  })
+  expect(named).toEqual({ asked: [path, path], told: [path] })
+  expect(await read('a.txt')).toBe('a start\n')
 })

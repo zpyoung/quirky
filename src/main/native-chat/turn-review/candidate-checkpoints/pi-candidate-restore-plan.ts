@@ -19,6 +19,7 @@ import type {
   PiCandidateCheckpointRecords,
   StoredCandidate
 } from './pi-candidate-checkpoint-records'
+import type { CandidateWorkspace } from './pi-candidate-checkpoints'
 import { currentCandidateObjectiveRevision } from './pi-candidate-objective-authority'
 import { candidateRecoveryOf, candidateReferenceOf } from './pi-candidate-views'
 import {
@@ -209,14 +210,15 @@ export function selectPlannedRestoreFiles(
  */
 export async function readyCandidateRestore(args: {
   records: PiCandidateCheckpointRecords
-  workspace(sessionId: string): Promise<{ id: string; folder: string } | null>
+  workspace(sessionId: string): Promise<CandidateWorkspace | null>
   sessionId: string
   objectiveRevision: string
   candidateSeq: number
   /** Restores this process is writing, which only look interrupted. */
   writing: ReadonlySet<number>
 }): Promise<
-  { ok: true; candidate: StoredCandidate; root: string } | { ok: false; reason: PiCandidateRefusal }
+  | { ok: true; candidate: StoredCandidate; root: string; workspaceRoot: string | null }
+  | { ok: false; reason: PiCandidateRefusal }
 > {
   const { records, sessionId, objectiveRevision, candidateSeq } = args
   const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRefusal } => ({
@@ -257,7 +259,9 @@ export async function readyCandidateRestore(args: {
         !args.writing.has(restore.id) &&
         records.getCandidate(restore, restore.candidateSeq)?.rootIdentity === candidate.rootIdentity
     )
-  return isUnsettled ? refused('unavailable') : { ok: true, candidate, root }
+  return isUnsettled
+    ? refused('unavailable')
+    : { ok: true, candidate, root, workspaceRoot: workspace.root }
 }
 
 const PREVIEW_DIFF_LIMIT = 64 * 1024

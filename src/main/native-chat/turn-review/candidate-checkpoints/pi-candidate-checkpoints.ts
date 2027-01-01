@@ -50,8 +50,7 @@ import {
   applyCandidateRestore,
   candidateRestoreAnswer,
   settleInterruptedCandidateRestores,
-  type CandidateRestoreDeps,
-  type CandidateSettleDeps
+  type CandidateRestoreDeps
 } from './pi-candidate-restore-transaction'
 import {
   candidateListOf,
@@ -65,6 +64,8 @@ export type CandidateWorkspace = {
   id: string
   /** The folder the chat's agent runs in. */
   folder: string
+  /** The folder the id covers, when known. The windows name files from there. */
+  root: string | null
 }
 
 type CandidateDeps = {
@@ -458,7 +459,7 @@ export class PiCandidateCheckpoints {
     if (!ready.ok) {
       return ready
     }
-    const { candidate, root } = ready
+    const { candidate, root, workspaceRoot } = ready
     const workspaceId = candidate.workspaceId
     return this.deps.fence(sessionId, root, async () => {
       if (args.working()) {
@@ -505,7 +506,7 @@ export class PiCandidateCheckpoints {
         gateway,
         candidate,
         root,
-        workspaceId,
+        workspaceRoot,
         plan,
         selected,
         previewId: args.previewId,
@@ -551,21 +552,8 @@ export class PiCandidateCheckpoints {
         error
       })
     this.settling = this.settling
-      .then(() =>
-        settleInterruptedCandidateRestores({ ...this.settleDeps(), writing: this.writing })
-      )
+      .then(() => settleInterruptedCandidateRestores({ ...this.deps, writing: this.writing }))
       .catch((error: unknown) => warn(error))
     return this.settling
-  }
-
-  private settleDeps(): CandidateSettleDeps {
-    return {
-      records: this.deps.records,
-      workspace: this.deps.workspace,
-      gateway: this.deps.gateway,
-      fence: this.deps.fence,
-      owe: this.deps.owe,
-      logger: this.deps.logger
-    }
   }
 }

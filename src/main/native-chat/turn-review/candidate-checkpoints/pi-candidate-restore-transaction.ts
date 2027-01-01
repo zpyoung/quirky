@@ -21,15 +21,29 @@ import {
 } from '../revert/backed-up-changes'
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
 import { readRevertFile, type DiskChange } from '../revert/revert-disk-file'
-import { signFileVersion } from '../unsaved-text/file-version-signature'
+import { locateRevertFile } from '../revert/revert-path-guard'
+import {
+  holdWindows,
+  releaseWithWrites,
+  windowPaths,
+  type HeldWindows,
+  type WindowHoldDeps
+} from '../revert/window-held-files'
 import {
   resultOfRestore,
   type PiCandidateCheckpointRecords,
   type StoredCandidate
 } from './pi-candidate-checkpoint-records'
+import type { CandidateWorkspace } from './pi-candidate-checkpoints'
 import type { Plan, PlannedFile } from './pi-candidate-restore-plan'
 
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+/** Files a window holds unsaved text of, or might. */
+const unsavedFilesOf = ({ texts, silentPaths, combinedDiffPaths }: HeldWindows): string[] => [
+  ...texts.map(({ path }) => path),
+  ...silentPaths,
+  ...combinedDiffPaths
+]
 const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRefusal } => ({
   ok: false,
   reason
@@ -38,7 +52,7 @@ const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRe
 export type CandidateRestoreDeps = {
   records: PiCandidateCheckpointRecords
   owe(sessionId: string, operationId: string, paths: readonly string[]): void
-  logger: { warn(message: string, fields: { scope: string; [field: string]: unknown }): void }
+  logger: WindowHoldDeps['logger']
   /** Restores this process is writing, which only look interrupted. */
   writing: Set<number>
   /** Pins the restored state as the new current candidate; failures are logged by the caller. */
@@ -51,23 +65,24 @@ export async function applyCandidateRestore(
     gateway: Pick<UnsavedTextGateway, 'collect'>
     candidate: StoredCandidate
     root: string
-    workspaceId: string
+    workspaceRoot: string | null
     plan: Plan
     selected: PlannedFile[]
     previewId: string
     operationId: string
   }
 ): Promise<PiCandidateRestoreResult> {
-  const { gateway, workspaceId, plan, selected } = args
+  const { gateway, candidate, workspaceRoot, plan, selected } = args
   const changes = selected.flatMap((f) => (f.disk ? [f.disk] : []))
-  const collected = await gateway.collect({ workspaceId, paths: changes.map((c) => c.file.path) })
+  const nameOf = await windowPaths(workspaceRoot)
+  const held = await holdWindows(
+    { gateway, workspaceId: candidate.workspaceId, workspaceRoot, logger: deps.logger },
+    changes.map(({ file }) => file),
+    nameOf
+  )
   const applied: DiskChange[] = []
   try {
-    const unsaved = [
-      ...collected.texts.map(({ path }) => path),
-      ...collected.silentPaths,
-      ...collected.combinedDiffPaths
-    ]
+    const unsaved = unsavedFilesOf(held)
     if (unsaved.length > 0) {
       deps.logger.warn('candidate restore stopped for unsaved text', {
         scope: 'pi-candidates',
@@ -77,16 +92,7 @@ export async function applyCandidateRestore(
     }
     return await applyChanges(deps, args, changes, applied, plan, selected)
   } finally {
-    await collected
-      .release(
-        [],
-        applied.map((change) => ({
-          path: change.file.path,
-          before: change.kind === 'create' ? null : signFileVersion(change.before),
-          after: change.kind === 'remove' ? null : signFileVersion(change.after)
-        }))
-      )
-      .catch(() => undefined)
+    await releaseWithWrites(held, [], applied, nameOf)
   }
 }
 
@@ -213,11 +219,11 @@ function putBack(
 
 export type CandidateSettleDeps = {
   records: PiCandidateCheckpointRecords
-  workspace(sessionId: string): Promise<{ id: string; folder: string } | null>
+  workspace(sessionId: string): Promise<CandidateWorkspace | null>
   gateway(): Pick<UnsavedTextGateway, 'collect'> | undefined
   fence<T>(sessionId: string, folder: string, task: () => Promise<T>): Promise<T>
   owe(sessionId: string, operationId: string, paths: readonly string[]): void
-  logger: { warn(message: string, fields: { scope: string; [field: string]: unknown }): void }
+  logger: WindowHoldDeps['logger']
 }
 
 /**
@@ -260,23 +266,25 @@ export async function settleCandidateRestore(deps: CandidateSettleDeps, id: numb
     if (!current) {
       return
     }
-    if (!(await stillOriginalWorkspace(deps, current, candidate))) {
+    const workspace = await stillOriginalWorkspace(deps, current, candidate)
+    if (!workspace) {
       defer('the workspace folder changed before the restore could be put back')
       return
     }
-    const collected = await gateway
-      .collect({ workspaceId: current.workspaceId, paths: current.changes.map((c) => c.path) })
-      .catch(() => null)
-    if (!collected) {
+    const located = await Promise.all(
+      current.changes.map(({ path }) => locateRevertFile(current.folder, path))
+    )
+    const held = await holdWindows(
+      { gateway, workspaceId: workspace.id, workspaceRoot: workspace.root, logger },
+      located.flatMap((location) => location ?? []),
+      await windowPaths(workspace.root)
+    ).catch(() => null)
+    if (!held) {
       defer('the editors could not be asked')
       return
     }
     try {
-      const unsaved = [
-        ...collected.texts.map(({ path }) => path),
-        ...collected.silentPaths,
-        ...collected.combinedDiffPaths
-      ]
+      const unsaved = unsavedFilesOf(held)
       if (unsaved.length > 0) {
         defer(`an editor may hold unsaved text: ${unsaved.join(', ')}`)
         return
@@ -291,30 +299,30 @@ export async function settleCandidateRestore(deps: CandidateSettleDeps, id: numb
         deps.owe(current.sessionId, current.operationId, differs)
       }
     } finally {
-      await collected.release([], []).catch(() => undefined)
+      await held.release([], [])
     }
   })
 }
 
-/** Whether the folder still is the workspace a restore was for, by id and root identity. */
+/** The chat's workspace while it still is the one a restore was for, by id and root identity. */
 async function stillOriginalWorkspace(
   deps: CandidateSettleDeps,
   restore: { sessionId: string; workspaceId: string; folder: string },
   candidate: StoredCandidate
-): Promise<boolean> {
+): Promise<CandidateWorkspace | null> {
   const workspace = await deps.workspace(restore.sessionId).catch(() => null)
   if (!workspace || workspace.id !== restore.workspaceId) {
-    return false
+    return null
   }
   const [folder, own] = await Promise.all([
     realpath(restore.folder).catch(() => null),
     realpath(workspace.folder).catch(() => null)
   ])
   if (!folder || folder !== own || !candidate.rootIdentity) {
-    return false
+    return null
   }
   const identity = await sourceRootIdentity(folder).catch(() => null)
-  return identity !== null && identity === candidate.rootIdentity
+  return identity === candidate.rootIdentity ? workspace : null
 }
 
 /** Puts back every restore still writing when Quirky stopped, newest first. Restores this
