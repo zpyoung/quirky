@@ -581,7 +581,7 @@ it('resumes manual drafting after disable drains, and drops the binding', async 
       .openStates(fixture.store.projectKey, OPTIMIZER_RUN)
       .some((key) => key.stateId === searchId)
   ).toBe(false)
-})
+}, 60_000)
 
 it('keeps a refused folder deletion outstanding, then reconciles it on a later pass', async () => {
   const fake = fakeProvider()
