@@ -20,7 +20,7 @@ import { trialLimitsSchema } from '../experiments/experiment-plan'
 import { untestedWork } from '../experiments/hidden-test-scorer'
 import { armConfiguration, conditionStatus, type RecordedCase } from '../experiments/recorded-plan'
 import { brokenTrialLimit } from '../experiments/trial-result'
-import type { FindWork } from '../experiments/attempt-folders'
+import { openFolders, type FindWork } from '../experiments/attempt-folders'
 import type { LoopPolicyCandidate } from './loop-policy-candidate'
 import { digestOfLoopPolicy } from './loop-recommendation'
 
@@ -114,12 +114,6 @@ export const loopPairedCaseSchema = z.strictObject({
   taskId: tokenSchema
 })
 
-/**
- * One frozen paired run. Cases, arms, limits and the dataset experiment are pinned at
- * start; editing any of them afterwards makes this record refuse, by name, instead of
- * quietly measuring something else. It activates nothing.
- */
-
 const armSchema = (armId: 'baseline' | 'candidate') =>
   z.strictObject({
     armId: z.literal(armId),
@@ -130,6 +124,11 @@ const armSchema = (armId: 'baseline' | 'candidate') =>
     policy: loopArmPolicySchema
   })
 
+/**
+ * One frozen paired run. Cases, arms, limits and the dataset experiment are pinned at
+ * start; editing any of them afterwards makes this record refuse, by name, instead of
+ * quietly measuring something else. It activates nothing.
+ */
 export const loopPairedRunSchema = z.strictObject({
   version: z.literal(1),
   kind: z.literal('loop-paired-run'),
@@ -489,6 +488,16 @@ export type LoopOpenFolder = {
   arm: string
   caseKey: string | null
   path: string | null
+}
+
+export function openLoopFolders(store: RecordedStore, run: LoopPairedRun): LoopOpenFolder[] {
+  const caseKeys = new Map(scheduleOf(run).map((attempt) => [attempt.operationId, attempt.caseKey]))
+  return openFolders(store, run.runId).map(({ workspaceId, arm, operationId, path }) => ({
+    workspaceId,
+    arm,
+    caseKey: caseKeys.get(operationId) ?? null,
+    path
+  }))
 }
 
 /**

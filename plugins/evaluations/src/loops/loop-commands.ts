@@ -20,14 +20,13 @@ import {
   type LoopConditions
 } from './loop-recommendation'
 import { buildLoopPolicyCandidate, loopPolicyCandidateDigest } from './loop-policy-candidate'
-import { openFolders } from '../experiments/attempt-folders'
 import {
   handleLoopPairedAction,
   isGrantedNow,
   outcomeRuleDigest,
   recordedStoreFor
 } from './loop-paired-commands'
-import { scheduleOf, type LoopOpenFolder } from './loop-paired-run'
+import { openLoopFolders, type LoopOpenFolder } from './loop-paired-run'
 import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
 import { StoredLoops } from './loop-store'
 import { syncLoops } from './loop-sync'
@@ -139,14 +138,7 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
         try {
           const { store } = await recordedStoreFor(context, db, input.projectKey)
           for (const run of loops.pairedRuns()) {
-            const schedule = scheduleOf(run)
-            openFoldersByRun[run.runId] = openFolders(store, run.runId).map((folder) => ({
-              workspaceId: folder.workspaceId,
-              arm: folder.arm,
-              caseKey:
-                schedule.find((item) => item.operationId === folder.operationId)?.caseKey ?? null,
-              path: folder.path
-            }))
+            openFoldersByRun[run.runId] = openLoopFolders(store, run)
           }
         } catch {
           openFoldersByRun = {}
@@ -364,10 +356,7 @@ export async function changeLoops(
   if (input.action === 'recommend-policy') {
     // The grant is asked now, not remembered from the last successful read: a
     // project withdrawn just before this request has no current sharing to bound to.
-    const isGranted = await context.projects
-      .catalog()
-      .then(({ approved }) => approved.includes(input.projectKey))
-      .catch(() => false)
+    const isGranted = await isGrantedNow(context, input.projectKey)
     return withProjectDb(input.projectKey, (db) =>
       answer(async () => {
         const loops = new StoredLoops(db, input.projectKey)

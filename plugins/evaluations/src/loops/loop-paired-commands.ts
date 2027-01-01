@@ -38,6 +38,7 @@ import {
   loopArmPolicySchema,
   loopArmSubject,
   loopFindWork,
+  openLoopFolders,
   scheduleOf,
   scoreLoopPairedRun,
   type LoopPairedRun
@@ -465,17 +466,7 @@ export async function handleLoopPairedAction(
         if (reasonsAfterOpen.length > 0) {
           return { ok: false, reasons: reasonsAfterOpen }
         }
-        const schedule = scheduleOf(run)
-        return {
-          ok: true,
-          folders: openFolders(store, run.runId).map((folder) => ({
-            workspaceId: folder.workspaceId,
-            arm: folder.arm,
-            caseKey:
-              schedule.find((item) => item.operationId === folder.operationId)?.caseKey ?? null,
-            path: folder.path
-          }))
-        }
+        return { ok: true, folders: openLoopFolders(store, run) }
       }
       if (input.action === 'take-loop-attempt') {
         const folder = folderOf(store, input.workspaceId)
