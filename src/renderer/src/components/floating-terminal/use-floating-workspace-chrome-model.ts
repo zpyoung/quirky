@@ -1,7 +1,7 @@
 import { focusFloatingAvatarPane } from './floating-avatar-focus'
 import { removeGroupLayoutLeaf } from '../../../../shared/workspace-layout/tab-group-layout-tree'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-group-moves'
-import { useLayoutEffect, useMemo } from 'react'
+import { useCallback, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { toVisibleTabType, type TabGroupLayoutNode } from '../../../../shared/tab-types'
@@ -132,11 +132,11 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
     }
   }, [avatarEnabled, toolsEnabled, originalHasTool, focusedGroupId, originalGroupId])
 
-  const selectAvatar = (): void => {
+  const selectAvatar = useCallback((): void => {
     selectFloatingAvatar()
     useAppStore.getState().focusGroup(worktreeId, originalGroupId)
     requestAnimationFrame(focusFloatingAvatarPane)
-  }
+  }, [originalGroupId])
   const toolsOnlyLayout =
     !avatarEnabled && !originalHasTool && storedSurface.kind === 'workspace'
       ? removeGroupLayoutLeaf(storedSurface.layout, originalGroupId)
@@ -183,13 +183,9 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
               .filter((id) => id && !(avatarSelected && id === originalGroupId))
           : []
       ),
-      selectAvatar: () => {
-        selectFloatingAvatar()
-        useAppStore.getState().focusGroup(worktreeId, originalGroupId)
-        requestAnimationFrame(focusFloatingAvatarPane)
-      }
+      selectAvatar
     }),
-    [avatarEnabled, avatarSelected, originalGroupId, toolsEnabled, visibleGroupKey]
+    [avatarEnabled, avatarSelected, originalGroupId, selectAvatar, toolsEnabled, visibleGroupKey]
   )
   const activeTab =
     toolsEnabled && !(avatarSelected && visibleFocusedGroupId === originalGroupId)
