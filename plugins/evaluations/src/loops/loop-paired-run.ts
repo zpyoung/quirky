@@ -238,13 +238,16 @@ export function scheduleOf(run: LoopPairedRun): LoopPairedAttempt[] {
   return attempts
 }
 
-/** The folder work for one run, in the shape the attempt-folder machinery consumes. */
-export function loopFindWork(run: LoopPairedRun, isClosed: boolean): FindWork {
+/**
+ * The folder work for one run, in the shape the attempt-folder machinery consumes. It asks `isOver`
+ * in the transaction that claims or takes a folder, because the run can end while one is made.
+ */
+export function loopFindWork(run: LoopPairedRun, isOver: () => boolean): FindWork {
   return (store, workId) => {
     if (workId !== run.runId) {
       throw new DatasetProblem('loop_run_unknown', workId)
     }
-    if (isClosed) {
+    if (isOver()) {
       throw new DatasetProblem('loop_run_closed', run.runId)
     }
     return { datasetExperimentId: run.datasetExperimentId, attempts: scheduleOf(run) }

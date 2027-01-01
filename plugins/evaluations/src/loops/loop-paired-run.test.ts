@@ -213,7 +213,14 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
     experiments: fixture.experiments,
     vault: fixture.vault
   })
-  await openAttemptFolders(store, run.runId, Date.now() + 10_000, loopFindWork(run, false))
+  let isOver = true
+  const findWork = loopFindWork(run, () => isOver)
+  await expect(openAttemptFolders(store, run.runId, Date.now(), findWork)).rejects.toThrow(
+    'loop_run_closed'
+  )
+  expect(openFolders(store, run.runId)).toEqual([])
+  isOver = false
+  await openAttemptFolders(store, run.runId, Date.now() + 10_000, findWork)
   const folders = openFolders(store, run.runId)
   expect(folders).toHaveLength(4)
   const schedule = scheduleOf(run)
@@ -241,7 +248,7 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
         repair: null
       },
       OWNER,
-      loopFindWork(run, false)
+      findWork
     )
   }
 

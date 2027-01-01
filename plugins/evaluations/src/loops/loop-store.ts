@@ -277,6 +277,14 @@ export class StoredLoops {
     })
   }
 
+  /** A run ends with its comparison, or when a person deletes the stored runs. */
+  isPairedRunOver(runId: string): boolean {
+    return (
+      this.records.state(this.key(runId, LOOP_PAIRED_RUN)) === null ||
+      this.records.state(this.key(runId, LOOP_PAIRED_COMPARISON)) !== null
+    )
+  }
+
   /**
    * The nonacting comparison derived from one run's recorded pairs. Immutable:
    * the first derivation for a run is kept, later saves for that run are ignored.

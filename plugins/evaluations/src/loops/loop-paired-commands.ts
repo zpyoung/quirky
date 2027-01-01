@@ -211,8 +211,7 @@ export async function handleLoopPairedAction(
             .pairedRuns()
             .some(
               (run) =>
-                run.candidateDigest === input.candidateDigest &&
-                !loops.comparisons().some((item) => item.runId === run.runId)
+                run.candidateDigest === input.candidateDigest && !loops.isPairedRunOver(run.runId)
             )
         ) {
           return {
@@ -296,7 +295,7 @@ export async function handleLoopPairedAction(
                 .some(
                   (item) =>
                     item.candidateDigest === input.candidateDigest &&
-                    !loops.comparisons().some((comparison) => comparison.runId === item.runId)
+                    !loops.isPairedRunOver(item.runId)
                 )
             ) {
               bail([{ code: 'loop_run_already_open', subject: input.candidateDigest }])
@@ -447,17 +446,13 @@ export async function handleLoopPairedAction(
         }
         return { ok: false, reasons: [{ code: 'loop_run_closed', subject: run.runId }] }
       }
+      const findWork = loopFindWork(run, () => loops.isPairedRunOver(run.runId))
       if (input.action === 'open-loop-attempt') {
-        await openAttemptFolders(
-          store,
-          run.runId,
-          Date.now() + PANEL_BUDGET_MS,
-          loopFindWork(run, false)
-        )
+        await openAttemptFolders(store, run.runId, Date.now() + PANEL_BUDGET_MS, findWork)
         // Revalidated again after opening, before any path is exposed: on
         // refusal the folders stay stored for resume or abandon, unleaked.
         const grantedAfterOpen = await isGrantedNow(context, input.projectKey)
-        const reasonsAfterOpen = loops.comparisons().some((item) => item.runId === run.runId)
+        const reasonsAfterOpen = loops.isPairedRunOver(run.runId)
           ? [{ code: 'loop_run_closed', subject: run.runId }]
           : [
               ...candidateIntactReasons(db, input.projectKey, loops, candidate, grantedAfterOpen),
@@ -488,7 +483,7 @@ export async function handleLoopPairedAction(
             repair: null
           },
           person,
-          loopFindWork(run, false)
+          findWork
         )
         return { ok: true }
       }
@@ -499,7 +494,7 @@ export async function handleLoopPairedAction(
           if (!(await isGrantedNow(context, input.projectKey))) {
             return true
           }
-          return loops.comparisons().some((item) => item.runId === run.runId)
+          return loops.isPairedRunOver(run.runId)
         })
         return { ok: true, scored, stopped }
       }
