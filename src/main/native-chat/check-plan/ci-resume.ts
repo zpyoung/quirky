@@ -338,11 +338,9 @@ export class CiResume {
       this.settleUndelivered(sessionId, watch, 'superseded')
       return
     }
-    const outcome = await this.deps.sendTurn({
-      sessionId,
-      text: watch.message,
-      clientOperationId: sendOperationId(watch)
-    })
+    const clientOperationId = sendOperationId(watch)
+    records.carryCorrectionIn(sessionId, watch.operationId, clientOperationId)
+    const outcome = await this.deps.sendTurn({ sessionId, text: watch.message, clientOperationId })
     const progress =
       outcome === 'sent' ? 'started' : outcome === 'queued' ? 'overtaken' : 'not-continued'
     corrections.settle(sessionId, watch.operationId, progress)
