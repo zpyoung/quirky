@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { canonicalDigest, type JsonValue } from '../evidence/canonical-digest'
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
 import {
+  chatRunning,
   endedChat,
   findLaunchedChat,
   refused,
@@ -207,6 +208,12 @@ export function optimizerWorker(
   const loadLive = async (): Promise<LiveApproval | null> => deps.liveApproval().catch(() => null)
   const missingContract = (): string | null =>
     OPTIMIZER_CONTRACTS.find((name) => deps.contractsOf()[name] !== 1) ?? null
+  const endAgent = (operationId: string, reference: string): Promise<LaunchedChat | null> =>
+    stopLaunchedChat(hosts, {
+      operationId: optimizerStopOperationId(operationId),
+      projectKey,
+      sessionId: reference
+    })
   const draftFrom = async (
     chat: LaunchedChat,
     reference: string,
@@ -389,20 +396,22 @@ export function optimizerWorker(
         return unfinished
       }
       const output = await draftFrom(chat, reference, context.request)
-      await close(context.request.operationId)
-      return { ...endedChat(chat), output }
+      const { operationId } = context.request
+      // An agent that answered is idle, not gone.
+      const left = chat.agentEnded ? chat : await endAgent(operationId, reference)
+      if (left === null) {
+        return chatRunning(chat, now())
+      }
+      await close(operationId)
+      return { ...endedChat(left), output }
     },
     async stop(operationId: string, reference: string): Promise<{ ended: boolean }> {
-      const stopped = await stopLaunchedChat(hosts, {
-        operationId: optimizerStopOperationId(operationId),
-        projectKey,
-        sessionId: reference
-      })
+      const left = await endAgent(operationId, reference)
       // Only an ended agent's folder may go: while it may still run, the scope stays pinned.
-      if (stopped) {
+      if (left) {
         await close(operationId)
       }
-      return { ended: stopped !== null }
+      return { ended: left !== null }
     }
   }
 }
