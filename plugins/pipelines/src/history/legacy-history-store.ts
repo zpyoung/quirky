@@ -6,7 +6,8 @@ import {
   LEGACY_PAGE_MAX,
   legacyLedgerSchema,
   type LegacyCost,
-  type LegacyRun
+  type LegacyRun,
+  type LegacySession
 } from './legacy-history-schema'
 import {
   legacyStreamKey,
@@ -15,7 +16,7 @@ import {
   type LegacyImportSummary
 } from './legacy-history-import'
 import { displayId, legacyDigest, sanitizeToken } from './legacy-history-redact'
-import { aggregateLegacyCost, runLegacyCost, sessionLegacyCost } from './legacy-history-cost'
+import { aggregateLegacyCost, legacySessionCosts } from './legacy-history-cost'
 
 /**
  * Persistence for imported legacy history, in its own table on the plugin
@@ -156,6 +157,13 @@ type StreamRowData = {
   imported_at: string
   imported_by: string | null
   body_json: string
+}
+
+function sessionsCost(
+  sessions: readonly LegacySession[],
+  costs: ReadonlyMap<LegacySession, LegacyCost>
+): LegacyCost {
+  return aggregateLegacyCost(sessions.flatMap((session) => costs.get(session) ?? []))
 }
 
 function decodeCursor(cursor: string): { offset: number; digest: string } {
@@ -300,7 +308,11 @@ export class LegacyHistoryStore {
     return plan.summary
   }
 
-  private summarize(row: StreamRow, run: LegacyRun): LegacyRunSummary {
+  private summarize(
+    row: StreamRow,
+    run: LegacyRun,
+    costs: ReadonlyMap<LegacySession, LegacyCost>
+  ): LegacyRunSummary {
     return {
       source: 'legacy-import',
       runKey: JSON.stringify([row.ownerHostId, row.workstreamId, run.runId]),
@@ -316,7 +328,10 @@ export class LegacyHistoryStore {
       revision: run.revision,
       definitionId: displayId(run.definition.id),
       stageCount: run.stages.length,
-      cost: runLegacyCost(run),
+      cost: sessionsCost(
+        run.stages.flatMap(({ sessions }) => sessions),
+        costs
+      ),
       importedAt: row.importedAt,
       sourceDigest: row.digest,
       sequence: row.sequence
@@ -340,7 +355,10 @@ export class LegacyHistoryStore {
     }
     const limit = clampLimit(opts.limit, LEGACY_PAGE_DEFAULT, LEGACY_PAGE_MAX)
     const summaries = rows
-      .flatMap((row) => row.runs.map((run) => this.summarize(row, run)))
+      .flatMap((row) => {
+        const costs = legacySessionCosts(row.runs)
+        return row.runs.map((run) => this.summarize(row, run, costs))
+      })
       .filter((s) => !opts.status || s.status === opts.status)
       .sort((a, b) => {
         const byTime = Date.parse(b.startedAt) - Date.parse(a.startedAt)
@@ -391,6 +409,7 @@ export class LegacyHistoryStore {
       LEGACY_DETAIL_STAGES_DEFAULT,
       LEGACY_DETAIL_STAGES_MAX
     )
+    const costs = legacySessionCosts(row.runs)
     const stages = run.stages.slice(offset, offset + limit).map((stage) => ({
       stageId: stage.stageId,
       status: stage.status,
@@ -398,7 +417,7 @@ export class LegacyHistoryStore {
       round: stage.round,
       openedAt: stage.openedAt,
       finishedAt: stage.finishedAt,
-      cost: aggregateLegacyCost(stage.sessions.map((s) => sessionLegacyCost(s))),
+      cost: sessionsCost(stage.sessions, costs),
       sessions: stage.sessions.map((session) => ({
         attempt: session.attempt,
         sessionId: displayId(session.sessionId),
@@ -410,7 +429,7 @@ export class LegacyHistoryStore {
         startedAt: session.startedAt,
         endedAt: session.endedAt,
         outcome: session.outcome,
-        cost: sessionLegacyCost(session)
+        cost: sessionsCost([session], costs)
       })),
       decisions: stage.decisions.map((d) => ({
         ...d,
@@ -432,7 +451,7 @@ export class LegacyHistoryStore {
         importedBy: row.importedBy === null ? null : sanitizeToken(row.importedBy)
       },
       sourceDigest: row.digest,
-      run: this.summarize(row, run),
+      run: this.summarize(row, run, costs),
       stages,
       totalStages: run.stages.length,
       nextStageCursor: next < run.stages.length ? encodeCursor(next, row.digest) : null

@@ -1,11 +1,7 @@
+import { addedCosts } from '@quirky/plugin-sdk/agent-usage'
 import type { LegacyCost, LegacyRun, LegacySession } from './legacy-history-schema'
 
-/**
- * Cost rollup ported from the legacy store's aggregateCost/attemptCosts:
- * usage samples are cumulative micros per (session, currency), so a session's
- * cost is the sum of positive deltas between successive samples.
- */
-
+/** Totals costs the way the legacy store's aggregateCost did. */
 export function aggregateLegacyCost(costs: readonly LegacyCost[]): LegacyCost {
   const known = costs.filter((c) => c.micros !== null)
   const currency = known[0]?.currency ?? null
@@ -29,24 +25,27 @@ export function aggregateLegacyCost(costs: readonly LegacyCost[]): LegacyCost {
   }
 }
 
-export function sessionLegacyCost(session: LegacySession): LegacyCost {
-  const high = new Map<string, number>()
-  const amounts = [...session.usage]
-    .sort((a, b) => a.capturedAt - b.capturedAt)
-    .map((sample) => {
-      const before = high.get(sample.currency) ?? 0
-      high.set(sample.currency, Math.max(before, sample.micros))
-      return {
-        currency: sample.currency,
-        micros: String(Math.max(0, sample.micros - before)),
-        quality: sample.quality
-      }
-    })
-  return aggregateLegacyCost(amounts)
-}
-
-export function runLegacyCost(run: LegacyRun): LegacyCost {
-  return aggregateLegacyCost(
-    run.stages.flatMap((stage) => stage.sessions.map((session) => sessionLegacyCost(session)))
+/**
+ * What each session's part in a stage cost. Its samples carry the running total of the whole agent
+ * session, so one that went on into a later stage or round must not count its earlier cost again.
+ */
+export function legacySessionCosts(runs: readonly LegacyRun[]): Map<LegacySession, LegacyCost> {
+  const sessions = runs.flatMap((run) => run.stages.flatMap((stage) => stage.sessions))
+  const samples = sessions
+    .flatMap((session) => session.usage.map((sample) => ({ session, sample })))
+    .sort((a, b) => a.sample.capturedAt - b.sample.capturedAt)
+  const added = addedCosts(
+    samples.map(({ session, sample }) => ({
+      sessionId: session.sessionId,
+      micros: String(sample.micros),
+      currency: sample.currency,
+      quality: sample.quality
+    }))
   )
+  const amounts = new Map<LegacySession, LegacyCost[]>(sessions.map((session) => [session, []]))
+  samples.forEach(({ session, sample }, index) => {
+    const micros = added[index]?.toString() ?? null
+    amounts.get(session)?.push({ currency: sample.currency, micros, quality: sample.quality })
+  })
+  return new Map([...amounts].map(([session, costs]) => [session, aggregateLegacyCost(costs)]))
 }
