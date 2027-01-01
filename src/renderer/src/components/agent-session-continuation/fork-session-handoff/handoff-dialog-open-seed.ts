@@ -10,7 +10,7 @@ import {
   type ForkSessionHandoffIncludeToggles
 } from '../../../../../shared/fork-session-handoff/handoff-settings-types'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
-import { PI_BOLT_AGENT_ID } from '../../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../../../shared/plugins/pi-bolt-agent-id'
 import type { StructuredAgentId } from '../../../../../shared/agent-session-provider-handle'
 import { hasSpecificStartDirectory } from '../agent-session-continuation-selection'
 import { restoreHandoffDraft, type HandoffDraftSourceIdentity } from './handoff-draft-preservation'
@@ -56,20 +56,14 @@ export function buildHandoffDialogOpenSeed({
   // stale; reseeding it would silently launch (or block on) an agent that cannot run.
   const validSeedAgent = (agent: string | null | undefined): StructuredAgentId | null =>
     agent && (isTuiAgent(agent) || agent === PI_BOLT_AGENT_ID) ? agent : null
-  const allSettings = useAppStore.getState().settings
   const piBoltDefault =
-    allSettings?.defaultAgentOpensChat === true &&
-    allSettings?.newChatEngine?.agent === PI_BOLT_AGENT_ID &&
+    piBoltIsDefault(useAppStore.getState().settings) &&
     !hasSpecificStartDirectory(seededTarget?.initialCwd, seededTarget?.workspacePath)
       ? PI_BOLT_AGENT_ID
       : null
 
   return {
-    targetWorktreeId:
-      restored?.targetWorktreeId &&
-      resolveHandoffTarget(useAppStore.getState(), restored.targetWorktreeId)
-        ? restored.targetWorktreeId
-        : anchorWorktreeId,
+    targetWorktreeId: seededTargetWorktreeId,
     selectedAgent:
       validSeedAgent(restored?.selectedAgent) ??
       validSeedAgent(preferences?.lastAgent) ??

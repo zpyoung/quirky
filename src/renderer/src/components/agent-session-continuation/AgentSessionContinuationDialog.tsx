@@ -33,7 +33,7 @@ import {
 } from '@/lib/launch-agent-session-continuation'
 import { useAppStore } from '@/store'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
-import { PI_BOLT_AGENT_ID } from '../../../../shared/plugins/pi-bolt-agent-id'
+import { PI_BOLT_AGENT_ID, piBoltIsDefault } from '../../../../shared/plugins/pi-bolt-agent-id'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import {
   chooseInitialContinuationAgent,
@@ -68,6 +68,7 @@ export function AgentSessionContinuationDialog({
   const [starting, setStarting] = useState(false)
   const [showStarting, setShowStarting] = useState(false)
   const disabledAgents = settings?.disabledTuiAgents ?? EMPTY_DISABLED_AGENTS
+  const piBoltDefault = piBoltIsDefault(settings)
 
   const agents = useMemo(
     () =>
@@ -112,9 +113,7 @@ export function AgentSessionContinuationDialog({
         // Why guard-aware: the chat default only applies where a chat can honor the
         // requested start directory; otherwise the TUI choice stands.
         setSelectedPiBolt(
-          settings?.defaultAgentOpensChat === true &&
-            settings?.newChatEngine?.agent === PI_BOLT_AGENT_ID &&
-            !hasSpecificStartDirectory(request.initialCwd, request.workspacePath)
+          piBoltDefault && !hasSpecificStartDirectory(request.initialCwd, request.workspacePath)
         )
       })
       .catch((error) => {
@@ -134,14 +133,7 @@ export function AgentSessionContinuationDialog({
     return () => {
       cancelled = true
     }
-  }, [
-    disabledAgents,
-    open,
-    request,
-    settings?.defaultTuiAgent,
-    settings?.defaultAgentOpensChat,
-    settings?.newChatEngine?.agent
-  ])
+  }, [disabledAgents, open, request, settings?.defaultTuiAgent, piBoltDefault])
 
   useEffect(() => {
     if (!starting) {
