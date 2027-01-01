@@ -70,6 +70,27 @@ export function experimentList({ experiments, folders, paybackRanking }, reasons
   ]
 }
 
+const moneyUnit = ({ currency }) => `${String(currency ?? 'USD').toLowerCase()}-micros`
+
+/** Only an eligible entry may recommend anything. A blocked one shows its reasons and no projection. */
+const paybackLine = (entry, candidate, context) =>
+  el(
+    'p',
+    {},
+    entry.isEligible
+      ? context.t('experiments.payback.paysBack', {
+          candidate,
+          completions: String(entry.conservativePaybackCompletions ?? entry.paybackCompletions),
+          volume: String(entry.volume),
+          net: amountText(
+            context,
+            moneyUnit(entry),
+            entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
+          )
+        })
+      : candidate
+  )
+
 /** Realized delivery savings, apart from the conservative projection it sits beside. */
 function realizedLine(entry, context) {
   return entry.isEligible && entry.realizedUnitSavingsMicros !== null && entry.delivery
@@ -77,11 +98,7 @@ function realizedLine(entry, context) {
         'p',
         {},
         context.t('experiments.payback.realized', {
-          amount: amountText(
-            context,
-            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
-            entry.realizedUnitSavingsMicros
-          ),
+          amount: amountText(context, moneyUnit(entry), entry.realizedUnitSavingsMicros),
           windowDays: String(entry.delivery.windowDays ?? '?'),
           successes: String(entry.delivery.candidate.successes)
         })
@@ -100,22 +117,10 @@ function paybackRankingSection(ranking, experiments, context, open, setAssumptio
     experiments.find((item) => item.experimentId === experimentId)?.name ?? experimentId
   const lines = ranking.map((entry) => {
     const candidate = `${nameOf(entry.experimentId)} · ${entry.armId ?? entry.candidateDigest}`
-    const head = entry.isEligible
-      ? t('experiments.payback.paysBack', {
-          candidate,
-          completions: String(entry.conservativePaybackCompletions ?? entry.paybackCompletions),
-          volume: String(entry.volume),
-          net: amountText(
-            context,
-            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
-            entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
-          )
-        })
-      : candidate
     return el(
       'div',
       {},
-      el('p', {}, head),
+      paybackLine(entry, candidate, context),
       realizedLine(entry, context),
       entry.reasons.length > 0
         ? reasonList('experiments.payback.rankingTitle', entry.reasons, context)
@@ -644,20 +649,6 @@ function paybackSection(data, context) {
   }
   const lines = payback.map((entry) => {
     const candidate = armName(plan, entry.armId ?? entry.candidateDigest)
-    // Only an eligible entry may recommend anything. Blocked entries show their reasons and
-    // no projection at all, however the raw savings arithmetic looks.
-    const head = entry.isEligible
-      ? t('experiments.payback.paysBack', {
-          candidate,
-          completions: String(entry.conservativePaybackCompletions ?? entry.paybackCompletions),
-          volume: String(entry.volume),
-          net: amountText(
-            context,
-            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
-            entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
-          )
-        })
-      : candidate
     const range =
       entry.isEligible &&
       entry.unitSavingsLowMicros !== null &&
@@ -667,15 +658,15 @@ function paybackSection(data, context) {
             'p',
             {},
             t('experiments.payback.range', {
-              low: amountText(context, 'usd-micros', entry.unitSavingsLowMicros),
-              high: amountText(context, 'usd-micros', entry.unitSavingsHighMicros)
+              low: amountText(context, moneyUnit(entry), entry.unitSavingsLowMicros),
+              high: amountText(context, moneyUnit(entry), entry.unitSavingsHighMicros)
             })
           )
         : null
     return el(
       'div',
       {},
-      el('p', {}, head),
+      paybackLine(entry, candidate, context),
       range,
       realizedLine(entry, context),
       entry.reasons.length > 0
