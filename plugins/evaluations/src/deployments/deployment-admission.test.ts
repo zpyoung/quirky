@@ -46,6 +46,7 @@ import {
   type DeploymentPlan,
   type DeploymentPlanFile
 } from './deployment-plan'
+import type { DeploymentState } from './deployment-state'
 import {
   approveLiveTrial,
   assignUnit,
@@ -54,8 +55,7 @@ import {
   openDeployment,
   qualifyDeployment,
   recordOutcome,
-  stopDeployment,
-  type DeploymentState
+  stopDeployment
 } from './deployment-store'
 
 const sha = (character: string): string => character.repeat(64)

@@ -14,7 +14,8 @@ import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import type { DeploymentPlan } from './deployment-plan'
 import { observationProblems, type CurrentProviderObservation } from './deployment-observation'
 import { qualificationBlockers, withdrawalBlockers } from './qualification'
-import { loadDeployment, type DeploymentState } from './deployment-store'
+import type { DeploymentState } from './deployment-state'
+import { loadDeployment } from './deployment-store'
 
 /**
  * Dry-run admission for live deployments (FAB-81), decided and recorded at the execution

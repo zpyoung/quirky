@@ -1,4 +1,3 @@
-import type { PipelineStage } from '../domain/pipeline-schema'
 import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'

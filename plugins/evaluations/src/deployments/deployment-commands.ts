@@ -20,18 +20,17 @@ import { openedRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
 import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
 import { withdrawalBlockers } from './qualification'
+import { DEPLOYMENT, type DeploymentState } from './deployment-state'
 import {
   approveLiveTrial,
   assignUnit,
-  DEPLOYMENT,
   deploymentKey,
   loadDeployment,
   openDeployment,
   qualifyDeployment,
   recordOutcome,
   rollbackDeployment,
-  stopDeployment,
-  type DeploymentState
+  stopDeployment
 } from './deployment-store'
 
 const LIST_LIMIT = 50
