@@ -39,7 +39,7 @@ export function readJournalLineage(
   received: Omit<JournalTrajectoryInput, 'items'> & { items: readonly AgentJournalRenderItem[] }
 ): JournalLineage {
   const input = withScopeTokens(received)
-  const rows = received.items.toSorted(compareAgentJournalItems)
+  const rows = [...received.items].sort(compareAgentJournalItems)
   const lineage = new JournalStretches(
     input,
     firstJournalAttempt(received.scope.session),
