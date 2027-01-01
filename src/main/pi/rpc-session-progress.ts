@@ -152,23 +152,6 @@ export type PiCheckpointObserver = {
   ) => boolean
 }
 
-/** Reads the opt-in progress mode from session deps; off unless explicitly enabled. */
-export function resolvePiProgressMode(deps: {
-  progressMode?: PiProgressMode | (() => PiProgressMode)
-  progressObservation?: boolean | (() => boolean)
-}): PiProgressMode {
-  if (typeof deps.progressMode === 'function') {
-    return deps.progressMode()
-  }
-  if (deps.progressMode !== undefined) {
-    return deps.progressMode
-  }
-  if (typeof deps.progressObservation === 'function') {
-    return deps.progressObservation() ? 'observe' : 'off'
-  }
-  return deps.progressObservation === true ? 'observe' : 'off'
-}
-
 function compareSnapshots(
   prev: PiCheckpointSnapshot,
   snap: PiCheckpointSnapshot

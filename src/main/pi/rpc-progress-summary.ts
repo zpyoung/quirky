@@ -581,16 +581,3 @@ export function trajectoryLivePublisher(
 }
 
 export type TrajectoryLivePublisher = ReturnType<typeof trajectoryLivePublisher>
-
-/** Publishes both agent-data keys for one session; a null clears its key (revocation/off). */
-export function publishTrajectoryLiveData(
-  source: TrajectoryLiveSource | null | undefined,
-  snapshot: TrajectoryLiveSnapshot | null | undefined,
-  capturedAt: number,
-  publish: (key: string, value: TrajectoryLiveSummary | TrajectoryLiveEvidencePages | null) => void
-): void {
-  publishTrajectoryLiveSummary(source, snapshot, capturedAt, ({ summary, pages }) => {
-    publish('trajectory:summary', summary)
-    publish('trajectory:evidence', pages)
-  })
-}
