@@ -222,10 +222,12 @@ export function describeLoops(
     policyCandidateCount: policyCandidates.length,
     pairedRuns: pairedRuns
       .toSorted((a, b) => b.createdAt - a.createdAt)
-      // Only this list closes a run's folders, so a run that has one is never cut off.
+      // Only this list resumes a run and closes its folders, so one that needs either is never cut off.
       .filter(
         ({ runId }, index) =>
-          index < RECOMMENDATIONS_SHOWN || (openFoldersByRun[runId]?.length ?? 0) > 0
+          index < RECOMMENDATIONS_SHOWN ||
+          !overRunIds.has(runId) ||
+          (openFoldersByRun[runId]?.length ?? 0) > 0
       )
       .map((run) => {
         const candidate = policyCandidates.find(

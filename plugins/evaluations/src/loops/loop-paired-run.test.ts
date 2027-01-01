@@ -22,6 +22,7 @@ import {
   type LoopPolicyCandidate
 } from './loop-policy-candidate'
 import { recommendLoopPolicy, type LoopConditions } from './loop-recommendation'
+import { describeLoops } from './loop-report'
 import {
   createLoopPairedRun,
   deriveLoopComparison,
@@ -328,6 +329,27 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
   })
   expect(missing.summary.omittedPairs).toBe(1)
   expect(missing.pairs[0]?.omittedReason).toBe('attempt_missing')
+
+  // Runs that are over make way in the list. One that isn't can only be resumed there.
+  const newer = Array.from({ length: 8 }, (_, index) => ({
+    ...run,
+    runId: `looprun-over-${index}`,
+    createdAt: run.createdAt + 1 + index
+  }))
+  const listed = describeLoops(
+    [],
+    {
+      sync: null,
+      isObserving: true,
+      hasRule: true,
+      pairedRuns: [run, ...newer],
+      comparisons: newer.map(({ runId }) => ({ ...comparison, runId })),
+      now: NOW
+    },
+    0
+  ).pairedRuns
+  expect(listed.filter(({ isOver }) => !isOver).map(({ runId }) => runId)).toEqual([run.runId])
+  expect(listed.length).toBeLessThan(newer.length)
 })
 
 it('rolls back a registration when the surrounding transaction fails', async () => {
