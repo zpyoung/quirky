@@ -121,6 +121,24 @@ describe('a loop that a rubric judges', () => {
     expect(own).not.toContain('SECRET-RATIONALE')
   })
 
+  it("limits what a Codex loop's separate Claude judge may spend to the cost cap", async () => {
+    const cli = scriptedAssessor([supported])
+    const { h } = start(cli, {
+      paid: true,
+      loop: { agent: 'codex' },
+      config: {
+        adaptive: { ...adaptive('loop'), assessor: 'claude' },
+        caps: { maxIterations: 2, maxCostUsd: 2 }
+      }
+    })
+    await h.run()
+
+    expect(h.row()).toMatchObject({ state: 'completed', pauseReason: null, pauseDetail: null })
+    const [request] = cli.run.mock.calls[0] ?? []
+    expect(request?.binary).toBe('claude')
+    expect(request?.args.slice(-2)).toEqual(['--max-budget-usd', '0.25'])
+  })
+
   it('does not complete on an unknown rubric, even with every command passing', async () => {
     const { h } = start({ run: async () => ({ ok: false, error: 'offline' }) })
     await h.run()

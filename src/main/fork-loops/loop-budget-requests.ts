@@ -11,11 +11,11 @@ import {
   LOOP_INTERRUPT_GRACE_MS,
   LOOP_MODEL_CALL_MAX_MICROS
 } from '../../shared/fork-loops/loop-budget-terms'
+import { judgeSupportForAgent } from '../../shared/fork-loops/loop-judge-support'
 import type { LoopCallRound, LoopMeteredCall } from './loop-call-meter'
 import type { StoredLoop } from './loop-database'
 import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-state'
 import { isUnmeasured } from './loop-budget-records'
-import { evaluatorCliForAgent } from './loop-evaluator'
 import { raceIdOf } from './loop-race-requests'
 
 export type AttemptSlot = { n: number; attempt: number }
@@ -173,7 +173,7 @@ export function planCall(
       : null
   const pool = verified === null ? 'work' : 'final'
   const isMetered = kind !== 'check'
-  const canBoundCost = kind === 'referee' || evaluatorCliForAgent(agent) === 'claude'
+  const canBoundCost = kind === 'referee' || judgeSupportForAgent(agent).boundsCost
   const mostMicros = kind === 'reviewer' ? LOOP_CRITIC_MAX_MICROS : LOOP_MODEL_CALL_MAX_MICROS
   const costRoom = roomFor(state, 'costMicros', pool, verified) ?? mostMicros
   const costMicros = isMetered && canBoundCost ? Math.min(mostMicros, Math.max(1, costRoom)) : null

@@ -60,7 +60,7 @@ export async function askRecorded(
     return aborted
   }
   const paid = await meter.run(
-    { kind: 'evaluator', signalId: key.signalId, timeoutMs: EVALUATOR_TIMEOUT_MS },
+    { kind: 'evaluator', signalId: key.signalId, timeoutMs: EVALUATOR_TIMEOUT_MS, agent: binary },
     async (grant) => {
       let callId: string
       try {
