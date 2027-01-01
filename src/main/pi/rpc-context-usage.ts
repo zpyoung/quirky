@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import type { AgentSessionContextUsage } from '../../shared/agent-session-context-usage'
+import {
+  contextTokensFromUsage,
+  type AgentSessionContextUsage,
+  type AgentSessionTokenUsage
+} from '../../shared/agent-session-context-usage'
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcUsageSchema, type PiRpcModel } from './rpc-protocol'
 import type { TrajectoryLiveContext, TrajectoryLiveSpend } from './rpc-progress-summary'
@@ -32,13 +36,18 @@ export class PiRpcContextUsage {
   private model?: PiRpcModel
   private compactedTokens?: number
   private hasUnpricedMessage = false
-  private lastUsage?: { input: number; output: number; cacheRead: number; cacheWrite: number }
-  private lastContextTokens?: number
-  private lastSpendCost?: number
+  /** What the chat was last told, so the inspector never shows another figure. */
+  private told: AgentSessionContextUsage = {}
+  private lastResponse?: AgentSessionTokenUsage
+
+  private tell(usage: AgentSessionContextUsage): ProviderTimelineEvent[] {
+    this.told = { ...this.told, ...usage }
+    return [{ type: 'context.usage', usage }]
+  }
 
   compacting(): ProviderTimelineEvent[] {
     this.compactedTokens = undefined
-    return [{ type: 'context.usage', usage: { used: { kind: 'unknown', capturedAt: Date.now() } } }]
+    return this.tell({ used: { kind: 'unknown', capturedAt: Date.now() } })
   }
 
   compacted(result: unknown): void {
@@ -49,16 +58,14 @@ export class PiRpcContextUsage {
   setModel(model: PiRpcModel | undefined, at: number): ProviderTimelineEvent[] {
     const changed = model?.id !== this.model?.id || model?.provider !== this.model?.provider
     this.model = model
+    if (changed) {
+      this.told = { sessionCost: this.told.sessionCost }
+    }
     return model?.contextWindow && model.contextWindow > 0
-      ? [
-          {
-            type: 'context.usage',
-            usage: {
-              window: { tokens: model.contextWindow, capturedAt: at },
-              ...(changed ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
-            }
-          }
-        ]
+      ? this.tell({
+          window: { tokens: model.contextWindow, capturedAt: at },
+          ...(changed ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
+        })
       : []
   }
 
@@ -68,29 +75,13 @@ export class PiRpcContextUsage {
       return []
     }
     this.compactedTokens = undefined
-    this.lastUsage = {
-      input: usage.data.input,
-      output: usage.data.output,
-      cacheRead: usage.data.cacheRead,
-      cacheWrite: usage.data.cacheWrite
+    this.lastResponse = {
+      inputTokens: usage.data.input,
+      outputTokens: usage.data.output,
+      cacheCreationInputTokens: usage.data.cacheWrite,
+      cacheReadInputTokens: usage.data.cacheRead
     }
-    return [
-      {
-        type: 'context.usage',
-        usage: {
-          used: {
-            kind: 'estimate',
-            usage: {
-              inputTokens: usage.data.input,
-              outputTokens: usage.data.output,
-              cacheCreationInputTokens: usage.data.cacheWrite,
-              cacheReadInputTokens: usage.data.cacheRead
-            },
-            capturedAt: at
-          }
-        }
-      }
-    ]
+    return this.tell({ used: { kind: 'estimate', usage: this.lastResponse, capturedAt: at } })
   }
 
   /** Pi's total leaves out a message whose model has no known price, so it is then too low. */
@@ -102,7 +93,7 @@ export class PiRpcContextUsage {
 
   stats(value: unknown, at: number): ProviderTimelineEvent[] {
     const usage = { ...this.spent(value, at), ...this.contextOf(value, at) }
-    return Object.keys(usage).length > 0 ? [{ type: 'context.usage', usage }] : []
+    return Object.keys(usage).length > 0 ? this.tell(usage) : []
   }
 
   /** Pi shows no price as zero, which isn't free: `undefined` withdraws an earlier total. */
@@ -111,7 +102,6 @@ export class PiRpcContextUsage {
     if (!data || (data.cost === 0 && data.tokens.total === 0)) {
       return {}
     }
-    this.lastSpendCost = data.cost
     const isKnown = data.cost > 0 && !this.hasUnpricedMessage
     return {
       sessionCost: isKnown ? { usd: data.cost, capturedAt: at, quality: 'estimated' } : undefined
@@ -123,9 +113,6 @@ export class PiRpcContextUsage {
     const context = parsed.success ? parsed.data.contextUsage : undefined
     if (!context) {
       return {}
-    }
-    if (context.tokens != null) {
-      this.lastContextTokens = context.tokens
     }
     return {
       window: { tokens: context.contextWindow, capturedAt: at },
@@ -154,20 +141,23 @@ export class PiRpcContextUsage {
             }
     }
   }
+
   snapshot(): { context: TrajectoryLiveContext; spend: TrajectoryLiveSpend } {
-    const knownSpend =
-      this.lastSpendCost !== undefined && this.lastSpendCost > 0 && !this.hasUnpricedMessage
+    const { window, used, sessionCost } = this.told
     return {
       context: {
-        windowTokens: this.model?.contextWindow ? this.model.contextWindow : null,
+        windowTokens: window?.tokens ?? null,
         usedTokens:
-          this.lastContextTokens ??
-          (this.lastUsage ? this.lastUsage.input + this.lastUsage.output : null),
-        cacheReadTokens: this.lastUsage ? this.lastUsage.cacheRead : null,
-        cacheWriteTokens: this.lastUsage ? this.lastUsage.cacheWrite : null
+          used?.kind === 'report'
+            ? used.usedTokens
+            : used?.kind === 'estimate'
+              ? contextTokensFromUsage(used.usage)
+              : null,
+        cacheReadTokens: this.lastResponse?.cacheReadInputTokens ?? null,
+        cacheWriteTokens: this.lastResponse?.cacheCreationInputTokens ?? null
       },
       spend: {
-        usd: knownSpend ? (this.lastSpendCost ?? null) : null,
+        usd: this.hasUnpricedMessage ? null : (sessionCost?.usd ?? null),
         unpricedMessages: this.hasUnpricedMessage
       }
     }
