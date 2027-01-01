@@ -10,6 +10,7 @@ import type {
   TraceCollectionGate,
   TraceCollectionGrant
 } from '../trajectory-capture/trace-collection-gate'
+import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
 import { observedChatCollection } from '../trace-observation/observed-chat-collection'
 import type { TraceSessionCaller } from '../trace-observation/trace-observation-service'
 import { traceCostReport } from '../trace-observation/trace-cost-report'
@@ -107,6 +108,7 @@ function exporter(
     producerVersion: '0.1.2',
     origin: generation === 1 ? 'new' : 'resume',
     attempt: 'conversation-1',
+    turnIdOf: (run) => `turn-of-${run}`,
     log: () => {},
     retryDelayMs,
     maxAttempts,
@@ -1029,5 +1031,21 @@ it('seals retryOf with the same token as the predecessor inference, preserving n
   expect(sealed).toHaveLength(2)
   expect(sealed[0]?.retryOf).toBeNull()
   expect(sealed[1]?.retryOf).toBe(sealed[0]?.inference)
+  adapter.close()
+})
+
+it('files a run under the turn the chat shows it as', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(13, 'bash', true)]))
+  adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  const readTrace = chatTurnTraces({ service: () => service, record: () => record })
+  const trace = await readTrace(record.sessionId, {
+    turnId: 'turn-of-5',
+    since: Date.now()
+  })
+  expect(trace.state).toBe('recorded')
+  expect(trace.evidence).toHaveLength(2)
   adapter.close()
 })

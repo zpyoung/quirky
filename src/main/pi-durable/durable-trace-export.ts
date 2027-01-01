@@ -58,6 +58,8 @@ export type DurableTraceExportDeps = {
   producerVersion: string | null
   origin: 'new' | 'resume'
   attempt: string
+  /** The turn that shows a run in the chat, by which the chat finds its trace. */
+  turnIdOf: (run: number) => string
   log: (message: string, error?: unknown) => void
   now?: () => number
   retryDelayMs?: number
@@ -290,7 +292,7 @@ export class DurableTraceExport {
     const held = this.callPredecessors[fact.attempt]
     const last = turnKey === null ? null : (this.lastCallByTurn[turnKey] ?? null)
     const previous = held !== undefined ? held : last?.attempt === fact.attempt ? null : last
-    return { facts: modelCallFacts(fact, turnKey, previous), turnKey, previous }
+    return { facts: modelCallFacts(fact, run ?? null, previous), turnKey, previous }
   }
 
   // Builds a model-call job's facts once, at admission, without touching call order. The order
@@ -477,13 +479,13 @@ export class DurableTraceExport {
       }
     }
     this.sequence += 1
-    const read = sealTraceEvent(
+    return sealTraceEvent(
       {
         name: fact.name,
         revision: fact.revision,
         sequence: this.sequence,
         observedAt: new Date(this.now()).toISOString(),
-        turn: fact.turn,
+        turn: typeof fact.turn === 'number' ? this.deps.turnIdOf(fact.turn) : fact.turn,
         branch: NOT_REPORTED,
         actor: fact.actor,
         span: traceToken(key, fact.span),
@@ -506,7 +508,6 @@ export class DurableTraceExport {
         producerVersion: this.deps.producerVersion
       }
     )
-    return read
   }
 
   private async settleJob(job: TraceJob, gap: boolean) {

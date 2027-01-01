@@ -64,6 +64,7 @@ function startWorker(rig: ProviderTimelineRig, generation: string) {
   return {
     show: (events: PiDurableChatEvent[], more?: boolean) =>
       timeline.apply({ type: 'chat', cursor: 0, events, ...(more ? { more } : {}) }),
+    turnOfRun: () => timeline.turnIdOf(1),
     stop: async () => {
       lane.flush()
       await rig.rows()
@@ -75,6 +76,7 @@ function startWorker(rig: ProviderTimelineRig, generation: string) {
 /** What each worker says, frame by frame. Every one but the last then dies. */
 async function chatAfter(workers: PiDurableChatEvent[][][]) {
   const rig = await openProviderTimelineRig()
+  const turnsOfRun: string[] = []
   for (const [index, frames] of workers.entries()) {
     const generation = `gen-${index + 1}`
     if (index > 0) {
@@ -88,13 +90,16 @@ async function chatAfter(workers: PiDurableChatEvent[][][]) {
     }
     const worker = startWorker(rig, generation)
     frames.forEach((events, frame) => worker.show(events, frame < frames.length - 1))
+    turnsOfRun.push(worker.turnOfRun())
     await worker.stop()
   }
   const rows = await rig.rows()
   return {
     texts: rows.flatMap(({ body }) => messageText(body) ?? []),
     notes: rows.flatMap(({ body }) => (body?.kind === 'status' ? [body.text] : [])),
-    outcomes: (await rig.turns()).map(({ outcome }) => outcome)
+    outcomes: (await rig.turns()).map(({ outcome }) => outcome),
+    turnsOfRun,
+    turnIds: (await rig.turns()).map(({ turnId }) => turnId)
   }
 }
 
@@ -173,4 +178,13 @@ it('shows the whole answer when one worker wrote it twice, also after that is re
   expect(texts).toEqual(['Another answer'])
   expect(notes).toEqual([expect.stringContaining('The whole answer follows')])
   expect(outcomes).toEqual(['success'])
+})
+
+it('names the turn that shows a run, also when the run went on under a later worker', async () => {
+  const { turnsOfRun, turnIds } = await chatAfter([
+    DIED_WHILE_STREAMING,
+    [[RUN, answer('A long answer', true), ended(null)]]
+  ])
+  expect(turnIds).toHaveLength(2)
+  expect(turnsOfRun).toEqual(turnIds)
 })

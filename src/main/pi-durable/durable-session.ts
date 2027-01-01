@@ -33,6 +33,7 @@ import { PiDurableSessionTools, type PiDurableSessionToolDeps } from './durable-
 import type { PiDurableModelAccess } from './durable-model-access'
 import { WORKER_TOO_OLD } from './durable-model-outcome'
 import { PiDurableModelRequests } from './durable-model-requests'
+import type { PiDurableDispatch, PiDurableModelChoice } from './durable-session-adapter'
 import { discardPiDurableSessionFolder, savePiDurableStop } from './durable-session-storage'
 import {
   PI_DURABLE_TRANSPORT,
@@ -72,8 +73,7 @@ export type PiDurableSessionDeps = {
     providerIdentity: { provider: 'quirky'; clientMessageId: string }
   }) => void
 }
-import type { PiDurableDispatch, PiDurableModelChoice } from './durable-session-adapter'
-export type { PiDurableDispatch, PiDurableModelChoice }
+
 export class PiDurableSession {
   readonly generation = randomUUID()
   readonly connection: JsonlRpcAgentConnection
@@ -175,6 +175,7 @@ export class PiDurableSession {
             producerVersion: launch.program.version,
             origin: launch.previous ? 'resume' : 'new',
             attempt: launch.storage.conversation,
+            turnIdOf: (run) => this.timeline.turnIdOf(run),
             log: (message, error) => this.warn(message, error)
           })
     this.stopFollowingModels = deps.models.onChanged((change) => {

@@ -74,6 +74,8 @@ export class PiDurableChatTimeline {
    *  Only a worker from before `cut` leaves that open. */
   private shortened: { base: string; text: string } | null = null
   private open: OpenRun | null = null
+  /** The runs of an earlier child that went on in a turn of this one. */
+  private readonly continued = new Set<number>()
 
   constructor(
     private readonly deps: {
@@ -102,6 +104,20 @@ export class PiDurableChatTimeline {
       this.writeShortened()
       this.openTurn()
     }
+  }
+
+  /** The turn that shows `run` in the chat. */
+  turnIdOf(run: number): string {
+    const turn = this.key('run', run)
+    const value = this.continued.has(run) ? this.continuedTurn(turn) : turn
+    return this.identity.turnId({
+      namespace: this.deps.sessionId,
+      key: { source: 'provider', value }
+    })
+  }
+
+  private continuedTurn(turn: string): string {
+    return `${turn}:${this.deps.generation}`
   }
 
   /** What a person has to know about a conversation this child has just started. */
@@ -254,7 +270,7 @@ export class PiDurableChatTimeline {
       const held = this.held(this.turnItemId(key))
       const shown = held !== null
       const wasStopped = held !== null && readAgentJournalTurn(held)?.outcome === 'cancellation'
-      const turn = shown ? `${key}:${this.deps.generation}` : key
+      const turn = shown ? this.continuedTurn(key) : key
       this.open = { run, requests: [], turn, isOpen: false, wasStopped }
       this.accept(requests)
       if (!shown) {
@@ -283,6 +299,9 @@ export class PiDurableChatTimeline {
   private openTurn(): void {
     if (this.open && !this.open.isOpen) {
       this.open.isOpen = true
+      if (this.open.turn !== this.key('run', this.open.run)) {
+        this.continued.add(this.open.run)
+      }
       this.deps.lane.apply([{ type: 'turn.open', turn: this.open.turn, at: Date.now() }])
     }
   }
