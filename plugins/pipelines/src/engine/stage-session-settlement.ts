@@ -58,6 +58,26 @@ function linkedDecisions(
   )
 }
 
+/**
+ * Workstreams reports no end that this run asked for, so the run records it. The revision stays, as
+ * for any ended session, so a check that is running still counts.
+ */
+function saveStoppedSession(
+  runs: PipelineRunStore,
+  { run, stage, binding, projectKey, nowMs }: StageSessionSettlementContext
+): void {
+  const latest = runs.getRun(projectKey, run.runId)
+  const stopped = latest?.stages[stage.id]?.sessions.find(
+    (session) => session.sessionId === binding.sessionId && session.endedAt === null
+  )
+  if (latest?.status !== 'running' || !stopped) {
+    return
+  }
+  stopped.endedAt = new Date(nowMs).toISOString()
+  stopped.outcome = 'stopped'
+  runs.commitRun(latest, latest.revision)
+}
+
 async function launchFreshSession(
   deps: StageSessionSettlementDeps,
   ctx: StageSessionSettlementContext,
@@ -111,6 +131,12 @@ export function createStageSessionSettlementReconciler(
       }
       return
     }
+    const { sessions } = run.stages[stage.id]!
+    if (sessions.some(({ relaunchOf }) => relaunchOf === binding.sessionId)) {
+      // the saved replacement is the proof, because `entry` is lost when this worker restarts.
+      saveStoppedSession(deps.runs, ctx)
+      return
+    }
     const lease = run.lease
     for (const decision of linkedDecisions(decisions, entry, binding)) {
       if (decision.kind === 'stuck-hard-limit' && decision.optionId === 'continue') {
@@ -122,6 +148,7 @@ export function createStageSessionSettlementReconciler(
           if (!launched) {
             continue
           }
+          saveStoppedSession(deps.runs, ctx)
         }
         resetStageSessionMonitorTimers(entry, nowMs)
         entry.continueResetFor = decision.decisionId
@@ -169,6 +196,7 @@ export function createStageSessionSettlementReconciler(
         if (!launched) {
           continue
         }
+        saveStoppedSession(deps.runs, ctx)
         resetStageSessionMonitorTimers(entry, nowMs)
         entry.relaunchActedFor = decision.decisionId
         entry.hardInterruptEffect = null

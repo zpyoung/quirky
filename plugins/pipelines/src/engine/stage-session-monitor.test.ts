@@ -436,6 +436,37 @@ describe('stage session monitor', () => {
     expect(env.interrupts).toHaveLength(2)
   })
 
+  it('does not repeat a settled relaunch after the plugin worker restarts', async () => {
+    env = await setup()
+    env.addSession(binding('sess-1'))
+    await env.tick()
+    env.advance(61 * MIN)
+    await env.tick()
+    env.settlePending('relaunch')
+    await env.tick()
+    const stopped = { endedAt: new Date(T0 + 61 * MIN).toISOString(), outcome: 'stopped' }
+    expect(env.stored().stages['build']!.sessions[0]).toMatchObject(stopped)
+    clearStageSessionMonitorEntries()
+    await env.tick()
+    expect(env.launches).toHaveLength(1)
+  })
+
+  it('records the stop when the worker restarted right after the replacement was saved', async () => {
+    env = await setup()
+    env.addSession(binding('sess-1'))
+    await env.tick()
+    env.advance(61 * MIN)
+    await env.tick()
+    env.settlePending('relaunch')
+    env.addSession(binding('sess-2', { relaunchOf: 'sess-1' }))
+    clearStageSessionMonitorEntries()
+    await env.tick()
+    expect(env.launches).toHaveLength(0)
+    expect(env.interrupts.map(({ mode }) => mode)).toEqual(['cancel-turn'])
+    const { sessions } = env.stored().stages['build']!
+    expect(sessions.map(({ outcome }) => outcome)).toEqual(['stopped', ''])
+  })
+
   it('launches fresh when the owner continues a session the interrupt already stopped', async () => {
     env = await setup()
     env.addSession(binding('sess-1', { surface: 'terminal' }))
