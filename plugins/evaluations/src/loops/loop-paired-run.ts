@@ -1,15 +1,12 @@
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
 import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
-import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   configurationDigest,
-  decisionReason,
   epochMsSchema,
   sha256Schema,
   taskCohortSchema,
-  tokenSchema,
-  type DecisionReason
+  tokenSchema
 } from '../evidence/evidence-records'
 import {
   loadRecording,
@@ -216,9 +213,6 @@ export function createLoopPairedRun(input: {
     createdAt: input.now
   })
 }
-
-export const loopPairedRunDigest = (run: LoopPairedRun): string =>
-  canonicalDigest('loop-paired-run', run)
 
 /** Every case under both arms, baseline first, in the pinned case order. Repetitions stay one. */
 export function scheduleOf(run: LoopPairedRun): LoopPairedAttempt[] {
@@ -522,6 +516,3 @@ export function loopArmBindingDrift(run: LoopPairedRun): string[] {
   }
   return []
 }
-
-export const loopPairedReasons = (codes: readonly string[]): DecisionReason[] =>
-  codes.map((code) => decisionReason(code, null))
