@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
+import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-group-moves'
 import { useAppStore } from '../../store'
 import TabGroupPanel from './TabGroupPanel'
 import type { HoveredTabInsertion } from './useTabDragSplit'
@@ -8,12 +9,6 @@ import { setGroupRatioThroughLayoutOwner } from './tab-group-layout-owner-comman
 const MIN_RATIO = 0.15
 const MAX_RATIO = 0.85
 const MIN_STRIP_WIDTH = 120
-
-function containsGroup(node: TabGroupLayoutNode, groupId: string): boolean {
-  return node.type === 'leaf'
-    ? node.groupId === groupId
-    : containsGroup(node.first, groupId) || containsGroup(node.second, groupId)
-}
 
 export function ResizeHandle({
   direction,
@@ -256,7 +251,9 @@ function SplitNode({
         style={{
           flex: projecting ? '1 1 0%' : `${ratio} 1 0%`,
           display:
-            projectedGroupId && !containsGroup(node.first, projectedGroupId) ? 'none' : undefined
+            projectedGroupId && !collectTabGroupLayoutGroupIds(node.first).has(projectedGroupId)
+              ? 'none'
+              : undefined
         }}
       >
         <SplitNode
@@ -297,7 +294,9 @@ function SplitNode({
         style={{
           flex: projecting ? '1 1 0%' : `${1 - ratio} 1 0%`,
           display:
-            projectedGroupId && !containsGroup(node.second, projectedGroupId) ? 'none' : undefined,
+            projectedGroupId && !collectTabGroupLayoutGroupIds(node.second).has(projectedGroupId)
+              ? 'none'
+              : undefined,
           minWidth:
             secondPaneMinWidth === undefined
               ? undefined

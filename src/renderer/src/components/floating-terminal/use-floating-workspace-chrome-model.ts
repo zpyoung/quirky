@@ -1,5 +1,6 @@
 import { focusFloatingAvatarPane } from './floating-avatar-focus'
 import { removeGroupLayoutLeaf } from '../../../../shared/workspace-layout/tab-group-layout-tree'
+import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-group-moves'
 import { useLayoutEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
@@ -19,7 +20,7 @@ import {
   selectFloatingAvatar,
   useFloatingAvatarSelection
 } from './floating-workspace-avatar-selection'
-import { floatingLayoutFits, floatingLayoutGroupIds } from './floating-workspace-layout-projection'
+import { floatingLayoutFits } from './floating-workspace-layout-projection'
 import type { WorkspacePaneProjection } from '../tab-group/workspace-pane-projection'
 
 const worktreeId = FLOATING_TERMINAL_WORKTREE_ID
@@ -150,7 +151,8 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
       : toolsOnlyLayout && storedSurface.kind === 'workspace'
         ? { ...storedSurface, layout: toolsOnlyLayout }
         : storedSurface
-  const groupIds = surface.kind === 'workspace' ? floatingLayoutGroupIds(surface.layout) : []
+  const groupIds =
+    surface.kind === 'workspace' ? [...collectTabGroupLayoutGroupIds(surface.layout)] : []
   const narrow =
     surface.kind === 'workspace' &&
     surface.layout.type === 'split' &&
@@ -167,7 +169,7 @@ export function useFloatingWorkspaceChromeModel(width: number, height: number) {
       : surface.kind === 'workspace'
         ? surface.layout
         : null
-  const visibleGroupKey = visibleLayout ? floatingLayoutGroupIds(visibleLayout).join('\0') : ''
+  const visibleGroupKey = [...collectTabGroupLayoutGroupIds(visibleLayout)].join('\0')
   const paneProjection = useMemo<WorkspacePaneProjection>(
     () => ({
       worktreeId,

@@ -1,11 +1,5 @@
 import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
 
-export function floatingLayoutGroupIds(layout: TabGroupLayoutNode): string[] {
-  return layout.type === 'leaf'
-    ? [layout.groupId]
-    : [...floatingLayoutGroupIds(layout.first), ...floatingLayoutGroupIds(layout.second)]
-}
-
 /** Evaluate the actual split ratios; narrowing never edits the saved tree. */
 export function floatingLayoutFits(
   layout: TabGroupLayoutNode,
