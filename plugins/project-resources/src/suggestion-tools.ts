@@ -6,7 +6,7 @@ import { inTransaction } from './store/resources-db'
 import { RevisionConflict } from './store/revision-conflict'
 import { openedStore, requireApproved, storesOf, type Stores } from './project-stores'
 import { manifestOf } from './agent-manifest'
-import { agentHandleOf, resolveAgentPolicy, type EffectiveManifest } from './agent-policy'
+import { hasScopedOverrides, resolveAgentPolicy, type EffectiveManifest } from './agent-policy'
 import { holdsCredential } from './address-credentials'
 import { titleFor } from './start-prompt'
 import type { ResourceContext } from './approved-projects'
@@ -122,18 +122,9 @@ const suggestionToolsCatalog = {
   ]
 }
 
-/**
- * Tools callers carry no trusted task or branch, so any task- or branch-scoped override
- * may narrow what this resolution shows. Where one exists, fail closed instead of
- * inferring a scope the caller never proved.
- */
-function hasScopedOverrides(call: Stores): boolean {
-  return call.agentPolicies.overrides().some((one) => one.scopeKind !== 'resource')
-}
-
 /** Every source and the destination must be agent-visible at the shown revisions, right now. */
 function requireAgentVisible(call: Stores, payload: SuggestionPayload) {
-  if (hasScopedOverrides(call)) {
+  if (hasScopedOverrides(call.agentPolicies.overrides())) {
     throw new ReferenceRefusal('invalid_argument')
   }
   for (const source of payload.sources) {
@@ -196,7 +187,7 @@ function searchResources(
   query: string,
   limit: number
 ) {
-  if (hasScopedOverrides(call)) {
+  if (hasScopedOverrides(call.agentPolicies.overrides())) {
     return { hits: [] as SearchHit[] }
   }
   const ctx = { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey }
@@ -278,7 +269,7 @@ function readResource(
   revision: number,
   handle: string
 ) {
-  if (hasScopedOverrides(call)) {
+  if (hasScopedOverrides(call.agentPolicies.overrides())) {
     throw new ReferenceRefusal('invalid_argument')
   }
   const entry = call.resources.find(id)
@@ -295,13 +286,7 @@ function readResource(
   if (!item) {
     throw new ReferenceRefusal('invalid_argument')
   }
-  const expected = agentHandleOf({
-    resourceId: item.resourceId,
-    bindingRevision: item.bindingRevision,
-    policyRevision: item.policyRevision,
-    fields: item.fields
-  })
-  if (!item.handle || item.handle !== handle || expected !== handle) {
+  if (item.handle !== handle) {
     throw new ReferenceRefusal('invalid_argument')
   }
   const fields = item.fields

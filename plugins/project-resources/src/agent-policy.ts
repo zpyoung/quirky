@@ -116,6 +116,11 @@ export function resolveAgentPolicy(input: {
   }
 }
 
+/** Callers that prove no task or branch fail closed on these, because one could narrow what they see. */
+export function hasScopedOverrides(overrides: readonly AgentPolicyOverride[]): boolean {
+  return overrides.some((one) => one.scopeKind !== 'resource')
+}
+
 /** Binds a handle to the revision, fields and policy revision it was offered under. */
 export function agentHandleOf(input: {
   resourceId: string

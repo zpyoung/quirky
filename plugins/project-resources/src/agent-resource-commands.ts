@@ -18,18 +18,16 @@ import {
   agentPolicySchema,
   agentPolicyScopeKindSchema,
   agentVisibleFieldSchema,
+  hasScopedOverrides,
   resolveAgentPolicy
 } from './agent-policy'
 import {
   allEntriesOf,
-  manifestOf,
   manifestWithRequiredText,
   normalizeBranch,
   trustedScopeOf,
   verifiedBranchesOf
 } from './agent-manifest'
-
-export { manifestOf }
 import { providedCommand } from './provided-command'
 import { ReferenceRefusal } from './reference-refusal'
 import {
@@ -80,8 +78,8 @@ function checkSources(
   payload: z.infer<typeof suggestionPayloadSchema>
 ) {
   refuseCredentials(payload.purpose, payload.rationale)
-  const overrides = agentAuthored ? agentPolicies.overrides() : null
-  if (overrides?.some((one) => one.scopeKind !== 'resource')) {
+  const overrides = agentAuthored ? agentPolicies.overrides() : []
+  if (hasScopedOverrides(overrides)) {
     throw new ReferenceRefusal('suggestion_changed')
   }
   for (const source of payload.sources) {
@@ -99,7 +97,7 @@ function checkSources(
       const resolved = resolveAgentPolicy({
         visibility: entry.visibility,
         defaultPolicy: agentPolicies.default(),
-        overrides: overrides ?? [],
+        overrides,
         resourceId: entry.id
       })
       if (resolved.policy === 'human-only') {
@@ -365,15 +363,6 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
           overrides,
           resourceId: entry.id
         })
-        // An agent's draft may only be retained while its sources stay agent-visible.
-        if (
-          suggestion.author.kind === 'agent' &&
-          (entry.visibility !== 'agents' ||
-            resolved.policy === 'human-only' ||
-            overrides.some((one) => one.scopeKind !== 'resource'))
-        ) {
-          throw new ReferenceRefusal('suggestion_changed')
-        }
         // Consent declared by a policy must still match exactly. Summary (the collection
         // purpose) and question (the guidance note) are consented separately from the
         // source fields, and only an explicit proposal field list can narrow them.
@@ -506,7 +495,7 @@ const provideManifestInput = z.strictObject({
 export const agentManifestProvider: Readonly<Record<string, Command>> = {
   'provide.agentManifest': providedCommand(
     { name: 'agentManifest', version: 1, schema: provideManifestInput, forHost: true },
-    (call, db) => {
+    (call) => {
       const { projectKey, input } = call
       const ctx = {
         inputs: call.inputs,
@@ -516,7 +505,6 @@ export const agentManifestProvider: Readonly<Record<string, Command>> = {
       }
       const scope = trustedScopeOf(ctx, input.workspaceId, input.taskId)
       const manifest = manifestWithRequiredText(ctx, allEntriesOf(call.resources), scope)
-      void db
       return {
         manifest,
         agentManifest: agentManifestOf(manifest),
